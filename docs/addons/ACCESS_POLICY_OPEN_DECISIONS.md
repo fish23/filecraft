@@ -1,6 +1,6 @@
 # ADDON Access Policy — co je třeba rozstřihnout
 
-Stav k 2026-12-10, větev `draft` (rozhodnuty body 1, 2, 4, 9). ADDON: `docs/addons/ACCESS_POLICY_ADDON.md`, SPEC D-31, ROADMAP FC.06a. Výtky v plném znění: REPORT.md, oddíl „ADDON Access Policy — výtky a otevřené body“.
+Stav k 2026-12-10, větev `draft` (rozhodnuto vše kromě bodu 6). ADDON: `docs/addons/ACCESS_POLICY_ADDON.md`, SPEC D-31, ROADMAP FC.06a. Výtky v plném znění: REPORT.md, oddíl „ADDON Access Policy — výtky a otevřené body“.
 
 ## Rozhodnuto
 
@@ -8,20 +8,20 @@ Stav k 2026-12-10, větev `draft` (rozhodnuty body 1, 2, 4, 9). ADDON: `docs/add
 |---|---|
 | 1 | Uvnitř dál skutečné cesty pod ukotvenými handles; překlad skutečná ↔ virtuální jen na hranici (GUI adresní řádek, historie, taby, záložky; CLI/MCP vstup a výstup; inspect; události, průběh, kolizní otázky, chybové hlášky). **Zpřísnění:** (a) oddělené typy `HostPath` / `VirtualPath`; do odpovědí, událostí, průběhu a chyb smí jen `VirtualPath`, únik hlídá překladač; (b) chyby nesou strukturované místo, text se skládá až na hranici (žádný `io::Error` s cestou ven); (c) test s kanárkem: root s unikátním jménem, test prohledá všechny výstupy (odpovědi, události, průběh, chyby, inspect, logy). Rešerše níže. |
 | 2 | Koš (F8) v omezené relaci jen tehdy, když cílový koš (`~/.local/share/Trash` nebo `$topdir/.Trash-UID`) leží uvnitř write rootu; jinak F8 hlásí „Koš není v této relaci dostupný“ a **nikdy** potichu nepřejde na trvalé smazání (Shift+F8 dál s potvrzením). Kdo koš chce, povolí ho výslovně, např. `--write-root ~/.local/share/Trash`. Žádná interní služba se zápisem mimo povolené kořeny. Obnova z koše jen do cesty, kam politika smí zapisovat. |
+| 3 | Unlink a rename povolit; odmítnout jen změnu obsahu nebo metadat na místě (FileCraft dnes žádnou takovou operaci nemá — vždy staging + rename). |
 | 4 | Symlinky v omezené relaci nenásledovat ani uvnitř rootu; v UI srozumitelná hláška. Otevírání přes `openat2` s `RESOLVE_BENEATH \| RESOLVE_NO_SYMLINKS \| RESOLVE_NO_MAGICLINKS` (ne `RESOLVE_IN_ROOT`, který absolutní odkazy tiše přesměrovává dovnitř). |
+| 5 | Omezená relace relaci neobnovuje ani neukládá; záložky mimo root nezobrazuje (nic se nemaže). |
+| 7 | Až při první zapisující operaci do něj, ne při startu. Typicky skript nebo agent s `--write-root ./output`, který do výstupu zatím nic nezapsal. |
+| 8 | Hlásit BLOCKED/NOT RUN, ne PASS. Sandbox (AT-FC-AP-05B) až s FC.08, CLI/MCP parity (AT-FC-AP-06C) až s launchery ve FC.09. |
 | 9 | ADDON zapracovat do dosavadního kódu všude, kde to už teď dává smysl, a do dalších etap průběžně. FC.06a jde **před** TUI (FC.06b), takže TUI dostane stejnou sémantiku a indikátor rovnou. |
+| 10 | FC.06a = AP.A (parser, Context, startup gate) + AP.B (virtuální kořen, handles, pending granty, oprávnění ve frontě a workerech) + AP.C pro lokální disk a archivy + AP.D (indikátor v GUI). Zbytek AP.C do FC.08/FC.09, AP.E do FC.11. Odhad: srovnatelné s FC.05 + FC.06. |
+| 11 | Neplatí po D-28; opravit s FC.06a nebo FC.06b. |
 
 ## Otevřené
 
 | Bod | Otázka | Návrh |
 |---|---|---|
-| 3 | Hardlinky (víc odkazů na jeden inode) | Unlink a rename povolit; odmítnout jen změnu obsahu nebo metadat na místě (FileCraft dnes žádnou takovou operaci nemá — vždy staging + rename). |
-| 5 | Relace a záložky jsou společné pro běžné i omezené spuštění | Omezená relace relaci neobnovuje ani neukládá; záložky mimo root nezobrazuje (nic se nemaže). |
 | 6 | `filecraft --gui --root X A B` | A a B jsou virtuální cesty uvnitř X (relativní k X); mimo X = startovní chyba (exit 2). |
-| 7 | Kdy vytvořit chybějící zápisový kořen (`restrictive_root=false`) | Až při první zapisující operaci do něj, ne při startu. |
-| 8 | Testy vyžadující práva (bind mount, výměna mountu, neprivilegované účty) | Hlásit BLOCKED/NOT RUN, ne PASS. Sandbox (AT-FC-AP-05B) až s FC.08, CLI/MCP parity (AT-FC-AP-06C) až s launchery ve FC.09. |
-| 10 | Rozsah a rozstřižení | FC.06a = AP.A (parser, Context, startup gate) + AP.B (virtuální kořen, handles, pending granty, oprávnění ve frontě a workerech) + AP.C pro lokální disk a archivy + AP.D (indikátor v GUI). Zbytek AP.C do FC.08/FC.09, AP.E do FC.11. Odhad: srovnatelné s FC.05 + FC.06. |
-| 11 | Launcher u `--tui` hlásí „planned after v1.0“ | Neplatí po D-28; opravit s FC.06a nebo FC.06b. |
 
 ## Proč u bodu 1 skutečné cesty uvnitř (rozhodnuto)
 
