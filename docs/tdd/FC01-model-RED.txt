@@ -1,0 +1,34 @@
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test collision_decision_roundtrips_and_validates_the_answer ... FAILED
+test apply_to_rest_is_refused_when_the_request_does_not_offer_it ... FAILED
+test entry_json_keeps_raw_name_and_marks_unknown_fields ... FAILED
+test entry_kinds_have_stable_names ... FAILED
+test progress_and_notice_json ... FAILED
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test brackets_inside_strings_do_not_count_as_depth ... FAILED
+test deep_nesting_is_rejected_without_recursion ... FAILED
+test error_codes_have_stable_names_and_retryability ... ok
+test malformed_envelopes_are_invalid_requests ... FAILED
+test ok_and_error_responses_are_mutually_exclusive ... FAILED
+test oversized_input_is_rejected_before_parsing ... FAILED
+test params_default_to_an_empty_object ... FAILED
+test valid_envelope_parses ... FAILED
+test result: FAILED. 1 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test both_or_neither_path_representation_is_rejected ... FAILED
+test archive_nesting_beyond_the_model_limit_is_rejected ... FAILED
+test display_is_informative_only_and_lossy ... FAILED
+test every_byte_value_roundtrips ... FAILED
+test nested_archive_is_structural_not_a_string ... FAILED
+test malformed_hex_and_nul_bytes_are_rejected ... FAILED
+test non_utf8_local_path_roundtrips_through_hex ... FAILED
+test sandbox_ids_are_validated ... FAILED
+test sandbox_location_carries_id_and_relative_path ... FAILED
+test utf8_local_path_uses_the_readable_field ... FAILED
+test unknown_kind_is_rejected ... FAILED
+test result: FAILED. 0 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test every_defined_edge_is_allowed ... FAILED
+test every_other_pair_is_rejected ... FAILED
+test terminal_states_have_no_exit ... FAILED
+test the_list_of_states_is_complete_and_names_are_stable ... FAILED
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -1,0 +1,34 @@
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test apply_to_rest_is_refused_when_the_request_does_not_offer_it ... ok
+test entry_json_keeps_raw_name_and_marks_unknown_fields ... ok
+test collision_decision_roundtrips_and_validates_the_answer ... ok
+test entry_kinds_have_stable_names ... ok
+test progress_and_notice_json ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test deep_nesting_is_rejected_without_recursion ... ok
+test error_codes_have_stable_names_and_retryability ... ok
+test brackets_inside_strings_do_not_count_as_depth ... ok
+test ok_and_error_responses_are_mutually_exclusive ... ok
+test malformed_envelopes_are_invalid_requests ... ok
+test params_default_to_an_empty_object ... ok
+test valid_envelope_parses ... ok
+test oversized_input_is_rejected_before_parsing ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test both_or_neither_path_representation_is_rejected ... ok
+test display_is_informative_only_and_lossy ... ok
+test every_byte_value_roundtrips ... ok
+test malformed_hex_and_nul_bytes_are_rejected ... ok
+test nested_archive_is_structural_not_a_string ... ok
+test non_utf8_local_path_roundtrips_through_hex ... ok
+test sandbox_ids_are_validated ... ok
+test archive_nesting_beyond_the_model_limit_is_rejected ... ok
+test sandbox_location_carries_id_and_relative_path ... ok
+test utf8_local_path_uses_the_readable_field ... ok
+test unknown_kind_is_rejected ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test every_defined_edge_is_allowed ... ok
+test every_other_pair_is_rejected ... ok
+test terminal_states_have_no_exit ... ok
+test the_list_of_states_is_complete_and_names_are_stable ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
