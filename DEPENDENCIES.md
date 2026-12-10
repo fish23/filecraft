@@ -17,7 +17,7 @@ Kontrola integrity: `scripts/verify-vendor.sh`. Aktualizace výhradně `scripts/
 | `third_party/craft-bits/atomic` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 2 (viz ORIGIN.md) | 0.1 MiB | `9b33fe668fbc7481…` |
 | `third_party/craft-bits/sniff` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `bde9dfd69b4d814f…` |
 | `third_party/craft-bits/tar` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 3 (viz ORIGIN.md) | 0.0 MiB | `9f51dfddba51a7c7…` |
-| `third_party/craft-bits/zip` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 11 (viz ORIGIN.md) | 0.1 MiB | `9b9d7638ef154234…` |
+| `third_party/craft-bits/zip` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 12 (viz ORIGIN.md) | 0.1 MiB | `bb7bfcec58498439…` |
 | `third_party/ecolor` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 4 (viz ORIGIN.md) | 0.1 MiB | `5319e50414a92a5b…` |
 | `third_party/egui` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 12 (viz ORIGIN.md) | 2.3 MiB | `6fecd446b9f26d67…` |
 | `third_party/egui-winit` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 20 (viz ORIGIN.md) | 0.6 MiB | `7a1388d10d663a5a…` |
@@ -36,7 +36,7 @@ Datum snapshotu: 2026-12-10. Seznam souborů s kontrolními součty upstream →
 
 ## crates.io (`vendor/`)
 
-213 balíků, 104.9 MiB celkem; z toho používané na Linuxu 104.0 MiB. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
+217 balíků, 109.7 MiB celkem; z toho používané na Linuxu 108.9 MiB. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
 Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `vendor/<crate>/.cargo-checksum.json`.
 
 | Crate | Verze | Licence | Linux | Features | Velikost | SHA-256 (.crate) |
@@ -46,6 +46,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | accesskit | 0.25.2 | MIT OR Apache-2.0 | ano | — | 0.2 MiB | `4e883d1d28c5fd55…` |
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | ano | — | 0.0 MiB | `320119579fcad9c2…` |
 | ahash | 0.8.17 | MIT OR Apache-2.0 | ano | default, getrandom, no-rng, runtime-rng, std | 0.2 MiB | `ee2b2e91eb5db869…` |
+| aho-corasick | 1.1.5 | Unlicense OR MIT | ne (stub) | std | 0.0 MiB | `c982642fa9e86060…` |
 | arboard | 3.7.0 | MIT OR Apache-2.0 | ano | wayland-data-control, wl-clipboard-rs | 0.2 MiB | `aeb9553e62312c87…` |
 | arrayref | 0.3.9 | BSD-2-Clause | ano | — | 0.0 MiB | `76a2e8124351fda1…` |
 | arrayvec | 0.7.9 | MIT OR Apache-2.0 | ano | — | 0.1 MiB | `47a64a0fd06e123e…` |
@@ -161,6 +162,9 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib | ano | alloc, std | 0.1 MiB | `20675572f6f24e9e…` |
 | read-fonts | 0.41.0 | MIT OR Apache-2.0 | ano | experimental_font_api, std | 3.6 MiB | `046a7d674daf4598…` |
 | redox_syscall | 0.5.18 | MIT | ne (stub) | default, userspace | 0.0 MiB | `ed2bf2547551a705…` |
+| regex | 1.13.2 | MIT OR Apache-2.0 | ano | std, unicode, unicode-age, unicode-bool, unicode-case, unicode-gencat, unicode-perl, unicode-script, unicode-segment | 0.7 MiB | `9807af0e638c12e7…` |
+| regex-automata | 0.4.19 | MIT OR Apache-2.0 | ano | alloc, meta, nfa-pikevm, nfa-thompson, std, syntax, unicode, unicode-age, unicode-bool, unicode-case, unicode-gencat, unicode-perl, unicode-script, unicode-segment, unicode-word-boundary | 2.5 MiB | `41d60ef07df45750…` |
+| regex-syntax | 0.8.12 | MIT OR Apache-2.0 | ano | std, unicode, unicode-age, unicode-bool, unicode-case, unicode-gencat, unicode-perl, unicode-script, unicode-segment | 1.6 MiB | `d902046e6a28a1e4…` |
 | rustix | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ano | alloc, default, event, fs, libc-extra-traits, pipe, process, shm, std, system, thread, use-libc-auxv | 2.1 MiB | `fdb5bc1ae2baa591…` |
 | rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ano | alloc, default, event, fs, mm, net, pipe, process, shm, std, system, time | 2.3 MiB | `e5e76742e5294153…` |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 | ano | — | 0.1 MiB | `cf54715a573b99ac…` |
@@ -255,7 +259,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | zip | 9.9.0 | MIT | ano | _deflate-any, deflate-flate2 | 1.2 MiB | `07db37dec4a7c468…` |
 | zmij | 1.0.23 | MIT | ano | — | 0.1 MiB | `29666d0abbfad1e3…` |
 
-SHA-256 stromu `vendor/`: `292bd1184e8c537979a4b2be542ea27a42a92eeddba9b8a9b7d9f990b5186ffc`
+SHA-256 stromu `vendor/`: `9d7debbffd91d5277c08dedc3faf4ea61e05c6164c3472ed839471cf7ca8d919`
 
 ## Historie aktualizací
 
@@ -263,3 +267,4 @@ SHA-256 stromu `vendor/`: `292bd1184e8c537979a4b2be542ea27a42a92eeddba9b8a9b7d9f
 |---|---|---|
 | 2026-12-10 | Počáteční snapshot (FC.00b) | offline build v izolované síti, verify-vendor |
 | 2026-12-10 | FC.05: `zip` 9.9.0 (už ve vendoru přes fc-zip) jako přímá závislost `filecraft-vfs` — pack a přepis ZIPu (D-27); `third_party/patches/zip/0001-entry-meta.patch` (`SeekableArchive::entry_meta`). Žádný nový balík, Cargo.lock beze změny verzí. | offline build, verify-vendor |
+| 2026-12-10 | FC.06: `regex` 1.13.2 (+ `regex-automata` 0.4.19, `regex-syntax` 0.8.12; `aho-corasick` 1.1.5 jen stub) pro volbu RegEx v Multi-Rename, `default-features = false`, `std` + `unicode` (D-30, schváleno uživatelem). Cargo.lock: jen přidané balíky, ostatní beze změny. | `cargo vendor --locked`, prune, verify-vendor, offline build |

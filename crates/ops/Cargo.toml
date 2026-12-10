@@ -13,6 +13,7 @@ filecraft-platform.workspace = true
 filecraft-vfs.workspace = true
 fc-atomic.workspace = true
 serde_json.workspace = true
+regex.workspace = true
 
 [features]
 # Test-only crash points (FILECRAFT_CRASH_AT); never enabled in shipped builds.
