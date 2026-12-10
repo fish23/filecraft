@@ -207,3 +207,22 @@ Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **100 
 - Wayland jen přeložený, nespuštěný (v kontejneru není kompozitor). N4020 neměřen.
 - Časy v UTC (místní zóna přijde s nastavením). Chybí položka `..` v panelu (Backspace funguje). Velikost písma, barvy, ikony a panel nástrojů až FC.10.
 - Rychlé hledání je v GUI (stav prezentace), do katalogu příkazů `quick_search` přijde se zbytkem FC.02.
+
+## FC.04b — vzhled podle mockupu (D-24)
+
+**Hotovo**
+- Z craft-libs (pin `cf9e16e0f`) převzato jako data do `third_party/craft-assets` (`scripts/harvest/assets.py`, 44 souborů, 724 KiB, SHA-256 v ORIGIN.md): 14 barevných témat (každé `light` a/nebo `dark`), 27 ikon Lucide (ISC), Inter Regular + SemiBold (OFL). Kód z craft-libs nepřevzat, nová závislost žádná.
+- Vlastní kód v `ui-egui`: čtení tokenů Craft témat včetně odkazů `{token}`, kontrastní průchod (text 4,5:1, slabý text 3:1, text na řádku pod kurzorem `text` nebo `on_accent`), malá SVG čtečka (path M/L/H/V/C/S/Q/T/A/Z, circle, rect s rx, line, polyline, polygon), ear clipping pro plnou ikonu složky, ikony typů souborů (složka, archiv, kód, markdown, obrázek, text, PDF).
+- Téma `filecraft`: tmavé s barvami navzorkovanými z mockupu, k němu světlé. Výchozí režim sleduje systém. `--appearance=system|dark|light`, `--theme=ID` a menu View → Appearance / Theme.
+- Rozvržení podle mockupu: menu (File, Edit, View, Go, Bookmarks, Tools, Help), panely jako karty se zvýrazněným aktivním panelem, lišta zpět/vpřed/nahoru, editovatelná cesta s historií, obnovit, Full/Brief, hlavička se šipkou řazení, ikony, střídání řádků, stavový řádek s ikonou, F-klávesy jako odznaky. Help → Keyboard ukazuje přehled kláves.
+- Nalezeno testy a opraveno: Classic (light) má plnou tmavou barvu výběru, takže text pod kurzorem byl nečitelný (1,47:1). Solarized Dark měl text na panelu 4,11:1.
+
+**Ověření**
+- 7 nových testů. Témata: všech 15 se rozliší v každém deklarovaném režimu a splní kontrast; světlý režim má 8+ témat. Ikony: všechny Lucide ikony leží v rámečku 24 jednotek, oblouky končí přesně v koncovém bodě, triangulace složky dává n−2 trojúhelníků. Druhy souborů. Přepínání tmavý/světlý/téma v GUI. Glyfy češtiny v Inter, Inter SemiBold i Hack (FC-ARC-06).
+- GUI testy 20× bez chyby. `gui-smoke.sh` 6/6 PASS (release). Nečinnost: 0 tiků CPU za 5 s (soft i gl).
+- Kontroly: fmt PASS, clippy -D warnings PASS, testy debug i release **141 passed / 0 failed / 4 ignored**, layers PASS, verify-vendor PASS.
+- Snímky: `docs/screenshots/fc04-gl.png` (tmavé, GL), `fc04-light.png` (světlé, CPU), `fc04-soft-nord.png` (Craft Nord, CPU).
+
+**Omezení**
+- Volba tématu a režimu se zatím neukládá (nastavení FC.06). Záložky jsou v menu jen jako „Home“.
+- Titulek okna kreslí správce oken (mockup ukazuje dekoraci systému).

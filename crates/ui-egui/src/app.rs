@@ -4,10 +4,35 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
-use egui::{Align, Color32, Key, Modifiers, RichText, Sense, Ui};
+use egui::{Align, Key, Modifiers, RichText, Sense, Ui};
 use filecraft_engine::Engine;
 use filecraft_model::{CommandEnvelope, Entry, EntryKind, FcError, Location, RawPath, ResponseEnvelope, put_raw_field};
 use serde_json::{Map, Value, json};
+
+use crate::icons;
+use crate::theme::{self, ModePref, Palette, ThemeInfo};
+
+/// The key reference shown by Help → Keyboard.
+pub const KEYS: &[(&str, &str)] = &[
+    ("Arrows, PgUp/PgDn, Home/End", "move the cursor"),
+    ("Enter / Backspace", "open / go up"),
+    ("Alt+Left / Alt+Right", "back / forward"),
+    ("Tab", "other panel"),
+    ("Insert, Space, right click", "select"),
+    ("+  -  Num *", "select all / none / invert"),
+    ("letters", "quick search (Esc ends)"),
+    ("Ctrl+T / Ctrl+W / Ctrl+Tab", "new / close / next tab"),
+    ("Ctrl+U", "swap panels"),
+    ("Ctrl+R / Ctrl+H", "refresh / hidden files"),
+    ("Ctrl+F1 / Ctrl+F2", "Brief / Full"),
+    ("Ctrl+F3 … Ctrl+F6", "sort by name, extension, date, size"),
+    ("F3", "view"),
+    ("F5 / F6 / Shift+F6", "copy / move / rename"),
+    ("F7", "new directory"),
+    ("F8 / Shift+F8", "trash / delete permanently"),
+    ("1-9, A", "collision dialog: option, apply to all"),
+    ("F10", "quit"),
+];
 
 /// Largest file the M1 viewer loads (the streaming viewer comes in FC.07).
 pub const VIEWER_LIMIT: u64 = 16 << 20;
@@ -55,6 +80,16 @@ pub struct App {
     answered: Option<(u64, u64)>,
     pub quit_requested: bool,
     scroll_to_cursor: bool,
+    /// Theme by id, mode, and the palette resolved from them (D-24).
+    theme_id: String,
+    mode: ModePref,
+    palette: Palette,
+    themes: Vec<ThemeInfo>,
+    applied: Option<(String, bool)>,
+    fonts_installed: bool,
+    /// Text of a path box while it is being edited.
+    path_edit: [Option<String>; 2],
+    show_keys: bool,
 }
 
 fn side_name(i: usize) -> &'static str {
@@ -120,6 +155,14 @@ impl App {
             answered: None,
             quit_requested: false,
             scroll_to_cursor: true,
+            theme_id: "filecraft".into(),
+            mode: ModePref::System,
+            palette: theme::base_palette(true),
+            themes: theme::themes(),
+            applied: None,
+            fonts_installed: false,
+            path_edit: [None, None],
+            show_keys: false,
         }
     }
 
@@ -422,6 +465,16 @@ impl App {
             }
             return;
         }
+        if self.show_keys {
+            return;
+        }
+        if self.dialog.is_none() && self.path_edit.iter().any(Option::is_some) {
+            if Self::key(ctx, Modifiers::NONE, Key::Escape) {
+                self.path_edit = [None, None];
+                ctx.memory_mut(|m| m.stop_text_input());
+            }
+            return;
+        }
         if self.dialog.is_some() {
             if Self::key(ctx, Modifiers::NONE, Key::Escape) {
                 self.dialog = None;
@@ -588,162 +641,528 @@ impl App {
         }
     }
 
+    // --- look ----------------------------------------------------------------------------
+
+    /// Resolves the palette for the chosen theme and mode, and applies it when it changes.
+    fn update_look(&mut self, ctx: &egui::Context) {
+        if !self.fonts_installed {
+            theme::install_fonts(ctx);
+            self.fonts_installed = true;
+        }
+        let dark = match self.mode {
+            ModePref::Dark => true,
+            ModePref::Light => false,
+            ModePref::System => ctx.system_theme().is_none_or(|t| t == egui::Theme::Dark),
+        };
+        let key = (self.theme_id.clone(), dark);
+        if self.applied.as_ref() == Some(&key) {
+            return;
+        }
+        let base = theme::base_palette(dark);
+        self.palette = self.themes.iter().find(|t| t.id == self.theme_id).and_then(|t| t.palette(dark, &base)).unwrap_or(base);
+        theme::apply(ctx, &self.palette);
+        self.applied = Some(key);
+    }
+
+    pub fn set_theme(&mut self, id: &str) {
+        self.theme_id = id.to_owned();
+    }
+
+    pub fn set_mode(&mut self, mode: ModePref) {
+        self.mode = mode;
+    }
+
+    pub fn palette(&self) -> &Palette {
+        &self.palette
+    }
+
     // --- drawing -------------------------------------------------------------------------
 
     /// One frame. The host calls it from `egui::Context::run_ui`.
     pub fn ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        self.update_look(&ctx);
         self.handle_keys(&ctx);
-        egui::Panel::bottom("fc-keys").show(ui, |ui| self.key_bar(ui));
-        egui::Panel::bottom("fc-status").show(ui, |ui| self.status_line(ui));
+        let p = self.palette;
+        let chrome = egui::Frame::new().fill(p.chrome).inner_margin(egui::Margin::symmetric(10, 6));
+        egui::Panel::top("fc-menu").frame(chrome).show_separator_line(false).show(ui, |ui| self.menu_bar(ui));
+        egui::Panel::bottom("fc-keys")
+            .frame(chrome.inner_margin(egui::Margin::symmetric(12, 8)))
+            .show_separator_line(false)
+            .show(ui, |ui| self.key_bar(ui));
+        egui::Panel::bottom("fc-status")
+            .frame(chrome.stroke(egui::Stroke::new(1.0, p.border)))
+            .show_separator_line(false)
+            .show(ui, |ui| self.status_line(ui));
         if !self.operations.is_empty() {
-            egui::Panel::bottom("fc-ops").show(ui, |ui| self.operations_strip(ui));
+            egui::Panel::bottom("fc-ops").frame(chrome).show_separator_line(false).show(ui, |ui| self.operations_strip(ui));
         }
-        let width = ui.available_width();
-        ui.horizontal_top(|ui| {
-            for side in 0..2 {
-                ui.allocate_ui_with_layout(egui::vec2(width / 2.0 - 4.0, ui.available_height()), egui::Layout::top_down(Align::Min), |ui| {
-                    ui.set_width(width / 2.0 - 4.0);
-                    ui.set_min_height(ui.available_height());
-                    ui.push_id(side, |ui| self.panel(ui, side));
-                });
-            }
+        egui::Frame::new().fill(p.background).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            let gap = 12.0;
+            let width = ((ui.available_width() - gap) / 2.0).floor();
+            let height = ui.available_height();
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for side in 0..2 {
+                    ui.allocate_ui_with_layout(egui::vec2(width, height), egui::Layout::top_down(Align::Min), |ui| {
+                        ui.set_width(width);
+                        ui.set_min_height(height);
+                        ui.push_id(side, |ui| self.panel(ui, side));
+                    });
+                }
+            });
         });
         self.scroll_to_cursor = false;
         self.dialogs(&ctx);
         self.collision_dialog(&ctx);
         self.viewer_window(&ctx);
+        self.keys_help(&ctx);
+    }
+
+    fn menu_bar(&mut self, ui: &mut Ui) {
+        let mut act: Option<&str> = None;
+        egui::MenuBar::new().ui(ui, |ui| {
+            let mut item = |ui: &mut Ui, label: &str, keys: &str, id: &'static str| {
+                if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
+                    act = Some(id);
+                }
+            };
+            ui.menu_button("File", |ui| {
+                item(ui, "New tab", "Ctrl+T", "tab_new");
+                item(ui, "Close tab", "Ctrl+W", "tab_close");
+                ui.separator();
+                item(ui, "View", "F3", "view");
+                item(ui, "Copy…", "F5", "copy");
+                item(ui, "Move…", "F6", "move");
+                item(ui, "Rename…", "Shift+F6", "rename");
+                item(ui, "New directory…", "F7", "mkdir");
+                item(ui, "Move to trash…", "F8", "trash");
+                item(ui, "Delete permanently…", "Shift+F8", "delete");
+                ui.separator();
+                item(ui, "Quit", "F10", "quit");
+            });
+            ui.menu_button("Edit", |ui| {
+                item(ui, "Select all", "+", "sel_all");
+                item(ui, "Select none", "-", "sel_none");
+                item(ui, "Invert selection", "Num *", "sel_invert");
+            });
+            ui.menu_button("View", |ui| {
+                item(ui, "Brief", "Ctrl+F1", "brief");
+                item(ui, "Full", "Ctrl+F2", "full");
+                item(ui, "Show hidden files", "Ctrl+H", "hidden");
+                ui.separator();
+                item(ui, "Sort by name", "Ctrl+F3", "sort_name");
+                item(ui, "Sort by extension", "Ctrl+F4", "sort_ext");
+                item(ui, "Sort by date", "Ctrl+F5", "sort_date");
+                item(ui, "Sort by size", "Ctrl+F6", "sort_size");
+                ui.separator();
+                ui.menu_button("Appearance", |ui| {
+                    for (mode, label) in [(ModePref::System, "Follow system"), (ModePref::Dark, "Dark"), (ModePref::Light, "Light")] {
+                        if ui.radio(self.mode == mode, label).clicked() {
+                            self.mode = mode;
+                        }
+                    }
+                });
+                ui.menu_button("Theme", |ui| {
+                    let dark = self.palette.dark;
+                    for t in &self.themes {
+                        let label = if t.has(dark) { t.name.clone() } else { format!("{} ({} only)", t.name, if dark { "light" } else { "dark" }) };
+                        if ui.add_enabled(t.has(dark), egui::Button::selectable(t.id == self.theme_id, label)).clicked() {
+                            self.theme_id = t.id.clone();
+                        }
+                    }
+                });
+            });
+            ui.menu_button("Go", |ui| {
+                item(ui, "Back", "Alt+Left", "back");
+                item(ui, "Forward", "Alt+Right", "forward");
+                item(ui, "Up", "Backspace", "up");
+                item(ui, "Home", "", "home");
+                item(ui, "Refresh", "Ctrl+R", "refresh");
+                ui.separator();
+                item(ui, "Other panel", "Tab", "other");
+                item(ui, "Swap panels", "Ctrl+U", "swap");
+            });
+            ui.menu_button("Bookmarks", |ui| {
+                item(ui, "Home", "", "home");
+                ui.add_enabled(false, egui::Button::new("Saved bookmarks arrive with settings (FC.06)"));
+            });
+            ui.menu_button("Tools", |ui| {
+                item(ui, "Swap panels", "Ctrl+U", "swap");
+                item(ui, "Recover interrupted operations", "", "recover");
+            });
+            ui.menu_button("Help", |ui| {
+                item(ui, "Keyboard", "", "keys");
+                ui.label(format!("FileCraft {}", env!("CARGO_PKG_VERSION")));
+            });
+        });
+        if let Some(a) = act {
+            self.menu_action(a);
+        }
+    }
+
+    fn menu_action(&mut self, a: &str) {
+        let side = self.active();
+        let t = target(side);
+        match a {
+            "tab_new" => {
+                let mut p = json!({"target": t});
+                if let Some(l) = self.tab(side).location.as_ref().map(Location::to_json) {
+                    p["location"] = l;
+                }
+                self.run("tab.open", p);
+            }
+            "tab_close" if self.engine.session().panels[side].tabs.len() > 1 => {
+                let index = self.engine.session().panels[side].active_tab;
+                self.run("tab.close", json!({"target": t, "index": index}));
+            }
+            "view" => self.open_viewer(),
+            "copy" => self.start_transfer(false),
+            "move" => self.start_transfer(true),
+            "rename" => self.start_rename(),
+            "mkdir" => self.dialog = Some(Dialog::Mkdir { name: String::new() }),
+            "trash" => self.start_remove(false),
+            "delete" => self.start_remove(true),
+            "quit" => self.quit_requested = true,
+            "sel_all" => self.run("selection.all", json!({"target": t})),
+            "sel_none" => self.run("selection.clear", json!({"target": t})),
+            "sel_invert" => self.run("selection.invert", json!({"target": t})),
+            "brief" => self.view_mode[side] = ViewMode::Brief,
+            "full" => self.view_mode[side] = ViewMode::Full,
+            "hidden" => {
+                let show = !self.tab(side).show_hidden;
+                self.run("view.hidden_set", json!({"target": t, "show": show}));
+            }
+            "sort_name" => self.sort_by("name"),
+            "sort_ext" => self.sort_by("extension"),
+            "sort_date" => self.sort_by("modified"),
+            "sort_size" => self.sort_by("size"),
+            "back" => self.run("nav.back", json!({"target": t})),
+            "forward" => self.run("nav.forward", json!({"target": t})),
+            "up" => self.run("nav.parent", json!({"target": t})),
+            "refresh" => self.run("nav.refresh", json!({"target": t})),
+            "home" => {
+                if let Some(h) = std::env::var_os("HOME") {
+                    let loc = Location::Local(filecraft_platform::path_to_raw(Path::new(&h)));
+                    self.run("nav.goto", json!({"target": t, "location": loc.to_json()}));
+                }
+            }
+            "other" => self.focus(1 - side),
+            "swap" => {
+                self.run("panel.swap", json!({}));
+                self.view_mode.swap(0, 1);
+            }
+            "recover" => {
+                let r = self.cmd_raw("operation.recover", json!({}));
+                match r {
+                    Ok(v) => self.status = Some(format!("{} journal(s) recovered", v["reports"].as_array().map_or(0, Vec::len))),
+                    Err(e) => self.status = Some(e.message),
+                }
+            }
+            "keys" => self.show_keys = true,
+            _ => {}
+        }
+        self.scroll_to_cursor = true;
     }
 
     fn key_bar(&mut self, ui: &mut Ui) {
+        let p = self.palette;
+        let mut clicked = None;
         ui.horizontal(|ui| {
-            let keys: [(&str, &str); 7] =
-                [("F3", "View"), ("F5", "Copy"), ("F6", "Move"), ("F7", "MkDir"), ("F8", "Trash"), ("Shift+F8", "Delete"), ("F10", "Quit")];
-            for (k, label) in keys {
-                if ui.button(format!("{k} {label}")).clicked() {
-                    match k {
-                        "F3" => self.open_viewer(),
-                        "F5" => self.start_transfer(false),
-                        "F6" => self.start_transfer(true),
-                        "F7" => self.dialog = Some(Dialog::Mkdir { name: String::new() }),
-                        "F8" => self.start_remove(false),
-                        "Shift+F8" => self.start_remove(true),
-                        _ => self.quit_requested = true,
-                    }
+            ui.spacing_mut().item_spacing.x = 10.0;
+            for (k, label) in
+                [("F3", "View"), ("F5", "Copy"), ("F6", "Move"), ("F7", "MkDir"), ("F8", "Trash"), ("Shift+F8", "Delete"), ("F10", "Quit")]
+            {
+                let font = egui::TextStyle::Button.resolve(ui.style());
+                let key_font = theme::strong_font(13.0);
+                let kw = ui.painter().layout_no_wrap(k.to_owned(), key_font.clone(), p.text).size().x + 14.0;
+                let lw = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), p.text).size().x;
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(kw + lw + 22.0, 32.0), Sense::click());
+                let fill = if resp.hovered() { p.hover } else { p.panel };
+                ui.painter().rect(rect, 8.0, fill, egui::Stroke::new(1.0, p.border), egui::StrokeKind::Inside);
+                let badge = egui::Rect::from_min_size(rect.min + egui::vec2(6.0, 5.0), egui::vec2(kw, 22.0));
+                ui.painter().rect(badge, 5.0, p.accent_soft, egui::Stroke::new(1.0, p.accent_border), egui::StrokeKind::Inside);
+                ui.painter().text(badge.center(), egui::Align2::CENTER_CENTER, k, key_font, p.text);
+                ui.painter().text(egui::pos2(badge.right() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, label, font, p.text);
+                if resp.clicked() {
+                    clicked = Some(k);
                 }
             }
         });
+        match clicked {
+            Some("F3") => self.open_viewer(),
+            Some("F5") => self.start_transfer(false),
+            Some("F6") => self.start_transfer(true),
+            Some("F7") => self.dialog = Some(Dialog::Mkdir { name: String::new() }),
+            Some("F8") => self.start_remove(false),
+            Some("Shift+F8") => self.start_remove(true),
+            Some(_) => self.quit_requested = true,
+            None => {}
+        }
     }
 
     fn status_line(&mut self, ui: &mut Ui) {
+        let p = self.palette;
         ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), Sense::hover());
+            icons::paint(ui.painter(), "info", r, p.muted);
+            ui.add_space(6.0);
             let tab = self.tab(self.active());
             let total = tab.view().len();
             let sel = tab.selection.len();
             let bytes: u64 = tab.entries.iter().filter(|e| tab.selection.contains(&e.name)).filter_map(|e| e.size.known()).sum();
-            ui.label(format!("{sel} / {total} selected, {} B", format_size(bytes)));
+            ui.label(RichText::new(format!("{sel} / {total} selected, {} B", format_size(bytes))).color(p.muted));
             if let Some(q) = &self.quick {
                 ui.separator();
-                ui.label(RichText::new(format!("Search: {q}_")).strong());
+                let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
+                icons::paint(ui.painter(), "search", r, p.accent);
+                ui.label(RichText::new(format!("{q}_")).strong());
             }
             if let Some(s) = &self.status {
                 ui.separator();
-                ui.label(RichText::new(s).color(ui.visuals().warn_fg_color));
+                ui.label(RichText::new(s).color(p.warn));
             }
         });
     }
 
-    fn panel(&mut self, ui: &mut Ui, side: usize) {
-        let active = self.active() == side;
-        let session = self.engine.session();
-        let panel = &session.panels[side];
-        // Tabs.
-        let mut clicked_tab = None;
-        if panel.tabs.len() > 1 {
-            ui.horizontal(|ui| {
-                for (i, tab) in panel.tabs.iter().enumerate() {
-                    let name = tab.location.as_ref().map(|l| {
-                        let d = l.display();
-                        d.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_owned()
-                    });
-                    if ui.selectable_label(i == panel.active_tab, name.unwrap_or_else(|| "…".into())).clicked() {
-                        clicked_tab = Some(i);
-                    }
-                }
-            });
+    /// A square icon button; disabled ones are drawn faint and do not react.
+    fn icon_button(&self, ui: &mut Ui, icon: &str, mirrored: bool, enabled: bool, tip: &str) -> bool {
+        let p = self.palette;
+        let (rect, resp) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), if enabled { Sense::click() } else { Sense::hover() });
+        if enabled && resp.hovered() {
+            ui.painter().rect_filled(rect, 6.0, p.hover);
         }
-        let tab = &panel.tabs[panel.active_tab];
-        let path = tab.location.as_ref().map(Location::display).unwrap_or_default();
-        let loading = tab.pending.is_some();
-        let header = RichText::new(format!("{path}{}", if loading { "  (reading…)" } else { "" })).monospace();
-        let header = if active { header.strong().color(ui.visuals().selection.stroke.color) } else { header };
-        let header_resp = ui.add(egui::Label::new(header).truncate().sense(Sense::click()));
+        let color = if enabled { p.text } else { p.faint.gamma_multiply(0.6) };
+        let r = egui::Rect::from_center_size(rect.center(), egui::vec2(20.0, 20.0));
+        if mirrored {
+            icons::paint_mirrored(ui.painter(), icon, r, color);
+        } else {
+            icons::paint(ui.painter(), icon, r, color);
+        }
+        enabled && resp.on_hover_text(tip).clicked()
+    }
+
+    fn panel(&mut self, ui: &mut Ui, side: usize) {
+        let p = self.palette;
+        let active = self.active() == side;
+        let border = if active { p.accent_border } else { p.border };
+        egui::Frame::new().fill(p.panel).corner_radius(10).stroke(egui::Stroke::new(1.0, border)).inner_margin(egui::Margin::same(8)).show(
+            ui,
+            |ui| {
+                ui.set_min_size(ui.available_size());
+                self.panel_inner(ui, side, active);
+            },
+        );
+    }
+
+    fn panel_inner(&mut self, ui: &mut Ui, side: usize, active: bool) {
+        let p = self.palette;
+        let t = target(side);
+        let mut nav: Option<(&str, Value)> = None;
+        let mut focus = false;
+        // Toolbar: back, forward, up, path, refresh, view mode.
+        let (can_back, can_fwd, history, path) = {
+            let tab = self.tab(side);
+            let path = tab.location.as_ref().map(Location::display).unwrap_or_default();
+            (
+                tab.history_index > 0,
+                tab.history_index + 1 < tab.history.len(),
+                tab.history.iter().rev().map(Location::display).collect::<Vec<_>>(),
+                path,
+            )
+        };
+        let loading = self.tab(side).pending.is_some();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            if self.icon_button(ui, "arrow-left", false, can_back, "Back (Alt+Left)") {
+                nav = Some(("nav.back", json!({"target": t})));
+            }
+            if self.icon_button(ui, "arrow-left", true, can_fwd, "Forward (Alt+Right)") {
+                nav = Some(("nav.forward", json!({"target": t})));
+            }
+            if self.icon_button(ui, "arrow-up", false, true, "Up (Backspace)") {
+                nav = Some(("nav.parent", json!({"target": t})));
+            }
+            ui.add_space(4.0);
+            let right = 2.0 * 36.0;
+            let box_w = (ui.available_width() - right).max(80.0);
+            egui::Frame::new()
+                .fill(p.sunken)
+                .corner_radius(8)
+                .stroke(egui::Stroke::new(1.0, p.border))
+                .inner_margin(egui::Margin::symmetric(8, 4))
+                .show(ui, |ui| {
+                    ui.set_width(box_w - 18.0);
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 22.0), Sense::hover());
+                        icons::paint(ui.painter(), "folder", r, p.muted);
+                        let mut text = self.path_edit[side].clone().unwrap_or_else(|| path.clone());
+                        let edit_w = ui.available_width() - 28.0;
+                        let resp = ui.add(
+                            egui::TextEdit::singleline(&mut text)
+                                .frame(egui::Frame::NONE)
+                                .desired_width(edit_w)
+                                .font(egui::TextStyle::Body)
+                                .text_color(p.text),
+                        );
+                        if resp.gained_focus() || resp.has_focus() {
+                            self.path_edit[side] = Some(text.clone());
+                            focus = true;
+                        }
+                        if resp.lost_focus() {
+                            if ui.input(|i| i.key_pressed(Key::Enter)) {
+                                let loc = Location::Local(filecraft_platform::path_to_raw(Path::new(text.trim())));
+                                nav = Some(("nav.goto", json!({"target": target(side), "location": loc.to_json()})));
+                            }
+                            self.path_edit[side] = None;
+                        }
+                        let (r, chev) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), Sense::click());
+                        icons::paint(ui.painter(), "chevron-down", r.shrink(2.0), if chev.hovered() { p.text } else { p.muted });
+                        egui::Popup::menu(&chev).show(|ui| {
+                            if history.is_empty() {
+                                ui.label(RichText::new("No history yet").color(p.faint));
+                            }
+                            for h in history.iter().take(20) {
+                                if ui.button(h).clicked() {
+                                    let loc = Location::Local(filecraft_platform::path_to_raw(Path::new(h)));
+                                    nav = Some(("nav.goto", json!({"target": target(side), "location": loc.to_json()})));
+                                }
+                            }
+                        });
+                    });
+                });
+            if self.icon_button(ui, "refresh-cw", false, !loading, "Refresh (Ctrl+R)") {
+                nav = Some(("nav.refresh", json!({"target": t})));
+            }
+            let brief = self.view_mode[side] == ViewMode::Brief;
+            if self.icon_button(ui, if brief { "layout-grid" } else { "list" }, false, true, "Full / Brief (Ctrl+F1, Ctrl+F2)") {
+                self.view_mode[side] = if brief { ViewMode::Full } else { ViewMode::Brief };
+                focus = true;
+            }
+        });
+        // Tabs, only when there is more than one.
+        let mut clicked_tab = None;
+        {
+            let panel = &self.engine.session().panels[side];
+            if panel.tabs.len() > 1 {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    for (i, tab) in panel.tabs.iter().enumerate() {
+                        let name = tab.location.as_ref().map(|l| {
+                            let d = l.display();
+                            d.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_owned()
+                        });
+                        if ui.add(egui::Button::selectable(i == panel.active_tab, name.unwrap_or_else(|| "…".into()))).clicked() {
+                            clicked_tab = Some(i);
+                        }
+                    }
+                });
+            }
+        }
+        ui.add_space(6.0);
+        let tab = {
+            let panel = &self.engine.session().panels[side];
+            &panel.tabs[panel.active_tab]
+        };
         let view = tab.view();
         let cursor = tab.cursor.clone();
         let selection = tab.selection.clone();
         let sort = tab.sort;
         let mode = self.view_mode[side];
-        let row_h = ui.text_style_height(&egui::TextStyle::Body) + 2.0;
+        let row_h = 30.0;
+        let icon_w = 22.0;
         let mut clicked: Option<(RawPath, bool, bool)> = None; // name, double, toggle
         let mut sort_click: Option<&str> = None;
         let scroll = self.scroll_to_cursor && active;
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let marked = p.warn;
+        let row_color = |is_sel: bool, is_cursor: bool| {
+            if is_sel {
+                marked
+            } else if is_cursor && active {
+                p.selected_text
+            } else {
+                p.muted
+            }
+        };
+        let paint_cursor = |ui: &Ui, rect: egui::Rect| {
+            if active {
+                ui.painter().rect(rect, 8.0, p.selected, egui::Stroke::new(1.0, p.accent_border), egui::StrokeKind::Inside);
+            } else {
+                ui.painter().rect_stroke(rect, 8.0, egui::Stroke::new(1.0, p.border), egui::StrokeKind::Inside);
+            }
+        };
         if mode == ViewMode::Full {
             let w = ui.available_width();
-            let cols = [w - 300.0_f32.min(w * 0.6), 60.0, 100.0, 140.0];
-            // Header painted at the same x positions as the rows; a click sorts by that column.
+            let cols = [w - (70.0 + 110.0 + 150.0), 70.0, 110.0, 150.0];
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, row_h), Sense::click());
-            let font = egui::TextStyle::Body.resolve(ui.style());
+            let hfont = theme::strong_font(14.0);
             let mut x = rect.left();
             for (i, (label, key)) in [("Name", "name"), ("Ext", "extension"), ("Size", "size"), ("Date (UTC)", "modified")].into_iter().enumerate() {
-                let mark = if sort.key.as_str() == key { if sort.descending { " v" } else { " ^" } } else { "" };
-                let (anchor, pos) = if i == 2 {
-                    (egui::Align2::RIGHT_CENTER, x + cols[2] - 6.0)
-                } else {
-                    (egui::Align2::LEFT_CENTER, x + if i == 3 { 4.0 } else { 2.0 })
+                let (anchor, pos) = match i {
+                    0 => (egui::Align2::LEFT_CENTER, x + 14.0),
+                    2 => (egui::Align2::RIGHT_CENTER, x + cols[2] - 12.0),
+                    _ => (egui::Align2::LEFT_CENTER, x + 4.0),
                 };
-                ui.painter().text(egui::pos2(pos, rect.center().y), anchor, format!("{label}{mark}"), font.clone(), ui.visuals().strong_text_color());
-                if resp.clicked() && resp.interact_pointer_pos().is_some_and(|p| p.x >= x && p.x < x + cols[i]) {
+                let g = ui.painter().layout_no_wrap(label.to_owned(), hfont.clone(), p.muted);
+                let tw = g.size().x;
+                let text_rect = anchor.anchor_size(egui::pos2(pos, rect.center().y), g.size());
+                ui.painter().galley(text_rect.min, g, p.muted);
+                if sort.key.as_str() == key {
+                    let r = egui::Rect::from_center_size(egui::pos2(text_rect.right() + 10.0, rect.center().y), egui::vec2(14.0, 14.0));
+                    icons::paint(ui.painter(), if sort.descending { "arrow-down" } else { "arrow-up" }, r, p.muted);
+                }
+                let _ = tw;
+                if resp.clicked() && resp.interact_pointer_pos().is_some_and(|q| q.x >= x && q.x < x + cols[i]) {
                     sort_click = Some(key);
                 }
                 x += cols[i];
             }
-            ui.separator();
+            let y = rect.bottom() + 2.0;
+            ui.painter().line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], egui::Stroke::new(1.0, p.divider));
+            ui.add_space(6.0);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, view.len(), |ui, range| {
-                for e in &view[range] {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let first = range.start;
+                for (k, e) in view[range].iter().enumerate() {
                     let name = e.name.display_lossy();
                     let (stem, ext) = split_ext(&name, e.kind);
                     let is_cursor = cursor.as_ref() == Some(&e.name);
                     let is_sel = selection.contains(&e.name);
                     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), Sense::click());
+                    if (first + k) % 2 == 1 {
+                        ui.painter().rect_filled(rect, 6.0, p.row_alt);
+                    }
+                    if resp.hovered() && !is_cursor {
+                        ui.painter().rect_filled(rect, 6.0, p.hover);
+                    }
                     if is_cursor {
-                        let fill = if active { ui.visuals().selection.bg_fill } else { ui.visuals().faint_bg_color };
-                        ui.painter().rect_filled(rect, 2.0, fill);
+                        paint_cursor(ui, rect);
                         if scroll {
                             ui.scroll_to_rect(rect, None);
                         }
                     }
-                    let color = if is_sel {
-                        Color32::from_rgb(230, 70, 70)
-                    } else if is_cursor && active {
-                        ui.visuals().strong_text_color()
-                    } else {
-                        ui.visuals().text_color()
-                    };
-                    let font = egui::TextStyle::Body.resolve(ui.style());
-                    let p = ui.painter_at(rect);
+                    let color = row_color(is_sel, is_cursor);
+                    let painter = ui.painter_at(rect);
                     let y = rect.center().y;
+                    let kind = icons::file_kind(&name, e.kind == EntryKind::Dir);
+                    let ir = egui::Rect::from_center_size(egui::pos2(rect.left() + 14.0 + icon_w / 2.0, y), egui::vec2(icon_w, icon_w));
+                    icons::paint_file(&painter, kind, ir, p.dark, p.faint);
                     let shown = if e.kind == EntryKind::Dir { format!("[{stem}]") } else { stem.to_owned() };
-                    p.text(egui::pos2(rect.left() + 2.0, y), egui::Align2::LEFT_CENTER, shown, font.clone(), color);
+                    let name_rect =
+                        egui::Rect::from_min_max(egui::pos2(ir.right() + 10.0, rect.top()), egui::pos2(rect.left() + cols[0] - 6.0, rect.bottom()));
+                    painter.with_clip_rect(name_rect).text(egui::pos2(name_rect.left(), y), egui::Align2::LEFT_CENTER, shown, font.clone(), color);
                     let mut x = rect.left() + cols[0];
-                    p.text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, ext, font.clone(), color);
+                    painter.text(egui::pos2(x + 4.0, y), egui::Align2::LEFT_CENTER, ext, font.clone(), color);
                     x += cols[1] + cols[2];
                     let size = match e.kind {
                         EntryKind::Dir => "<DIR>".to_owned(),
                         _ => e.size.known().map(format_size).unwrap_or_default(),
                     };
-                    p.text(egui::pos2(x - 6.0, y), egui::Align2::RIGHT_CENTER, size, font.clone(), color);
+                    painter.text(egui::pos2(x - 12.0, y), egui::Align2::RIGHT_CENTER, size, font.clone(), color);
                     let date = e.modified_ns.known().map(format_time).unwrap_or_default();
-                    p.text(egui::pos2(x + 4.0, y), egui::Align2::LEFT_CENTER, date, font, color);
+                    painter.text(egui::pos2(x + 4.0, y), egui::Align2::LEFT_CENTER, date, font.clone(), color);
                     if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
                         let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
                         clicked = Some((e.name.clone(), resp.double_clicked(), toggle));
@@ -752,26 +1171,44 @@ impl App {
             });
         } else {
             // Brief: names in columns, column-major, like TC.
-            let col_w = 180.0;
+            let col_w = 220.0;
             let rows = ((ui.available_height() / row_h).floor() as usize).max(1);
             let cols = view.len().div_ceil(rows);
             egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
                 ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 0.0);
                     for c in 0..cols {
                         ui.vertical(|ui| {
                             ui.set_width(col_w);
                             for e in view.iter().skip(c * rows).take(rows) {
                                 let is_cursor = cursor.as_ref() == Some(&e.name);
+                                let is_sel = selection.contains(&e.name);
                                 let name = e.name.display_lossy();
+                                let (rect, resp) = ui.allocate_exact_size(egui::vec2(col_w, row_h), Sense::click());
+                                if resp.hovered() && !is_cursor {
+                                    ui.painter().rect_filled(rect, 6.0, p.hover);
+                                }
+                                if is_cursor {
+                                    paint_cursor(ui, rect);
+                                    if scroll {
+                                        resp.scroll_to_me(Some(Align::Center));
+                                    }
+                                }
+                                let painter = ui.painter_at(rect);
+                                let kind = icons::file_kind(&name, e.kind == EntryKind::Dir);
+                                let ir = egui::Rect::from_center_size(
+                                    egui::pos2(rect.left() + 8.0 + icon_w / 2.0, rect.center().y),
+                                    egui::vec2(icon_w, icon_w),
+                                );
+                                icons::paint_file(&painter, kind, ir, p.dark, p.faint);
                                 let shown = if e.kind == EntryKind::Dir { format!("[{name}]") } else { name };
-                                let mut text = RichText::new(shown);
-                                if selection.contains(&e.name) {
-                                    text = text.color(Color32::from_rgb(230, 70, 70));
-                                }
-                                let resp = ui.add_sized([col_w, row_h], egui::Button::selectable(is_cursor && active, text).frame(is_cursor));
-                                if is_cursor && scroll {
-                                    resp.scroll_to_me(Some(Align::Center));
-                                }
+                                painter.text(
+                                    egui::pos2(ir.right() + 8.0, rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    shown,
+                                    font.clone(),
+                                    row_color(is_sel, is_cursor),
+                                );
                                 if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
                                     let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
                                     clicked = Some((e.name.clone(), resp.double_clicked(), toggle));
@@ -783,8 +1220,12 @@ impl App {
             });
         }
         // Apply clicks after drawing (the session is borrowed while drawing).
-        if header_resp.clicked() || clicked.is_some() || sort_click.is_some() || clicked_tab.is_some() {
+        if focus || nav.is_some() || clicked.is_some() || sort_click.is_some() || clicked_tab.is_some() {
             self.focus(side);
+        }
+        if let Some((c, params)) = nav {
+            self.run(c, params);
+            self.scroll_to_cursor = true;
         }
         if let Some(i) = clicked_tab {
             self.run("tab.activate", json!({"target": target(side), "index": i}));
@@ -799,6 +1240,29 @@ impl App {
             } else if double {
                 self.enter();
             }
+        }
+    }
+
+    fn keys_help(&mut self, ctx: &egui::Context) {
+        if !self.show_keys {
+            return;
+        }
+        let mut close = false;
+        egui::Modal::new(egui::Id::unique("fc-keys-help")).show(ctx, |ui| {
+            ui.heading("Keyboard");
+            egui::Grid::new("keys").num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
+                for (k, what) in KEYS {
+                    ui.label(RichText::new(*k).font(theme::strong_font(13.5)));
+                    ui.label(*what);
+                    ui.end_row();
+                }
+            });
+            if ui.button("Close (Esc)").clicked() {
+                close = true;
+            }
+        });
+        if close || ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.show_keys = false;
         }
     }
 

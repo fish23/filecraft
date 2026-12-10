@@ -8,3 +8,6 @@ pub mod host;
 
 pub use app::{App, Dialog, ViewMode};
 pub use host::{HostOptions, HostReport, Renderer, run};
+pub use theme::ModePref;
+pub mod icons;
+pub mod theme;

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use egui::{Event, Key, Modifiers, RawInput};
+use egui::{Color32, Event, Key, Modifiers, RawInput};
 use filecraft_engine::{Context, Engine};
 use filecraft_testkit::TempDir;
 use filecraft_ui_egui::{App, Dialog, ViewMode};
@@ -318,4 +318,44 @@ fn formatting_helpers() {
     assert_eq!(filecraft_ui_egui::app::format_time(0), "1970-01-01 00:00");
     assert_eq!(filecraft_ui_egui::app::format_time(1_765_324_800_000_000_000), "2025-12-10 00:00");
     assert_eq!(filecraft_ui_egui::app::format_time(-1_000_000_000), "1969-12-31 23:59");
+}
+
+#[test]
+fn appearance_switches_between_dark_and_light_and_themes_apply() {
+    let mut g = Gui::new();
+    g.app.set_mode(filecraft_ui_egui::ModePref::Dark);
+    g.frame(Vec::new());
+    assert!(g.ctx.global_style().visuals.dark_mode);
+    let dark_panel = g.app.palette().panel;
+    g.app.set_mode(filecraft_ui_egui::ModePref::Light);
+    g.frame(Vec::new());
+    assert!(!g.ctx.global_style().visuals.dark_mode, "light mode reaches egui's widgets");
+    assert_ne!(g.app.palette().panel, dark_panel);
+    g.app.set_theme("craft.adwaita");
+    g.frame(Vec::new());
+    assert_eq!(g.app.palette().panel, Color32::WHITE, "Adwaita light panel");
+    g.app.set_theme("craft.nord");
+    g.frame(Vec::new());
+    assert!(!g.app.palette().dark, "a dark-only theme in light mode falls back to FileCraft's light palette");
+    g.key(Key::ArrowDown);
+    assert_eq!(g.cursor(), "alpha.txt", "keys still work after restyling");
+}
+
+#[test]
+fn inter_and_hack_cover_czech_and_the_ui_symbols() {
+    // FC-ARC-06: the bundled faces cover Czech and every character the UI draws.
+    let mut g = Gui::new();
+    g.frame(Vec::new());
+    let czech = "Příliš žluťoučký kůň úpěl ďábelské ódy. PŘÍLIŠ ŽLUŤOUČKÝ KŮŇ ÚPĚL ĎÁBELSKÉ ÓDY. ěščřžýáíéůúťďňó";
+    let ui = "<DIR> … – \u{2009}0123456789 [/]";
+    for (font, what) in [
+        (egui::FontId::proportional(14.5), "Inter"),
+        (egui::FontId::new(14.0, egui::FontFamily::Name("strong".into())), "Inter SemiBold"),
+        (egui::FontId::monospace(13.5), "Hack"),
+    ] {
+        g.ctx.fonts_mut(|f| {
+            assert!(f.has_glyphs(&font, czech), "{what} misses Czech glyphs");
+            assert!(f.has_glyphs(&font, ui), "{what} misses UI glyphs");
+        });
+    }
 }

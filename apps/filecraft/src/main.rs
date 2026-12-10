@@ -8,13 +8,15 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use filecraft_engine::{Context, Engine};
-use filecraft_ui_egui::{App, HostOptions, Renderer};
+use filecraft_ui_egui::{App, HostOptions, ModePref, Renderer};
 
 const USAGE: &str = "usage: filecraft [--gui] [--hw | --soft] [--safe-mode] [LEFT_DIR [RIGHT_DIR]]
   --gui        graphical interface (default): OpenGL, CPU renderer if GL fails
   --hw         OpenGL only; fail instead of falling back
   --soft       CPU renderer only
   --safe-mode  CPU renderer, no GPU code at all
+  --appearance=system|dark|light   colour mode (default: follow the system)
+  --theme=ID   colour theme: filecraft (default) or a Craft theme (pro, adwaita, nord, tokyo-night, …)
   --tui        terminal interface (not in v1.0)
   --version    print the version";
 
@@ -22,6 +24,8 @@ const USAGE: &str = "usage: filecraft [--gui] [--hw | --soft] [--safe-mode] [LEF
 struct Args {
     opts: HostOptions,
     dirs: Vec<PathBuf>,
+    mode: ModePref,
+    theme: Option<String>,
 }
 
 fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String> {
@@ -29,6 +33,8 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
     let mut dirs = Vec::new();
     let mut renderer_flag: Option<&str> = None;
     let mut only_paths = false;
+    let mut mode = ModePref::System;
+    let mut theme = None;
     for a in args {
         let s = a.to_str().unwrap_or("");
         if only_paths || !s.starts_with("--") {
@@ -50,6 +56,15 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
             s if s.starts_with("--exit-after-frames=") => {
                 opts.exit_after_frames = Some(s["--exit-after-frames=".len()..].parse().map_err(|_| "bad frame count")?);
             }
+            s if s.starts_with("--appearance=") => {
+                mode = match &s["--appearance=".len()..] {
+                    "system" => ModePref::System,
+                    "dark" => ModePref::Dark,
+                    "light" => ModePref::Light,
+                    other => return Err(format!("unknown appearance {other} (system, dark, light)")),
+                };
+            }
+            s if s.starts_with("--theme=") => theme = Some(s["--theme=".len()..].to_owned()),
             "--tui" => return Err("the terminal interface is planned after v1.0 (ROADMAP: TUI)".into()),
             "--version" => return Err(format!("filecraft {}", env!("CARGO_PKG_VERSION"))),
             "--help" | "-h" => return Err(USAGE.into()),
@@ -62,7 +77,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
     if dirs.len() > 2 {
         return Err("at most two directories (left, right)".into());
     }
-    Ok(Args { opts, dirs })
+    Ok(Args { opts, dirs, mode, theme })
 }
 
 fn state_dir() -> Option<PathBuf> {
@@ -94,6 +109,19 @@ fn main() -> ExitCode {
         }
     }
     let mut app = App::new(Engine::new(ctx));
+    app.set_mode(args.mode);
+    if let Some(id) = &args.theme {
+        // Craft themes are `craft.<name>`; the short name is accepted too.
+        let themes = filecraft_ui_egui::theme::themes();
+        match themes.iter().find(|t| &t.id == id || t.id.strip_prefix("craft.") == Some(id.as_str())) {
+            Some(t) => app.set_theme(&t.id),
+            None => {
+                let ids: Vec<&str> = themes.iter().map(|t| t.id.strip_prefix("craft.").unwrap_or(&t.id)).collect();
+                eprintln!("filecraft: unknown theme {id} (one of: {})", ids.join(", "));
+                return ExitCode::from(2);
+            }
+        }
+    }
     // Finish or roll back what an earlier crash left behind (FC-FS-05) before anything else.
     match app.cmd("operation.recover", serde_json::json!({})) {
         Ok(r) if r["reports"].as_array().is_some_and(|a| !a.is_empty()) => {
@@ -149,5 +177,9 @@ mod tests {
         assert_eq!(p(&["a", "--", "--soft"]).unwrap().dirs, vec![PathBuf::from("a"), PathBuf::from("--soft")]);
         assert!(p(&["a", "b", "c"]).is_err());
         assert_eq!(p(&["--exit-after-frames=3"]).unwrap().opts.exit_after_frames, Some(3));
+        assert_eq!(p(&["--appearance=light"]).unwrap().mode, ModePref::Light);
+        assert_eq!(p(&[]).unwrap().mode, ModePref::System);
+        assert!(p(&["--appearance=blue"]).is_err());
+        assert_eq!(p(&["--theme=nord"]).unwrap().theme.as_deref(), Some("nord"));
     }
 }

@@ -1,0 +1,25 @@
+# D-24 (SPEC §0.1): look and feel from craft-libs as data — colour themes (light + dark),
+# Lucide icons, the Inter UI font. No craft-libs code, no new crates.io dependency.
+[upstream]
+url = "https://github.com/storytold/craft-libs"
+rev = "cf9e16e0f7b067f48f786d9a4ef4077021d15534"
+license = "MIT OR Apache-2.0 (themes); ISC (Lucide); OFL-1.1 (Inter)"
+repo = "/home/claude/audit/craft-libs"
+
+[[group]]
+dest = "themes"
+src = "crates/theme/themes"
+files = ["pro.json", "pro-light-gray.json", "graphite.json", "studio.json", "adwaita.json", "breeze.json", "classic.json", "soft.json", "tokyo-night.json", "nord.json", "one-dark.json", "gruvbox.json", "solarized-dark.json", "solarized-light.json"]
+note = "Craft colour themes, token format of crate craft-theme (schema 1). Each has a `light` and/or `dark` token set; `variants` says which."
+
+[[group]]
+dest = "icons/lucide"
+src = "crates/ui-contract/icons/lucide"
+files = ["LICENSE", "arrow-left.svg", "arrow-up.svg", "arrow-down.svg", "chevron-down.svg", "chevron-right.svg", "folder.svg", "folder-open.svg", "file.svg", "refresh-cw.svg", "list.svg", "layout-grid.svg", "info.svg", "search.svg", "bookmark.svg", "star.svg", "settings.svg", "x.svg", "copy.svg", "trash.svg", "pause.svg", "play.svg", "sun.svg", "moon.svg", "eye.svg", "pencil.svg", "house.svg"]
+note = "Lucide 1.63.0 via craft-libs (unchanged files, ISC). Stroke icons on a 24-unit grid."
+
+[[group]]
+dest = "fonts/inter"
+src = "crates/ui-contract/fonts/inter"
+files = ["Inter-Regular.ttf", "Inter-SemiBold.ttf", "OFL.txt"]
+note = "Inter, the Craft suite's UI face (OFL-1.1). Replaces Ubuntu-Light as the proportional face (D-24)."

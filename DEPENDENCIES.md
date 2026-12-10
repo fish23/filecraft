@@ -13,6 +13,7 @@ Kontrola integrity: `scripts/verify-vendor.sh`. Aktualizace výhradně `scripts/
 
 | Crate | Upstream | Pin | Licence | Lok. úpravy | Velikost | SHA-256 snapshotu |
 |---|---|---|---|---|---|---|
+| `third_party/craft-assets` | https://github.com/storytold/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 (themes); ISC (Lucide); OFL-1.1 (Inter) | 0 (viz ORIGIN.md) | 0.5 MiB | `d046148e5284a14d…` |
 | `third_party/craft-bits/atomic` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 2 (viz ORIGIN.md) | 0.1 MiB | `9b33fe668fbc7481…` |
 | `third_party/craft-bits/sniff` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `bde9dfd69b4d814f…` |
 | `third_party/craft-bits/tar` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 3 (viz ORIGIN.md) | 0.0 MiB | `9f51dfddba51a7c7…` |

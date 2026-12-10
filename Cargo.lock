@@ -432,6 +432,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fc-craft-assets"
+version = "0.1.0"
+
+[[package]]
 name = "fc-glhost"
 version = "0.1.0"
 dependencies = [
@@ -571,6 +575,7 @@ dependencies = [
  "egui",
  "egui-winit",
  "egui_glow",
+ "fc-craft-assets",
  "fc-glhost",
  "fc-softrender",
  "filecraft-engine",

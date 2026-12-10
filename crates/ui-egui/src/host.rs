@@ -80,7 +80,7 @@ struct Host {
 }
 
 fn attributes(title: &str) -> WindowAttributes {
-    WindowAttributes::default().with_title(title).with_inner_size(winit::dpi::LogicalSize::new(1100.0, 700.0))
+    WindowAttributes::default().with_title(title).with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0))
 }
 
 impl Host {
