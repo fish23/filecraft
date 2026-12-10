@@ -750,7 +750,14 @@ dependencies = [
 name = "filecraft-tui"
 version = "0.0.0"
 dependencies = [
+ "filecraft-engine",
+ "filecraft-frontend",
+ "filecraft-model",
+ "filecraft-platform",
+ "filecraft-testkit",
+ "filecraft-tests",
  "ratatui",
+ "serde_json",
 ]
 
 [[package]]

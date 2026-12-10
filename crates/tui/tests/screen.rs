@@ -1,0 +1,146 @@
+//! FC.06b: what the TUI draws, checked on a headless terminal (`TestBackend`).
+
+mod common;
+
+use common::{Term, context};
+use filecraft_engine::Engine;
+use filecraft_engine::access::{AccessArgs, AccessPolicy, LaunchKind};
+use filecraft_frontend::{Key, Mods};
+use filecraft_testkit::TempDir;
+use filecraft_tests::scenarios::fixture;
+
+fn term() -> (Term, TempDir) {
+    let t = TempDir::new("tui-screen");
+    fixture(t.path());
+    (Term::new(t.path()), t)
+}
+
+const N: Mods = Mods::NONE;
+
+#[test]
+fn two_panels_with_paths_entries_and_the_key_bar() {
+    let (t, root) = term();
+    let a = root.path().join("a").display().to_string();
+    assert!(t.shows(&a), "left panel title shows its path:\n{}", t.screen().join("\n"));
+    for name in ["alpha.txt", "beta.log", "readme.md", "sub", ".."] {
+        assert!(t.shows(name), "{name} listed:\n{}", t.screen().join("\n"));
+    }
+    for label in ["F3 View", "F5 Copy", "F6 Move", "F7 MkDir", "F8 Trash", "F10 Quit"] {
+        assert!(t.shows(label), "key bar shows {label}:\n{}", t.screen().join("\n"));
+    }
+    assert!(t.shows("<DIR>"), "Full view shows the size column");
+}
+
+#[test]
+fn dialogs_show_and_their_field_takes_typing() {
+    let (mut t, root) = term();
+    t.typed("al");
+    t.key(N, Key::Escape);
+    t.key(N, Key::F(5));
+    assert!(t.shows("Copy"), "{}", t.screen().join("\n"));
+    assert!(t.shows(&root.path().join("b").display().to_string()), "the destination is prefilled");
+    t.key(N, Key::Escape);
+    assert!(t.tui.dialog.is_none());
+    t.key(N, Key::F(7));
+    assert!(t.shows("New directory"));
+    t.typed("Docs");
+    t.key(N, Key::Backspace);
+    assert!(t.shows("Doc"), "the field shows what is typed:\n{}", t.screen().join("\n"));
+    t.key(N, Key::Enter);
+    assert!(root.path().join("a/Doc").is_dir());
+}
+
+#[test]
+fn collision_dialog_lists_numbered_options() {
+    let (mut t, root) = term();
+    std::fs::write(root.path().join("b/alpha.txt"), "old").unwrap();
+    t.typed("al");
+    t.key(N, Key::Escape);
+    t.key(N, Key::F(5));
+    t.key(N, Key::Enter);
+    assert!(t.tui.pending_decision().is_some());
+    assert!(t.shows("Target exists"), "{}", t.screen().join("\n"));
+    assert!(t.shows("1 "), "options are numbered");
+    assert!(t.shows("alpha.txt"));
+}
+
+#[test]
+fn viewer_shows_the_file_and_scrolls() {
+    let (mut t, _root) = term();
+    t.typed("rea");
+    t.key(N, Key::Escape);
+    t.key(N, Key::F(3));
+    assert!(t.shows("Hello from FileCraft") && t.shows("second line"), "{}", t.screen().join("\n"));
+    t.key(N, Key::Down);
+    assert!(!t.shows("Hello from FileCraft"), "Down scrolls the viewer by a line:\n{}", t.screen().join("\n"));
+    t.key(N, Key::Escape);
+    assert!(t.tui.viewer.is_none());
+}
+
+#[test]
+fn quick_search_status_and_key_help() {
+    let (mut t, _root) = term();
+    t.typed("re");
+    assert!(t.shows("re_"), "quick search shows in the status line:\n{}", t.screen().join("\n"));
+    t.key(N, Key::Escape);
+    t.key(N, Key::F(1));
+    assert!(t.shows("Keyboard") && t.shows("quick search"), "F1 shows the key reference:\n{}", t.screen().join("\n"));
+    t.key(N, Key::Escape);
+    assert!(!t.tui.show_keys);
+}
+
+#[test]
+fn hotlist_and_multi_rename_are_drawn() {
+    let (mut t, _root) = term();
+    t.key(Mods::CTRL, Key::Char('d'));
+    assert!(t.shows("Directory hotlist"));
+    t.key(N, Key::Char('a'));
+    assert!(t.shows("1 "), "the added directory is listed with its key:\n{}", t.screen().join("\n"));
+    t.key(N, Key::Escape);
+    t.key(N, Key::Insert);
+    t.key(N, Key::Insert);
+    t.key(Mods::CTRL, Key::Char('m'));
+    assert!(t.shows("Multi-Rename"), "{}", t.screen().join("\n"));
+    t.typed("x");
+    assert!(t.tui.multi_rename.as_ref().is_some_and(|m| m.name_mask == "[N]x"), "typing edits the name mask");
+    assert!(t.shows("alphax.txt") || t.shows("betax.log") || t.shows("subx"), "the preview follows:\n{}", t.screen().join("\n"));
+    t.key(N, Key::Enter);
+    let renamed = std::fs::read_dir(_root.path().join("a")).unwrap().filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().contains('x'));
+    assert!(renamed, "Enter starts the renaming");
+    t.key(N, Key::Escape);
+    assert!(t.tui.multi_rename.is_none());
+}
+
+#[test]
+fn f9_menu_reaches_actions_without_a_key() {
+    let (mut t, _root) = term();
+    t.key(N, Key::F(9));
+    assert!(t.shows("Recover interrupted operations"), "{}", t.screen().join("\n"));
+    assert!(t.shows("Allow writing into ZIP archives"));
+    t.key(N, Key::Escape);
+    assert!(!t.shows("Recover interrupted operations"), "Esc closes the menu");
+}
+
+#[test]
+fn restricted_session_shows_the_indicator() {
+    let t = TempDir::new("tui-restricted");
+    fixture(t.path());
+    let (access, _) = AccessArgs::extract(vec!["--root".into(), t.path().into()]).unwrap();
+    let policy = AccessPolicy::resolve(&access, t.path(), LaunchKind::Local).unwrap().unwrap();
+    let engine = Engine::new(context(t.path()).with_access(std::sync::Arc::new(policy)));
+    let mut term = Term::with(engine, t.path(), 100, 30);
+    assert!(term.shows("RESTRICTED SESSION"), "{}", term.screen().join("\n"));
+    term.key(Mods::CTRL, Key::Char('i'));
+    assert!(term.shows("Access Policy") && term.shows("ALL WITHIN ROOT"), "{}", term.screen().join("\n"));
+}
+
+#[test]
+fn tiny_and_resized_terminals_do_not_break_the_drawing() {
+    let t = TempDir::new("tui-tiny");
+    fixture(t.path());
+    for (w, h) in [(1, 1), (20, 5), (40, 10), (300, 80)] {
+        let mut term = Term::with(Engine::new(context(t.path())), t.path(), w, h);
+        term.key(N, Key::F(5));
+        term.key(N, Key::Escape);
+    }
+}

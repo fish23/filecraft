@@ -8,7 +8,16 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+filecraft-model.workspace = true
+filecraft-engine.workspace = true
+filecraft-frontend.workspace = true
+filecraft-platform.workspace = true
 ratatui.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+filecraft-testkit.workspace = true
+filecraft-tests = { path = "../../tests/harness" }
 
 [lints]
 workspace = true

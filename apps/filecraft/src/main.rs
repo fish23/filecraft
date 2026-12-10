@@ -32,8 +32,16 @@ restricted session (ADDON Access Policy):
   `*` = the whole root, \"\" = nothing. End a list with `--` before LEFT_DIR/RIGHT_DIR.
   With --root, LEFT_DIR and RIGHT_DIR are paths inside the root.";
 
+/// Which interface the user asked for (D-28): `--gui`, `--tui`, or neither (decided at start).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ui {
+    Gui,
+    Tui,
+}
+
 #[derive(Debug, PartialEq)]
 struct Args {
+    ui: Option<Ui>,
     opts: HostOptions,
     dirs: Vec<PathBuf>,
     mode: ModePref,
@@ -89,7 +97,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
     if dirs.len() > 2 {
         return Err("at most two directories (left, right)".into());
     }
-    Ok(Args { opts, dirs, mode, theme })
+    Ok(Args { ui: None, opts, dirs, mode, theme })
 }
 
 fn state_dir() -> Option<PathBuf> {
@@ -134,6 +142,14 @@ fn start_dirs(policy: Option<&AccessPolicy>, dirs: &[PathBuf], cwd: &std::path::
     let left = dirs.first().map(inside).transpose()?.unwrap_or_else(|| policy.root_host());
     let right = dirs.get(1).map(inside).transpose()?.unwrap_or_else(|| left.clone());
     Ok(Some((left, right)))
+}
+
+/// D-28: the TUI when asked for, or without a flag when stdin and stdout are terminals and there
+/// is no graphical session (`always_tui`: the setting "in a terminal always TUI").
+fn wants_tui(flag: Option<Ui>, stdin_tty: bool, stdout_tty: bool, graphical: bool, always_tui: bool) -> bool {
+    // RED: not decided yet.
+    let _ = (flag, stdin_tty, stdout_tty, graphical, always_tui);
+    false
 }
 
 /// Access flags first (ADDON §1): exit 2 on any error, before anything else starts.
@@ -267,7 +283,11 @@ mod tests {
         assert!(safe.safe_mode && safe.renderer == Renderer::Auto, "safe mode is a separate switch; the host never tries GL with it");
         assert!(p(&["--hw", "--soft"]).is_err());
         assert!(p(&["--safe-mode", "--hw"]).unwrap_err().contains("never uses the GPU"));
-        assert!(p(&["--tui"]).unwrap_err().contains("FC.06b"), "D-28: the TUI is part of v1.0 (decision 11)");
+        assert_eq!(p(&["--tui"]).map(|a| a.ui), Ok(Some(Ui::Tui)), "D-28: --tui starts the terminal interface");
+        assert_eq!(p(&["--gui"]).unwrap().ui, Some(Ui::Gui));
+        assert_eq!(p(&[]).unwrap().ui, None);
+        assert!(p(&["--tui", "--gui"]).is_err(), "one interface");
+        assert!(p(&["--tui", "--soft"]).unwrap_err().contains("--tui"), "renderer options belong to the GUI");
         assert!(p(&["--bogus"]).unwrap_err().starts_with("unknown option"));
         assert_eq!(p(&["a", "--", "--soft"]).unwrap().dirs, vec![PathBuf::from("a"), PathBuf::from("--soft")]);
         assert!(p(&["a", "b", "c"]).is_err());
@@ -313,5 +333,20 @@ mod tests {
         assert!(pol2.is_some());
         assert_eq!(p(&rest.iter().map(|s| s.to_str().unwrap()).collect::<Vec<_>>()).unwrap().dirs, vec![PathBuf::from("2024")], "`--` ends the list");
         let _ = std::fs::remove_dir_all(&t);
+    }
+
+    #[test]
+    fn interface_choice_follows_d28() {
+        // Flags win.
+        assert!(wants_tui(Some(Ui::Tui), false, false, true, false));
+        assert!(!wants_tui(Some(Ui::Gui), true, true, false, true));
+        // No flag: TUI in a terminal without a graphical session.
+        assert!(wants_tui(None, true, true, false, false));
+        assert!(!wants_tui(None, true, true, true, false), "a terminal inside a desktop opens the GUI");
+        assert!(!wants_tui(None, true, false, false, false), "stdout redirected: not a terminal session");
+        assert!(!wants_tui(None, false, true, false, false));
+        // The setting: in a terminal always the TUI, even inside a desktop.
+        assert!(wants_tui(None, true, true, true, true));
+        assert!(!wants_tui(None, false, false, true, true), "the setting is about terminals only");
     }
 }
