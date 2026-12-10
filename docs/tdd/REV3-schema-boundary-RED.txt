@@ -1,0 +1,210 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.57s
+     Running tests/schema.rs (target/debug/deps/schema-9f482c44bb402dfd)
+
+running 4 tests
+test list_commands_publishes_the_schema_of_every_implemented_command ... FAILED
+test parameter_types_are_checked_before_the_handler ... ok
+test a_misspelt_parameter_is_refused_and_nothing_happens ... FAILED
+test unknown_parameters_are_refused_for_every_kind_of_command ... FAILED
+
+failures:
+
+---- list_commands_publishes_the_schema_of_every_implemented_command stdout ----
+
+thread 'list_commands_publishes_the_schema_of_every_implemented_command' (970) panicked at crates/engine/tests/schema.rs:74:63:
+"list_commands" has no parameter schema: {"available":true,"id":"list_commands","implemented":true,"scope":"session","ui_only":false}
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: schema::list_commands_publishes_the_schema_of_every_implemented_command::{closure#1}
+             at ./tests/schema.rs:74:63
+   3: <core::option::Option<&alloc::vec::Vec<serde_json::value::Value>>>::unwrap_or_else::<schema::list_commands_publishes_the_schema_of_every_implemented_command::{closure#1}>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/option.rs:1064:21
+   4: schema::list_commands_publishes_the_schema_of_every_implemented_command
+             at ./tests/schema.rs:74:45
+   5: schema::list_commands_publishes_the_schema_of_every_implemented_command::{closure#0}
+             at ./tests/schema.rs:69:69
+   6: <schema::list_commands_publishes_the_schema_of_every_implemented_command::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_misspelt_parameter_is_refused_and_nothing_happens stdout ----
+
+thread 'a_misspelt_parameter_is_refused_and_nothing_happens' (969) panicked at crates/engine/tests/schema.rs:33:5:
+assertion `left == right` failed: {"data":{"copied":1,"failed":[],"skipped":0,"state":"completed"},"request_id":"t","schema":1,"status":"ok"}
+  left: "<ok>"
+ right: "invalid_params"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<&str, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: schema::a_misspelt_parameter_is_refused_and_nothing_happens
+             at ./tests/schema.rs:33:5
+   5: schema::a_misspelt_parameter_is_refused_and_nothing_happens::{closure#0}
+             at ./tests/schema.rs:24:57
+   6: <schema::a_misspelt_parameter_is_refused_and_nothing_happens::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- unknown_parameters_are_refused_for_every_kind_of_command stdout ----
+
+thread 'unknown_parameters_are_refused_for_every_kind_of_command' (972) panicked at crates/engine/tests/schema.rs:50:9:
+assertion `left == right` failed: session.inspect {"verbose":true}
+  left: "<ok>"
+ right: "invalid_params"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<&str, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: schema::unknown_parameters_are_refused_for_every_kind_of_command
+             at ./tests/schema.rs:50:9
+   5: schema::unknown_parameters_are_refused_for_every_kind_of_command::{closure#0}
+             at ./tests/schema.rs:40:62
+   6: <schema::unknown_parameters_are_refused_for_every_kind_of_command::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_misspelt_parameter_is_refused_and_nothing_happens
+    list_commands_publishes_the_schema_of_every_implemented_command
+    unknown_parameters_are_refused_for_every_kind_of_command
+
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+error: test failed, to rerun pass `-p filecraft-engine --test schema`
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.61s
+     Running tests/boundary.rs (target/debug/deps/boundary-3584d9f704d52daa)
+
+running 4 tests
+test a_notice_never_reveals_the_configuration_directory ... FAILED
+test a_restricted_session_reports_failures_as_virtual_locations ... FAILED
+test errors_carry_their_place_as_a_subject ... FAILED
+test failed_sources_are_byte_exact_locations ... FAILED
+
+failures:
+
+---- a_notice_never_reveals_the_configuration_directory stdout ----
+
+thread 'a_notice_never_reveals_the_configuration_directory' (1061) panicked at crates/engine/tests/boundary.rs:88:5:
+the configuration path left the session: [{"code":null,"event":"notice","level":"warning","message":"settings were corrupt; kept as /tmp/filecraft-test-bnd-config-1060-1-1796935769752015218/zz-canary-config/settings.json.corrupt-1796935769 and defaults are used"}]
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: boundary::a_notice_never_reveals_the_configuration_directory
+             at ./tests/boundary.rs:88:5
+   3: boundary::a_notice_never_reveals_the_configuration_directory::{closure#0}
+             at ./tests/boundary.rs:78:56
+   4: <boundary::a_notice_never_reveals_the_configuration_directory::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_restricted_session_reports_failures_as_virtual_locations stdout ----
+
+thread 'a_restricted_session_reports_failures_as_virtual_locations' (1062) panicked at crates/engine/tests/boundary.rs:60:5:
+assertion `left == right` failed: {"data":{"copied":0,"failed":[{"error":{"code":"invalid_params","message":"special files are not packed","retryable":false},"source":"/src/pipe"}],"location":{"kind":"local","path":"/out/a.zip"},"skipped":0,"state":"failed"},"request_id":"t","schema":1,"status":"ok"}
+  left: String("/src/pipe")
+ right: Object {"kind": String("local"), "path": String("/src/pipe")}
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, serde_json::value::Value>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: boundary::a_restricted_session_reports_failures_as_virtual_locations
+             at ./tests/boundary.rs:60:5
+   5: boundary::a_restricted_session_reports_failures_as_virtual_locations::{closure#0}
+             at ./tests/boundary.rs:52:64
+   6: <boundary::a_restricted_session_reports_failures_as_virtual_locations::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- errors_carry_their_place_as_a_subject stdout ----
+
+thread 'errors_carry_their_place_as_a_subject' (1063) panicked at crates/engine/tests/boundary.rs:73:5:
+assertion `left == right` failed: the colliding target, as a virtual location: {"data":{"copied":0,"failed":[{"error":{"code":"already_exists","message":"/out/x.txt exists","retryable":false},"source":{"kind":"local","path":"/src/x.txt"}}],"skipped":0,"state":"failed"},"request_id":"t","schema":1,"status":"ok"}
+  left: Null
+ right: Object {"kind": String("local"), "path": String("/out/x.txt")}
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, serde_json::value::Value>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: boundary::errors_carry_their_place_as_a_subject
+             at ./tests/boundary.rs:73:5
+   5: boundary::errors_carry_their_place_as_a_subject::{closure#0}
+             at ./tests/boundary.rs:64:43
+   6: <boundary::errors_carry_their_place_as_a_subject::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- failed_sources_are_byte_exact_locations stdout ----
+
+thread 'failed_sources_are_byte_exact_locations' (1064) panicked at crates/engine/tests/boundary.rs:46:5:
+assertion `left == right` failed: a location, not text: "/tmp/filecraft-test-bnd-bytes-1060-3-1796935769846943328/src/p�"
+  left: Null
+ right: "local"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: boundary::failed_sources_are_byte_exact_locations
+             at ./tests/boundary.rs:46:5
+   5: boundary::failed_sources_are_byte_exact_locations::{closure#0}
+             at ./tests/boundary.rs:37:45
+   6: <boundary::failed_sources_are_byte_exact_locations::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_notice_never_reveals_the_configuration_directory
+    a_restricted_session_reports_failures_as_virtual_locations
+    errors_carry_their_place_as_a_subject
+    failed_sources_are_byte_exact_locations
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+error: test failed, to rerun pass `-p filecraft-engine --test boundary`
