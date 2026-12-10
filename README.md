@@ -18,6 +18,7 @@ skutečným adresářem a uživatel pak změny zkontroluje ve dvou panelech a s�
 | [ROADMAP.md](ROADMAP.md) | etapy a jejich stav |
 | [REPORT.md](REPORT.md) | skutečné výsledky testů a bran |
 | [DEPENDENCIES.md](DEPENDENCIES.md) | evidence veškerého cizího kódu a balíků |
+| [HANDOFF.md](HANDOFF.md) | předávka: kde jsme, další krok, otevřené body |
 | `docs/tdd/` | záznamy RED → GREEN |
 
 ## Získání kódu
