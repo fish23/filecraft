@@ -68,14 +68,78 @@ fn stamp_of(st: &rustix::fs::Stat) -> FileStamp {
     }
 }
 
-/// Opens a regular file for reading without following a final symlink, with its stamp.
-pub fn open_file_nofollow(path: &Path) -> Result<(std::fs::File, FileStamp), FcError> {
-    let fd = rustix::fs::open(path, OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).map_err(|e| errno_error(e, "open file"))?;
+fn symlink_not_followed() -> FcError {
+    FcError::new(ErrorCode::PolicyDenied, "symbolic link is not followed")
+}
+
+fn not_regular() -> FcError {
+    FcError::new(ErrorCode::InvalidParams, "not a regular file (directories, FIFOs, sockets and devices are not opened as content)")
+}
+
+/// The one way FileCraft opens file *content* for reading (review P5): `path` relative to `dir`
+/// (`CWD` for an absolute or cwd-relative path). Never blocks and never has the side effects of
+/// opening a FIFO or a device:
+///
+/// 1. `statat` first: anything but a regular file is refused without being opened (a symlink with
+///    `follow == false` is `PolicyDenied`);
+/// 2. `openat` with `O_NONBLOCK | O_NOCTTY` (and `O_NOFOLLOW` unless `follow`), so an entry
+///    swapped for a FIFO in between still does not make the open wait;
+/// 3. `fstat` of the open descriptor decides (a swap between 1 and 2 is caught here);
+/// 4. `O_NONBLOCK` is cleared: reads behave as on any ordinary file.
+fn open_regular_at(dir: impl std::os::fd::AsFd, path: &[u8], follow: bool) -> Result<(std::fs::File, FileStamp), FcError> {
+    let at = if follow { AtFlags::empty() } else { AtFlags::SYMLINK_NOFOLLOW };
+    let pre = rustix::fs::statat(&dir, path, at).map_err(|e| errno_error(e, "open file"))?;
+    match FileType::from_raw_mode(pre.st_mode) {
+        FileType::RegularFile => {}
+        FileType::Symlink => return Err(symlink_not_followed()),
+        _ => return Err(not_regular()),
+    }
+    let mut flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+    if !follow {
+        flags |= OFlags::NOFOLLOW;
+    }
+    let fd = rustix::fs::openat(&dir, path, flags, Mode::empty())
+        .map_err(|e| if e == Errno::LOOP { symlink_not_followed() } else { errno_error(e, "open file") })?;
     let st = rustix::fs::fstat(&fd).map_err(|e| errno_error(e, "fstat"))?;
     if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
-        return Err(FcError::new(ErrorCode::InvalidParams, "not a regular file"));
+        return Err(not_regular());
     }
+    let fl = rustix::fs::fcntl_getfl(&fd).map_err(|e| errno_error(e, "fcntl"))?;
+    rustix::fs::fcntl_setfl(&fd, fl - OFlags::NONBLOCK).map_err(|e| errno_error(e, "fcntl"))?;
     Ok((std::fs::File::from(fd), stamp_of(&st)))
+}
+
+/// Opens a regular file for reading without following a final symlink, with its stamp. A FIFO,
+/// socket or device is refused at once (never opened, never waited on).
+pub fn open_file_nofollow(path: &Path) -> Result<(std::fs::File, FileStamp), FcError> {
+    open_regular_at(CWD, path.as_os_str().as_bytes(), false)
+}
+
+/// Opens a regular file for reading as the user navigates (symlinks are followed); a FIFO,
+/// socket or device is refused at once.
+pub fn open_file_follow(path: &Path) -> Result<(std::fs::File, FileStamp), FcError> {
+    open_regular_at(CWD, path.as_os_str().as_bytes(), true)
+}
+
+/// Opens the existing regular file `path` for a direct overwrite (FC-FS-09) and truncates it, but
+/// only if it is still the file that was examined (`dev`, `ino`): never through a symlink, never a
+/// file swapped in after the collision check (it would be truncated instead), never a FIFO or a
+/// device. A changed target is `StaleGeneration` and is left untouched.
+pub fn open_existing_for_overwrite(path: &Path, expected: FileIdentity) -> Result<std::fs::File, FcError> {
+    let flags = OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let fd = rustix::fs::open(path, flags, Mode::empty())
+        .map_err(|e| if e == Errno::LOOP { symlink_not_followed() } else { errno_error(e, "open target") })?;
+    let st = rustix::fs::fstat(&fd).map_err(|e| errno_error(e, "fstat"))?;
+    if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
+        return Err(not_regular());
+    }
+    if (FileIdentity { dev: st.st_dev, ino: st.st_ino }) != expected {
+        return Err(FcError::new(ErrorCode::StaleGeneration, "the target was replaced after it was checked; not overwritten"));
+    }
+    let fl = rustix::fs::fcntl_getfl(&fd).map_err(|e| errno_error(e, "fcntl"))?;
+    rustix::fs::fcntl_setfl(&fd, fl - OFlags::NONBLOCK).map_err(|e| errno_error(e, "fcntl"))?;
+    rustix::fs::ftruncate(&fd, 0).map_err(|e| errno_error(e, "truncate target"))?;
+    Ok(std::fs::File::from(fd))
 }
 
 /// `lstat` stamp of a path.
@@ -236,16 +300,14 @@ impl DirHandle {
         }
     }
 
-    /// Opens a regular file of this directory for reading; a symlink is never followed.
+    /// Opens a regular file of this directory for reading; a symlink is never followed and a
+    /// FIFO, socket or device is refused at once (see `open_regular_at`).
     pub fn open_file(&self, name: &RawPath) -> Result<std::fs::File, FcError> {
-        let fd = rustix::fs::openat(&self.fd, name.as_bytes(), OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).map_err(|e| {
-            if e == Errno::LOOP { FcError::new(ErrorCode::PolicyDenied, "symbolic link is not followed") } else { errno_error(e, "open file") }
-        })?;
-        let st = rustix::fs::fstat(&fd).map_err(|e| errno_error(e, "fstat"))?;
-        if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
-            return Err(FcError::new(ErrorCode::InvalidParams, "not a regular file"));
+        let n = name.as_bytes();
+        if n.is_empty() || n.contains(&b'/') || n == b"." || n == b".." {
+            return Err(FcError::new(ErrorCode::InvalidParams, "not a single entry name"));
         }
-        Ok(std::fs::File::from(fd))
+        open_regular_at(&self.fd, n, false).map(|(f, _)| f)
     }
 
     /// The entry `name` of this directory with `lstat` semantics (a symlink is not followed).

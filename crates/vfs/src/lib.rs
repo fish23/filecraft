@@ -172,11 +172,9 @@ impl Vfs {
             return scope.open_file(path);
         }
         match self.root_for(path)? {
-            None => {
-                let f = File::open(filecraft_platform::raw_to_path(path)).map_err(|e| filecraft_platform::io_error(&e, "open archive"))?;
-                let regular = f.metadata().map_err(|e| filecraft_platform::io_error(&e, "stat archive"))?.is_file();
-                if regular { Ok(f) } else { Err(FcError::new(ErrorCode::InvalidParams, "not a regular file")) }
-            }
+            // As the user navigates (symlinks followed), but a FIFO, socket or device is refused at
+            // once instead of blocking the reader (review B1).
+            None => filecraft_platform::open_file_follow(&filecraft_platform::raw_to_path(path)).map(|(f, _)| f),
             Some(root) => {
                 let (dir, name) = filecraft_platform::split_parent(path).ok_or_else(|| FcError::new(ErrorCode::InvalidParams, "not a file"))?;
                 root.open_dir(&dir)?.open_file(&name)

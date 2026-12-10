@@ -374,7 +374,11 @@ pub fn zip_edit(
         return Err(FcError::new(ErrorCode::InvalidParams, "not a regular file"));
     }
     let stamp = (original.dev(), original.ino(), original.len(), original.mtime(), original.mtime_nsec());
-    let mut src = File::open(zip_path).map_err(|e| io(&e, "open ZIP"))?;
+    // Never a FIFO or device swapped in after the stat (review B1), and still the file examined.
+    let (mut src, opened) = filecraft_platform::open_file_nofollow(zip_path)?;
+    if (opened.dev, opened.ino) != (original.dev(), original.ino()) {
+        return Err(FcError::new(ErrorCode::StaleGeneration, "the ZIP was replaced while it was opened; nothing changed"));
+    }
     fc_zip::check_entry_count_seekable(&mut src, max_entries).map_err(|e| FcError::new(ErrorCode::LimitExceeded, e.to_string()))?;
     let mut old = zip::ZipArchive::new(src).map_err(|e| zip_err(&e, "read ZIP"))?;
     // Old entries by normalized name; `None` = dropped, `Some(name)` = kept under that name.

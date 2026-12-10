@@ -9,15 +9,19 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use filecraft_model::{DecisionOption, DecisionRequest, DecisionResponse, ErrorCode, FcError, Location, OpState, ProgressEvent};
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::MetadataExt;
+
+use filecraft_model::{DecisionOption, DecisionRequest, DecisionResponse, ErrorCode, FcError, FileIdentity, Location, OpState, ProgressEvent};
 use filecraft_platform::{FileStamp, io_error, lstat_stamp, open_file_nofollow, path_to_raw, raw_to_path, rename_noreplace, rename_replace};
 
 mod journal;
 pub mod rename;
-use journal::{Journal, journal_error};
-pub use journal::{RecoveryReport, fault, recover};
 #[cfg(feature = "fault-injection")]
 pub use journal::race;
+use journal::{Journal, journal_error};
+pub use journal::{RecoveryReport, fault, recover};
 
 const CHUNK: usize = 4 << 20;
 
@@ -205,20 +209,31 @@ pub fn mkdir(path: &Path) -> Result<(), FcError> {
     std::fs::create_dir(path).map_err(|e| io_error(&e, "create directory"))
 }
 
+/// Splits a name into stem and extension at the first `.` that is not the leading one, on raw
+/// bytes: names need not be UTF-8 and stay byte-exact (review B5).
+fn split_stem(name: &[u8]) -> (&[u8], &[u8]) {
+    match name.iter().skip(1).position(|&b| b == b'.') {
+        Some(i) => name.split_at(i + 1),
+        None => (name, b""),
+    }
+}
+
+/// `stem` + `middle` + `ext` as a file name (bytes, never re-encoded).
+fn with_middle(stem: &[u8], middle: &str, ext: &[u8]) -> OsString {
+    OsString::from_vec([stem, middle.as_bytes(), ext].concat())
+}
+
 /// `name (2).ext`, `name (3).ext`, … (or `name (old).ext`, `name (old 2).ext`, …): the first
-/// name that does not exist.
+/// name that does not exist. Byte-exact for any name.
 fn free_name(path: &Path, old: bool) -> PathBuf {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let (stem, ext) = match name.char_indices().skip(1).find(|&(_, c)| c == '.') {
-        Some((i, _)) => (&name[..i], &name[i..]),
-        None => (name.as_str(), ""),
-    };
+    let name = path.file_name().map(OsStr::as_bytes).unwrap_or_default();
+    let (stem, ext) = split_stem(name);
     let dir = path.parent().unwrap_or(Path::new("."));
     (1u64..)
         .map(|n| match (old, n) {
-            (true, 1) => format!("{stem} (old){ext}"),
-            (true, n) => format!("{stem} (old {n}){ext}"),
-            (false, n) => format!("{stem} ({}){ext}", n + 1),
+            (true, 1) => with_middle(stem, " (old)", ext),
+            (true, n) => with_middle(stem, &format!(" (old {n})"), ext),
+            (false, n) => with_middle(stem, &format!(" ({})", n + 1), ext),
         })
         .map(|candidate| dir.join(candidate))
         .find(|p| std::fs::symlink_metadata(p).is_err())
@@ -420,7 +435,9 @@ impl Runner<'_> {
         }
     }
 
-    fn copy_file(&mut self, src: &Path, dst: &Path, overwrite: bool) -> Result<ItemOutcome, FcError> {
+    /// Copies one file. `overwrite`: the identity of the existing target examined at the collision
+    /// check, which is to be replaced (`None`: the target must not exist).
+    fn copy_file(&mut self, src: &Path, dst: &Path, overwrite: Option<FileIdentity>) -> Result<ItemOutcome, FcError> {
         self.note_staging(dst)?;
         let (mut file, stamp) = open_file_nofollow(src)?;
         let meta = file.metadata().map_err(|e| io_error(&e, "source"))?;
@@ -459,18 +476,25 @@ impl Runner<'_> {
         };
         let result = if direct {
             // FC-FS-09: straight into the target, no staging and no guarantees.
+            // Even here: never through a symlink, never a file swapped in after the check, and never
+            // removing a file this copy did not create (review B2).
             fault("copy.direct.before_open");
-            let opened = if overwrite {
-                std::fs::OpenOptions::new().write(true).truncate(true).open(dst)
-            } else {
-                std::fs::OpenOptions::new().write(true).create_new(true).open(dst)
+            let mut out = match overwrite {
+                Some(examined) => filecraft_platform::open_existing_for_overwrite(dst, examined)?,
+                None => std::fs::OpenOptions::new().write(true).create_new(true).open(dst).map_err(|e| io_error(&e, "create target"))?,
             };
-            let res = opened.and_then(|mut out| write(&mut out).and_then(|()| out.sync_all()));
-            if res.is_err() && !overwrite {
-                let _ = std::fs::remove_file(dst); // best effort: no half-written new file
+            let ours = out.metadata().ok().map(|m| (m.dev(), m.ino()));
+            let res = write(&mut out).and_then(|()| out.sync_all());
+            if res.is_err() && overwrite.is_none() {
+                // Best effort, no half-written new file; only while the name still holds ours.
+                if let (Some(ours), Ok(now)) = (ours, std::fs::symlink_metadata(dst))
+                    && (now.dev(), now.ino()) == ours
+                {
+                    let _ = std::fs::remove_file(dst);
+                }
             }
             res
-        } else if overwrite {
+        } else if overwrite.is_some() {
             fc_atomic::atomic_write_checked(dst, write, check)
         } else {
             fc_atomic::write_new_checked(dst, write, check)
@@ -494,7 +518,7 @@ impl Runner<'_> {
 
     fn copy_item_inner(&mut self, item: &Item, dst: &Path, aside_of: &mut Option<PathBuf>) -> Result<ItemOutcome, FcError> {
         let mut target = dst.to_path_buf();
-        let mut overwrite = false;
+        let mut overwrite = None;
         if let Ok(existing) = std::fs::symlink_metadata(dst) {
             if item.kind == ItemKind::Dir && existing.is_dir() {
                 return Ok(ItemOutcome::Done); // merge into the existing directory
@@ -520,7 +544,7 @@ impl Runner<'_> {
                     if item.kind != ItemKind::File || !existing.is_file() {
                         return Err(FcError::new(ErrorCode::AlreadyExists, "only a file can overwrite a file"));
                     }
-                    overwrite = true;
+                    overwrite = Some(FileIdentity { dev: existing.dev(), ino: existing.ino() });
                 }
             }
         }
@@ -691,6 +715,8 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
     if !cancelled {
         r.go(OpState::Running);
     }
+    // Every item ends as moved, skipped or failed: an error about one source never aborts the
+    // operation after others already moved (truthful Partial, journal closed; review B4).
     for src in sources {
         if cancelled || r.checkpoint() {
             cancelled = true;
@@ -700,10 +726,24 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
         let dst = plan.dest_dir.join(name);
         let mut target = dst.clone();
         let mut replace = false;
+        // The existing target set aside by "rename existing" (journaled like F5 does).
+        let mut aside: Option<PathBuf> = None;
         if let Ok(existing) = std::fs::symlink_metadata(&dst) {
-            let src_meta = std::fs::symlink_metadata(src).map_err(|e| io_error(&e, "source"))?;
+            let src_meta = match std::fs::symlink_metadata(src) {
+                Ok(m) => m,
+                Err(e) => {
+                    r.report.failed.push((src.clone(), io_error(&e, "source")));
+                    continue;
+                }
+            };
             let facts = if src_meta.is_file() && existing.is_file() {
-                Some(Facts { src: lstat_stamp(src)?, dst: lstat_stamp(&dst)?, tolerance: opts.mtime_tolerance_ns })
+                match (lstat_stamp(src), lstat_stamp(&dst)) {
+                    (Ok(s), Ok(d)) => Some(Facts { src: s, dst: d, tolerance: opts.mtime_tolerance_ns }),
+                    (Err(e), _) | (_, Err(e)) => {
+                        r.report.failed.push((src.clone(), e));
+                        continue;
+                    }
+                }
             } else {
                 None
             };
@@ -722,11 +762,17 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                 }
                 Action::Rename => target = free_name(&dst, false),
                 Action::RenameExisting => {
-                    if let Err(e) = std::fs::rename(&dst, free_name(&dst, true)) {
+                    let to = free_name(&dst, true);
+                    if let Err(e) = r.jrec(|j| j.aside(&dst, &to)) {
+                        r.report.failed.push((src.clone(), e));
+                        continue;
+                    }
+                    if let Err(e) = std::fs::rename(&dst, &to) {
                         r.report.failed.push((src.clone(), io_error(&e, "rename existing")));
                         continue;
                     }
                     fault("move.renamed_existing");
+                    aside = Some(to);
                 }
                 Action::Overwrite => {
                     if !(src_meta.is_file() && existing.is_file()) {
@@ -738,7 +784,7 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
             }
         }
         let renamed = if replace { rename_replace(src, &target) } else { rename_noreplace(src, &target) };
-        match renamed {
+        let moved = match renamed {
             Ok(()) => {
                 r.go(OpState::Committing);
                 r.report.copied += 1;
@@ -746,57 +792,117 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                 r.progress();
                 r.go(OpState::Running);
                 fault("move.item_done");
+                true
             }
-            Err(e) if e.code == ErrorCode::CrossDevice => {
-                // Copy under the final name, then remove the source only if everything arrived.
-                let meta = std::fs::symlink_metadata(src).map_err(|e| io_error(&e, "source"))?;
-                let mut sub = Plan { dest_dir: plan.dest_dir.clone(), items: Vec::new(), total_bytes: 0 };
-                let rel = PathBuf::from(target.file_name().unwrap_or(name));
-                if let Err(e) = walk(src, rel, meta.clone(), &mut sub.items, &mut sub.total_bytes) {
-                    r.report.failed.push((src.clone(), e));
-                    continue;
+            Err(e) if e.code == ErrorCode::CrossDevice => match move_across_devices(&mut r, src, &target, name, replace, &plan.dest_dir, opts) {
+                XdevOutcome::Moved => true,
+                XdevOutcome::NotMoved => false,
+                XdevOutcome::Cancelled => {
+                    restore_aside(&mut r, aside.as_deref(), &dst);
+                    cancelled = true;
+                    break;
                 }
-                let policy = if replace { CollisionPolicy::Overwrite } else { CollisionPolicy::Fail };
-                let sub_opts = CopyOptions {
-                    policy,
-                    mtime_tolerance_ns: opts.mtime_tolerance_ns,
-                    journal_dir: opts.journal_dir.clone(),
-                    direct: opts.direct,
-                    no_symlinks: opts.no_symlinks,
-                };
-                if let Err(e) = r.jrec(|j| j.xdev("xdev", src, &target)) {
-                    r.report.failed.push((src.clone(), e));
-                    continue;
-                }
-                let sub_report = run_copy(&sub, &sub_opts, &mut *r.ui);
-                r.report.copied += sub_report.copied;
-                r.report.skipped += sub_report.skipped;
-                match sub_report.state {
-                    OpState::Completed => {
-                        if let Err(e) = r.jrec(|j| j.xdev("xdev_copied", src, &target)) {
-                            r.report.failed.push((src.clone(), e));
-                            continue;
-                        }
-                        fault("move.xdev_copied");
-                        let removed = if meta.is_dir() { std::fs::remove_dir_all(src) } else { std::fs::remove_file(src) };
-                        match removed {
-                            Ok(()) => {
-                                let _ = r.jrec(|j| j.xdev("xdev_removed", src, &target));
-                            }
-                            Err(e) => r.report.failed.push((src.clone(), io_error(&e, "remove source after copy"))),
-                        }
-                    }
-                    OpState::Cancelled | OpState::Cancelling => {
-                        cancelled = true;
-                        break;
-                    }
-                    _ => r.report.failed.extend(sub_report.failed),
-                }
+            },
+            Err(e) => {
+                r.report.failed.push((src.clone(), e));
+                false
             }
-            Err(e) => r.report.failed.push((src.clone(), e)),
+        };
+        if moved {
+            if aside.is_some() {
+                let _ = r.jrec(|j| j.aside_done(&dst));
+            }
+        } else {
+            restore_aside(&mut r, aside.as_deref(), &dst);
         }
     }
     Ok(finish(r, cancelled))
+}
+
+enum XdevOutcome {
+    Moved,
+    NotMoved,
+    Cancelled,
+}
+
+/// One top-level item of F6 across filesystems: copied under the final name with the verified
+/// publish of F5, the source removed only after the whole copy arrived. Failures go to the report.
+fn move_across_devices(
+    r: &mut Runner<'_>,
+    src: &Path,
+    target: &Path,
+    name: &OsStr,
+    replace: bool,
+    dest_dir: &Path,
+    opts: &CopyOptions,
+) -> XdevOutcome {
+    let fail = |r: &mut Runner<'_>, e: FcError| {
+        r.report.failed.push((src.to_path_buf(), e));
+        XdevOutcome::NotMoved
+    };
+    let meta = match std::fs::symlink_metadata(src) {
+        Ok(m) => m,
+        Err(e) => return fail(r, io_error(&e, "source")),
+    };
+    let mut sub = Plan { dest_dir: dest_dir.to_path_buf(), items: Vec::new(), total_bytes: 0 };
+    let rel = PathBuf::from(target.file_name().unwrap_or(name));
+    if let Err(e) = walk(src, rel, meta.clone(), &mut sub.items, &mut sub.total_bytes) {
+        return fail(r, e);
+    }
+    let policy = if replace { CollisionPolicy::Overwrite } else { CollisionPolicy::Fail };
+    let sub_opts = CopyOptions {
+        policy,
+        mtime_tolerance_ns: opts.mtime_tolerance_ns,
+        journal_dir: opts.journal_dir.clone(),
+        direct: opts.direct,
+        no_symlinks: opts.no_symlinks,
+    };
+    if let Err(e) = r.jrec(|j| j.xdev("xdev", src, target)) {
+        return fail(r, e);
+    }
+    let sub_report = run_copy(&sub, &sub_opts, &mut *r.ui);
+    r.report.copied += sub_report.copied;
+    r.report.skipped += sub_report.skipped;
+    match sub_report.state {
+        OpState::Completed => {
+            if let Err(e) = r.jrec(|j| j.xdev("xdev_copied", src, target)) {
+                return fail(r, e);
+            }
+            fault("move.xdev_copied");
+            let removed = if meta.is_dir() { std::fs::remove_dir_all(src) } else { std::fs::remove_file(src) };
+            match removed {
+                Ok(()) => {
+                    let _ = r.jrec(|j| j.xdev("xdev_removed", src, target));
+                    XdevOutcome::Moved
+                }
+                // The copy is complete at the target; only the source stays behind.
+                Err(e) => {
+                    r.report.failed.push((src.to_path_buf(), io_error(&e, "remove source after copy")));
+                    XdevOutcome::Moved
+                }
+            }
+        }
+        OpState::Cancelled | OpState::Cancelling => XdevOutcome::Cancelled,
+        _ => {
+            r.report.failed.extend(sub_report.failed);
+            XdevOutcome::NotMoved
+        }
+    }
+}
+
+/// The item did not arrive: the existing target set aside goes back under its name, never over
+/// anything that appeared there meanwhile (then it stays aside and the report says where).
+fn restore_aside(r: &mut Runner<'_>, aside: Option<&Path>, original: &Path) {
+    let Some(aside) = aside else { return };
+    match rename_noreplace(aside, original) {
+        Ok(()) => {
+            let _ = r.jrec(|j| j.aside_done(original));
+        }
+        Err(e) => r.report.failed.push((
+            original.to_path_buf(),
+            FcError::new(e.code, format!("the existing {} could not be put back; it stays as {}", original.display(), aside.display())),
+        )),
+    }
 }
 
 /// F6 on one entry: renames in place, never replacing an existing entry.
@@ -943,11 +1049,8 @@ pub fn trash(sources: &[PathBuf], home_trash: &Path, journal_dir: Option<&Path>)
     };
     let report = run_simple(sources, |src| {
         let (trash, top) = trash_for(src, home_trash)?;
-        let name = src.file_name().ok_or_else(|| invalid("no name"))?.to_string_lossy().into_owned();
-        let (stem, ext) = match name.char_indices().skip(1).find(|&(_, c)| c == '.') {
-            Some((i, _)) => (name[..i].to_owned(), name[i..].to_owned()),
-            None => (name.clone(), String::new()),
-        };
+        let name = src.file_name().ok_or_else(|| invalid("no name"))?.as_bytes();
+        let (stem, ext) = split_stem(name);
         let abs = std::fs::canonicalize(src.parent().unwrap_or(Path::new(".")))
             .map_err(|e| io_error(&e, "trash"))?
             .join(src.file_name().unwrap_or_default());
@@ -957,8 +1060,10 @@ pub fn trash(sources: &[PathBuf], home_trash: &Path, journal_dir: Option<&Path>)
         };
         let body = format!("[Trash Info]\nPath={}\nDeletionDate={}\n", percent_encode(path_to_raw(&shown).as_bytes()), deletion_date());
         for n in 1u32..10_000 {
-            let candidate = if n == 1 { name.clone() } else { format!("{stem}.{n}{ext}") };
-            let info = trash.join("info").join(format!("{candidate}.trashinfo"));
+            let candidate = if n == 1 { OsString::from_vec(name.to_vec()) } else { with_middle(stem, &format!(".{n}"), ext) };
+            let mut info_name = candidate.clone();
+            info_name.push(".trashinfo");
+            let info = trash.join("info").join(info_name);
             let file = trash.join("files").join(&candidate);
             if let Some(j) = &mut journal {
                 j.trash(src, &info, &file).map_err(journal_error)?;

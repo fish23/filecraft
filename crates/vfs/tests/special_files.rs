@@ -25,8 +25,6 @@ fn reading_a_fifo_is_refused_at_once() {
     let t = TempDir::new("vfs-fifo-read");
     let p = t.fifo("pipe");
     let loc = Location::Local(path_to_raw(&p));
-    let code = within(LIMIT, "reading a FIFO", move || {
-        Vfs::unrestricted().with_reader(&loc, u64::MAX, &mut |_r| Ok(())).map(drop).unwrap_err().code
-    });
+    let code = within(LIMIT, "reading a FIFO", move || Vfs::unrestricted().with_reader(&loc, u64::MAX, &mut |_r| Ok(())).map(drop).unwrap_err().code);
     assert_eq!(code, ErrorCode::InvalidParams);
 }
