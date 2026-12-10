@@ -16,6 +16,8 @@ mod journal;
 pub mod rename;
 use journal::{Journal, journal_error};
 pub use journal::{RecoveryReport, fault, recover};
+#[cfg(feature = "fault-injection")]
+pub use journal::race;
 
 const CHUNK: usize = 4 << 20;
 
@@ -457,6 +459,7 @@ impl Runner<'_> {
         };
         let result = if direct {
             // FC-FS-09: straight into the target, no staging and no guarantees.
+            fault("copy.direct.before_open");
             let opened = if overwrite {
                 std::fs::OpenOptions::new().write(true).truncate(true).open(dst)
             } else {
@@ -723,6 +726,7 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                         r.report.failed.push((src.clone(), io_error(&e, "rename existing")));
                         continue;
                     }
+                    fault("move.renamed_existing");
                 }
                 Action::Overwrite => {
                     if !(src_meta.is_file() && existing.is_file()) {
@@ -741,6 +745,7 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                 r.done_items += 1;
                 r.progress();
                 r.go(OpState::Running);
+                fault("move.item_done");
             }
             Err(e) if e.code == ErrorCode::CrossDevice => {
                 // Copy under the final name, then remove the source only if everything arrived.

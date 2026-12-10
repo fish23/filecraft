@@ -570,6 +570,9 @@ dependencies = [
 [[package]]
 name = "filecraft-testkit"
 version = "0.0.0"
+dependencies = [
+ "rustix 1.1.6",
+]
 
 [[package]]
 name = "filecraft-tests"

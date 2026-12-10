@@ -1,5 +1,5 @@
 //! Hermetic fixtures (FC-QA-04): every test works in its own temporary directory, never in user
-//! data. No dependencies.
+//! data. Only `rustix` (already in the graph) for hostile fixtures such as FIFOs.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -43,6 +43,32 @@ impl TempDir {
         let p = self.path.join(rel);
         std::fs::create_dir_all(&p).expect("create dir");
         p
+    }
+
+    /// A named pipe (FIFO), creating parent directories. Opening it for reading blocks until a
+    /// writer appears, which makes it the hostile fixture for "never hang on special files".
+    pub fn fifo(&self, rel: impl AsRef<Path>) -> PathBuf {
+        let p = self.path.join(rel);
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent).expect("create parent");
+        }
+        rustix::fs::mknodat(rustix::fs::CWD, &p, rustix::fs::FileType::Fifo, rustix::fs::Mode::from_raw_mode(0o644), 0).expect("mkfifo");
+        p
+    }
+}
+
+/// Runs `f` on its own thread and fails the test when it does not finish within `limit`: a hang
+/// becomes a failure instead of a frozen test run. The stuck thread is left behind (the test
+/// process ends with the run).
+pub fn within<T: Send + 'static>(limit: std::time::Duration, what: &str, f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    match rx.recv_timeout(limit) {
+        Ok(v) => v,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("{what}: did not finish within {limit:?} (hang)"),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => panic!("{what}: panicked"),
     }
 }
 

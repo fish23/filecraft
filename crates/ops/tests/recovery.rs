@@ -48,6 +48,9 @@ fn crash_child() {
             run_move(&[base.join("tree")], Path::new(&std::env::var("FC_OTHER").unwrap()), &opts(CollisionPolicy::Fail, &journal), &mut Quiet)
                 .unwrap();
         }
+        "move_rename_existing" => {
+            run_move(&[base.join("src/a.txt")], &base.join("dst"), &opts(CollisionPolicy::RenameExisting, &journal), &mut Quiet).unwrap();
+        }
         "trash" => {
             trash(&[base.join("w/x.txt")], &base.join("Trash"), Some(&journal));
         }
@@ -98,6 +101,21 @@ fn crash_after_moving_the_old_version_aside_restores_it() {
     recover(&t.path().join("journal"));
     assert_eq!(std::fs::read(dst.join("a.txt")).unwrap(), b"old", "the original name is back");
     assert!(!dst.join("a (old).txt").exists());
+}
+
+/// Review finding B4 (2026-12-10): F6 with "rename existing" journals the step like F5 does.
+#[test]
+fn crash_after_a_move_set_the_old_version_aside_restores_it() {
+    let t = TempDir::new("rc-move-aside");
+    t.file("src/a.txt", b"new");
+    let dst = t.dir("dst");
+    std::fs::write(dst.join("a.txt"), b"old").unwrap();
+    crash("move_rename_existing", t.path(), "move.renamed_existing", None);
+    assert!(dst.join("a (old).txt").exists() && !dst.join("a.txt").exists());
+    recover(&t.path().join("journal"));
+    assert_eq!(std::fs::read(dst.join("a.txt")).unwrap(), b"old", "the original name is back");
+    assert!(!dst.join("a (old).txt").exists());
+    assert_eq!(std::fs::read(t.path().join("src/a.txt")).unwrap(), b"new", "the source never moved");
 }
 
 #[test]

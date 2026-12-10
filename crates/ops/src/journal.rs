@@ -183,15 +183,58 @@ pub fn recover(journal_dir: &Path) -> Vec<RecoveryReport> {
     paths.iter().map(|p| recover_one(p)).collect()
 }
 
-/// Test-only crash point (`fault-injection` feature): aborts the process when
-/// `FILECRAFT_CRASH_AT` names this point. A no-op in shipped builds.
+/// Test-only fault point (`fault-injection` feature): runs the race hook registered for this
+/// point on this thread (deterministic race injection, AT-FC-AP-04B), then aborts the process
+/// when `FILECRAFT_CRASH_AT` names this point (crash tests). A no-op in shipped builds.
 #[inline]
 pub fn fault(point: &str) {
     #[cfg(feature = "fault-injection")]
-    if std::env::var("FILECRAFT_CRASH_AT").is_ok_and(|p| p == point) {
-        std::process::abort();
+    {
+        race::run(point);
+        if std::env::var("FILECRAFT_CRASH_AT").is_ok_and(|p| p == point) {
+            std::process::abort();
+        }
     }
     let _ = point;
+}
+
+/// Race hooks: a test registers what a hostile concurrent process does exactly at a fault
+/// point. Thread-local, so parallel tests never see each other's hooks; operations run on the
+/// calling thread in these tests.
+#[cfg(feature = "fault-injection")]
+pub mod race {
+    use std::cell::RefCell;
+
+    type Hook = Box<dyn FnMut()>;
+
+    thread_local! {
+        static HOOKS: RefCell<Vec<(String, Hook)>> = RefCell::new(Vec::new());
+    }
+
+    /// Runs `hook` every time the fault point `point` is reached on this thread.
+    pub fn set(point: &str, hook: impl FnMut() + 'static) {
+        HOOKS.with(|h| h.borrow_mut().push((point.to_owned(), Box::new(hook))));
+    }
+
+    /// Removes all hooks of this thread.
+    pub fn clear() {
+        HOOKS.with(|h| h.borrow_mut().clear());
+    }
+
+    pub(crate) fn run(point: &str) {
+        // Taken out while running, so a hook may itself reach fault points without re-entering.
+        let mut hooks = HOOKS.with(|h| std::mem::take(&mut *h.borrow_mut()));
+        for (p, hook) in &mut hooks {
+            if p == point {
+                hook();
+            }
+        }
+        HOOKS.with(|h| {
+            let mut cur = h.borrow_mut();
+            hooks.append(&mut cur);
+            *cur = hooks;
+        });
+    }
 }
 
 pub(crate) fn journal_error(e: FcError) -> FcError {
