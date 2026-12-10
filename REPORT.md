@@ -407,3 +407,18 @@ Rozhodnutí 1–11 viz `docs/addons/ACCESS_POLICY_OPEN_DECISIONS.md`.
 - Hranice mountů (bind mount, výměna mountu) se zvlášť nevynucuje (`RESOLVE_NO_XDEV` nepoužito) — AT-FC-AP-04A pro mounty **NOT RUN** (vyžaduje práva).
 - Čištění textů nahrazuje text kořene; virtuální cesta, která text kořene opakuje (např. root `/srv` a adresář `srv` v něm), se ve zprávě zkrátí (kosmetické, nic neuniká).
 - Syntetický předek pending grantu se ukáže až po jeho vytvoření.
+
+## FC.06a — třetí řez AP.D: indikátor RESTRICTED SESSION (2026-12-10, D-31)
+
+| Testy | RED | GREEN |
+|---|---|---|
+| ui-egui `access_indicator` (4 testy, AT-FC-AP-06A/06B) + 1 ruční screenshot (ignored) | — psáno spolu s implementací, RED nezaznamenán | 4/4 napoprvé |
+
+**Hotovo**
+- V horní liště trvalý kliknutelný `RESTRICTED SESSION ▾` v každé omezené relaci (i s `restrictive_root=false`), jen jeden, při 640×480 až 1920×1080; mimo omezenou relaci není.
+- Detail (klik nebo **Ctrl+I**, zavře Esc / Enter / Close): ROOT (skutečný root, jen lokální lidský detail), READ/WRITE (`ALL WITHIN ROOT` / `NONE` / počet), RESTRICTIVE ROOT TRUE/FALSE, „Write implies read“, úplný seznam grantů s `[pending]`. Jen čtení, data z jednoho snímku `AccessPolicy::to_json` v enginu (ne z argv); řádky se formátují jednou při otevření, kreslí se jen viditelné (`show_rows`), dlouhé cesty se posouvají vodorovně. 3000 grantů: < 100 řádků na snímek, poslední dosažitelný kolečkem.
+- Panel: štítek `[RW]` / `[RO]` / `[DENIED]` u adresního řádku (`Engine::access_label`; syntetický předek = DENIED); okno neukazuje skutečný root (test s kanárkem na všech vykreslených textech).
+
+**Ověření:** clippy -D warnings PASS; `cargo test --workspace` **254 passed / 0 failed / 8 ignored**. Release build, `gui-smoke.sh` a screenshot v této relaci **NOT RUN** (došel čas).
+
+**FC.06a stav:** AP.A, AP.B, AP.D hotové; otevřené: zápisy relativní k handle (release blocker, AT-FC-AP-04B), mounty (AT-FC-AP-04A část), `cargo test --release`, gui-smoke.

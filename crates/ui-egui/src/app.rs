@@ -79,6 +79,8 @@ pub enum Dialog {
     ZipWrite,
     /// Ctrl+D: saved directories (FC-SET-01); 1-9 open, the field adds the current one.
     Hotlist,
+    /// Ctrl+I or the RESTRICTED SESSION indicator: the session's access policy, read-only (FC-AP-06).
+    AccessPolicy,
 }
 
 /// Viewer loader result: the bytes and whether the file was longer than [`VIEWER_LIMIT`].
@@ -168,6 +170,42 @@ pub struct App {
     pub multi_rename: Option<MultiRename>,
     /// Zone of the dates in the panels (`TZ`, else `/etc/localtime`), read once at start.
     time_zone: TimeZone,
+    /// The access policy detail, built once when opened (large grant lists are not rebuilt per frame).
+    access_rows: Option<AccessRows>,
+}
+
+/// Rows of the access policy detail: one engine snapshot, formatted once (FC-AP-06).
+pub struct AccessRows {
+    pub root: String,
+    pub restrictive: bool,
+    pub read_mode: String,
+    pub write_mode: String,
+    /// (kind, virtual path, note): `READ`/`WRITE`, the path as given (`./src`), `pending` or "".
+    pub rows: Vec<(&'static str, String, &'static str)>,
+}
+
+impl AccessRows {
+    fn from_snapshot(v: &Value) -> AccessRows {
+        let mode = |m: &Value| match m["mode"].as_str() {
+            Some("all_within_root") => "ALL WITHIN ROOT".to_owned(),
+            Some("none") => "NONE".to_owned(),
+            _ => format!("{} path(s)", m["paths"].as_array().map_or(0, Vec::len)),
+        };
+        let mut rows = Vec::new();
+        for (kind, key) in [("READ", "read"), ("WRITE", "write")] {
+            for g in v[key]["paths"].as_array().into_iter().flatten() {
+                let path = g["path"].as_str().unwrap_or("?");
+                rows.push((kind, format!(".{path}"), if g["pending"] == true { "pending" } else { "" }));
+            }
+        }
+        AccessRows {
+            root: v["root"].as_str().unwrap_or("?").to_owned(),
+            restrictive: v["restrictive_root"] == true,
+            read_mode: mode(&v["read"]),
+            write_mode: mode(&v["write"]),
+            rows,
+        }
+    }
 }
 
 fn side_name(i: usize) -> &'static str {
@@ -250,6 +288,7 @@ impl App {
             show_keys: false,
             multi_rename: None,
             time_zone: filecraft_platform::local_time_zone(),
+            access_rows: None,
         }
     }
 
@@ -453,6 +492,20 @@ impl App {
             let dest = self.other_location().map(|l| self.engine.display_location(&l)).unwrap_or_default();
             self.dialog = Some(Dialog::Unpack { dest, subdir: false });
         }
+    }
+
+    /// Opens the access policy detail (restricted sessions only); one snapshot of the engine's
+    /// policy, never the launcher's argv.
+    pub fn open_access_policy(&mut self) {
+        if let Some(p) = self.engine.access_policy() {
+            self.access_rows = Some(AccessRows::from_snapshot(&p.to_json(false)));
+            self.dialog = Some(Dialog::AccessPolicy);
+        }
+    }
+
+    /// The open access policy detail, if any (for tests and the TUI contract).
+    pub fn access_rows(&self) -> Option<&AccessRows> {
+        self.access_rows.as_ref().filter(|_| self.dialog == Some(Dialog::AccessPolicy))
     }
 
     /// Opens Ctrl+M for the selection (or the entry under the cursor).
@@ -817,7 +870,7 @@ impl App {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
             }
-            Dialog::Hotlist => Ok(json!({})),
+            Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
             Dialog::Remove { permanent, .. } => {
                 if permanent {
                     self.cmd_raw("file.delete", json!({"target": t, "confirm": true}))
@@ -1048,6 +1101,8 @@ impl App {
             self.view_mode.swap(0, 1);
         } else if Self::key(ctx, C, Key::R) {
             self.run("nav.refresh", json!({"target": t}));
+        } else if Self::key(ctx, C, Key::I) {
+            self.open_access_policy();
         } else if Self::key(ctx, C, Key::M) {
             self.start_multi_rename();
         } else if Self::key(ctx, C, Key::D) {
@@ -1304,6 +1359,17 @@ impl App {
                 item(ui, "Keyboard", "", "keys");
                 ui.label(format!("FileCraft {}", env!("CARGO_PKG_VERSION")));
             });
+            // FC-AP-06: one compact, permanent, clickable indicator in every restricted session
+            // (also with restrictive_root=false). Detail with Ctrl+I.
+            if self.engine.access_policy().is_some() {
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    let text = RichText::new("RESTRICTED SESSION ▾").font(theme::strong_font(12.0)).color(self.palette.warn);
+                    let b = ui.add(egui::Button::new(text).stroke(egui::Stroke::new(1.0, self.palette.warn))).on_hover_text("Access policy (Ctrl+I)");
+                    if b.clicked() {
+                        act = Some("access_policy");
+                    }
+                });
+            }
         });
         if let Some(a) = act {
             self.menu_action(a);
@@ -1329,6 +1395,7 @@ impl App {
                 self.run("tab.close", json!({"target": t, "index": index}));
             }
             "view" => self.open_viewer(),
+            "access_policy" => self.open_access_policy(),
             "copy" => self.start_transfer(false),
             "move" => self.start_transfer(true),
             "rename" => self.start_rename(),
@@ -1489,14 +1556,16 @@ impl App {
         let mut nav: Option<(&str, Value)> = None;
         let mut focus = false;
         // Toolbar: back, forward, up, path, refresh, view mode.
-        let (can_back, can_fwd, history, path) = {
+        let (can_back, can_fwd, history, path, rights) = {
             let tab = self.tab(side);
             let path = tab.location.as_ref().map(|l| self.engine.display_location(l)).unwrap_or_default();
+            let rights = tab.location.as_ref().and_then(|l| self.engine.access_label(l));
             (
                 tab.history_index > 0,
                 tab.history_index + 1 < tab.history.len(),
                 tab.history.iter().rev().map(|l| self.engine.display_location(l)).collect::<Vec<_>>(),
                 path,
+                rights,
             )
         };
         let loading = self.tab(side).pending.is_some();
@@ -1524,6 +1593,12 @@ impl App {
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 22.0), Sense::hover());
                         icons::paint(ui.painter(), "folder", r, p.muted);
+                        // FC-AP-06: what this location allows in a restricted session.
+                        if let Some(tag) = rights {
+                            let color = if tag == "RW" { p.muted } else { p.warn };
+                            ui.label(RichText::new(format!("[{tag}]")).font(theme::strong_font(11.0)).color(color))
+                                .on_hover_text("Access in this restricted session (Ctrl+I: policy)");
+                        }
                         let mut text = self.path_edit[side].clone().unwrap_or_else(|| path.clone());
                         let edit_w = ui.available_width() - 28.0;
                         let resp = ui.add(
@@ -1854,6 +1929,10 @@ impl App {
             self.hotlist(ctx);
             return;
         }
+        if self.dialog == Some(Dialog::AccessPolicy) {
+            self.access_policy_window(ctx);
+            return;
+        }
         let what = self.selection_label().unwrap_or_default();
         let in_archive = self.in_archive();
         let Some(dialog) = self.dialog.as_mut() else { return };
@@ -1900,9 +1979,7 @@ impl App {
                     ui.add(egui::TextEdit::singleline(dest).desired_width(f32::INFINITY)).request_focus();
                     ui.checkbox(subdir, "Into a subdirectory named after the archive");
                 }
-                Dialog::Hotlist => {
-                    ui.heading("Directory hotlist");
-                }
+                Dialog::Hotlist | Dialog::AccessPolicy => {}
                 Dialog::ZipWrite => {
                     ui.heading("Allow writing into ZIP archives?");
                     ui.label(
@@ -1921,6 +1998,64 @@ impl App {
             self.confirm_dialog();
         } else if cancel {
             self.dialog = None;
+        }
+    }
+
+    /// FC-AP-06: read-only detail of the access policy. Lists of any length scroll; only the
+    /// visible rows are laid out (thousands of grants stay cheap), long paths scroll sideways.
+    fn access_policy_window(&mut self, ctx: &egui::Context) {
+        let p = self.palette;
+        let Some(rows) = &self.access_rows else {
+            self.dialog = None;
+            return;
+        };
+        let mut close = false;
+        egui::Modal::new(egui::Id::unique("fc-access-policy")).show(ctx, |ui| {
+            ui.set_min_width(480.0);
+            ui.set_max_width(720.0);
+            ui.heading("Access Policy");
+            egui::Grid::new("fc-access-summary").num_columns(2).spacing([16.0, 4.0]).show(ui, |ui| {
+                ui.label(RichText::new("ROOT").font(theme::strong_font(13.0)));
+                ui.add(egui::Label::new(&rows.root).wrap_mode(egui::TextWrapMode::Wrap));
+                ui.end_row();
+                ui.label(RichText::new("READ").font(theme::strong_font(13.0)));
+                ui.label(&rows.read_mode);
+                ui.end_row();
+                ui.label(RichText::new("WRITE").font(theme::strong_font(13.0)));
+                ui.label(&rows.write_mode);
+                ui.end_row();
+                ui.label(RichText::new("RESTRICTIVE ROOT").font(theme::strong_font(13.0)));
+                ui.label(if rows.restrictive { "TRUE" } else { "FALSE" });
+                ui.end_row();
+            });
+            ui.label(RichText::new("Write implies read. The policy is fixed for this session.").color(p.muted));
+            if !rows.rows.is_empty() {
+                ui.separator();
+                let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
+                egui::ScrollArea::both().id_salt("fc-access-rows").max_height(320.0).auto_shrink([false, true]).show_rows(
+                    ui,
+                    row_h,
+                    rows.rows.len(),
+                    |ui, range| {
+                        for (kind, path, note) in &rows.rows[range] {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(*kind).color(p.muted).monospace());
+                                ui.add(egui::Label::new(path.as_str()).wrap_mode(egui::TextWrapMode::Extend));
+                                if !note.is_empty() {
+                                    ui.label(RichText::new(format!("[{note}]")).color(p.warn));
+                                }
+                            });
+                        }
+                    },
+                );
+            }
+            close = ui.button("Close (Esc)").clicked();
+        });
+        if close {
+            self.dialog = None;
+        }
+        if self.dialog.is_none() {
+            self.access_rows = None;
         }
     }
 

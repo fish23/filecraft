@@ -392,6 +392,26 @@ impl Engine {
         }
     }
 
+    /// What the session may do at `loc` (panel tag, FC-AP-06): `None` when unrestricted, else
+    /// `RW`, `RO` or `DENIED` (a synthetic ancestor is `DENIED`: it only leads somewhere).
+    pub fn access_label(&self, loc: &Location) -> Option<&'static str> {
+        let p = self.access_policy()?;
+        let label = match loc {
+            Location::Local(raw) => match p.virtual_of(raw) {
+                Some(v) if p.allows(Access::Write, &v) => "RW",
+                Some(v) if p.allows(Access::Read, &v) => "RO",
+                _ => "DENIED",
+            },
+            Location::Archive { container, .. } => match self.access_label(container) {
+                Some("RW") if self.ctx.zip_write && matches!(container.as_ref(), Location::Local(_)) => "RW",
+                Some("RW" | "RO") => "RO",
+                _ => "DENIED",
+            },
+            Location::Sandbox { .. } => "DENIED",
+        };
+        Some(label)
+    }
+
     /// A location typed by the user (address bar, dialogs): virtual in a restricted session.
     pub fn user_location(&self, text: &str) -> Result<Location, FcError> {
         match self.access_policy() {
