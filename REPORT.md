@@ -422,3 +422,29 @@ Rozhodnutí 1–11 viz `docs/addons/ACCESS_POLICY_OPEN_DECISIONS.md`.
 **Ověření:** clippy -D warnings PASS; `cargo test --workspace` **254 passed / 0 failed / 8 ignored**. Release build, `gui-smoke.sh` a screenshot v této relaci **NOT RUN** (došel čas).
 
 **FC.06a stav:** AP.A, AP.B, AP.D hotové; otevřené: zápisy relativní k handle (release blocker, AT-FC-AP-04B), mounty (AT-FC-AP-04A část), `cargo test --release`, gui-smoke.
+
+## Revize kódu — krok 1: rychlé opravy (2026-12-10, D-32)
+
+Prostředí: Linux x86_64, 2 CPU, rustc **1.97.0** (pinovaný 1.95.0 nejde stáhnout, MSRV NOT RUN), offline.
+
+Výchozí stav před revizí (HEAD `ae13d8f`): debug i release 254 passed / 0 failed / 8 ignored, clippy PASS, **`cargo fmt -- --check` FAIL** (`crates/ops/tests/copy.rs:268`; předchozí záznam „kód FileCraftu je naformátovaný“ pro tento commit neplatil).
+
+| Nález | Testy (RED commit `1f4add7`) | RED | GREEN |
+|---|---|---|---|
+| B1 zamrznutí na FIFO (`file.read`, F3, „archiv“, kopie) | platform/vfs/engine `special_files` (8 testů, časový limit 5 s) | 7 FAILED: „did not finish within 5s (hang)“; `a_regular_file_still_opens…` ok už v RED (popisuje existující chování) | 8/8 |
+| B2 přímý zápis (FC-FS-09) | ops `hostile` (2) | 2 FAILED: cizí souběžně vytvořený soubor smazán; přepis prošel přes podstrčený symlink a **přepsal sentinel mimo cíl** | 2/2 |
+| B4 přesun s mizejícím zdrojem; „rename existing“ bez journalu | ops `hostile` (1), `recovery` (+1, skutečný `abort()`) | 2 FAILED: `Err(NotFound)` místo reportu Partial; po pádu zůstal jen `a (old).txt` | 2/2 |
+| B5 ne-UTF-8 jména | ops `hostile` (2) | 2 FAILED: jméno přepsáno na U+FFFD (`n\xEF\xBF\xBD.txt`) | 2/2 v 2. iteraci: v 1. iteraci 1 selhání = chybné očekávání v testu (pořadí seřazených bajtů `.2` < `.t`), opraven test, ne implementace |
+
+Výstupy: `docs/tdd/REV1-hostile-RED.txt`, `docs/tdd/REV1-hostile-GREEN.txt`.
+
+**Hotovo**
+- `filecraft-platform`: jediné otevírání obsahu (`statat` → `openat` s `O_NONBLOCK|O_NOCTTY` (+`O_NOFOLLOW`) → `fstat` → vypnutí `O_NONBLOCK`); FIFO, socket i zařízení se odmítnou hned (`invalid_params`), nikdy se neotevřou ani nečeká. `open_file_follow` pro navigaci uživatele, `open_existing_for_overwrite` pro přímý přepis (jen tentýž soubor jako při kontrole kolize, jinak `stale_generation`).
+- `filecraft-vfs`: neomezený výpis/čtení archivu a přepis ZIPu přes totéž (u ZIPu ověřena identita).
+- `filecraft-ops`: přímý zápis nikdy přes symlink, nezkrátí podstrčený soubor, maže jen to, co sám vytvořil; `run_move` vrací pravdivý Partial a uzavře journal, „rename existing“ je v journalu a při neúspěchu se vrátí; jména kolizí a koše po bajtech.
+- Testkit: `fifo()`, `within()`; ops: háčky závodů na bodech `fault()` (jen feature `fault-injection`, vázané na vlákno).
+- Nová závislost žádná (`rustix` už v grafu; `Cargo.lock` jen nová hrana testkit → rustix).
+
+**Brány:** `cargo fmt -- --check` PASS, `cargo clippy --workspace --all-targets --offline -- -D warnings` PASS, `cargo test --workspace` debug **268 passed / 0 failed / 8 ignored**, release **268 / 0 / 8**, `cargo xtask layers` PASS, `scripts/verify-vendor.sh` PASS. `gui-smoke.sh` NOT RUN (beze změny GUI).
+
+**Zbývá (krok 2):** B3 (fc-atomic následuje symlink v cíli přepisu), B8 (připnutí pending grantů), B11 (fronta bez nové kontroly), přechod ops/VFS na I/O relativní k handle; nastavení práv a času adresářů po kopii (`File::open` adresáře) se přepíše tam.

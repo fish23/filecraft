@@ -1,0 +1,422 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling memchr v2.8.4
+   Compiling syn v3.0.10
+   Compiling serde_json v1.0.157
+   Compiling filecraft-testkit v0.0.0 (/home/claude/filecraft/crates/testkit)
+   Compiling serde_derive v1.0.230
+   Compiling serde v1.0.230
+   Compiling filecraft-model v0.0.0 (/home/claude/filecraft/crates/model)
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.10s
+     Running tests/special_files.rs (target/debug/deps/special_files-87c7d9a2eea0a520)
+
+running 3 tests
+test a_fifo_is_refused_at_once_by_path ... FAILED
+test a_fifo_is_refused_at_once_beneath_a_handle ... FAILED
+test a_regular_file_still_opens_and_reads_normally ... ok
+
+failures:
+
+---- a_fifo_is_refused_at_once_by_path stdout ----
+
+thread 'a_fifo_is_refused_at_once_by_path' (991) panicked at crates/testkit/src/lib.rs:70:60:
+open_file_nofollow on a FIFO: did not finish within 5s (hang)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: filecraft_testkit::within::<filecraft_model::error::ErrorCode, special_files::a_fifo_is_refused_at_once_by_path::{closure#0}>
+             at /home/claude/filecraft/crates/testkit/src/lib.rs:70:60
+   3: special_files::a_fifo_is_refused_at_once_by_path
+             at ./tests/special_files.rs:30:16
+   4: special_files::a_fifo_is_refused_at_once_by_path::{closure#0}
+             at ./tests/special_files.rs:27:39
+   5: <special_files::a_fifo_is_refused_at_once_by_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_fifo_is_refused_at_once_beneath_a_handle stdout ----
+
+thread 'a_fifo_is_refused_at_once_beneath_a_handle' (990) panicked at crates/testkit/src/lib.rs:70:60:
+DirHandle::open_file on a FIFO: did not finish within 5s (hang)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: filecraft_testkit::within::<filecraft_model::error::ErrorCode, special_files::a_fifo_is_refused_at_once_beneath_a_handle::{closure#0}>
+             at /home/claude/filecraft/crates/testkit/src/lib.rs:70:60
+   3: special_files::a_fifo_is_refused_at_once_beneath_a_handle
+             at ./tests/special_files.rs:20:16
+   4: special_files::a_fifo_is_refused_at_once_beneath_a_handle::{closure#0}
+             at ./tests/special_files.rs:16:48
+   5: <special_files::a_fifo_is_refused_at_once_beneath_a_handle::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_fifo_is_refused_at_once_beneath_a_handle
+    a_fifo_is_refused_at_once_by_path
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.07s
+
+error: test failed, to rerun pass `-p filecraft-platform --test special_files`
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.21s
+     Running tests/special_files.rs (target/debug/deps/special_files-c24be9d553a31660)
+
+running 2 tests
+test reading_a_fifo_is_refused_at_once ... FAILED
+test a_fifo_named_like_an_archive_is_refused_at_once ... FAILED
+
+failures:
+
+---- reading_a_fifo_is_refused_at_once stdout ----
+
+thread 'reading_a_fifo_is_refused_at_once' (1457) panicked at crates/testkit/src/lib.rs:70:60:
+reading a FIFO: did not finish within 5s (hang)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: filecraft_testkit::within::<filecraft_model::error::ErrorCode, special_files::reading_a_fifo_is_refused_at_once::{closure#0}>
+             at /home/claude/filecraft/crates/testkit/src/lib.rs:70:60
+   3: special_files::reading_a_fifo_is_refused_at_once
+             at ./tests/special_files.rs:28:16
+   4: special_files::reading_a_fifo_is_refused_at_once::{closure#0}
+             at ./tests/special_files.rs:24:39
+   5: <special_files::reading_a_fifo_is_refused_at_once::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_fifo_named_like_an_archive_is_refused_at_once stdout ----
+
+thread 'a_fifo_named_like_an_archive_is_refused_at_once' (1456) panicked at crates/testkit/src/lib.rs:70:60:
+listing a FIFO as a ZIP: did not finish within 5s (hang)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: filecraft_testkit::within::<filecraft_model::error::ErrorCode, special_files::a_fifo_named_like_an_archive_is_refused_at_once::{closure#0}>
+             at /home/claude/filecraft/crates/testkit/src/lib.rs:70:60
+   3: special_files::a_fifo_named_like_an_archive_is_refused_at_once
+             at ./tests/special_files.rs:19:16
+   4: special_files::a_fifo_named_like_an_archive_is_refused_at_once::{closure#0}
+             at ./tests/special_files.rs:15:53
+   5: <special_files::a_fifo_named_like_an_archive_is_refused_at_once::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_fifo_named_like_an_archive_is_refused_at_once
+    reading_a_fifo_is_refused_at_once
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.07s
+
+error: test failed, to rerun pass `-p filecraft-vfs --test special_files`
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.90s
+     Running tests/special_files.rs (target/debug/deps/special_files-6e3f3fe8acb4bfda)
+
+running 3 tests
+test file_read_on_a_fifo_fails_at_once_unrestricted ... FAILED
+test file_read_on_a_fifo_fails_at_once_in_a_restricted_session ... FAILED
+test the_viewer_task_on_a_fifo_fails_at_once ... FAILED
+
+failures:
+
+---- file_read_on_a_fifo_fails_at_once_unrestricted stdout ----
+
+thread 'file_read_on_a_fifo_fails_at_once_unrestricted' (2317) panicked at crates/testkit/src/lib.rs:70:60:
+file.read on a FIFO: did not finish within 5s (hang)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: filecraft_testkit::within::<alloc::string::String, special_files::read_code::{closure#0}>
+             at /home/claude/filecraft/crates/testkit/src/lib.rs:70:60
+   3: special_files::read_code
+             at ./tests/special_files.rs:23:5
+   4: special_files::file_read_on_a_fifo_fails_at_once_unrestricted
+             at ./tests/special_files.rs:34:16
+   5: special_files::file_read_on_a_fifo_fails_at_once_unrestricted::{closure#0}
+             at ./tests/special_files.rs:31:52
+   6: <special_files::file_read_on_a_fifo_fails_at_once_unrestricted::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- file_read_on_a_fifo_fails_at_once_in_a_restricted_session stdout ----
+
+thread 'file_read_on_a_fifo_fails_at_once_in_a_restricted_session' (2316) panicked at crates/testkit/src/lib.rs:70:60:
+file.read on a FIFO: did not finish within 5s (hang)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: filecraft_testkit::within::<alloc::string::String, special_files::read_code::{closure#0}>
+             at /home/claude/filecraft/crates/testkit/src/lib.rs:70:60
+   3: special_files::read_code
+             at ./tests/special_files.rs:23:5
+   4: special_files::file_read_on_a_fifo_fails_at_once_in_a_restricted_session
+             at ./tests/special_files.rs:46:16
+   5: special_files::file_read_on_a_fifo_fails_at_once_in_a_restricted_session::{closure#0}
+             at ./tests/special_files.rs:38:63
+   6: <special_files::file_read_on_a_fifo_fails_at_once_in_a_restricted_session::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_viewer_task_on_a_fifo_fails_at_once stdout ----
+
+thread 'the_viewer_task_on_a_fifo_fails_at_once' (2321) panicked at crates/testkit/src/lib.rs:70:60:
+F3 on a FIFO: did not finish within 5s (hang)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: filecraft_testkit::within::<filecraft_model::error::ErrorCode, special_files::the_viewer_task_on_a_fifo_fails_at_once::{closure#0}>
+             at /home/claude/filecraft/crates/testkit/src/lib.rs:70:60
+   3: special_files::the_viewer_task_on_a_fifo_fails_at_once
+             at ./tests/special_files.rs:55:16
+   4: special_files::the_viewer_task_on_a_fifo_fails_at_once::{closure#0}
+             at ./tests/special_files.rs:50:45
+   5: <special_files::the_viewer_task_on_a_fifo_fails_at_once::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    file_read_on_a_fifo_fails_at_once_in_a_restricted_session
+    file_read_on_a_fifo_fails_at_once_unrestricted
+    the_viewer_task_on_a_fifo_fails_at_once
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.08s
+
+error: test failed, to rerun pass `-p filecraft-engine --test special_files`
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.82s
+     Running tests/hostile.rs (target/debug/deps/hostile-05911af600f8d432)
+
+running 5 tests
+test a_source_vanishing_mid_move_gives_a_truthful_partial_report ... FAILED
+test direct_overwrite_never_writes_through_a_swapped_in_symlink ... FAILED
+test direct_write_never_removes_a_file_it_did_not_create ... FAILED
+test rename_on_collision_keeps_non_utf8_names_byte_exact ... FAILED
+test trash_keeps_non_utf8_names_byte_exact ... FAILED
+
+failures:
+
+---- a_source_vanishing_mid_move_gives_a_truthful_partial_report stdout ----
+
+thread 'a_source_vanishing_mid_move_gives_a_truthful_partial_report' (2571) panicked at crates/ops/tests/hostile.rs:108:56:
+items already moved: a report, not an error: FcError { code: NotFound, message: "source: No such file or directory (os error 2)", retryable: false, operation_id: None, details: Null }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_ops::Report, filecraft_model::error::FcError>>::expect
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1185:23
+   4: hostile::a_source_vanishing_mid_move_gives_a_truthful_partial_report
+             at ./tests/hostile.rs:108:56
+   5: hostile::a_source_vanishing_mid_move_gives_a_truthful_partial_report::{closure#0}
+             at ./tests/hostile.rs:91:65
+   6: <hostile::a_source_vanishing_mid_move_gives_a_truthful_partial_report::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- direct_overwrite_never_writes_through_a_swapped_in_symlink stdout ----
+
+thread 'direct_overwrite_never_writes_through_a_swapped_in_symlink' (2572) panicked at crates/ops/tests/hostile.rs:84:5:
+assertion `left == right` failed: the link's target is never written
+  left: [110, 101, 119, 32, 99, 111, 110, 116, 101, 110, 116]
+ right: [83, 69, 78, 84, 73, 78, 69, 76]
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<alloc::vec::Vec<u8>, &[u8; 8]>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: hostile::direct_overwrite_never_writes_through_a_swapped_in_symlink
+             at ./tests/hostile.rs:84:5
+   5: hostile::direct_overwrite_never_writes_through_a_swapped_in_symlink::{closure#0}
+             at ./tests/hostile.rs:69:64
+   6: <hostile::direct_overwrite_never_writes_through_a_swapped_in_symlink::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- direct_write_never_removes_a_file_it_did_not_create stdout ----
+
+thread 'direct_write_never_removes_a_file_it_did_not_create' (2573) panicked at crates/ops/tests/hostile.rs:65:40:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<alloc::vec::Vec<u8>, std::io::error::Error>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: hostile::direct_write_never_removes_a_file_it_did_not_create
+             at ./tests/hostile.rs:65:40
+   5: hostile::direct_write_never_removes_a_file_it_did_not_create::{closure#0}
+             at ./tests/hostile.rs:52:57
+   6: <hostile::direct_write_never_removes_a_file_it_did_not_create::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- rename_on_collision_keeps_non_utf8_names_byte_exact stdout ----
+
+thread 'rename_on_collision_keeps_non_utf8_names_byte_exact' (2574) panicked at crates/ops/tests/hostile.rs:131:70:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<alloc::vec::Vec<u8>, std::io::error::Error>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: hostile::rename_on_collision_keeps_non_utf8_names_byte_exact
+             at ./tests/hostile.rs:131:70
+   5: hostile::rename_on_collision_keeps_non_utf8_names_byte_exact::{closure#0}
+             at ./tests/hostile.rs:121:57
+   6: <hostile::rename_on_collision_keeps_non_utf8_names_byte_exact::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- trash_keeps_non_utf8_names_byte_exact stdout ----
+
+thread 'trash_keeps_non_utf8_names_byte_exact' (2575) panicked at crates/ops/tests/hostile.rs:151:5:
+assertion `left == right` failed
+  left: [[110, 239, 191, 189, 46, 116, 120, 116]]
+ right: [[110, 255, 46, 116, 120, 116]]
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<alloc::vec::Vec<alloc::vec::Vec<u8>>, alloc::vec::Vec<alloc::vec::Vec<u8>>>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: hostile::trash_keeps_non_utf8_names_byte_exact
+             at ./tests/hostile.rs:151:5
+   5: hostile::trash_keeps_non_utf8_names_byte_exact::{closure#0}
+             at ./tests/hostile.rs:143:43
+   6: <hostile::trash_keeps_non_utf8_names_byte_exact::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_source_vanishing_mid_move_gives_a_truthful_partial_report
+    direct_overwrite_never_writes_through_a_swapped_in_symlink
+    direct_write_never_removes_a_file_it_did_not_create
+    rename_on_collision_keeps_non_utf8_names_byte_exact
+    trash_keeps_non_utf8_names_byte_exact
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p filecraft-ops --test hostile`
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
+     Running tests/recovery.rs (target/debug/deps/recovery-244ecf84219fa034)
+
+running 8 tests
+
+running 1 test
+test crash_child ... 
+running 1 test
+test crash_child ... test a_cross_device_copy_that_differs_keeps_both_and_reports ... ok
+
+running 1 test
+test crash_child ... test crash_after_moving_the_old_version_aside_restores_it ... ok
+
+running 1 test
+test crash_child ... test crash_after_writing_trashinfo_removes_the_orphan ... ok
+
+running 1 test
+test crash_child ... test crash_between_cross_device_copy_and_source_removal_is_finished_safely ... ok
+test crash_child ... ignored, child process of the crash tests
+
+running 1 test
+test crash_child ... test crash_while_staging_leaves_no_debris_after_recovery ... ok
+test finished_operations_leave_no_journal ... ok
+test crash_after_a_move_set_the_old_version_aside_restores_it ... FAILED
+
+failures:
+
+---- crash_after_a_move_set_the_old_version_aside_restores_it stdout ----
+
+thread 'crash_after_a_move_set_the_old_version_aside_restores_it' (2648) panicked at crates/ops/tests/recovery.rs:116:49:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<alloc::vec::Vec<u8>, std::io::error::Error>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: recovery::crash_after_a_move_set_the_old_version_aside_restores_it
+             at ./tests/recovery.rs:116:49
+   5: recovery::crash_after_a_move_set_the_old_version_aside_restores_it::{closure#0}
+             at ./tests/recovery.rs:108:62
+   6: <recovery::crash_after_a_move_set_the_old_version_aside_restores_it::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    crash_after_a_move_set_the_old_version_aside_restores_it
+
+test result: FAILED. 6 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p filecraft-ops --test recovery`

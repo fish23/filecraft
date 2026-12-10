@@ -1,0 +1,110 @@
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.62s
+     Running tests/special_files.rs (target/debug/deps/special_files-87c7d9a2eea0a520)
+
+running 3 tests
+test a_fifo_is_refused_at_once_by_path ... ok
+test a_fifo_is_refused_at_once_beneath_a_handle ... ok
+test a_regular_file_still_opens_and_reads_normally ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.53s
+     Running tests/special_files.rs (target/debug/deps/special_files-c24be9d553a31660)
+
+running 2 tests
+test a_fifo_named_like_an_archive_is_refused_at_once ... ok
+test reading_a_fifo_is_refused_at_once ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.12s
+     Running tests/special_files.rs (target/debug/deps/special_files-6e3f3fe8acb4bfda)
+
+running 3 tests
+test file_read_on_a_fifo_fails_at_once_unrestricted ... ok
+test file_read_on_a_fifo_fails_at_once_in_a_restricted_session ... ok
+test the_viewer_task_on_a_fifo_fails_at_once ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.18s
+     Running tests/hostile.rs (target/debug/deps/hostile-05911af600f8d432)
+
+running 5 tests
+test direct_overwrite_never_writes_through_a_swapped_in_symlink ... ok
+test direct_write_never_removes_a_file_it_did_not_create ... ok
+test a_source_vanishing_mid_move_gives_a_truthful_partial_report ... ok
+test rename_on_collision_keeps_non_utf8_names_byte_exact ... ok
+test trash_keeps_non_utf8_names_byte_exact ... FAILED
+
+failures:
+
+---- trash_keeps_non_utf8_names_byte_exact stdout ----
+
+thread 'trash_keeps_non_utf8_names_byte_exact' (4558) panicked at crates/ops/tests/hostile.rs:156:5:
+assertion `left == right` failed
+  left: [[110, 255, 46, 50, 46, 116, 120, 116], [110, 255, 46, 116, 120, 116]]
+ right: [[110, 255, 46, 116, 120, 116], [110, 255, 46, 50, 46, 116, 120, 116]]
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<alloc::vec::Vec<alloc::vec::Vec<u8>>, alloc::vec::Vec<alloc::vec::Vec<u8>>>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: hostile::trash_keeps_non_utf8_names_byte_exact
+             at ./tests/hostile.rs:156:5
+   5: hostile::trash_keeps_non_utf8_names_byte_exact::{closure#0}
+             at ./tests/hostile.rs:143:43
+   6: <hostile::trash_keeps_non_utf8_names_byte_exact::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    trash_keeps_non_utf8_names_byte_exact
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+error: test failed, to rerun pass `-p filecraft-ops --test hostile`
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s
+     Running tests/recovery.rs (target/debug/deps/recovery-244ecf84219fa034)
+
+running 8 tests
+
+running 1 test
+test crash_child ... 
+running 1 test
+test crash_child ... test crash_after_a_move_set_the_old_version_aside_restores_it ... ok
+test a_cross_device_copy_that_differs_keeps_both_and_reports ... ok
+
+running 1 test
+test crash_child ... 
+running 1 test
+test crash_child ... test crash_after_moving_the_old_version_aside_restores_it ... ok
+test crash_after_writing_trashinfo_removes_the_orphan ... ok
+test crash_child ... ignored, child process of the crash tests
+
+running 1 test
+test crash_child ... 
+running 1 test
+test crash_child ... test crash_while_staging_leaves_no_debris_after_recovery ... ok
+test crash_between_cross_device_copy_and_source_removal_is_finished_safely ... ok
+test finished_operations_leave_no_journal ... ok
+
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

@@ -153,7 +153,8 @@ fn trash_keeps_non_utf8_names_byte_exact() {
     std::fs::write(bytes_name(&w, name), b"2").unwrap();
     let r = trash(&[bytes_name(&w, name)], &home_trash, None);
     assert_eq!(r.state, OpState::Completed, "{r:?}");
-    assert_eq!(raw_names(&home_trash.join("files")), vec![name.to_vec(), b"n\xff.2.txt".to_vec()]);
+    // `raw_names` sorts by bytes: `.2` comes before `.t`.
+    assert_eq!(raw_names(&home_trash.join("files")), vec![b"n\xff.2.txt".to_vec(), name.to_vec()]);
     let info = raw_names(&home_trash.join("info"));
     assert!(info.contains(&b"n\xff.2.txt.trashinfo".to_vec()), "{info:?}");
 }
