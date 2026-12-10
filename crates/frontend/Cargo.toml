@@ -1,0 +1,17 @@
+[package]
+name = "filecraft-frontend"
+description = "Frontend-neutral presentation layer shared by the GUI and the TUI: keymap, dialog and tool states, quick search, collisions (D-32 P8, FC-ARC-10)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+filecraft-model.workspace = true
+filecraft-engine.workspace = true
+filecraft-platform.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

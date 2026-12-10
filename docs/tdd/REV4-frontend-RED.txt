@@ -1,0 +1,179 @@
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.79s
+     Running tests/frontend_keys.rs (target/debug/deps/frontend_keys-f407f538158fa441)
+
+running 2 tests
+test the_keymap_is_one_unambiguous_table ... FAILED
+test every_shared_scenario_passes_headless ... FAILED
+
+failures:
+
+---- the_keymap_is_one_unambiguous_table stdout ----
+
+thread 'the_keymap_is_one_unambiguous_table' (15936) panicked at tests/harness/tests/frontend_keys.rs:42:5:
+the panel keymap is in the shared table, got 0 bindings
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: frontend_keys::the_keymap_is_one_unambiguous_table
+             at ./tests/frontend_keys.rs:42:5
+   3: frontend_keys::the_keymap_is_one_unambiguous_table::{closure#0}
+             at ./tests/frontend_keys.rs:37:41
+   4: <frontend_keys::the_keymap_is_one_unambiguous_table::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- every_shared_scenario_passes_headless stdout ----
+
+thread 'every_shared_scenario_passes_headless' (15935) panicked at tests/harness/tests/frontend_keys.rs:33:5:
+headless scenarios failed:
+cursor, enter and parent: cursor back on the directory left, at ".."
+quick search: cursor ".."
+selection keys: invert after selecting one of four leaves three, got 0
+tabs and panels: tabs left 1 right 1
+view mode and sorting: Ctrl+F1 is Brief: "[Full, Full]"
+F5 copies: b/alpha.txt copied
+collision answered by digit: overwrite after skip, got "old"
+F7 mkdir and Shift+F6 rename: a/new dir made
+F8 trash, Shift+F8 cancelled: alpha.txt trashed
+hotlist: right panel at <root>/b
+F3 views text: viewer null
+F10 quits: quit requested
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: frontend_keys::every_shared_scenario_passes_headless
+             at ./tests/frontend_keys.rs:33:5
+   3: frontend_keys::every_shared_scenario_passes_headless::{closure#0}
+             at ./tests/frontend_keys.rs:20:43
+   4: <frontend_keys::every_shared_scenario_passes_headless::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    every_shared_scenario_passes_headless
+    the_keymap_is_one_unambiguous_table
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+error: test failed, to rerun pass `-p filecraft-tests --test frontend_keys`
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+   Compiling filecraft-ui-egui v0.0.0 (/home/claude/filecraft/crates/ui-egui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.86s
+     Running tests/parity.rs (target/debug/deps/parity-1d7cf1d4f25948a8)
+
+running 2 tests
+test every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless ... FAILED
+test shared_scenarios_pass_in_the_gui_and_match_headless ... FAILED
+
+failures:
+
+---- every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless stdout ----
+
+thread 'every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless' (16200) panicked at crates/ui-egui/tests/parity.rs:187:5:
+the GUI reads the shared keymap, which has 0 bindings
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: parity::every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless
+             at ./tests/parity.rs:187:5
+   3: parity::every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless::{closure#0}
+             at ./tests/parity.rs:186:78
+   4: <parity::every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- shared_scenarios_pass_in_the_gui_and_match_headless stdout ----
+
+thread 'shared_scenarios_pass_in_the_gui_and_match_headless' (16201) panicked at crates/ui-egui/tests/parity.rs:182:5:
+parity failures:
+cursor, enter and parent (headless): cursor back on the directory left, at ".."
+cursor, enter and parent: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"sub","generation":3,"history_index":2,"history_len":3,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+quick search (headless): cursor ".."
+quick search: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"readme.md","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+selection keys (headless): invert after selecting one of four leaves three, got 0
+selection keys: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"alpha.txt","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":3,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+tabs and panels (headless): tabs left 1 right 1
+tabs and panels: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"right","panels":[{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":1,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}},{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+view mode and sorting (headless): Ctrl+F1 is Brief: "[Full, Full]"
+view mode and sorting: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":true,"sort":{"descending":true,"dirs_first":true,"key":"extension"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Brief, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+F5 copies (headless): b/alpha.txt copied
+F5 copies: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","b/alpha.txt","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"alpha.txt","generation":2,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":"..","generation":3,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+collision answered by digit (headless): overwrite after skip, got "old"
+collision answered by digit: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","b/alpha.txt","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"alpha.txt","generation":3,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":"..","generation":4,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","b/alpha.txt","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+F7 mkdir and Shift+F6 rename (GUI): beta.log renamed to beta.log2; status "unknown parameter `name` for file.rename (accepted: target, source, new_name)"
+F7 mkdir and Shift+F6 rename (headless): a/new dir made
+F7 mkdir and Shift+F6 rename: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/new dir","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"beta.log","generation":2,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":2,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":"unknown parameter `name` for file.rename (accepted: target, source, new_name)","view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+F8 trash, Shift+F8 cancelled (headless): alpha.txt trashed
+F8 trash, Shift+F8 cancelled: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"beta.log","generation":3,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":2,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+hotlist (headless): right panel at <root>/b
+hotlist: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"right","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":"..","generation":2,"history_index":1,"history_len":2,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+viewer and Multi-Rename: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"readme.md","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+F3 views text (headless): viewer null
+F3 views text: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"readme.md","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":["Hello from FileCraft","second line"]}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+F10 quits (headless): quit requested
+F10 quits: GUI and headless differ
+  GUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":true,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"quick":null,"quit":false,"session":{"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"cursor":"..","generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"cursor":null,"generation":1,"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}]},"status":null,"view_mode":"[Full, Full]","viewer":null}
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: parity::shared_scenarios_pass_in_the_gui_and_match_headless
+             at ./tests/parity.rs:182:5
+   3: parity::shared_scenarios_pass_in_the_gui_and_match_headless::{closure#0}
+             at ./tests/parity.rs:168:57
+   4: <parity::shared_scenarios_pass_in_the_gui_and_match_headless::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless
+    shared_scenarios_pass_in_the_gui_and_match_headless
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.63s
+
+error: test failed, to rerun pass `-p filecraft-ui-egui --test parity`

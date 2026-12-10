@@ -1,0 +1,870 @@
+//! Presentation state over the engine, shared by every interactive frontend (D-32 P8).
+//!
+//! [`Frontend`] owns the engine and everything a frontend shows besides pixels or cells: which
+//! dialog is open and what is typed in it, quick search, the collision answer, the Multi-Rename
+//! tool, the viewer, the hotlist, the access policy detail. Keys arrive through [`Input`] and
+//! the [`KEYMAP`]; menus and buttons send [`Action`]s. Everything that changes files or panels
+//! goes through engine commands, exactly as CLI/MCP would send them (FC-ARC-10).
+
+#![allow(dead_code, unused_imports)] // RED skeleton: the logic moves here in GREEN.
+
+use std::path::Path;
+use std::sync::mpsc;
+
+use filecraft_engine::{Engine, Tab, is_parent_row};
+use filecraft_model::{CommandEnvelope, Entry, EntryKind, FcError, Location, RawPath, ResponseEnvelope, put_raw_field};
+use filecraft_platform::TimeZone;
+use serde_json::{Map, Value, json};
+
+use crate::keys::{Action, Input, KEYMAP, Key, Mods};
+
+/// Largest file the M1 viewer loads (the streaming viewer comes in FC.07).
+pub const VIEWER_LIMIT: u64 = 16 << 20;
+
+/// How many rows PgUp/PgDn move.
+pub const PAGE: i64 = 20;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ViewMode {
+    Brief,
+    Full,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Dialog {
+    Transfer {
+        moving: bool,
+        dest: String,
+        background: bool,
+    },
+    Mkdir {
+        name: String,
+    },
+    Rename {
+        from: RawPath,
+        name: String,
+    },
+    Remove {
+        permanent: bool,
+        what: String,
+    },
+    /// Alt+F5: archive name and format (ZIP or TAR.GZ) in the other panel.
+    Pack {
+        name: String,
+        zip: bool,
+    },
+    /// Alt+F9: target directory, optionally a subdirectory named after the archive.
+    Unpack {
+        dest: String,
+        subdir: bool,
+    },
+    /// Confirms switching on writing into ZIP archives (D-27).
+    ZipWrite,
+    /// Ctrl+D: saved directories (FC-SET-01); 1-9 open, A adds the current one.
+    Hotlist,
+    /// Ctrl+I or the RESTRICTED SESSION indicator: the session's access policy, read-only (FC-AP-06).
+    AccessPolicy,
+}
+
+impl Dialog {
+    /// The dialog's text field, if it has one (a frontend without text widgets edits it here).
+    pub fn field_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Dialog::Transfer { dest, .. } | Dialog::Unpack { dest, .. } => Some(dest),
+            Dialog::Mkdir { name } | Dialog::Rename { name, .. } | Dialog::Pack { name, .. } => Some(name),
+            Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy => None,
+        }
+    }
+}
+
+/// Viewer loader result: the bytes and whether the file was longer than [`VIEWER_LIMIT`].
+type LoadResult = Result<(Vec<u8>, bool), String>;
+
+/// Ctrl+M Multi-Rename (D-30): Total Commander's tool. Every field change previews again; only
+/// Start changes files.
+#[derive(Clone, Debug)]
+pub struct MultiRename {
+    pub name_mask: String,
+    pub ext_mask: String,
+    pub search: String,
+    pub replace: String,
+    pub regex: bool,
+    pub case_sensitive: bool,
+    pub case: &'static str,
+    pub counter_start: i64,
+    pub counter_step: i64,
+    pub counter_digits: u64,
+    /// The names being renamed, in panel order (fixed when the tool opens).
+    names: Vec<RawPath>,
+    /// The names before the last Start, for Undo.
+    before: Option<Vec<RawPath>>,
+    pub rows: Vec<Value>,
+    token: Option<String>,
+    previewed: Option<Value>,
+    pub status: String,
+    pub results: Vec<String>,
+    pub show_results: bool,
+}
+
+/// Upper/lowercase choices of Multi-Rename: engine id and label.
+pub const CASES: [(&str, &str); 5] = [
+    ("unchanged", "Unchanged"),
+    ("lower", "lowercase"),
+    ("upper", "UPPERCASE"),
+    ("first_upper", "First letter uppercase"),
+    ("words_upper", "First Of Each Word"),
+];
+
+impl MultiRename {
+    fn spec(&self) -> Value {
+        json!({
+            "name_mask": self.name_mask, "ext_mask": self.ext_mask, "search": self.search, "replace": self.replace,
+            "regex": self.regex, "case_sensitive": self.case_sensitive, "case": self.case,
+            "counter_start": self.counter_start, "counter_step": self.counter_step, "counter_digits": self.counter_digits,
+        })
+    }
+}
+
+pub struct Viewer {
+    pub title: String,
+    pub lines: Vec<String>,
+    pub truncated: bool,
+    pub error: Option<String>,
+    rx: Option<mpsc::Receiver<LoadResult>>,
+}
+
+impl Viewer {
+    /// Whether the file is still being read.
+    pub fn loading(&self) -> bool {
+        self.rx.is_some()
+    }
+}
+
+/// Rows of the access policy detail: one engine snapshot, formatted once (FC-AP-06).
+pub struct AccessRows {
+    pub root: String,
+    pub restrictive: bool,
+    pub read_mode: String,
+    pub write_mode: String,
+    /// (kind, virtual path, note): `READ`/`WRITE`, the path as given (`./src`), `pending` or "".
+    pub rows: Vec<(&'static str, String, &'static str)>,
+}
+
+impl AccessRows {
+    fn from_snapshot(v: &Value) -> AccessRows {
+        let mode = |m: &Value| match m["mode"].as_str() {
+            Some("all_within_root") => "ALL WITHIN ROOT".to_owned(),
+            Some("none") => "NONE".to_owned(),
+            _ => format!("{} path(s)", m["paths"].as_array().map_or(0, Vec::len)),
+        };
+        let mut rows = Vec::new();
+        for (kind, key) in [("READ", "read"), ("WRITE", "write")] {
+            for g in v[key]["paths"].as_array().into_iter().flatten() {
+                let path = g["path"].as_str().unwrap_or("?");
+                rows.push((kind, format!(".{path}"), if g["pending"] == true { "pending" } else { "" }));
+            }
+        }
+        AccessRows {
+            root: v["root"].as_str().unwrap_or("?").to_owned(),
+            restrictive: v["restrictive_root"] == true,
+            read_mode: mode(&v["read"]),
+            write_mode: mode(&v["write"]),
+            rows,
+        }
+    }
+}
+
+pub fn side_name(i: usize) -> &'static str {
+    if i == 0 { "left" } else { "right" }
+}
+
+pub fn target(i: usize) -> Value {
+    json!({"panel": side_name(i)})
+}
+
+pub fn format_size(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push('\u{2009}');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// `YYYY-MM-DD HH:MM` in UTC.
+pub fn format_time(ns: i128) -> String {
+    format_time_in(ns, &TimeZone::utc())
+}
+
+/// `YYYY-MM-DD HH:MM` in zone `tz` (the panels use the local zone).
+pub fn format_time_in(ns: i128, tz: &TimeZone) -> String {
+    let secs = i64::try_from(ns.div_euclid(1_000_000_000)).unwrap_or(0);
+    let (y, m, d, hh, mm, _) = tz.local(secs);
+    format!("{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}")
+}
+
+pub fn is_archive(name: &RawPath) -> bool {
+    filecraft_engine::archive_format(name.as_bytes())
+}
+
+/// Name and extension columns (directories have no extension).
+pub fn split_ext(name: &str, kind: EntryKind) -> (&str, &str) {
+    if kind == EntryKind::Dir {
+        return (name, "");
+    }
+    match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i + 1..]),
+        _ => (name, ""),
+    }
+}
+
+fn finished(state: Option<&str>) -> bool {
+    matches!(state, Some("completed" | "failed" | "cancelled" | "partial"))
+}
+
+pub struct Frontend {
+    engine: Engine,
+    next_request: u64,
+    pub view_mode: [ViewMode; 2],
+    /// Quick search buffer (TC: type letters to jump).
+    pub quick: Option<String>,
+    pub dialog: Option<Dialog>,
+    pub viewer: Option<Viewer>,
+    /// Last error or notice, shown in the status line.
+    pub status: Option<String>,
+    /// Cached `operation.list`, refreshed after every pump.
+    pub operations: Vec<Value>,
+    /// "Apply to all remaining" in the collision dialog.
+    pub apply_to_rest: bool,
+    /// The last answered decision: the cached operation list can still show it until the worker
+    /// picks the answer up, and it must not be offered (or answered) twice.
+    answered: Option<(u64, u64)>,
+    pub quit_requested: bool,
+    /// The cursor moved: the frontend brings it into view on the next frame.
+    pub scroll_to_cursor: bool,
+    /// Help → Keyboard is open.
+    pub show_keys: bool,
+    /// The open Multi-Rename tool.
+    pub multi_rename: Option<MultiRename>,
+    /// Zone of the dates in the panels (`TZ`, else `/etc/localtime`), read once at start.
+    time_zone: TimeZone,
+    /// The access policy detail, built once when opened (large grant lists are not rebuilt per frame).
+    policy_rows: Option<AccessRows>,
+}
+
+impl Frontend {
+    pub fn new(engine: Engine) -> Frontend {
+        Frontend {
+            engine,
+            next_request: 1,
+            view_mode: [ViewMode::Full; 2],
+            quick: None,
+            dialog: None,
+            viewer: None,
+            status: None,
+            operations: Vec::new(),
+            apply_to_rest: false,
+            answered: None,
+            quit_requested: false,
+            scroll_to_cursor: true,
+            show_keys: false,
+            multi_rename: None,
+            time_zone: filecraft_platform::local_time_zone(),
+            policy_rows: None,
+        }
+    }
+
+    pub fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
+    pub fn engine_mut(&mut self) -> &mut Engine {
+        &mut self.engine
+    }
+
+    pub fn set_time_zone(&mut self, tz: TimeZone) {
+        self.time_zone = tz;
+    }
+
+    pub fn time_zone(&self) -> &TimeZone {
+        &self.time_zone
+    }
+
+    /// Opens both panels (left, right) at the given directories.
+    pub fn open(&mut self, left: &Path, right: &Path) {
+        for (i, dir) in [left, right].into_iter().enumerate() {
+            let loc = Location::Local(filecraft_platform::path_to_raw(dir));
+            self.run("nav.goto", json!({"target": target(i), "location": loc.to_json()}));
+        }
+    }
+
+    /// One command, as a CLI or MCP client would send it.
+    pub fn cmd(&mut self, command: &str, params: Value) -> Result<Value, FcError> {
+        let env = CommandEnvelope { request_id: format!("gui{}", self.next_request), command: command.to_owned(), params };
+        self.next_request += 1;
+        match self.engine.execute(&env) {
+            ResponseEnvelope::Ok { data, .. } => Ok(data),
+            ResponseEnvelope::Accepted { operation_id, .. } => Ok(json!({"operation_id": operation_id})),
+            ResponseEnvelope::Error { error, .. } => Err(error),
+        }
+    }
+
+    /// Runs a command; an error goes to the status line.
+    pub fn run(&mut self, command: &str, params: Value) {
+        let r = self.cmd(command, params);
+        self.report(r);
+    }
+
+    pub fn report(&mut self, r: Result<Value, FcError>) {
+        if let Err(e) = r {
+            self.status = Some(e.message);
+        }
+    }
+
+    /// Applies background results. Returns true when anything changed (the host redraws).
+    pub fn pump(&mut self) -> bool {
+        let events = self.engine.pump();
+        for ev in &events {
+            if ev["event"] == "notice"
+                && let Some(m) = ev["message"].as_str()
+            {
+                self.status = Some(m.to_owned());
+            }
+        }
+        let ops = self.cmd("operation.list", json!({})).ok().and_then(|v| v["operations"].as_array().cloned()).unwrap_or_default();
+        let ops_changed = ops != self.operations;
+        self.operations = ops;
+        let viewer_changed = self.poll_viewer();
+        for side in 0..2 {
+            let tab = self.tab(side);
+            if tab.cursor.is_none() && tab.pending.is_none() && !tab.entries.is_empty() {
+                self.run("cursor.move", json!({"target": target(side), "to": "first"}));
+            }
+        }
+        !events.is_empty() || ops_changed || viewer_changed
+    }
+
+    /// Per-frame upkeep that does not depend on drawing: the Multi-Rename preview follows the
+    /// panel, the policy detail is dropped once closed. Every frontend calls it once per frame.
+    pub fn tick(&mut self) {
+        // The names on disk change after Start/Undo; the preview follows the panel's listing.
+        if self.multi_rename.is_some() && self.operations.iter().all(|o| finished(o["state"].as_str())) {
+            self.refresh_rename_preview();
+        }
+        if self.dialog != Some(Dialog::AccessPolicy) {
+            self.policy_rows = None;
+        }
+    }
+
+    /// True while something runs in the background (copy, viewer load).
+    pub fn busy(&self) -> bool {
+        self.operations.iter().any(|o| !finished(o["state"].as_str())) || self.viewer.as_ref().is_some_and(Viewer::loading)
+    }
+
+    pub fn active(&self) -> usize {
+        self.engine.session().active.index()
+    }
+
+    pub fn tab(&self, side: usize) -> &Tab {
+        let p = &self.engine.session().panels[side];
+        &p.tabs[p.active_tab]
+    }
+
+    pub fn cursor_entry(&self) -> Option<Entry> {
+        let tab = self.tab(self.active());
+        let c = tab.cursor.as_ref()?;
+        if is_parent_row(c) {
+            return tab.rows(self.engine.parent_row()).into_iter().next().filter(|e| is_parent_row(&e.name));
+        }
+        tab.entries.iter().find(|e| &e.name == c).cloned()
+    }
+
+    fn named(&self, name: &RawPath, extra: Value) -> Value {
+        let mut m = match extra {
+            Value::Object(m) => m,
+            _ => Map::new(),
+        };
+        put_raw_field(&mut m, "name", name);
+        m.insert("target".into(), target(self.active()));
+        Value::Object(m)
+    }
+
+    // --- input ---------------------------------------------------------------------------
+
+    /// One frame of keyboard input. The modal state decides who owns the keyboard: viewer, key
+    /// help, Multi-Rename, hotlist, dialog, collision, quick search, then the panel [`KEYMAP`].
+    /// Keys a mode does not handle stay in `input` (text fields of the frontend get them).
+    pub fn handle_input(&mut self, input: &mut dyn Input) {
+        // RED: the modal key handling still lives in ui-egui/src/app.rs.
+        let _ = input;
+    }
+
+    /// Moves the cursor to the first visible entry starting with `q` (case-insensitive).
+    fn quick_jump(&mut self, q: &str) {
+        let side = self.active();
+        let needle = q.to_lowercase();
+        let hit = self.tab(side).view().into_iter().find(|e| e.name.display_lossy().to_lowercase().starts_with(&needle)).map(|e| e.name);
+        if let Some(name) = hit {
+            self.set_cursor(side, &name);
+            self.scroll_to_cursor = true;
+        }
+    }
+
+    // --- actions (each is one engine command; keys, menus and buttons share them) ---------
+
+    /// Carries out one action for the active panel.
+    pub fn act(&mut self, action: Action) {
+        // RED: the actions still live in ui-egui/src/app.rs.
+        let _ = action;
+    }
+
+    fn move_cursor(&mut self, by: i64) {
+        let t = target(self.active());
+        self.run("cursor.move", json!({"target": t, "by": by}));
+        self.scroll_to_cursor = true;
+    }
+
+    fn cursor_to(&mut self, to: &str) {
+        let t = target(self.active());
+        self.run("cursor.move", json!({"target": t, "to": to}));
+        self.scroll_to_cursor = true;
+    }
+
+    pub fn toggle_selection_at_cursor(&mut self, advance: bool) {
+        if let Some(e) = self.cursor_entry() {
+            let p = self.named(&e.name, json!({}));
+            self.run("selection.toggle", p);
+        }
+        if advance {
+            self.move_cursor(1);
+        }
+    }
+
+    pub fn set_cursor(&mut self, side: usize, name: &RawPath) {
+        let mut m = Map::new();
+        put_raw_field(&mut m, "name", name);
+        m.insert("target".into(), target(side));
+        self.run("cursor.set", Value::Object(m));
+    }
+
+    pub fn focus(&mut self, side: usize) {
+        if side != self.active() {
+            self.run("panel.focus", json!({"panel": side_name(side)}));
+        }
+    }
+
+    /// Enter or a double click: open a directory or archive, view a file.
+    pub fn enter(&mut self) {
+        let t = target(self.active());
+        match self.cursor_entry() {
+            Some(e) if matches!(e.kind, EntryKind::Dir | EntryKind::Symlink) || (e.kind == EntryKind::File && is_archive(&e.name)) => {
+                self.run("nav.enter", json!({"target": t}));
+                self.scroll_to_cursor = true;
+            }
+            Some(_) => self.open_viewer(),
+            None => {}
+        }
+    }
+
+    /// Sorts the active panel by `key`; the same key again reverses the order.
+    pub fn sort_by(&mut self, key: &str) {
+        let side = self.active();
+        let cur = self.tab(side).sort;
+        let descending = cur.key.as_str() == key && !cur.descending;
+        self.run("view.sort_set", json!({"target": target(side), "key": key, "descending": descending}));
+    }
+
+    /// Goes to a path typed in a path box or picked from the history (virtual when restricted).
+    pub fn goto_typed(&mut self, side: usize, typed: &str) {
+        match self.engine.user_location(typed) {
+            Ok(loc) => self.run("nav.goto", json!({"target": target(side), "location": loc.to_json()})),
+            Err(e) => self.report(Err(e)),
+        }
+        self.scroll_to_cursor = true;
+    }
+
+    fn other_location(&self) -> Option<Location> {
+        self.tab(1 - self.active()).location.clone()
+    }
+
+    /// What a dialog acts on: `"name"` or `n items`.
+    pub fn selection_label(&self) -> Option<String> {
+        let tab = self.tab(self.active());
+        match tab.selection.len() {
+            0 => tab.cursor.as_ref().filter(|c| !is_parent_row(c)).map(|c| format!("\"{}\"", c.display_lossy())),
+            1 => tab.selection.iter().next().map(|c| format!("\"{}\"", c.display_lossy())),
+            n => Some(format!("{n} items")),
+        }
+    }
+
+    pub fn start_transfer(&mut self, moving: bool) {
+        if self.selection_label().is_none() {
+            return;
+        }
+        let dest = self.other_location().map(|l| self.engine.display_location(&l)).unwrap_or_default();
+        self.dialog = Some(Dialog::Transfer { moving, dest, background: false });
+    }
+
+    fn start_remove(&mut self, permanent: bool) {
+        if let Some(what) = self.selection_label() {
+            self.dialog = Some(Dialog::Remove { permanent, what });
+        }
+    }
+
+    fn start_pack(&mut self) {
+        let tab = self.tab(self.active());
+        let base = match tab.selection.len() {
+            0 => tab.cursor.as_ref().filter(|c| !is_parent_row(c)).map(RawPath::display_lossy),
+            1 => tab.selection.iter().next().map(RawPath::display_lossy),
+            _ => tab.location.as_ref().map(|l| self.engine.display_location(l).rsplit('/').find(|s| !s.is_empty()).unwrap_or("archive").to_owned()),
+        };
+        if let Some(base) = base {
+            self.dialog = Some(Dialog::Pack { name: format!("{base}.zip"), zip: true });
+        }
+    }
+
+    fn start_unpack(&mut self) {
+        if self.cursor_entry().is_some_and(|e| e.kind == EntryKind::File && is_archive(&e.name)) {
+            let dest = self.other_location().map(|l| self.engine.display_location(&l)).unwrap_or_default();
+            self.dialog = Some(Dialog::Unpack { dest, subdir: false });
+        }
+    }
+
+    fn start_rename(&mut self) {
+        if let Some(e) = self.cursor_entry().filter(|e| !is_parent_row(&e.name)) {
+            self.dialog = Some(Dialog::Rename { name: e.name.display_lossy(), from: e.name });
+        }
+    }
+
+    /// Opens the access policy detail (restricted sessions only); one snapshot of the engine's
+    /// policy, never the launcher's argv.
+    pub fn open_access_policy(&mut self) {
+        if let Some(p) = self.engine.access_policy() {
+            self.policy_rows = Some(AccessRows::from_snapshot(&p.to_json(false)));
+            self.dialog = Some(Dialog::AccessPolicy);
+        }
+    }
+
+    /// The open access policy detail, if any.
+    pub fn access_rows(&self) -> Option<&AccessRows> {
+        self.policy_rows.as_ref().filter(|_| self.dialog == Some(Dialog::AccessPolicy))
+    }
+
+    /// Whether the active panel shows the inside of an archive.
+    pub fn in_archive(&self) -> bool {
+        matches!(self.tab(self.active()).location, Some(Location::Archive { .. }))
+    }
+
+    /// Closes the open dialog without doing anything (Esc, Cancel).
+    pub fn close_dialog(&mut self) {
+        self.dialog = None;
+        self.policy_rows = None;
+    }
+
+    /// Confirms the open dialog (Enter or the OK button).
+    pub fn confirm_dialog(&mut self) {
+        let Some(d) = self.dialog.take() else { return };
+        let t = target(self.active());
+        let r = match d {
+            Dialog::Transfer { moving, dest, background } => {
+                // The other panel may be inside an archive: its display form is not a path.
+                let dest = match self.other_location() {
+                    Some(l) if self.engine.display_location(&l) == dest => Ok(l),
+                    _ => self.engine.user_location(&dest),
+                };
+                let mode = if background { "background" } else { "foreground" };
+                dest.and_then(|dest| {
+                    self.cmd(if moving { "file.move" } else { "file.copy" }, json!({"target": t, "dest": dest.to_json(), "mode": mode}))
+                })
+            }
+            Dialog::Mkdir { name } if !name.is_empty() => self.cmd("file.mkdir", json!({"target": t, "name": name})),
+            Dialog::Mkdir { .. } => Ok(json!({})),
+            Dialog::Rename { from, name } => {
+                let mut m = Map::new();
+                put_raw_field(&mut m, "name", &from);
+                m.insert("target".into(), t);
+                m.insert("new_name".into(), json!(name));
+                // `file.rename` takes `source`; give it as a location inside the current dir.
+                let here = self.tab(self.active()).location.clone();
+                match here {
+                    Some(Location::Local(dir)) => {
+                        let mut p = dir.into_bytes();
+                        if p.last() != Some(&b'/') {
+                            p.push(b'/');
+                        }
+                        p.extend_from_slice(from.as_bytes());
+                        m.insert("source".into(), Location::Local(RawPath::from_bytes(p)).to_json());
+                        self.cmd("file.rename", Value::Object(m))
+                    }
+                    _ => Ok(json!({})),
+                }
+            }
+            Dialog::Pack { name, zip } => {
+                let mut name = name.trim().to_owned();
+                let ext = if zip { ".zip" } else { ".tar.gz" };
+                if !name.to_ascii_lowercase().ends_with(ext) {
+                    if let Some(stem) = name.strip_suffix(".zip").or_else(|| name.strip_suffix(".tar.gz")) {
+                        name = stem.to_owned();
+                    }
+                    name.push_str(ext);
+                }
+                self.cmd("archive.pack", json!({"target": t, "name": name, "format": if zip { "zip" } else { "tar.gz" }}))
+            }
+            Dialog::Unpack { dest, subdir } => self
+                .engine
+                .user_location(dest.trim())
+                .and_then(|dest| self.cmd("archive.unpack", json!({"target": t, "dest": dest.to_json(), "subdir": subdir}))),
+            Dialog::ZipWrite => {
+                self.engine.set_zip_write(true);
+                Ok(json!({}))
+            }
+            Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
+            Dialog::Remove { permanent, .. } => {
+                if permanent {
+                    self.cmd("file.delete", json!({"target": t, "confirm": true}))
+                } else {
+                    self.cmd("file.trash", json!({"target": t}))
+                }
+            }
+        };
+        self.report(r);
+        // Clear the selection after an accepted batch, like TC does.
+        let t = target(self.active());
+        let _ = self.cmd("selection.clear", json!({"target": t}));
+    }
+
+    // --- hotlist -------------------------------------------------------------------------
+
+    pub fn bookmarks(&mut self) -> Vec<Value> {
+        self.cmd("bookmark.list", json!({})).ok().and_then(|v| v["bookmarks"].as_array().cloned()).unwrap_or_default()
+    }
+
+    pub fn open_bookmark(&mut self, i: usize) {
+        if let Some(id) = self.bookmarks().get(i).and_then(|b| b["id"].as_str().map(str::to_owned)) {
+            let t = target(self.active());
+            self.run("bookmark.open", json!({"target": t, "id": id}));
+            self.dialog = None;
+            self.scroll_to_cursor = true;
+        }
+    }
+
+    /// Adds the active panel's directory, labelled with its last component.
+    pub fn add_bookmark(&mut self) {
+        let Some(loc) = self.tab(self.active()).location.clone() else { return };
+        let d = self.engine.display_location(&loc);
+        let label = d.rsplit(['/', ':']).find(|s| !s.is_empty()).unwrap_or("/").to_owned();
+        self.run("bookmark.add", json!({"label": label, "location": loc.to_json()}));
+    }
+
+    pub fn remove_bookmark(&mut self, id: &str) {
+        self.run("bookmark.remove", json!({"id": id}));
+    }
+
+    // --- Multi-Rename --------------------------------------------------------------------
+
+    /// Opens Ctrl+M for the selection (or the entry under the cursor).
+    pub fn start_multi_rename(&mut self) {
+        let tab = self.tab(self.active());
+        let names: Vec<RawPath> = if tab.selection.is_empty() {
+            tab.cursor.iter().filter(|c| !is_parent_row(c)).cloned().collect()
+        } else {
+            tab.view().into_iter().filter(|e| tab.selection.contains(&e.name)).map(|e| e.name).collect()
+        };
+        if names.is_empty() {
+            return;
+        }
+        self.multi_rename = Some(MultiRename {
+            name_mask: "[N]".into(),
+            ext_mask: "[E]".into(),
+            search: String::new(),
+            replace: String::new(),
+            regex: false,
+            case_sensitive: false,
+            case: "unchanged",
+            counter_start: 1,
+            counter_step: 1,
+            counter_digits: 1,
+            names,
+            before: None,
+            rows: Vec::new(),
+            token: None,
+            previewed: None,
+            status: "Press Start! to rename.".into(),
+            results: Vec::new(),
+            show_results: false,
+        });
+    }
+
+    /// Previews again when a field changed since the last preview.
+    pub fn refresh_rename_preview(&mut self) {
+        let Some(m) = self.multi_rename.as_ref() else { return };
+        let spec = m.spec();
+        if m.previewed.as_ref() == Some(&spec) {
+            return;
+        }
+        let names: Vec<Value> = m.names.iter().map(|n| json!(n.display_lossy())).collect();
+        let t = target(self.active());
+        let r = self.cmd("rename.preview", json!({"target": t, "names": names, "spec": spec}));
+        let Some(m) = self.multi_rename.as_mut() else { return };
+        m.previewed = Some(spec);
+        match r {
+            Ok(v) => {
+                m.rows = v["rows"].as_array().cloned().unwrap_or_default();
+                m.token = v["token"].as_str().map(str::to_owned);
+                let bad = m.rows.iter().filter(|r| !r["error"].is_null()).count();
+                m.status = if bad == 0 { "Press Start! to rename.".into() } else { format!("{bad} name(s) cannot be used; they are skipped") };
+            }
+            Err(e) => {
+                m.rows.clear();
+                m.token = None;
+                m.status = e.message;
+            }
+        }
+    }
+
+    /// Start!: applies the current preview.
+    pub fn rename_start(&mut self) {
+        self.refresh_rename_preview();
+        let Some(token) = self.multi_rename.as_ref().and_then(|m| m.token.clone()) else { return };
+        let (changes, renamed): (Vec<String>, Vec<RawPath>) = self
+            .multi_rename
+            .as_ref()
+            .map(|m| {
+                let changes = m
+                    .rows
+                    .iter()
+                    .filter(|r| r["changed"] == true)
+                    .map(|r| format!("{} → {}", r["old"].as_str().unwrap_or(""), r["new"].as_str().unwrap_or("")))
+                    .collect();
+                let renamed = m
+                    .names
+                    .iter()
+                    .zip(&m.rows)
+                    .map(|(n, r)| r["new"].as_str().map_or_else(|| n.clone(), |s| RawPath::from_bytes(s.as_bytes().to_vec())))
+                    .collect();
+                (changes, renamed)
+            })
+            .unwrap_or_default();
+        let r = self.cmd("rename.apply", json!({"token": token}));
+        let Some(m) = self.multi_rename.as_mut() else { return };
+        match r {
+            Ok(_) => {
+                m.status = format!("{} renamed.", changes.len());
+                m.results = changes;
+                m.before = Some(std::mem::replace(&mut m.names, renamed));
+                m.previewed = None;
+            }
+            Err(e) => m.status = e.message,
+        }
+    }
+
+    /// Undo: renames the last batch back.
+    pub fn rename_undo(&mut self) {
+        let r = self.cmd("rename.apply", json!({"undo": true}));
+        if let Some(m) = self.multi_rename.as_mut() {
+            m.status = match r {
+                Ok(_) => {
+                    if let Some(before) = m.before.take() {
+                        m.names = before;
+                    }
+                    "The last renaming was undone.".into()
+                }
+                Err(e) => e.message,
+            };
+            m.previewed = None;
+        }
+    }
+
+    // --- viewer --------------------------------------------------------------------------
+
+    pub fn open_viewer(&mut self) {
+        let Some(e) = self.cursor_entry() else { return };
+        if e.kind != EntryKind::File {
+            return;
+        }
+        let Some(dir) = self.tab(self.active()).location.clone() else { return };
+        let loc = match self.engine.child_location(&dir, &e.name) {
+            Ok(l) => l,
+            Err(err) => {
+                self.status = Some(err.message);
+                return;
+            }
+        };
+        // Local files and archive entries alike, read off the UI thread (FC-VFS-01).
+        let task = self.engine.read_task(loc, VIEWER_LIMIT);
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(task().map_err(|e| e.message));
+        });
+        self.viewer = Some(Viewer { title: e.name.display_lossy(), lines: Vec::new(), truncated: false, error: None, rx: Some(rx) });
+    }
+
+    /// Waits (bounded) for the viewer's loader; for tests and the host's first frame.
+    pub fn wait_viewer(&mut self, timeout: std::time::Duration) {
+        let deadline = std::time::Instant::now() + timeout;
+        while self.viewer.as_ref().is_some_and(Viewer::loading) && std::time::Instant::now() < deadline {
+            self.poll_viewer();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    fn poll_viewer(&mut self) -> bool {
+        let Some(v) = self.viewer.as_mut() else { return false };
+        let Some(rx) = &v.rx else { return false };
+        match rx.try_recv() {
+            Ok(Ok((bytes, truncated))) => {
+                v.lines = String::from_utf8_lossy(&bytes).lines().map(|l| l.replace('\t', "    ")).collect();
+                v.truncated = truncated;
+                v.rx = None;
+                true
+            }
+            Ok(Err(e)) => {
+                v.error = Some(e);
+                v.rx = None;
+                true
+            }
+            Err(mpsc::TryRecvError::Empty) => false,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                v.rx = None;
+                true
+            }
+        }
+    }
+
+    // --- operations and collisions -------------------------------------------------------
+
+    /// The first operation waiting for an answer that has not been given yet.
+    pub fn pending_decision(&self) -> Option<Value> {
+        self.operations
+            .iter()
+            .find(|o| {
+                let d = &o["decision"];
+                !d.is_null() && self.answered != Some((o["id"].as_u64().unwrap_or(0), d["id"].as_u64().unwrap_or(0)))
+            })
+            .cloned()
+    }
+
+    /// Answers the collision of `op` with `option` (and "apply to all" if it is on).
+    pub fn resolve(&mut self, op: &Value, option: &str) {
+        let d = &op["decision"];
+        self.answered = Some((op["id"].as_u64().unwrap_or(0), d["id"].as_u64().unwrap_or(0)));
+        let apply = self.apply_to_rest && d["apply_to_rest"].as_bool().unwrap_or(false);
+        self.run("operation.resolve_collision", json!({"id": op["id"], "request_id": d["id"], "option": option, "apply_to_rest": apply}));
+        self.apply_to_rest = false;
+    }
+
+    /// Pause/Resume, Cancel or Foreground/Background of a running operation.
+    pub fn operation_control(&mut self, command: &str, params: Value) {
+        self.run(command, params);
+    }
+
+    // --- session -------------------------------------------------------------------------
+
+    /// Called once when the frontend closes: the session is saved for the next start.
+    pub fn before_exit(&mut self) {
+        let _ = self.cmd("session.save", json!({}));
+    }
+}

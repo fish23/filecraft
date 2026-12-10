@@ -1,0 +1,15 @@
+//! Frontend-neutral presentation layer (D-32 P8, FC-ARC-10).
+//!
+//! The GUI (`filecraft-ui-egui`) and the TUI (FC.06b) share this crate: one keymap, one set of
+//! dialog and tool states, one way to turn a key or a menu item into engine commands. A frontend
+//! only draws [`Frontend`]'s state and reports input through [`Input`]. No GUI or terminal
+//! package may appear in this crate's dependency tree (`cargo xtask layers`).
+
+pub mod keys;
+pub mod state;
+
+pub use keys::{Action, Binding, Input, InputEvent, KEY_BAR, KEYMAP, KEYS, Key, Mods, ScriptInput, chord_label, lookup, shortcut};
+pub use state::{
+    AccessRows, CASES, Dialog, Frontend, MultiRename, PAGE, VIEWER_LIMIT, ViewMode, Viewer, format_size, format_time, format_time_in, is_archive,
+    side_name, split_ext, target,
+};

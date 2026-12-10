@@ -1,0 +1,367 @@
+//! Keyboard scenarios shared by every interactive frontend (D-32 P8).
+//!
+//! Each [`Scenario`] is a fixture, a list of [`Step`]s and a check. The headless runner here
+//! plays the steps through [`Frontend::handle_input`]; the GUI parity test plays the same steps
+//! as real egui frames, and the TUI (FC.06b) will play them as terminal events. All runs must
+//! pass the check and end in the same [`snapshot`].
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use filecraft_frontend::{Frontend, Key, Mods, ScriptInput};
+use serde_json::{Value, json};
+
+/// One input step.
+#[derive(Clone, Debug)]
+pub enum Step {
+    /// A key press with modifiers.
+    Key(Mods, Key),
+    /// Typed text in the panels (quick search).
+    Text(&'static str),
+    /// Text typed into the open dialog's field (the GUI types into its text widget).
+    Field(&'static str),
+    /// Presses the digit of the collision option with this id.
+    Decide(&'static str),
+}
+
+pub struct Scenario {
+    pub name: &'static str,
+    /// Extra files on top of [`fixture`], under the root.
+    pub setup: fn(&Path),
+    pub steps: Vec<Step>,
+    /// What must hold in the final [`snapshot`]; `root` is the fixture root (files are checked
+    /// on disk).
+    pub check: fn(&Path, &Value) -> Result<(), String>,
+}
+
+/// The common tree: left panel `a/` with files and a dir, right panel empty `b/`, plus the trash
+/// and journal directories of the desktop context.
+pub fn fixture(root: &Path) {
+    for (rel, body) in [
+        ("a/alpha.txt", &b"alpha\n"[..]),
+        ("a/beta.log", b"0123456789"),
+        ("a/readme.md", b"Hello from FileCraft\nsecond line\n"),
+        ("a/sub/inner.txt", b"x"),
+    ] {
+        let p = root.join(rel);
+        std::fs::create_dir_all(p.parent().expect("fixture paths have a parent")).expect("fixture dir");
+        std::fs::write(p, body).expect("fixture file");
+    }
+    for d in ["b", "trash", "journal"] {
+        std::fs::create_dir_all(root.join(d)).expect("fixture dir");
+    }
+}
+
+fn key(k: Key) -> Step {
+    Step::Key(Mods::NONE, k)
+}
+
+fn ctrl(c: char) -> Step {
+    Step::Key(Mods::CTRL, Key::Char(c))
+}
+
+fn none(_: &Path) {}
+
+fn ensure(ok: bool, what: impl FnOnce() -> String) -> Result<(), String> {
+    if ok { Ok(()) } else { Err(what()) }
+}
+
+/// The active tab of panel `side` (0 left, 1 right) in a snapshot.
+pub fn tab(v: &Value, side: usize) -> &Value {
+    let p = &v["session"]["panels"][side];
+    &p["tabs"][p["active_tab"].as_u64().unwrap_or(0) as usize]
+}
+
+/// The active panel's index in a snapshot.
+pub fn active(v: &Value) -> usize {
+    usize::from(v["session"]["active_panel"] == "right")
+}
+
+/// Name under the active panel's cursor.
+pub fn cursor(v: &Value) -> String {
+    tab(v, active(v))["cursor"].as_str().unwrap_or_default().to_owned()
+}
+
+/// Location of panel `side`, `<root>/…`.
+pub fn location(v: &Value, side: usize) -> String {
+    tab(v, side)["location"]["path"].as_str().unwrap_or_default().to_owned()
+}
+
+pub fn scenarios() -> Vec<Scenario> {
+    vec![
+        Scenario {
+            name: "cursor, enter and parent",
+            setup: none,
+            steps: vec![
+                key(Key::Down),
+                key(Key::End),
+                key(Key::PageUp),
+                key(Key::PageDown),
+                key(Key::Home),
+                Step::Text("su"),
+                key(Key::Escape),
+                key(Key::Enter),
+                key(Key::Backspace),
+            ],
+            check: |_, v| {
+                ensure(location(v, 0) == "<root>/a", || format!("left at {}", location(v, 0)))?;
+                ensure(cursor(v) == "sub", || format!("cursor back on the directory left, at {:?}", cursor(v)))
+            },
+        },
+        Scenario {
+            name: "quick search",
+            setup: none,
+            steps: vec![Step::Text("re"), key(Key::Backspace), Step::Text("e"), key(Key::Escape)],
+            check: |_, v| {
+                ensure(v["quick"].is_null(), || format!("Esc ends quick search: {}", v["quick"]))?;
+                ensure(cursor(v) == "readme.md", || format!("cursor {:?}", cursor(v)))
+            },
+        },
+        Scenario {
+            name: "selection keys",
+            setup: none,
+            steps: vec![key(Key::Down), key(Key::Insert), key(Key::Plus), key(Key::Minus), key(Key::Space), key(Key::NumpadMultiply)],
+            check: |_, v| {
+                let n = &tab(v, 0)["selection_count"];
+                ensure(n == 3, || format!("invert after selecting one of four leaves three, got {n}"))
+            },
+        },
+        Scenario {
+            name: "tabs and panels",
+            setup: none,
+            steps: vec![
+                ctrl('t'),
+                ctrl('t'),
+                Step::Key(Mods::CTRL, Key::Tab),
+                Step::Key(Mods::CTRL_SHIFT, Key::Tab),
+                ctrl('w'),
+                key(Key::Tab),
+                ctrl('u'),
+            ],
+            check: |_, v| {
+                let tabs = |s: usize| v["session"]["panels"][s]["tabs"].as_array().map_or(0, Vec::len);
+                ensure(tabs(1) == 2 && tabs(0) == 1, || format!("tabs left {} right {}", tabs(0), tabs(1)))?;
+                ensure(location(v, 0) == "<root>/b", || format!("panels swapped, left at {}", location(v, 0)))
+            },
+        },
+        Scenario {
+            name: "view mode and sorting",
+            setup: none,
+            steps: vec![Step::Key(Mods::CTRL, Key::F(1)), Step::Key(Mods::CTRL, Key::F(4)), Step::Key(Mods::CTRL, Key::F(4)), ctrl('h')],
+            check: |_, v| {
+                let t = tab(v, 0);
+                ensure(v["view_mode"] == "[Brief, Full]", || format!("Ctrl+F1 is Brief: {}", v["view_mode"]))?;
+                ensure(t["sort"]["key"] == "extension" && t["sort"]["descending"] == true, || format!("sort {}", t["sort"]))?;
+                ensure(t["show_hidden"] == true, || "Ctrl+H shows hidden files".into())
+            },
+        },
+        Scenario {
+            name: "F5 copies",
+            setup: none,
+            steps: vec![Step::Text("al"), key(Key::Escape), key(Key::F(5)), key(Key::Enter)],
+            check: |root, v| {
+                ensure(root.join("b/alpha.txt").is_file(), || "b/alpha.txt copied".into())?;
+                ensure(v["dialog"] == "None", || format!("dialog {}", v["dialog"]))
+            },
+        },
+        Scenario {
+            name: "collision answered by digit",
+            setup: |root| std::fs::write(root.join("b/alpha.txt"), "old").expect("setup"),
+            steps: vec![
+                Step::Text("al"),
+                key(Key::Escape),
+                key(Key::F(5)),
+                key(Key::Enter),
+                Step::Decide("skip"),
+                key(Key::F(5)),
+                key(Key::Enter),
+                Step::Decide("overwrite"),
+            ],
+            check: |root, _| {
+                let body = std::fs::read_to_string(root.join("b/alpha.txt")).unwrap_or_default();
+                ensure(body == "alpha\n", || format!("overwrite after skip, got {body:?}"))
+            },
+        },
+        Scenario {
+            name: "F7 mkdir and Shift+F6 rename",
+            setup: none,
+            steps: vec![
+                key(Key::F(7)),
+                Step::Field("new dir"),
+                key(Key::Enter),
+                Step::Text("be"),
+                key(Key::Escape),
+                Step::Key(Mods::SHIFT, Key::F(6)),
+                Step::Field("2"),
+                key(Key::Enter),
+            ],
+            check: |root, v| {
+                ensure(root.join("a/new dir").is_dir(), || "a/new dir made".into())?;
+                ensure(root.join("a/beta.log2").is_file(), || format!("beta.log renamed to beta.log2; status {}", v["status"]))
+            },
+        },
+        Scenario {
+            name: "F8 trash, Shift+F8 cancelled",
+            setup: none,
+            steps: vec![
+                Step::Text("al"),
+                key(Key::Escape),
+                key(Key::F(8)),
+                key(Key::Enter),
+                Step::Text("be"),
+                key(Key::Escape),
+                Step::Key(Mods::SHIFT, Key::F(8)),
+                key(Key::Escape),
+            ],
+            check: |root, v| {
+                ensure(!root.join("a/alpha.txt").exists(), || "alpha.txt trashed".into())?;
+                ensure(root.join("a/beta.log").exists(), || "Esc cancels the permanent delete".into())?;
+                ensure(v["dialog"] == "None", || format!("dialog {}", v["dialog"]))
+            },
+        },
+        Scenario {
+            name: "hotlist",
+            setup: none,
+            steps: vec![ctrl('d'), key(Key::Char('a')), key(Key::Escape), key(Key::Tab), ctrl('d'), key(Key::Char('1'))],
+            check: |_, v| {
+                ensure(v["dialog"] == "None", || "opening closes the hotlist".into())?;
+                ensure(location(v, 1) == "<root>/a", || format!("right panel at {}", location(v, 1)))
+            },
+        },
+        Scenario {
+            name: "viewer and Multi-Rename",
+            setup: none,
+            steps: vec![ctrl('m'), key(Key::Escape), Step::Text("rea"), key(Key::Escape), key(Key::Enter), key(Key::F(3))],
+            check: |_, v| {
+                ensure(v["multi_rename"] == false, || "Esc closes Multi-Rename".into())?;
+                ensure(v["viewer"].is_null(), || "F3 closes the viewer opened by Enter".into())
+            },
+        },
+        Scenario {
+            name: "F3 views text",
+            setup: none,
+            steps: vec![Step::Text("rea"), key(Key::Escape), key(Key::F(3))],
+            check: |_, v| ensure(v["viewer"] == json!(["Hello from FileCraft", "second line"]), || format!("viewer {}", v["viewer"])),
+        },
+        Scenario {
+            name: "F10 quits",
+            setup: none,
+            steps: vec![key(Key::F(10))],
+            check: |_, v| ensure(v["quit"] == true, || "quit requested".into()),
+        },
+    ]
+}
+
+/// Pumps until listings, operations and the viewer are idle, or a decision waits (bounded).
+pub fn settle(fe: &mut Frontend) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        fe.pump();
+        fe.tick();
+        let listing = fe.engine().session().panels.iter().any(|p| p.tabs.iter().any(|t| t.pending.is_some()));
+        if !listing && !fe.busy() || fe.pending_decision().is_some() {
+            return;
+        }
+        assert!(Instant::now() < deadline, "frontend did not settle: {:?}", fe.operations);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// Plays `steps` headless, one frame per step, settling after each.
+pub fn run_headless(fe: &mut Frontend, steps: &[Step]) {
+    settle(fe);
+    for step in steps {
+        match step {
+            Step::Key(m, k) => fe.handle_input(&mut ScriptInput::key(*m, *k)),
+            Step::Text(s) => fe.handle_input(&mut ScriptInput::text(s)),
+            Step::Field(s) => {
+                if let Some(f) = fe.dialog.as_mut().and_then(filecraft_frontend::Dialog::field_mut) {
+                    f.push_str(s);
+                }
+            }
+            // No decision pending: nothing to press (the scenario's check reports the outcome).
+            Step::Decide(id) => {
+                if let Some(op) = fe.pending_decision() {
+                    let k = decision_key_of(&op, id);
+                    fe.handle_input(&mut ScriptInput::key(Mods::NONE, k));
+                }
+            }
+        }
+        fe.tick();
+        settle(fe);
+    }
+}
+
+/// What a frontend shows besides pixels or cells.
+pub struct Shown {
+    pub dialog: String,
+    pub quick: Option<String>,
+    pub view_mode: String,
+    pub status: Option<String>,
+    pub quit: bool,
+    pub multi_rename: bool,
+    pub viewer: Option<Vec<String>>,
+}
+
+impl Shown {
+    pub fn of(fe: &Frontend) -> Shown {
+        Shown {
+            dialog: format!("{:?}", fe.dialog),
+            quick: fe.quick.clone(),
+            view_mode: format!("{:?}", fe.view_mode),
+            status: fe.status.clone(),
+            quit: fe.quit_requested,
+            multi_rename: fe.multi_rename.is_some(),
+            viewer: fe.viewer.as_ref().map(|v| v.lines.clone()),
+        }
+    }
+}
+
+/// The engine session (`session.inspect`, paths as `<root>/…`), what the frontend shows, and
+/// the files under `root`. Two frontends that played the same steps must give equal snapshots.
+pub fn snapshot(session: Value, shown: Shown, root: &Path) -> Value {
+    let mut files = Vec::new();
+    list(root, root, &mut files);
+    let v = json!({
+        "session": session,
+        "dialog": shown.dialog,
+        "quick": shown.quick,
+        "view_mode": shown.view_mode,
+        "status": shown.status,
+        "quit": shown.quit,
+        "multi_rename": shown.multi_rename,
+        "viewer": shown.viewer,
+        "files": files,
+    });
+    serde_json::from_str(&v.to_string().replace(&root.display().to_string(), "<root>")).expect("snapshot stays JSON")
+}
+
+/// [`snapshot`] of a headless frontend.
+pub fn headless_snapshot(fe: &mut Frontend, root: &Path) -> Value {
+    let session = fe.cmd("session.inspect", json!({})).unwrap_or_else(|e| json!({"error": e.message}));
+    snapshot(session, Shown::of(fe), root)
+}
+
+/// The digit key that picks collision option `id` of a pending decision (an `operation.list` entry).
+pub fn decision_key_of(op: &Value, id: &str) -> Key {
+    let options = op["decision"]["options"].as_array().cloned().unwrap_or_default();
+    let i = options.iter().position(|o| o["id"] == id).unwrap_or_else(|| panic!("option {id:?} not offered: {options:?}"));
+    Key::Char(char::from(b'1' + u8::try_from(i).expect("at most nine options")))
+}
+
+fn list(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut names: Vec<_> = rd.filter_map(Result::ok).map(|e| e.path()).collect();
+    names.sort();
+    for p in names {
+        let rel = p.strip_prefix(root).map(|r| r.display().to_string()).unwrap_or_default();
+        // The trash and the journal name their entries by time and process: not comparable.
+        if rel.starts_with("trash/") || rel.starts_with("journal/") {
+            continue;
+        }
+        out.push(rel);
+        if p.is_dir() {
+            list(root, &p, out);
+        }
+    }
+}

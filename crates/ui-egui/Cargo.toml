@@ -27,6 +27,8 @@ raw-window-handle.workspace = true
 workspace = true
 
 [dev-dependencies]
+filecraft-frontend.workspace = true
+filecraft-tests = { path = "../../tests/harness" }
 fc-craft-assets.workspace = true
 fc-zip.workspace = true
 filecraft-testkit.workspace = true

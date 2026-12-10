@@ -1,0 +1,261 @@
+//! The keymap: neutral keys and modifiers, the actions they trigger, and the input source a
+//! frontend implements (egui events in the GUI, terminal events in the TUI, a script in tests).
+
+/// A key as every frontend can report it. Letters and digits are [`Key::Char`] in lowercase.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Key {
+    Up,
+    Down,
+    Left,
+    Right,
+    PageUp,
+    PageDown,
+    Home,
+    End,
+    Enter,
+    Escape,
+    Backspace,
+    Tab,
+    Insert,
+    Delete,
+    Space,
+    Plus,
+    Minus,
+    NumpadMultiply,
+    /// F1–F12.
+    F(u8),
+    /// `a`–`z`, `0`–`9`.
+    Char(char),
+}
+
+/// Held modifiers. Ctrl is the command key on Linux.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub struct Mods {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+}
+
+impl Mods {
+    pub const NONE: Mods = Mods { ctrl: false, shift: false, alt: false };
+    pub const CTRL: Mods = Mods { ctrl: true, shift: false, alt: false };
+    pub const SHIFT: Mods = Mods { ctrl: false, shift: true, alt: false };
+    pub const ALT: Mods = Mods { ctrl: false, shift: false, alt: true };
+    pub const CTRL_SHIFT: Mods = Mods { ctrl: true, shift: true, alt: false };
+
+    /// Whether held modifiers `self` trigger a binding with `pattern`: Ctrl must match exactly,
+    /// extra Shift or Alt are tolerated (they are needed to type some keys, e.g. `+`). Bindings
+    /// are therefore tried most specific first (egui's `consume_key` semantics).
+    pub fn matches_logically(self, pattern: Mods) -> bool {
+        (!pattern.alt || self.alt) && (!pattern.shift || self.shift) && self.ctrl == pattern.ctrl
+    }
+}
+
+/// Everything a key, a menu item or a key-bar button can ask for. Each is carried out by
+/// [`crate::Frontend::act`] the same way in every frontend.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Action {
+    CursorUp,
+    CursorDown,
+    PageUp,
+    PageDown,
+    CursorFirst,
+    CursorLast,
+    /// Open the directory or archive under the cursor, view a file.
+    Enter,
+    Parent,
+    Back,
+    Forward,
+    Home,
+    Refresh,
+    OtherPanel,
+    SwapPanels,
+    /// Insert: select and move down.
+    SelectAdvance,
+    /// Space: select without moving.
+    SelectToggle,
+    SelectAll,
+    SelectNone,
+    SelectInvert,
+    TabNew,
+    TabClose,
+    TabNext,
+    TabPrev,
+    ToggleHidden,
+    ViewBrief,
+    ViewFull,
+    SortName,
+    SortExtension,
+    SortDate,
+    SortSize,
+    View,
+    Copy,
+    Move,
+    Rename,
+    Mkdir,
+    Trash,
+    Delete,
+    Pack,
+    Unpack,
+    MultiRename,
+    Hotlist,
+    AccessPolicy,
+    Recover,
+    ZipWrite,
+    KeysHelp,
+    Quit,
+}
+
+/// One key binding.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Binding {
+    pub mods: Mods,
+    pub key: Key,
+    pub action: Action,
+}
+
+#[allow(dead_code)]
+const fn b(mods: Mods, key: Key, action: Action) -> Binding {
+    Binding { mods, key, action }
+}
+
+#[allow(dead_code)]
+const N: Mods = Mods::NONE;
+#[allow(dead_code)]
+const C: Mods = Mods::CTRL;
+#[allow(dead_code)]
+const S: Mods = Mods::SHIFT;
+#[allow(dead_code)]
+const A: Mods = Mods::ALT;
+
+/// The panel keymap, most specific first (Alt+F5 before F5, Ctrl+Shift+Tab before Ctrl+Tab).
+/// The first binding whose key is pressed with logically matching modifiers wins.
+pub const KEYMAP: &[Binding] = &[]; // RED: the panel keymap still lives in ui-egui/src/app.rs
+
+/// The action a key pressed with `mods` triggers in the panels.
+pub fn lookup(mods: Mods, key: Key) -> Option<Action> {
+    KEYMAP.iter().find(|b| b.key == key && mods.matches_logically(b.mods)).map(|b| b.action)
+}
+
+/// Human-readable form of a binding (`Shift+F8`, `Ctrl+T`), for menus and the key bar.
+pub fn chord_label(mods: Mods, key: Key) -> String {
+    let mut s = String::new();
+    for (on, name) in [(mods.ctrl, "Ctrl+"), (mods.alt, "Alt+"), (mods.shift, "Shift+")] {
+        if on {
+            s.push_str(name);
+        }
+    }
+    match key {
+        Key::F(n) => s.push_str(&format!("F{n}")),
+        Key::Char(c) => s.extend(c.to_uppercase()),
+        Key::NumpadMultiply => s.push_str("Num *"),
+        Key::Plus => s.push('+'),
+        Key::Minus => s.push('-'),
+        other => s.push_str(&format!("{other:?}")),
+    }
+    s
+}
+
+/// The first key of `action` in the keymap, as shown in menus (`""` for menu-only actions).
+pub fn shortcut(action: Action) -> String {
+    KEYMAP.iter().find(|b| b.action == action).map(|b| chord_label(b.mods, b.key)).unwrap_or_default()
+}
+
+/// The key reference shown by Help → Keyboard.
+pub const KEYS: &[(&str, &str)] = &[
+    ("Arrows, PgUp/PgDn, Home/End", "move the cursor"),
+    ("Enter / Backspace", "open / go up"),
+    ("Alt+Left / Alt+Right", "back / forward"),
+    ("Tab", "other panel"),
+    ("Insert, Space, right click", "select"),
+    ("+  -  Num *", "select all / none / invert"),
+    ("letters", "quick search (Esc ends)"),
+    ("Ctrl+T / Ctrl+W / Ctrl+Tab", "new / close / next tab"),
+    ("Ctrl+U", "swap panels"),
+    ("Ctrl+R / Ctrl+H", "refresh / hidden files"),
+    ("Ctrl+F1 / Ctrl+F2", "Brief / Full"),
+    ("Ctrl+F3 … Ctrl+F6", "sort by name, extension, date, size"),
+    ("F3", "view"),
+    ("F5 / F6 / Shift+F6", "copy / move / rename"),
+    ("F7", "new directory"),
+    ("F8 / Shift+F8", "trash / delete permanently"),
+    ("Alt+F5 / Alt+F9", "pack / unpack"),
+    ("Ctrl+M", "Multi-Rename"),
+    ("Ctrl+D", "directory hotlist"),
+    ("1-9, A", "collision dialog: option, apply to all"),
+    ("F10", "quit"),
+];
+
+/// The key bar at the bottom of the window (and of the terminal).
+pub const KEY_BAR: &[(&str, &str, Action)] = &[
+    ("F3", "View", Action::View),
+    ("F5", "Copy", Action::Copy),
+    ("F6", "Move", Action::Move),
+    ("F7", "MkDir", Action::Mkdir),
+    ("F8", "Trash", Action::Trash),
+    ("Shift+F8", "Delete", Action::Delete),
+    ("F10", "Quit", Action::Quit),
+];
+
+/// Where a frontend's keyboard input comes from during one frame.
+pub trait Input {
+    /// Consumes one press of `key` held with modifiers that match `mods` logically
+    /// ([`Mods::matches_logically`]). Returns whether there was one.
+    fn consume(&mut self, mods: Mods, key: Key) -> bool;
+    /// Removes and returns the typed text that `accept` takes. Text typed while Ctrl or Alt is
+    /// held is never returned.
+    fn take_text(&mut self, accept: &mut dyn FnMut(&str) -> bool) -> String;
+    /// Drops all typed text of this frame (a modal dialog owns the keyboard).
+    fn discard_text(&mut self);
+}
+
+/// One input event of a [`ScriptInput`].
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum InputEvent {
+    Key(Mods, Key),
+    Text(String),
+}
+
+/// A recorded frame of input: for tests, and for replaying input in any frontend.
+#[derive(Clone, Default, Debug)]
+pub struct ScriptInput {
+    pub events: Vec<InputEvent>,
+    /// The modifiers held while the text was typed.
+    pub mods: Mods,
+}
+
+impl ScriptInput {
+    pub fn key(mods: Mods, key: Key) -> ScriptInput {
+        ScriptInput { events: vec![InputEvent::Key(mods, key)], mods }
+    }
+
+    pub fn text(s: &str) -> ScriptInput {
+        ScriptInput { events: vec![InputEvent::Text(s.to_owned())], mods: Mods::NONE }
+    }
+}
+
+impl Input for ScriptInput {
+    fn consume(&mut self, mods: Mods, key: Key) -> bool {
+        let hit = self.events.iter().position(|e| matches!(e, InputEvent::Key(m, k) if *k == key && m.matches_logically(mods)));
+        hit.map(|i| self.events.remove(i)).is_some()
+    }
+
+    fn take_text(&mut self, accept: &mut dyn FnMut(&str) -> bool) -> String {
+        let mut s = String::new();
+        if self.mods.ctrl || self.mods.alt {
+            return s;
+        }
+        self.events.retain(|e| match e {
+            InputEvent::Text(t) if accept(t) => {
+                s.push_str(t);
+                false
+            }
+            _ => true,
+        });
+        s
+    }
+
+    fn discard_text(&mut self) {
+        self.events.retain(|e| !matches!(e, InputEvent::Text(_)));
+    }
+}

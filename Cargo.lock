@@ -519,6 +519,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "filecraft-frontend"
+version = "0.0.0"
+dependencies = [
+ "filecraft-engine",
+ "filecraft-model",
+ "filecraft-platform",
+ "serde_json",
+]
+
+[[package]]
 name = "filecraft-mcp"
 version = "0.0.0"
 dependencies = [
@@ -579,6 +589,8 @@ name = "filecraft-tests"
 version = "0.0.0"
 dependencies = [
  "filecraft-engine",
+ "filecraft-frontend",
+ "filecraft-model",
  "filecraft-testkit",
  "serde_json",
 ]
@@ -596,9 +608,11 @@ dependencies = [
  "fc-softrender",
  "fc-zip",
  "filecraft-engine",
+ "filecraft-frontend",
  "filecraft-model",
  "filecraft-platform",
  "filecraft-testkit",
+ "filecraft-tests",
  "raw-window-handle",
  "serde_json",
  "softbuffer",

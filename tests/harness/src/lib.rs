@@ -4,6 +4,8 @@
 //! JSON command envelopes and reads only JSON responses. Scenarios written against it prove that
 //! every function is reachable without egui, and that a future TUI needs no engine changes.
 
+pub mod scenarios;
+
 use filecraft_engine::{Context, Engine};
 use serde_json::{Value, json};
 
