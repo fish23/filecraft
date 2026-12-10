@@ -386,6 +386,7 @@ impl Operations {
         let journal = self.journal_dir.clone();
         let no_symlinks = self.no_symlinks;
         let spawned = std::thread::Builder::new().name(format!("filecraft-op-{}", e.id)).spawn(move || {
+            filecraft_ops::fault("queue.job_start");
             let mut ui = ThreadUi { shared: shared.clone(), last_wake: Instant::now() };
             let opts = CopyOptions { policy, journal_dir: journal.clone(), direct, no_symlinks, ..CopyOptions::default() };
             let result = match kind {

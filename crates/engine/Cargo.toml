@@ -18,6 +18,7 @@ serde_json.workspace = true
 [dev-dependencies]
 filecraft-testkit.workspace = true
 filecraft-platform = { workspace = true, features = ["fault-injection"] }
+filecraft-ops = { workspace = true, features = ["fault-injection"] }
 fc-zip.workspace = true
 
 [lints]

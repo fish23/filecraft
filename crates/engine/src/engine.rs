@@ -842,6 +842,7 @@ impl Engine {
         let name = raw_field(p, "name")?;
         let target = self.vfs.child(&parent, &name)?;
         self.guard_new(&target)?;
+        filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
         if let Location::Archive { entry, .. } = &target {
             let (zip, _) = self.zip_target(&parent)?;
             let inner = filecraft_vfs::archive::dir_path(entry.as_bytes())?;
@@ -901,6 +902,7 @@ impl Engine {
         if !permanent {
             self.guard_trash(&trash, &paths)?;
         }
+        filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
         if self.listing.is_some() {
             let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
             let kind = if permanent { Kind::Delete } else { Kind::Trash };
@@ -1257,6 +1259,7 @@ impl Engine {
                 if name == old { self.guard_change(&at)? } else { self.guard_new(&at)? }
             }
         }
+        filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
         let journal = self.ctx.journal_dir.clone();
         let last = self.last_rename.clone();
         let run = move || -> Result<filecraft_ops::rename::Applied, FcError> {
@@ -1489,6 +1492,7 @@ impl Engine {
         };
         let out = Self::local_path(&dest)?.join(filecraft_platform::raw_to_path(&name));
         self.guard_new(&Location::Local(filecraft_platform::path_to_raw(&out)))?;
+        filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
         if self.listing.is_some() {
             let mut paths = sources.clone();
             paths.push(out.clone());
@@ -1528,6 +1532,7 @@ impl Engine {
         let root = Location::Archive { container: Box::new(source), entry: RawPath::from_bytes(b"/".to_vec()) };
         let dest_loc = self.dest_dir(p)?;
         self.guard_dest(&dest_loc)?;
+        filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
         let dest = Self::local_path(&dest_loc)?;
         let into = if opt_bool(p, "subdir")?.unwrap_or(false) {
             let n = name.as_bytes();
@@ -1617,6 +1622,7 @@ impl Engine {
             self.guard_change(&source)?;
             self.guard_new(&self.vfs.child(&parent, &new_name)?)?;
         }
+        filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
         if let Location::Archive { container, entry } = &source {
             let (parent, _) = self.vfs.parent(&source).ok_or_else(|| invalid("no parent"))?;
             let (zip, _) = self.zip_target(&parent)?;
@@ -1666,6 +1672,7 @@ impl Engine {
             if moving { self.guard_change(s)? } else { self.guard_read(s)? }
         }
         self.guard_dest(&dest)?;
+        filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
         if sources.iter().any(|s| matches!(s, Location::Archive { .. })) {
             return self.transfer_out_of_archives(p, sources, &dest, policy, moving);
         }

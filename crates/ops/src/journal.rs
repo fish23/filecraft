@@ -221,7 +221,29 @@ pub mod race {
         HOOKS.with(|h| h.borrow_mut().clear());
     }
 
+    type GlobalHook = Box<dyn FnMut() + Send>;
+
+    static GLOBAL: std::sync::Mutex<Vec<(String, GlobalHook)>> = std::sync::Mutex::new(Vec::new());
+
+    /// Like [`set`], for every thread (operations in queue workers). Use only in a test binary
+    /// with a single test: the hook fires for anything reaching the point.
+    pub fn set_global(point: &str, hook: impl FnMut() + Send + 'static) {
+        GLOBAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((point.to_owned(), Box::new(hook)));
+    }
+
+    pub fn clear_global() {
+        GLOBAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+    }
+
     pub(crate) fn run(point: &str) {
+        {
+            let mut g = GLOBAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            for (p, hook) in g.iter_mut() {
+                if p == point {
+                    hook();
+                }
+            }
+        }
         // Taken out while running, so a hook may itself reach fault points without re-entering.
         let mut hooks = HOOKS.with(|h| std::mem::take(&mut *h.borrow_mut()));
         for (p, hook) in &mut hooks {

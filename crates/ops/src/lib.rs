@@ -495,6 +495,7 @@ impl Runner<'_> {
             }
             res
         } else if overwrite.is_some() {
+            fault("copy.before_publish");
             fc_atomic::atomic_write_checked(dst, write, check)
         } else {
             fc_atomic::write_new_checked(dst, write, check)

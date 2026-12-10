@@ -158,3 +158,25 @@ fn trash_keeps_non_utf8_names_byte_exact() {
     let info = raw_names(&home_trash.join("info"));
     assert!(info.contains(&b"n\xff.2.txt.trashinfo".to_vec()), "{info:?}");
 }
+
+// ------------------------------------------------------------------------------------- B3
+
+#[test]
+fn a_safe_overwrite_never_writes_through_a_swapped_in_symlink() {
+    let _h = Hooks;
+    let t = TempDir::new("hostile-publish-link");
+    t.file("src/a.txt", b"new content");
+    let dst = t.dir("dst");
+    std::fs::write(dst.join("a.txt"), b"old").unwrap();
+    let sentinel = t.file("outside/sentinel.txt", b"SENTINEL");
+    let (target, s2) = (dst.join("a.txt"), sentinel.clone());
+    // After the collision check, before the staged copy is published over the target.
+    race::set("copy.before_publish", move || {
+        std::fs::remove_file(&target).unwrap();
+        std::os::unix::fs::symlink(&s2, &target).unwrap();
+    });
+    let plan = plan_copy(&[t.path().join("src/a.txt")], &dst).unwrap();
+    let _ = run_copy(&plan, &opts(CollisionPolicy::Overwrite), &mut Quiet);
+    assert_eq!(std::fs::read(&sentinel).unwrap(), b"SENTINEL", "the link's target is never written");
+    assert!(std::fs::symlink_metadata(t.path().join("outside")).unwrap().is_dir());
+}
