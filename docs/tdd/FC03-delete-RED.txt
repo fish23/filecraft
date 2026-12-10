@@ -1,0 +1,6 @@
+test another_filesystem_uses_its_own_topdir_trash ... FAILED
+test equal_names_in_the_trash_get_a_suffix ... FAILED
+test trash_moves_into_the_home_trash_with_trashinfo ... FAILED
+test permanent_delete_removes_trees_but_never_follows_symlinks ... FAILED
+test unavailable_trash_never_falls_back_to_deleting ... FAILED
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s

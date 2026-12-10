@@ -1,0 +1,31 @@
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test a_source_changing_during_copy_is_not_published ... ok
+test a_conditional_answer_with_apply_to_rest_becomes_the_rule ... ok
+test apply_to_rest_asks_only_once ... ok
+test cancel_before_start_changes_nothing_and_midway_is_partial ... ok
+test collision_asks_and_honours_each_answer ... ok
+test copies_a_file_with_content_mode_and_mtime ... ok
+test copying_into_itself_or_onto_itself_is_refused_before_any_change ... ok
+test fail_policy_never_overwrites_and_rename_picks_a_free_name ... ok
+test mkdir_creates_once_and_validates_the_name ... ok
+test copies_a_tree_and_keeps_symlinks_as_symlinks ... ok
+test overwrite_older_replaces_only_older_targets_with_time_tolerance ... ok
+test overwrite_newer_size_based_and_skip_identical_rules ... ok
+test rename_existing_keeps_the_old_version_beside_the_new_one ... ok
+test pause_holds_at_a_checkpoint_and_resume_or_cancel_follow ... ok
+test special_files_are_refused_and_the_rest_is_copied ... ok
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test another_filesystem_uses_its_own_topdir_trash ... ok
+test permanent_delete_removes_trees_but_never_follows_symlinks ... ok
+test equal_names_in_the_trash_get_a_suffix ... ok
+test unavailable_trash_never_falls_back_to_deleting ... ok
+test trash_moves_into_the_home_trash_with_trashinfo ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test cross_filesystem_move_keeps_the_source_when_anything_failed ... ok
+test move_collisions_follow_the_policy_and_never_clobber_silently ... ok
+test cross_filesystem_move_copies_then_removes_the_source ... ok
+test rename_in_place_without_clobbering ... ok
+test moving_into_itself_is_refused ... ok
+test same_filesystem_move_renames_and_keeps_identity ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

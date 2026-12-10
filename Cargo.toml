@@ -43,7 +43,7 @@ glutin-winit = { version = "0.5.0", default-features = false, features = ["egl",
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 raw-window-handle = "0.6.2"
 # Linux syscalls (openat2, statat, getdents) without unsafe in FileCraft code; already in the graph.
-rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "event", "pipe"] }
+rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "event", "pipe", "process"] }
 
 # crates.io packages that depend on winit (glutin-winit) must get the harvested copy.
 [patch.crates-io]

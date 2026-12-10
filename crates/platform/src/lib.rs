@@ -11,8 +11,8 @@ mod linux;
 mod linux_watch;
 #[cfg(target_os = "linux")]
 pub use linux::{
-    DirHandle, FileStamp, Root, capabilities, io_error, is_hidden, join, lstat_stamp, open_file_nofollow, path_to_raw, raw_to_path, rename_noreplace,
-    rename_replace, split_parent,
+    DirHandle, FileStamp, Root, capabilities, current_uid, io_error, is_hidden, join, lstat_stamp, open_file_nofollow, path_to_raw, raw_to_path,
+    rename_noreplace, rename_replace, split_parent,
 };
 #[cfg(target_os = "linux")]
 pub use linux_watch::{WatchEvent, WatchId, Watcher};

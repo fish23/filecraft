@@ -162,3 +162,10 @@ Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **92 p
 - Zbývá ve FC.03: F8 koš, Shift+F8 delete, přímý zápis (FC-FS-09), journal a obnova po pádu s kill testy, ENOSPC, výkon.
 
 Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **100 passed / 0 failed / 1 ignored**, `xtask layers` PASS, `verify-vendor` PASS.
+
+## FC.03 — F8 koš, Shift+F8 trvalé mazání (2026-12-10)
+
+- ops `delete`: RED 5 FAILED na `todo!` → GREEN 5/5. Engine: RED chyba kompilace (chybějící `with_trash_dir`) → GREEN.
+- Koš dle XDG Trash spec: domácí koš na stejném FS, jinak `$topdir/.Trash/$uid` (sticky) nebo `$topdir/.Trash-$uid` na FS zdroje — nikdy kopie přes disky; jméno rezervuje `.trashinfo` přes `O_EXCL`, pak přesun bez přepsání; kolize jmen `x.2.txt`; nedostupný koš = chyba `trash_unavailable`, nikdy tiché trvalé smazání. Trvalé mazání nenásleduje symlinky; engine vyžaduje `confirm: true`. V desktopu obojí přes frontu.
+- Odchylka: `DeletionDate` v UTC (spec uvádí místní čas) — bez databáze časových pásem; k úpravě s nastavením/GUI.
+- Brány: fmt, clippy, `cargo test` debug i release **107 passed / 0 failed / 1 ignored**, layers, verify-vendor — PASS.

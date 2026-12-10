@@ -376,7 +376,7 @@ impl Engine {
                 }
                 Ok(json!({}))
             }
-            "file.mkdir" | "file.copy" | "file.move" | "file.rename" if self.ctx.automation => Err(FcError::new(
+            "file.mkdir" | "file.copy" | "file.move" | "file.rename" | "file.trash" | "file.delete" if self.ctx.automation => Err(FcError::new(
                 ErrorCode::PolicyDenied,
                 "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
             )),
@@ -406,6 +406,8 @@ impl Engine {
             "file.copy" => self.transfer(p, false),
             "file.move" => self.transfer(p, true),
             "file.rename" => self.rename(p),
+            "file.trash" => self.remove(p, false),
+            "file.delete" => self.remove(p, true),
             "view.hidden_set" => {
                 let show = opt_bool(p, "show")?.ok_or_else(|| invalid("show required"))?;
                 self.tab_mut(p)?.show_hidden = show;
@@ -457,6 +459,34 @@ impl Engine {
             return Err(invalid("nothing selected and no entry under the cursor"));
         }
         names.iter().map(|n| self.vfs.child(&here, n)).collect()
+    }
+
+    /// F8 (to the trash) and Shift+F8 (`permanent`, requires `confirm: true`, FC-FS-06).
+    fn remove(&mut self, p: &Map<String, Value>, permanent: bool) -> Result<Value, FcError> {
+        if permanent && opt_bool(p, "confirm")? != Some(true) {
+            return Err(invalid("permanent delete needs confirm=true"));
+        }
+        let paths = self.copy_sources(p)?.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
+        let trash = self.ctx.home_trash().ok_or_else(|| FcError::new(ErrorCode::TrashUnavailable, "no home directory for the trash"))?;
+        if self.listing.is_some() {
+            let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
+            let kind = if permanent { Kind::Delete } else { Kind::Trash };
+            let id = self.operations.submit(kind, paths, trash, filecraft_ops::CollisionPolicy::Fail, mode, Lane::Now);
+            return Ok(json!({"accepted": true, "operation_id": id}));
+        }
+        let report = if permanent { filecraft_ops::delete_permanently(&paths) } else { filecraft_ops::trash(&paths, &trash) };
+        for tab in self.session.panels.iter_mut().flat_map(|panel| panel.tabs.iter_mut()) {
+            tab.selection.clear();
+        }
+        self.refresh_all();
+        Ok(json!({
+            "state": report.state.as_str(),
+            "removed": report.copied,
+            "failed": report.failed.iter().map(|(path, e)| json!({
+                "source": Location::Local(filecraft_platform::path_to_raw(path)).to_json(),
+                "error": e.to_json(),
+            })).collect::<Vec<_>>(),
+        }))
     }
 
     fn rename(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {

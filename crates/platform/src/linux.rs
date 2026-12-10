@@ -96,6 +96,11 @@ pub fn rename_replace(from: &Path, to: &Path) -> Result<(), FcError> {
     rustix::fs::rename(from, to).map_err(rename_error)
 }
 
+/// The real user ID (for `$topdir/.Trash-$uid`).
+pub fn current_uid() -> u32 {
+    rustix::process::getuid().as_raw()
+}
+
 /// Maps an `io::Error` from std/fc-atomic to a structured error.
 pub fn io_error(e: &std::io::Error, what: &str) -> FcError {
     match e.raw_os_error() {

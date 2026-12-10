@@ -25,6 +25,8 @@ const PROGRESS_WAKE: Duration = Duration::from_millis(50);
 pub enum Kind {
     Copy,
     Move,
+    Trash,
+    Delete,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -193,7 +195,7 @@ impl OpEntry {
         let path = |p: &PathBuf| Location::Local(filecraft_platform::path_to_raw(p)).to_json();
         json!({
             "id": self.id,
-            "kind": match self.kind { Kind::Copy => "copy", Kind::Move => "move" },
+            "kind": match self.kind { Kind::Copy => "copy", Kind::Move => "move", Kind::Trash => "trash", Kind::Delete => "delete" },
             "state": s.state.as_str(),
             "mode": self.mode.as_str(),
             "lane": match self.lane { Lane::Queue => "queue", Lane::Now => "now" },
@@ -292,6 +294,8 @@ impl Operations {
             let result = match kind {
                 Kind::Copy => filecraft_ops::plan_copy(&sources, &dest).map(|plan| filecraft_ops::run_copy(&plan, &opts, &mut ui)),
                 Kind::Move => filecraft_ops::run_move(&sources, &dest, &opts, &mut ui),
+                Kind::Trash => Ok(filecraft_ops::trash(&sources, &dest)),
+                Kind::Delete => Ok(filecraft_ops::delete_permanently(&sources)),
             };
             shared.update(|s| match result {
                 Ok(r) => {

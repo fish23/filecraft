@@ -19,12 +19,39 @@ pub struct Context {
     pub(crate) automation: bool,
     /// `None`: interactive user, unrestricted paths. `Some`: automation roots.
     pub(crate) read_roots: Option<Vec<Root>>,
+    /// The home trash (XDG); overridable for tests and portable setups.
+    pub(crate) trash_dir: Option<PathBuf>,
 }
 
 impl Context {
+    /// Uses `dir` as the home trash instead of `$XDG_DATA_HOME/Trash`.
+    pub fn with_trash_dir(mut self, dir: PathBuf) -> Context {
+        self.trash_dir = Some(dir);
+        self
+    }
+
+    pub(crate) fn home_trash(&self) -> Option<PathBuf> {
+        self.trash_dir.clone().or_else(|| {
+            let data = std::env::var_os("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
+            Some(data.join("Trash"))
+        })
+    }
+
     /// Non-interactive CLI run by the user: no UI, no launching (FC-OPEN-05), writes allowed.
     pub fn headless_cli() -> Context {
-        Context { headless: true, allow_write: true, allow_launch: false, owner: true, asynchronous: false, automation: false, read_roots: None }
+        Context {
+            headless: true,
+            allow_write: true,
+            allow_launch: false,
+            owner: true,
+            asynchronous: false,
+            automation: false,
+            read_roots: None,
+            trash_dir: None,
+        }
     }
 
     /// Automation without any root: reads nothing, writes nothing.
@@ -37,6 +64,7 @@ impl Context {
             asynchronous: false,
             automation: true,
             read_roots: Some(Vec::new()),
+            trash_dir: None,
         }
     }
 
@@ -54,12 +82,22 @@ impl Context {
             asynchronous: false,
             automation: true,
             read_roots: Some(roots),
+            trash_dir: None,
         })
     }
 
     /// Interactive desktop session (FC.04 host).
     pub fn desktop() -> Context {
-        Context { headless: false, allow_write: true, allow_launch: false, owner: true, asynchronous: true, automation: false, read_roots: None }
+        Context {
+            headless: false,
+            allow_write: true,
+            allow_launch: false,
+            owner: true,
+            asynchronous: true,
+            automation: false,
+            read_roots: None,
+            trash_dir: None,
+        }
     }
 
     /// Whether a command may run here; the order makes the most specific reason win.

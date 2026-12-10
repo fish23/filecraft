@@ -129,3 +129,42 @@ fn move_selection_to_the_other_panel_and_rename_under_the_cursor() {
     assert_eq!(code(&run(&mut e, "file.rename", json!({"target": {"panel": "left"}, "new_name": "other"}))), "already_exists");
     assert_eq!(code(&run(&mut e, "file.rename", json!({"target": {"panel": "left"}, "new_name": "../x"}))), "invalid_params");
 }
+
+#[test]
+fn trash_and_permanent_delete_through_commands() {
+    let t = TempDir::new("etrash");
+    t.file("w/a.txt", b"A");
+    t.file("w/b.txt", b"B");
+    let ctx = Context::headless_cli().with_trash_dir(t.path().join("Trash"));
+    let mut e = Engine::new(ctx);
+    ok(&mut e, "nav.goto", json!({"location": loc(&t.path().join("w"))}));
+    ok(&mut e, "cursor.set", json!({"name": "a.txt"}));
+    let r = ok(&mut e, "file.trash", json!({}));
+    assert_eq!(r["state"], "completed");
+    assert!(t.path().join("Trash/files/a.txt").exists());
+    ok(&mut e, "cursor.set", json!({"name": "b.txt"}));
+    assert_eq!(code(&run(&mut e, "file.delete", json!({}))), "invalid_params", "permanent delete needs confirm=true");
+    assert!(t.path().join("w/b.txt").exists());
+    let r = ok(&mut e, "file.delete", json!({"confirm": true}));
+    assert_eq!(r["state"], "completed");
+    assert!(names(&mut e, "left").is_empty());
+}
+
+#[test]
+fn desktop_trash_runs_in_the_queue() {
+    let t = TempDir::new("eqtrash");
+    let f = t.file("w/x", b"X");
+    let mut e = Engine::new(Context::desktop().with_trash_dir(t.path().join("Trash")));
+    let r = ok(&mut e, "file.trash", json!({"sources": [loc(&f)]}));
+    let id = r["operation_id"].as_u64().unwrap();
+    let start = std::time::Instant::now();
+    loop {
+        e.pump();
+        if ok(&mut e, "operation.status", json!({"id": id}))["state"] == "completed" {
+            break;
+        }
+        assert!(start.elapsed().as_secs() < 10);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(t.path().join("Trash/files/x").exists());
+}

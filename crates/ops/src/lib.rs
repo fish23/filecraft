@@ -677,3 +677,173 @@ pub fn rename_entry(path: &Path, new_name: &filecraft_model::RawPath) -> Result<
     rename_noreplace(path, &target)?;
     Ok(target)
 }
+
+struct NoUi;
+
+impl OpUi for NoUi {
+    fn decide(&mut self, req: &DecisionRequest) -> DecisionResponse {
+        DecisionResponse { request_id: req.id, option: "cancel".into(), apply_to_rest: false }
+    }
+    fn progress(&mut self, _ev: &ProgressEvent) {}
+    fn cancelled(&self) -> bool {
+        false
+    }
+}
+
+/// Runs `step` for every source through the operation automaton.
+fn run_simple(sources: &[PathBuf], mut step: impl FnMut(&Path) -> Result<(), FcError>) -> Report {
+    let empty = Plan { dest_dir: PathBuf::new(), items: Vec::new(), total_bytes: 0 };
+    let opts = CopyOptions::default();
+    let mut ui = NoUi;
+    let mut r = new_runner(&opts, &mut ui, &empty);
+    r.go(OpState::Planning);
+    r.go(OpState::Ready);
+    r.go(OpState::Running);
+    for src in sources {
+        match step(src) {
+            Ok(()) => {
+                r.go(OpState::Committing);
+                r.report.copied += 1;
+                r.go(OpState::Running);
+            }
+            Err(e) => r.report.failed.push((src.clone(), e)),
+        }
+    }
+    finish(r, false)
+}
+
+/// Shift+F8: removes files and directory trees permanently. Symlinks are removed, never
+/// followed (`remove_dir_all` does not descend into them). Confirmation is the caller's job.
+pub fn delete_permanently(sources: &[PathBuf]) -> Report {
+    run_simple(sources, |src| {
+        let meta = std::fs::symlink_metadata(src).map_err(|e| io_error(&e, "delete"))?;
+        let res = if meta.is_dir() { std::fs::remove_dir_all(src) } else { std::fs::remove_file(src) };
+        res.map_err(|e| io_error(&e, "delete"))
+    })
+}
+
+fn trash_unavailable(msg: impl Into<String>) -> FcError {
+    FcError::new(ErrorCode::TrashUnavailable, msg)
+}
+
+fn dev_of(path: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    path.ancestors().find_map(|p| std::fs::symlink_metadata(p).ok()).map(|m| m.dev())
+}
+
+/// The mount point of `path`: the highest ancestor on the same device.
+fn topdir(path: &Path, dev: u64) -> PathBuf {
+    let mut top = path.to_path_buf();
+    for p in path.ancestors().skip(1) {
+        if dev_of(p) == Some(dev) {
+            top = p.to_path_buf();
+        } else {
+            break;
+        }
+    }
+    top
+}
+
+fn ensure_trash_dirs(trash: &Path) -> Result<(), FcError> {
+    for sub in ["files", "info"] {
+        std::fs::create_dir_all(trash.join(sub)).map_err(|e| trash_unavailable(format!("{}: {e}", trash.display())))?;
+    }
+    Ok(())
+}
+
+/// Picks the trash for `src` (XDG Trash spec): the home trash on its own filesystem, else
+/// `$topdir/.Trash/$uid` (sticky, not a symlink) or `$topdir/.Trash-$uid`. Never across devices.
+fn trash_for(src: &Path, home_trash: &Path) -> Result<(PathBuf, Option<PathBuf>), FcError> {
+    use std::os::unix::fs::PermissionsExt;
+    let dev = dev_of(src).ok_or_else(|| trash_unavailable("source vanished"))?;
+    if dev_of(home_trash) == Some(dev) {
+        ensure_trash_dirs(home_trash)?;
+        return Ok((home_trash.to_path_buf(), None));
+    }
+    let top = topdir(src, dev);
+    let uid = filecraft_platform::current_uid();
+    let shared = top.join(".Trash");
+    if let Ok(m) = std::fs::symlink_metadata(&shared)
+        && m.is_dir()
+        && m.permissions().mode() & 0o1000 != 0
+    {
+        let t = shared.join(uid.to_string());
+        if ensure_trash_dirs(&t).is_ok() {
+            return Ok((t, Some(top)));
+        }
+    }
+    let t = top.join(format!(".Trash-{uid}"));
+    ensure_trash_dirs(&t)?;
+    let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(0o700));
+    Ok((t, Some(top)))
+}
+
+/// RFC 2396 percent-encoding of a path's bytes, keeping `/` (XDG `.trashinfo` `Path=`).
+fn percent_encode(bytes: &[u8]) -> String {
+    let mut s = String::new();
+    for &b in bytes {
+        if b.is_ascii_alphanumeric() || b"/-_.!~*'()".contains(&b) {
+            s.push(char::from(b));
+        } else {
+            s.push_str(&format!("%{b:02X}"));
+        }
+    }
+    s
+}
+
+/// `YYYY-MM-DDThh:mm:ss` in UTC (civil-from-days, no time-zone database).
+fn deletion_date() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let (days, rem) = (i64::try_from(secs / 86_400).unwrap_or(0), secs % 86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}", rem / 3600, rem / 60 % 60, rem % 60)
+}
+
+/// F8: moves each source into the trash. Reserves the name by creating `info/<name>.trashinfo`
+/// exclusively, then renames without replacing; an unavailable trash is an error, never a
+/// silent permanent delete (FC-FS-06).
+pub fn trash(sources: &[PathBuf], home_trash: &Path) -> Report {
+    run_simple(sources, |src| {
+        let (trash, top) = trash_for(src, home_trash)?;
+        let name = src.file_name().ok_or_else(|| invalid("no name"))?.to_string_lossy().into_owned();
+        let (stem, ext) = match name.char_indices().skip(1).find(|&(_, c)| c == '.') {
+            Some((i, _)) => (name[..i].to_owned(), name[i..].to_owned()),
+            None => (name.clone(), String::new()),
+        };
+        let abs = std::fs::canonicalize(src.parent().unwrap_or(Path::new(".")))
+            .map_err(|e| io_error(&e, "trash"))?
+            .join(src.file_name().unwrap_or_default());
+        let shown = match &top {
+            Some(t) => abs.strip_prefix(t).map(Path::to_path_buf).unwrap_or(abs.clone()),
+            None => abs.clone(),
+        };
+        let body = format!("[Trash Info]\nPath={}\nDeletionDate={}\n", percent_encode(path_to_raw(&shown).as_bytes()), deletion_date());
+        for n in 1u32..10_000 {
+            let candidate = if n == 1 { name.clone() } else { format!("{stem}.{n}{ext}") };
+            let info = trash.join("info").join(format!("{candidate}.trashinfo"));
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(&info) {
+                Ok(mut f) => {
+                    f.write_all(body.as_bytes()).and_then(|()| f.sync_all()).map_err(|e| io_error(&e, "trashinfo"))?;
+                    return match rename_noreplace(src, &trash.join("files").join(&candidate)) {
+                        Ok(()) => Ok(()),
+                        Err(e) => {
+                            let _ = std::fs::remove_file(&info);
+                            Err(e)
+                        }
+                    };
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(trash_unavailable(format!("{}: {e}", info.display()))),
+            }
+        }
+        Err(trash_unavailable("no free name in the trash"))
+    })
+}
