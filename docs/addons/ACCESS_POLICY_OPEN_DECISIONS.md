@@ -1,6 +1,6 @@
 # ADDON Access Policy — co je třeba rozstřihnout
 
-Stav k 2026-12-10, větev `draft` (rozhodnuto vše kromě bodu 6). ADDON: `docs/addons/ACCESS_POLICY_ADDON.md`, SPEC D-31, ROADMAP FC.06a. Výtky v plném znění: REPORT.md, oddíl „ADDON Access Policy — výtky a otevřené body“.
+Stav k 2026-12-10, větev `draft` (rozhodnuty všechny body). ADDON: `docs/addons/ACCESS_POLICY_ADDON.md`, SPEC D-31, ROADMAP FC.06a. Výtky v plném znění: REPORT.md, oddíl „ADDON Access Policy — výtky a otevřené body“.
 
 ## Rozhodnuto
 
@@ -11,6 +11,7 @@ Stav k 2026-12-10, větev `draft` (rozhodnuto vše kromě bodu 6). ADDON: `docs/
 | 3 | Unlink a rename povolit; odmítnout jen změnu obsahu nebo metadat na místě (FileCraft dnes žádnou takovou operaci nemá — vždy staging + rename). |
 | 4 | Symlinky v omezené relaci nenásledovat ani uvnitř rootu; v UI srozumitelná hláška. Otevírání přes `openat2` s `RESOLVE_BENEATH \| RESOLVE_NO_SYMLINKS \| RESOLVE_NO_MAGICLINKS` (ne `RESOLVE_IN_ROOT`, který absolutní odkazy tiše přesměrovává dovnitř). |
 | 5 | Omezená relace relaci neobnovuje ani neukládá; záložky mimo root nezobrazuje (nic se nemaže). |
+| 6 | `filecraft --gui --root X A B`: A a B jsou startovní adresáře panelů jako virtuální cesty uvnitř X (relativní k X); mimo X = startovní chyba (exit 2). `--root` sám bere právě jednu hodnotu (ADDON §1), opakování = chyba. Kvůli vícehodnotovým `--read-root`/`--write-root` oddělit poziční adresáře `--`, jinak parser nehádá. |
 | 7 | Až při první zapisující operaci do něj, ne při startu. Typicky skript nebo agent s `--write-root ./output`, který do výstupu zatím nic nezapsal. |
 | 8 | Hlásit BLOCKED/NOT RUN, ne PASS. Sandbox (AT-FC-AP-05B) až s FC.08, CLI/MCP parity (AT-FC-AP-06C) až s launchery ve FC.09. |
 | 9 | ADDON zapracovat do dosavadního kódu všude, kde to už teď dává smysl, a do dalších etap průběžně. FC.06a jde **před** TUI (FC.06b), takže TUI dostane stejnou sémantiku a indikátor rovnou. |
@@ -19,9 +20,7 @@ Stav k 2026-12-10, větev `draft` (rozhodnuto vše kromě bodu 6). ADDON: `docs/
 
 ## Otevřené
 
-| Bod | Otázka | Návrh |
-|---|---|---|
-| 6 | `filecraft --gui --root X A B` | A a B jsou virtuální cesty uvnitř X (relativní k X); mimo X = startovní chyba (exit 2). |
+Žádné.
 
 ## Proč u bodu 1 skutečné cesty uvnitř (rozhodnuto)
 
