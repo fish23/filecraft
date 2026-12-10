@@ -323,3 +323,47 @@ fn a_conditional_answer_with_apply_to_rest_becomes_the_rule() {
     assert_eq!(r.state, OpState::Completed);
     assert_eq!((content(&dst, "older"), content(&dst, "newer")), ("src".into(), "dst".into()));
 }
+
+/// Pauses at the first checkpoint, records the wait, then resumes.
+#[derive(Default)]
+struct PausingUi {
+    paused: bool,
+    waits: usize,
+    cancel_while_paused: bool,
+    cancel: bool,
+}
+
+impl OpUi for PausingUi {
+    fn decide(&mut self, req: &DecisionRequest) -> DecisionResponse {
+        DecisionResponse { request_id: req.id, option: "cancel".into(), apply_to_rest: false }
+    }
+    fn progress(&mut self, _ev: &ProgressEvent) {}
+    fn cancelled(&self) -> bool {
+        self.cancel
+    }
+    fn paused(&self) -> bool {
+        self.paused
+    }
+    fn wait_while_paused(&mut self) {
+        self.waits += 1;
+        self.paused = false;
+        self.cancel = self.cancel_while_paused;
+    }
+}
+
+#[test]
+fn pause_holds_at_a_checkpoint_and_resume_or_cancel_follow() {
+    let t = TempDir::new("pause");
+    let srcs: Vec<_> = (0..3).map(|i| t.file(format!("src/f{i}"), b"data")).collect();
+    let dst = t.dir("dst");
+    let mut ui = PausingUi { paused: true, ..PausingUi::default() };
+    let r = run_copy(&plan_copy(&srcs, &dst).unwrap(), &CopyOptions { policy: CollisionPolicy::Fail, ..CopyOptions::default() }, &mut ui);
+    assert_eq!(ui.waits, 1);
+    assert_eq!((r.state, r.copied), (OpState::Completed, 3));
+
+    let dst2 = t.dir("dst2");
+    let mut ui = PausingUi { paused: true, cancel_while_paused: true, ..PausingUi::default() };
+    let r = run_copy(&plan_copy(&srcs, &dst2).unwrap(), &CopyOptions { policy: CollisionPolicy::Fail, ..CopyOptions::default() }, &mut ui);
+    assert_eq!(r.state, OpState::Cancelled, "cancel while paused, nothing copied");
+    assert!(names(&dst2).is_empty());
+}

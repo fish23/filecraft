@@ -19,6 +19,8 @@ pub enum OpState {
     WaitingDecisionRunning,
     /// Publishing one item (a commit point); returns to Running for the next item.
     Committing,
+    /// Held at a safe checkpoint by the user (FC-FS-10); resumes running or is cancelled.
+    Paused,
     Cancelling,
     Completed,
     Cancelled,
@@ -37,6 +39,7 @@ impl OpState {
         OpState::Running,
         OpState::WaitingDecisionRunning,
         OpState::Committing,
+        OpState::Paused,
         OpState::Cancelling,
         OpState::Completed,
         OpState::Cancelled,
@@ -55,6 +58,7 @@ impl OpState {
             OpState::Running => "running",
             OpState::WaitingDecisionRunning => "waiting_decision_running",
             OpState::Committing => "committing",
+            OpState::Paused => "paused",
             OpState::Cancelling => "cancelling",
             OpState::Completed => "completed",
             OpState::Cancelled => "cancelled",
@@ -71,7 +75,7 @@ impl OpState {
 
     fn allowed(self, to: OpState) -> bool {
         use OpState::{
-            Cancelled, Cancelling, Committing, Completed, Failed, Partial, Planning, Queued, Ready, Recovering, RecoveryRequired, Running,
+            Cancelled, Cancelling, Committing, Completed, Failed, Partial, Paused, Planning, Queued, Ready, Recovering, RecoveryRequired, Running,
             WaitingDecisionPlanning, WaitingDecisionRunning,
         };
         match self {
@@ -80,8 +84,9 @@ impl OpState {
             WaitingDecisionPlanning => matches!(to, Planning | Cancelling | Failed),
             Ready => matches!(to, Running | Cancelling | Failed | Partial | RecoveryRequired),
             Running => {
-                matches!(to, WaitingDecisionRunning | Committing | Cancelling | Failed | Partial | RecoveryRequired)
+                matches!(to, WaitingDecisionRunning | Committing | Paused | Cancelling | Failed | Partial | RecoveryRequired)
             }
+            Paused => matches!(to, Running | Cancelling),
             WaitingDecisionRunning => matches!(to, Running | Cancelling | Failed | Partial | RecoveryRequired),
             Committing => matches!(to, Running | Completed | Partial | RecoveryRequired),
             Cancelling => matches!(to, Cancelled | Partial | RecoveryRequired),

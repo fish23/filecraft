@@ -2,7 +2,7 @@
 //! (SPEC §6.1) is allowed and every other pair is rejected.
 
 use filecraft_model::OpState::{
-    Cancelled, Cancelling, Committing, Completed, Failed, Partial, Planning, Queued, Ready, Recovering, RecoveryRequired, Running,
+    Cancelled, Cancelling, Committing, Completed, Failed, Partial, Paused, Planning, Queued, Ready, Recovering, RecoveryRequired, Running,
     WaitingDecisionPlanning, WaitingDecisionRunning,
 };
 use filecraft_model::{ErrorCode, OpState};
@@ -30,6 +30,9 @@ const EDGES: &[(OpState, OpState)] = &[
     (Running, Failed),
     (Running, Partial),
     (Running, RecoveryRequired),
+    (Running, Paused),
+    (Paused, Running),
+    (Paused, Cancelling),
     (WaitingDecisionRunning, Running),
     (WaitingDecisionRunning, Cancelling),
     (WaitingDecisionRunning, Failed),
@@ -80,7 +83,8 @@ fn terminal_states_have_no_exit() {
 
 #[test]
 fn the_list_of_states_is_complete_and_names_are_stable() {
-    assert_eq!(OpState::ALL.len(), 14);
+    assert_eq!(OpState::ALL.len(), 15);
+    assert_eq!(Paused.as_str(), "paused");
     assert_eq!(WaitingDecisionRunning.as_str(), "waiting_decision_running");
     assert_eq!(RecoveryRequired.as_str(), "recovery_required");
 }

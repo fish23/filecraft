@@ -67,6 +67,12 @@ pub trait OpUi {
     fn decide(&mut self, req: &DecisionRequest) -> DecisionResponse;
     fn progress(&mut self, ev: &ProgressEvent);
     fn cancelled(&self) -> bool;
+    /// Whether the user asked to pause (FC-FS-10).
+    fn paused(&self) -> bool {
+        false
+    }
+    /// Blocks until resumed or cancelled.
+    fn wait_while_paused(&mut self) {}
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -296,6 +302,20 @@ impl Runner<'_> {
         self.state = self.state.transition(to).unwrap_or_else(|e| panic!("operation automaton: {e}"));
     }
 
+    /// A safe checkpoint: honours a pause request (Running → Paused → Running) and reports
+    /// whether the operation is cancelled.
+    fn checkpoint(&mut self) -> bool {
+        if self.ui.paused() && !self.ui.cancelled() {
+            self.go(OpState::Paused);
+            self.ui.wait_while_paused();
+            if self.ui.cancelled() {
+                return true;
+            }
+            self.go(OpState::Running);
+        }
+        self.ui.cancelled()
+    }
+
     fn progress(&mut self) {
         let ev = ProgressEvent {
             operation_id: 0,
@@ -346,7 +366,14 @@ impl Runner<'_> {
             options: OPTIONS.iter().map(|(id, label)| DecisionOption::new(id, label)).collect(),
             apply_to_rest: true,
         };
+        let waiting = self.state == OpState::Running;
+        if waiting {
+            self.go(OpState::WaitingDecisionRunning);
+        }
         let answer = self.ui.decide(&req);
+        if waiting {
+            self.go(OpState::Running);
+        }
         if !req.accepts(&answer) || answer.option == "cancel" {
             return Action::Cancel;
         }
@@ -373,7 +400,7 @@ impl Runner<'_> {
                 if n == 0 {
                     break;
                 }
-                if self.ui.cancelled() {
+                if self.checkpoint() {
                     cancelled = true;
                     return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled"));
                 }
@@ -460,7 +487,7 @@ pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
     // must not block copying into its copy).
     let mut dir_meta: Vec<(PathBuf, std::fs::Metadata)> = Vec::new();
     for item in &plan.items {
-        if cancelled || r.ui.cancelled() {
+        if cancelled || r.checkpoint() {
             cancelled = true;
             break;
         }
@@ -556,7 +583,7 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
         r.go(OpState::Running);
     }
     for src in sources {
-        if cancelled || r.ui.cancelled() {
+        if cancelled || r.checkpoint() {
             cancelled = true;
             break;
         }
