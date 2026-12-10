@@ -13,7 +13,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-32), postup `ROADMA
 | 1 | B1 FIFO nezamrzne (jediné neblokující otevírání obsahu), B2 přímý zápis, B4 pravdivý Partial u přesunu, B5 ne-UTF-8 jména, fmt | `1f4add7` → `888d263`, `7e7c918` |
 | 2 | P1 I/O relativní k handle pro neomezený i omezený režim, omezení mountů ze startu, P4 jediný validátor (automatizace = `AccessPolicy`), B3, B8, B11, `cargo xtask fs-audit`, stres test, testy jako `nobody`, mounty v `unshare` | `10bbc91` → `d742477` |
 | 3 | P3 typované schéma parametrů + validátor před handlerem (B10), P2 strukturované `subject`/`source` na hranici (B6, B9) | `05b092b` → `afe88e8` |
-| 4 | P8: crate `filecraft-frontend` (keymapa, akce, stavy dialogů a nástrojů), egui `App` jen kreslí; sdílené scénáře + parita GUI ↔ headless; oprava Shift+F6 (posílal neznámý `name`) | `cb2593a` → GREEN commit po něm |
+| 4 | P8: crate `filecraft-frontend` (keymapa, akce, stavy dialogů a nástrojů), egui `App` jen kreslí; sdílené scénáře + parita GUI ↔ headless; oprava Shift+F6 (posílal neznámý `name`) | `cb2593a` → `74beb2b` |
 
 Další je **FC.06b TUI** (`ratatui` + `crossterm` schválené D-28; na začátku audit verzí/licencí/velikosti a vendor). **Před startem se zeptat uživatele (D-12).** TUI implementuje `filecraft_frontend::Input` nad crossterm událostmi, kreslí stav `Frontend` a textová pole dialogů edituje přes `Dialog::field_mut`; parita = projít `tests/harness/src/scenarios.rs` stejně jako `crates/ui-egui/tests/parity.rs`. `xtask layers` pak musí povolit TUI crates jen pro `filecraft-tui`.
 
