@@ -1,0 +1,11 @@
+[package]
+name = "filecraft-testkit"
+description = "Hermetic test fixtures for FileCraft (temporary directories, file trees). Test-only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

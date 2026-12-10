@@ -11,5 +11,11 @@ publish.workspace = true
 filecraft-model.workspace = true
 fc-atomic.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+filecraft-testkit.workspace = true
+
 [lints]
 workspace = true

@@ -1,0 +1,187 @@
+//! Linux backend: directory handles, kernel-checked roots, raw names (FC-SEC-02, FC-MOD-01).
+
+use std::ffi::OsString;
+use std::os::fd::OwnedFd;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use filecraft_model::{Entry, EntryKind, ErrorCode, FcError, Field, FileIdentity, RawPath};
+use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, ResolveFlags};
+use rustix::io::Errno;
+
+use crate::Capabilities;
+
+const DIR_FLAGS: OFlags = OFlags::RDONLY.union(OFlags::DIRECTORY).union(OFlags::CLOEXEC);
+
+fn errno_error(e: Errno, what: &str) -> FcError {
+    let code = match e {
+        Errno::NOENT => ErrorCode::NotFound,
+        Errno::NOTDIR => ErrorCode::NotADirectory,
+        Errno::ACCESS | Errno::PERM => ErrorCode::PermissionDenied,
+        Errno::XDEV => ErrorCode::OutsideRoot,
+        Errno::NAMETOOLONG | Errno::INVAL => ErrorCode::InvalidParams,
+        _ => ErrorCode::Io,
+    };
+    FcError::new(code, format!("{what}: {e}"))
+}
+
+/// Probes `openat2` once; old kernels (< 5.6) or seccomp filters report ENOSYS/EPERM.
+fn resolve_beneath_supported() -> bool {
+    static PROBE: OnceLock<bool> = OnceLock::new();
+    *PROBE.get_or_init(|| rustix::fs::openat2(CWD, ".", DIR_FLAGS, Mode::empty(), ResolveFlags::BENEATH).is_ok())
+}
+
+pub fn capabilities() -> Capabilities {
+    Capabilities {
+        fd_relative_open: true,
+        resolve_beneath: resolve_beneath_supported(),
+        posix_mode: true,
+        symlinks: true,
+        case_sensitive: true,
+    }
+}
+
+pub fn raw_to_path(raw: &RawPath) -> PathBuf {
+    PathBuf::from(OsString::from_vec(raw.as_bytes().to_vec()))
+}
+
+pub fn path_to_raw(path: &Path) -> RawPath {
+    RawPath::from_bytes(path.as_os_str().as_bytes().to_vec())
+}
+
+/// Path components, skipping empty and `.` ones. `Err` on `..` (never resolved lexically).
+fn components(bytes: &[u8]) -> Result<Vec<&[u8]>, FcError> {
+    let mut out = Vec::new();
+    for c in bytes.split(|&b| b == b'/') {
+        match c {
+            b"" | b"." => {}
+            b".." => return Err(FcError::new(ErrorCode::OutsideRoot, "`..` components are not allowed")),
+            c => out.push(c),
+        }
+    }
+    Ok(out)
+}
+
+fn require_absolute(path: &RawPath) -> Result<(), FcError> {
+    if path.as_bytes().first() == Some(&b'/') {
+        Ok(())
+    } else {
+        Err(FcError::new(ErrorCode::InvalidParams, "an absolute path is required"))
+    }
+}
+
+fn kind_of(file_type: FileType) -> EntryKind {
+    match file_type {
+        FileType::RegularFile => EntryKind::File,
+        FileType::Directory => EntryKind::Dir,
+        FileType::Symlink => EntryKind::Symlink,
+        _ => EntryKind::Other,
+    }
+}
+
+/// An open directory. Operations go through the handle, so renaming the path afterwards does
+/// not redirect them (TOCTOU, FC-SEC-02).
+#[derive(Debug)]
+pub struct DirHandle {
+    fd: OwnedFd,
+}
+
+impl DirHandle {
+    /// Opens an absolute directory path for interactive navigation (symlinks in the path are
+    /// followed, as the user navigates them).
+    pub fn open(path: &RawPath) -> Result<DirHandle, FcError> {
+        require_absolute(path)?;
+        let fd = rustix::fs::open(path.as_bytes(), DIR_FLAGS, Mode::empty()).map_err(|e| errno_error(e, "open directory"))?;
+        Ok(DirHandle { fd })
+    }
+
+    /// Lists entries with `lstat` semantics: symbolic links are reported, never followed.
+    /// An entry that disappears between reading the directory and `lstat` is left out; any
+    /// other metadata failure is reported per field.
+    pub fn list(&self) -> Result<Vec<Entry>, FcError> {
+        let dir = Dir::read_from(&self.fd).map_err(|e| errno_error(e, "read directory"))?;
+        let mut entries = Vec::new();
+        for item in dir {
+            let item = item.map_err(|e| errno_error(e, "read directory"))?;
+            let name = item.file_name().to_bytes();
+            if name == b"." || name == b".." {
+                continue;
+            }
+            let raw_name = RawPath::from_bytes(name.to_vec());
+            match rustix::fs::statat(&self.fd, item.file_name(), AtFlags::SYMLINK_NOFOLLOW) {
+                Ok(st) => entries.push(Entry {
+                    name: raw_name,
+                    kind: kind_of(FileType::from_raw_mode(st.st_mode)),
+                    size: u64::try_from(st.st_size).map_or(Field::Unknown, Field::Known),
+                    modified_ns: Field::Known(i128::from(st.st_mtime) * 1_000_000_000 + i128::from(st.st_mtime_nsec)),
+                    mode: Field::Known(st.st_mode & 0o7777),
+                    identity: Some(FileIdentity { dev: st.st_dev, ino: st.st_ino }),
+                }),
+                Err(Errno::NOENT) => continue,
+                Err(e) => {
+                    let code = errno_error(e, "lstat").code;
+                    entries.push(Entry {
+                        name: raw_name,
+                        kind: kind_of(item.file_type()),
+                        size: Field::Error(code),
+                        modified_ns: Field::Error(code),
+                        mode: Field::Error(code),
+                        identity: None,
+                    });
+                }
+            }
+        }
+        Ok(entries)
+    }
+}
+
+/// An automation root (FC-SEC-01): a directory handle plus its absolute path. Paths are mapped
+/// by components and opened beneath the handle with kernel enforcement (`RESOLVE_BENEATH`,
+/// `RESOLVE_NO_MAGICLINKS`). Without kernel support the root fails closed.
+#[derive(Debug)]
+pub struct Root {
+    dir: DirHandle,
+    components: Vec<Vec<u8>>,
+}
+
+impl Root {
+    pub fn open(path: &RawPath) -> Result<Root, FcError> {
+        require_absolute(path)?;
+        let components = components(path.as_bytes())?.into_iter().map(<[u8]>::to_vec).collect();
+        Ok(Root { dir: DirHandle::open(path)?, components })
+    }
+
+    /// The path relative to the root (`.` for the root itself); `OutsideRoot` otherwise.
+    pub fn relative(&self, path: &RawPath) -> Result<RawPath, FcError> {
+        require_absolute(path)?;
+        let comps = components(path.as_bytes())?;
+        let inside =
+            comps.len() >= self.components.len() && comps.iter().zip(&self.components).all(|(a, b)| *a == b.as_slice());
+        if !inside {
+            return Err(FcError::new(ErrorCode::OutsideRoot, "path is outside the automation root"));
+        }
+        let rest = &comps[self.components.len()..];
+        Ok(RawPath::from_bytes(if rest.is_empty() { b".".to_vec() } else { rest.join(&b'/') }))
+    }
+
+    /// Opens a directory inside the root; symlinks may not leave it.
+    pub fn open_dir(&self, path: &RawPath) -> Result<DirHandle, FcError> {
+        if !resolve_beneath_supported() {
+            return Err(FcError::new(
+                ErrorCode::UnsupportedContext,
+                "kernel-checked root resolution (openat2) is unavailable; refusing (fail closed)",
+            ));
+        }
+        let rel = self.relative(path)?;
+        let fd = rustix::fs::openat2(
+            &self.dir.fd,
+            rel.as_bytes(),
+            DIR_FLAGS,
+            Mode::empty(),
+            ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS,
+        )
+        .map_err(|e| errno_error(e, "open directory in root"))?;
+        Ok(DirHandle { fd })
+    }
+}

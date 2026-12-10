@@ -1,0 +1,14 @@
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test capabilities_of_this_kernel ... ok
+test listing_returns_raw_names_kinds_and_sizes_without_following_links ... ok
+test a_root_handle_keeps_pointing_at_the_same_directory_after_a_rename_race ... ok
+test raw_path_conversion_is_lossless ... ok
+test opening_missing_or_non_directory_is_a_structured_error ... ok
+test root_maps_paths_by_components_not_by_string_prefix ... ok
+test root_rejects_dot_dot_components_even_if_they_land_inside ... ok
+test unreadable_directory_is_permission_denied ... ignored, needs a non-root user: root bypasses directory permissions
+test symlink_escape_from_a_root_is_refused_by_the_kernel_check ... ok
+test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+# poznámka: 1 selhání v první GREEN iteraci bylo chybné očekávání v testu (nesetříděný seznam), opraveno v testu
+# ignorovaný test spuštěn jako uid 65534 (setpriv): unreadable_directory_is_permission_denied ... ok

@@ -529,7 +529,13 @@ version = "0.0.0"
 dependencies = [
  "fc-atomic",
  "filecraft-model",
+ "filecraft-testkit",
+ "rustix 1.1.6",
 ]
+
+[[package]]
+name = "filecraft-testkit"
+version = "0.0.0"
 
 [[package]]
 name = "filecraft-tests"
