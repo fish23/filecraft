@@ -13,6 +13,7 @@ use filecraft_model::{DecisionOption, DecisionRequest, DecisionResponse, ErrorCo
 use filecraft_platform::{FileStamp, io_error, lstat_stamp, open_file_nofollow, path_to_raw, raw_to_path, rename_noreplace, rename_replace};
 
 mod journal;
+pub mod rename;
 use journal::{Journal, journal_error};
 pub use journal::{RecoveryReport, fault, recover};
 

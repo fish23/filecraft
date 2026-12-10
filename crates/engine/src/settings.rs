@@ -48,7 +48,10 @@ impl Settings {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Settings { path: Some(path), data: Map::new() }, None),
             Err(e) => {
-                return (Settings { path: None, data: Map::new() }, Some(format!("settings unreadable ({e}); using defaults, nothing will be saved")));
+                return (
+                    Settings { path: None, data: Map::new() },
+                    Some(format!("settings unreadable ({e}); using defaults, nothing will be saved")),
+                );
             }
         };
         match serde_json::from_slice::<Value>(&bytes) {

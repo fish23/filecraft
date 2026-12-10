@@ -1,0 +1,11 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.53s
+     Running tests/multi_rename.rs (target/debug/deps/multi_rename-b2fb80fb0fe55dd8)
+
+running 3 tests
+test automation_previews_but_does_not_apply_yet ... ok
+test collisions_are_shown_and_skipped ... ok
+test preview_apply_and_undo_like_total_commander ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

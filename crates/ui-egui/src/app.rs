@@ -32,6 +32,8 @@ pub const KEYS: &[(&str, &str)] = &[
     ("F7", "new directory"),
     ("F8 / Shift+F8", "trash / delete permanently"),
     ("Alt+F5 / Alt+F9", "pack / unpack"),
+    ("Ctrl+M", "Multi-Rename"),
+    ("Ctrl+D", "directory hotlist"),
     ("1-9, A", "collision dialog: option, apply to all"),
     ("F10", "quit"),
 ];
@@ -82,6 +84,50 @@ pub enum Dialog {
 /// Viewer loader result: the bytes and whether the file was longer than [`VIEWER_LIMIT`].
 type LoadResult = Result<(Vec<u8>, bool), String>;
 
+/// Ctrl+M Multi-Rename (D-30): Total Commander's tool. Every field change previews again; only
+/// Start changes files.
+#[derive(Clone, Debug)]
+pub struct MultiRename {
+    pub name_mask: String,
+    pub ext_mask: String,
+    pub search: String,
+    pub replace: String,
+    pub regex: bool,
+    pub case_sensitive: bool,
+    pub case: &'static str,
+    pub counter_start: i64,
+    pub counter_step: i64,
+    pub counter_digits: u64,
+    /// The names being renamed, in panel order (fixed when the tool opens).
+    names: Vec<RawPath>,
+    /// The names before the last Start, for Undo.
+    before: Option<Vec<RawPath>>,
+    pub rows: Vec<Value>,
+    token: Option<String>,
+    previewed: Option<Value>,
+    pub status: String,
+    pub results: Vec<String>,
+    show_results: bool,
+}
+
+const CASES: [(&str, &str); 5] = [
+    ("unchanged", "Unchanged"),
+    ("lower", "lowercase"),
+    ("upper", "UPPERCASE"),
+    ("first_upper", "First letter uppercase"),
+    ("words_upper", "First Of Each Word"),
+];
+
+impl MultiRename {
+    fn spec(&self) -> Value {
+        json!({
+            "name_mask": self.name_mask, "ext_mask": self.ext_mask, "search": self.search, "replace": self.replace,
+            "regex": self.regex, "case_sensitive": self.case_sensitive, "case": self.case,
+            "counter_start": self.counter_start, "counter_step": self.counter_step, "counter_digits": self.counter_digits,
+        })
+    }
+}
+
 pub struct Viewer {
     pub title: String,
     pub lines: Vec<String>,
@@ -118,6 +164,8 @@ pub struct App {
     /// Text of a path box while it is being edited.
     path_edit: [Option<String>; 2],
     show_keys: bool,
+    /// The open Multi-Rename tool.
+    pub multi_rename: Option<MultiRename>,
     /// Zone of the dates in the panels (`TZ`, else `/etc/localtime`), read once at start.
     time_zone: TimeZone,
 }
@@ -200,6 +248,7 @@ impl App {
             fonts_installed: false,
             path_edit: [None, None],
             show_keys: false,
+            multi_rename: None,
             time_zone: filecraft_platform::local_time_zone(),
         }
     }
@@ -406,6 +455,279 @@ impl App {
         }
     }
 
+    /// Opens Ctrl+M for the selection (or the entry under the cursor).
+    pub fn start_multi_rename(&mut self) {
+        let tab = self.tab(self.active());
+        let names: Vec<RawPath> = if tab.selection.is_empty() {
+            tab.cursor.iter().filter(|c| !is_parent_row(c)).cloned().collect()
+        } else {
+            tab.view().into_iter().filter(|e| tab.selection.contains(&e.name)).map(|e| e.name).collect()
+        };
+        if names.is_empty() {
+            return;
+        }
+        self.multi_rename = Some(MultiRename {
+            name_mask: "[N]".into(),
+            ext_mask: "[E]".into(),
+            search: String::new(),
+            replace: String::new(),
+            regex: false,
+            case_sensitive: false,
+            case: "unchanged",
+            counter_start: 1,
+            counter_step: 1,
+            counter_digits: 1,
+            names,
+            before: None,
+            rows: Vec::new(),
+            token: None,
+            previewed: None,
+            status: "Press Start! to rename.".into(),
+            results: Vec::new(),
+            show_results: false,
+        });
+    }
+
+    /// Previews again when a field changed since the last preview.
+    fn refresh_rename_preview(&mut self) {
+        let Some(m) = self.multi_rename.as_ref() else { return };
+        let spec = m.spec();
+        if m.previewed.as_ref() == Some(&spec) {
+            return;
+        }
+        let names: Vec<Value> = m.names.iter().map(|n| json!(n.display_lossy())).collect();
+        let t = target(self.active());
+        let r = self.cmd_raw("rename.preview", json!({"target": t, "names": names, "spec": spec}));
+        let Some(m) = self.multi_rename.as_mut() else { return };
+        m.previewed = Some(spec);
+        match r {
+            Ok(v) => {
+                m.rows = v["rows"].as_array().cloned().unwrap_or_default();
+                m.token = v["token"].as_str().map(str::to_owned);
+                let bad = m.rows.iter().filter(|r| !r["error"].is_null()).count();
+                m.status = if bad == 0 { "Press Start! to rename.".into() } else { format!("{bad} name(s) cannot be used; they are skipped") };
+            }
+            Err(e) => {
+                m.rows.clear();
+                m.token = None;
+                m.status = e.message;
+            }
+        }
+    }
+
+    /// Start!: applies the current preview.
+    pub fn rename_start(&mut self) {
+        self.refresh_rename_preview();
+        let Some(token) = self.multi_rename.as_ref().and_then(|m| m.token.clone()) else { return };
+        let changes: Vec<String> = self
+            .multi_rename
+            .as_ref()
+            .map(|m| {
+                m.rows
+                    .iter()
+                    .filter(|r| r["changed"] == true)
+                    .map(|r| format!("{} → {}", r["old"].as_str().unwrap_or(""), r["new"].as_str().unwrap_or("")))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let renamed: Vec<RawPath> = self
+            .multi_rename
+            .as_ref()
+            .map(|m| {
+                m.names
+                    .iter()
+                    .zip(&m.rows)
+                    .map(|(n, r)| r["new"].as_str().map_or_else(|| n.clone(), |s| RawPath::from_bytes(s.as_bytes().to_vec())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let r = self.cmd_raw("rename.apply", json!({"token": token}));
+        let Some(m) = self.multi_rename.as_mut() else { return };
+        match r {
+            Ok(_) => {
+                m.status = format!("{} renamed.", changes.len());
+                m.results = changes;
+                m.before = Some(std::mem::replace(&mut m.names, renamed));
+                m.previewed = None;
+            }
+            Err(e) => m.status = e.message,
+        }
+    }
+
+    /// Undo: renames the last batch back.
+    pub fn rename_undo(&mut self) {
+        let r = self.cmd_raw("rename.apply", json!({"undo": true}));
+        if let Some(m) = self.multi_rename.as_mut() {
+            m.status = match r {
+                Ok(_) => {
+                    if let Some(before) = m.before.take() {
+                        m.names = before;
+                    }
+                    "The last renaming was undone.".into()
+                }
+                Err(e) => e.message,
+            };
+            m.previewed = None;
+        }
+    }
+
+    fn multi_rename_window(&mut self, ctx: &egui::Context) {
+        if self.multi_rename.is_none() {
+            return;
+        }
+        // The names on disk change after Start/Undo; the preview follows the panel's listing.
+        if self.operations.iter().all(|o| matches!(o["state"].as_str(), Some("completed" | "failed" | "cancelled" | "partial"))) {
+            self.refresh_rename_preview();
+        }
+        let p = self.palette;
+        let tab_entries: Vec<Entry> = self.tab(self.active()).entries.clone();
+        let location = self.tab(self.active()).location.as_ref().map(Location::display).unwrap_or_default();
+        let undo = self.engine.rename_undo_available();
+        let Some(m) = self.multi_rename.as_mut() else { return };
+        let mut action: Option<&str> = None;
+        // Buttons with a visible frame, like the dialog they imitate.
+        let tool = |label: &str| egui::Button::new(label).fill(p.sunken).stroke(egui::Stroke::new(1.0, p.border)).min_size(egui::vec2(110.0, 24.0));
+        egui::Modal::new(egui::Id::unique("fc-multi-rename")).show(ctx, |ui| {
+            let size = ctx.content_rect().size() * egui::vec2(0.94, 0.85);
+            ui.set_min_size(size);
+            ui.set_max_size(size);
+            ui.heading("Multi-Rename Tool");
+            ui.horizontal_top(|ui| {
+                let group = |ui: &mut Ui, title: &str, add: &mut dyn FnMut(&mut Ui)| {
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(title).color(p.muted));
+                            add(ui);
+                        });
+                    });
+                };
+                group(ui, "Rename mask: file name", &mut |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut m.name_mask).desired_width(240.0));
+                    egui::Grid::new("mr-name").num_columns(2).show(ui, |ui| {
+                        for (row, (a, ta, b, tb)) in [
+                            ("[N] Name", "[N]", "[YMD] Date", "[YMD]"),
+                            ("[N#-#] Range", "[N1-3]", "[hms] Time", "[hms]"),
+                            ("[C] Counter", "[C]", "", ""),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        {
+                            let _ = row;
+                            if ui.add(tool(a)).clicked() {
+                                m.name_mask.push_str(ta);
+                            }
+                            if !b.is_empty() && ui.add(tool(b)).clicked() {
+                                m.name_mask.push_str(tb);
+                            }
+                            ui.end_row();
+                        }
+                    });
+                });
+                group(ui, "Extension", &mut |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut m.ext_mask).desired_width(140.0));
+                    for (label, token) in [("[E] Ext.", "[E]"), ("[E#-#] Range", "[E1-3]"), ("[C] Counter", "[C]")] {
+                        if ui.add(tool(label)).clicked() {
+                            m.ext_mask.push_str(token);
+                        }
+                    }
+                });
+                group(ui, "Search & Replace", &mut |ui| {
+                    egui::Grid::new("mr-sr").num_columns(2).show(ui, |ui| {
+                        ui.label("Search for:");
+                        ui.add(egui::TextEdit::singleline(&mut m.search).desired_width(200.0));
+                        ui.end_row();
+                        ui.label("Replace with:");
+                        ui.add(egui::TextEdit::singleline(&mut m.replace).desired_width(200.0));
+                        ui.end_row();
+                    });
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut m.case_sensitive, "Aa").on_hover_text("Match upper/lowercase exactly");
+                        ui.checkbox(&mut m.regex, "RegEx").on_hover_text("Regular expressions (off: plain text)");
+                    });
+                    ui.label(RichText::new("Upper/lowercase").color(p.muted));
+                    egui::ComboBox::from_id_salt("mr-case").selected_text(CASES.iter().find(|c| c.0 == m.case).map_or("Unchanged", |c| c.1)).show_ui(
+                        ui,
+                        |ui| {
+                            for (id, label) in CASES {
+                                ui.selectable_value(&mut m.case, id, label);
+                            }
+                        },
+                    );
+                });
+                group(ui, "Define counter [C]", &mut |ui| {
+                    egui::Grid::new("mr-c").num_columns(2).show(ui, |ui| {
+                        ui.label("Start at:");
+                        ui.add(egui::DragValue::new(&mut m.counter_start));
+                        ui.end_row();
+                        ui.label("Step by:");
+                        ui.add(egui::DragValue::new(&mut m.counter_step));
+                        ui.end_row();
+                        ui.label("Digits:");
+                        ui.add(egui::DragValue::new(&mut m.counter_digits).range(1..=10));
+                        ui.end_row();
+                    });
+                });
+            });
+            ui.add_space(6.0);
+            let bottom = 44.0;
+            let list_h = (ui.available_height() - bottom).max(80.0);
+            egui::ScrollArea::vertical().max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
+                egui::Grid::new("mr-rows").striped(true).num_columns(6).spacing([16.0, 4.0]).show(ui, |ui| {
+                    for h in ["Old name", "Ext.", "New name", "Size", "Date", "Location"] {
+                        ui.label(RichText::new(h).font(theme::strong_font(13.0)).color(p.muted));
+                    }
+                    ui.end_row();
+                    for r in &m.rows {
+                        let old = r["old"].as_str().unwrap_or("");
+                        let e = tab_entries.iter().find(|e| e.name.display_lossy() == old);
+                        let (stem, ext) = split_ext(old, e.map_or(EntryKind::File, |e| e.kind));
+                        ui.label(stem);
+                        ui.label(ext);
+                        match r["new"].as_str() {
+                            Some(n) => ui.label(n),
+                            None => ui.label(RichText::new(r["error"]["message"].as_str().unwrap_or("?")).color(p.warn)),
+                        };
+                        ui.label(e.and_then(|e| e.size.known()).map(format_size).unwrap_or_default());
+                        ui.label(e.and_then(|e| e.modified_ns.known()).map(format_time).unwrap_or_default());
+                        ui.label(&location);
+                        ui.end_row();
+                    }
+                });
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(&m.status);
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    if ui.add(tool("Close")).clicked() {
+                        action = Some("close");
+                    }
+                    if ui.add(tool("Result list")).clicked() {
+                        m.show_results = !m.show_results;
+                    }
+                    if ui.add_enabled(undo, tool("Undo")).clicked() {
+                        action = Some("undo");
+                    }
+                    let start = egui::Button::new(RichText::new("Start!").strong().color(p.text))
+                        .fill(p.accent_soft)
+                        .stroke(egui::Stroke::new(1.0, p.accent_border))
+                        .min_size(egui::vec2(110.0, 24.0));
+                    if ui.add(start).clicked() {
+                        action = Some("start");
+                    }
+                });
+            });
+            if m.show_results {
+                ui.label(if m.results.is_empty() { "Nothing renamed yet.".to_owned() } else { m.results.join("\n") });
+            }
+        });
+        match action {
+            Some("start") => self.rename_start(),
+            Some("undo") => self.rename_undo(),
+            Some("close") => self.multi_rename = None,
+            _ => {}
+        }
+    }
+
     pub fn bookmarks(&mut self) -> Vec<Value> {
         self.cmd_raw("bookmark.list", json!({})).ok().and_then(|v| v["bookmarks"].as_array().cloned()).unwrap_or_default()
     }
@@ -578,6 +900,12 @@ impl App {
         if self.show_keys {
             return;
         }
+        if self.multi_rename.is_some() {
+            if Self::key(ctx, Modifiers::NONE, Key::Escape) {
+                self.multi_rename = None;
+            }
+            return;
+        }
         if self.dialog.is_none() && self.path_edit.iter().any(Option::is_some) {
             if Self::key(ctx, Modifiers::NONE, Key::Escape) {
                 self.path_edit = [None, None];
@@ -718,6 +1046,8 @@ impl App {
             self.view_mode.swap(0, 1);
         } else if Self::key(ctx, C, Key::R) {
             self.run("nav.refresh", json!({"target": t}));
+        } else if Self::key(ctx, C, Key::M) {
+            self.start_multi_rename();
         } else if Self::key(ctx, C, Key::D) {
             self.dialog = Some(Dialog::Hotlist);
         } else if Self::key(ctx, C, Key::H) {
@@ -885,6 +1215,7 @@ impl App {
         self.collision_dialog(&ctx);
         self.viewer_window(&ctx);
         self.keys_help(&ctx);
+        self.multi_rename_window(&ctx);
     }
 
     fn menu_bar(&mut self, ui: &mut Ui) {
@@ -962,6 +1293,7 @@ impl App {
             });
             ui.menu_button("Tools", |ui| {
                 item(ui, "Swap panels", "Ctrl+U", "swap");
+                item(ui, "Multi-Rename…", "Ctrl+M", "multi_rename");
                 item(ui, "Recover interrupted operations", "", "recover");
                 let on = self.engine.zip_write();
                 item(ui, if on { "✓ Writing into ZIP archives" } else { "Allow writing into ZIP archives…" }, "", "zip_write");
@@ -1040,6 +1372,7 @@ impl App {
             "keys" => self.show_keys = true,
             "pack" => self.start_pack(),
             "hotlist" => self.dialog = Some(Dialog::Hotlist),
+            "multi_rename" => self.start_multi_rename(),
             "unpack" => self.start_unpack(),
             "zip_write" => {
                 if self.engine.zip_write() {

@@ -1,0 +1,18 @@
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.87s
+     Running tests/rename.rs (target/debug/deps/rename-2e27e14afe8d3815)
+
+running 8 tests
+test a_stale_plan_or_a_failure_changes_nothing ... ok
+test case_conversion_and_invalid_results ... ok
+test crash_child ... ignored, runs as a child process (see crash_mid_rename_restores_names)
+test apply_swaps_cycles_and_case_only_changes ... ok
+test masks_like_total_commander ... ok
+test preview_reports_collisions_within_the_batch_and_with_others ... ok
+
+running 1 test
+test search_replace_is_plain_text_unless_regex_is_asked_for ... ok
+test crash_mid_rename_restores_names ... ok
+
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

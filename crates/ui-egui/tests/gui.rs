@@ -518,3 +518,83 @@ fn ctrl_d_hotlist_adds_and_opens_saved_directories() {
     assert!(g.app.dialog.is_none(), "opening closes the hotlist");
     assert_eq!(g.location(0), g.p("a"));
 }
+
+#[test]
+fn ctrl_m_multi_rename_previews_starts_and_undoes() {
+    let mut g = Gui::new();
+    g.goto_cursor("alpha.txt");
+    g.key(Key::Insert);
+    g.key(Key::Insert); // alpha.txt + beta.log
+    g.key_with(Modifiers::COMMAND, Key::M);
+    let m = g.app.multi_rename.as_mut().expect("the tool opens");
+    assert_eq!((m.name_mask.as_str(), m.ext_mask.as_str(), m.regex), ("[N]", "[E]", false), "TC defaults; RegEx off");
+    m.name_mask = "file_[C]".into();
+    m.counter_digits = 2;
+    g.frame(Vec::new());
+    let rows = &g.app.multi_rename.as_ref().unwrap().rows;
+    assert_eq!(rows[0]["new"], "file_01.txt", "{rows:?}");
+    assert_eq!(rows[1]["new"], "file_02.log");
+    assert!(g.p("a/alpha.txt").exists(), "the preview touches nothing");
+    g.app.rename_start();
+    g.settle();
+    assert!(g.p("a/file_01.txt").exists() && g.p("a/file_02.log").exists());
+    g.frame(Vec::new());
+    assert_eq!(g.app.multi_rename.as_ref().unwrap().rows[0]["old"], "file_01.txt", "the tool follows the new names");
+    g.app.rename_undo();
+    g.settle();
+    assert!(g.p("a/alpha.txt").exists() && g.p("a/beta.log").exists(), "Undo");
+    g.key(Key::Escape);
+    assert!(g.app.multi_rename.is_none());
+}
+
+/// Renders the Multi-Rename tool with the CPU renderer to `FC_SHOT` (PPM), for documentation.
+#[test]
+#[ignore = "writes a screenshot; run by hand"]
+fn screenshot_multi_rename() {
+    let Some(out) = std::env::var_os("FC_SHOT") else { return };
+    let t = TempDir::new("shot");
+    for n in [
+        "vac-sick-leave request form 03-10-08.xls",
+        "vac-sick-leave request form 05-30-07.xls",
+        "vac-sick-leave request form 10-16-07.xls",
+        "notes.txt",
+    ] {
+        t.file(format!("a/{n}"), b"x");
+    }
+    t.dir("b");
+    let mut app = App::new(Engine::new(Context::headless_cli().with_parent_row(true)));
+    app.open(&t.path().join("a"), &t.path().join("b"));
+    app.set_mode(filecraft_ui_egui::ModePref::Dark);
+    for n in ["vac-sick-leave request form 03-10-08.xls", "vac-sick-leave request form 05-30-07.xls", "vac-sick-leave request form 10-16-07.xls"] {
+        app.cmd("selection.toggle", serde_json::json!({"name": n})).unwrap();
+    }
+    app.start_multi_rename();
+    {
+        let m = app.multi_rename.as_mut().unwrap();
+        m.search = "vac".into();
+        m.replace = "vacation".into();
+    }
+    let ctx = egui::Context::default();
+    let (w, h) = (1400usize, 860usize);
+    let mut sr = egui_software_backend::EguiSoftwareRender::new(egui_software_backend::ColorFieldOrder::Rgba);
+    let mut pixels = vec![[0u8; 4]; w * h];
+    for frame in 0..6 {
+        // Time moves on so fade-in animations finish.
+        let raw = RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32))),
+            time: Some(f64::from(frame)),
+            ..RawInput::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| app.ui(ui));
+        let prims = ctx.tessellate(std::mem::take(&mut out.shapes), out.pixels_per_point);
+        pixels.fill([0, 0, 0, 255]);
+        let mut buf = egui_software_backend::BufferMutRef::new(&mut pixels, w, h);
+        sr.render(&mut buf, &prims, &out.textures_delta, out.pixels_per_point);
+        out.textures_delta.clear();
+    }
+    let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
+    for p in &pixels {
+        ppm.extend_from_slice(&p[..3]);
+    }
+    std::fs::write(out, ppm).unwrap();
+}

@@ -20,6 +20,9 @@ use crate::view::SortKey;
 
 const MAX_PAGE: u64 = 10_000;
 
+/// A Multi-Rename batch: the directory and old → new names.
+type RenameBatch = (std::path::PathBuf, Vec<(RawPath, RawPath)>);
+
 pub struct Engine {
     ctx: Context,
     vfs: Arc<Vfs>,
@@ -36,6 +39,10 @@ pub struct Engine {
     operations: Operations,
     /// Settings and bookmarks (FC-SET-01/02).
     settings: crate::settings::Settings,
+    /// The last Multi-Rename preview: token, directory, old → new for the valid rows.
+    rename_plan: Option<(String, RenameBatch)>,
+    /// The last applied batch (directory, old → new), for Undo; filled in by the job.
+    last_rename: Arc<std::sync::Mutex<Option<RenameBatch>>>,
 }
 
 /// The frontend of a synchronous run (CLI/MCP): no questions (the policy must decide), no
@@ -136,6 +143,8 @@ impl Engine {
             queued,
             operations,
             settings,
+            rename_plan: None,
+            last_rename: Arc::default(),
         }
     }
 
@@ -418,7 +427,7 @@ impl Engine {
                 Ok(json!({}))
             }
             "file.mkdir" | "file.copy" | "file.move" | "file.rename" | "file.trash" | "file.delete" | "operation.recover" | "archive.pack"
-            | "archive.unpack"
+            | "archive.unpack" | "rename.apply"
                 if self.ctx.automation =>
             {
                 Err(FcError::new(
@@ -503,6 +512,8 @@ impl Engine {
                 let loc = Location::from_json(&self.settings.bookmark(id)?["location"])?;
                 self.navigate(p, loc, None, true)
             }
+            "rename.preview" => self.rename_preview(p),
+            "rename.apply" => self.rename_apply(p),
             "session.save" => self.session_save(),
             "session.restore" => self.session_restore(),
             "archive.unpack" => self.unpack(p),
@@ -681,6 +692,103 @@ impl Engine {
                 "error": e.to_json(),
             })).collect::<Vec<_>>(),
         }))
+    }
+
+    /// Ctrl+M preview (FC-REN-01, FC-MCP-04): new names for the selection (or `names`), with
+    /// errors and collisions; nothing on disk changes. Returns a token for `rename.apply`.
+    fn rename_preview(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let dir_loc = self.current(p)?;
+        let dir = match &dir_loc {
+            Location::Local(_) => Self::local_path(&dir_loc)?,
+            _ => return Err(FcError::new(ErrorCode::Unsupported, "Multi-Rename works on local directories")),
+        };
+        let tab = self.tab(p)?;
+        let names: Vec<RawPath> = match p.get("names").and_then(Value::as_array) {
+            Some(list) => list
+                .iter()
+                .map(|v| v.as_str().map(|s| RawPath::from_bytes(s.as_bytes().to_vec())).ok_or_else(|| invalid("names must be strings")))
+                .collect::<Result<_, _>>()?,
+            None if !tab.selection.is_empty() => tab.view().into_iter().filter(|e| tab.selection.contains(&e.name)).map(|e| e.name).collect(),
+            None => tab.cursor.iter().filter(|c| !is_parent_row(c)).cloned().collect(),
+        };
+        if names.is_empty() {
+            return Err(invalid("nothing selected"));
+        }
+        let entries = &tab.entries;
+        let items: Vec<filecraft_ops::rename::Item> = names
+            .iter()
+            .map(|n| {
+                let e = entries
+                    .iter()
+                    .find(|e| &e.name == n)
+                    .ok_or_else(|| FcError::new(ErrorCode::NotFound, format!("{} is not in the listing", n.display_lossy())))?;
+                Ok(filecraft_ops::rename::Item { name: n.clone(), is_dir: e.kind == EntryKind::Dir, mtime_ns: e.modified_ns.known() })
+            })
+            .collect::<Result<_, FcError>>()?;
+        let others: Vec<RawPath> = entries.iter().map(|e| e.name.clone()).filter(|n| !names.contains(n)).collect();
+        let spec = rename_spec(p.get("spec").unwrap_or(&Value::Null))?;
+        let renamer = filecraft_ops::rename::Renamer::new(spec, filecraft_platform::local_time_zone())?;
+        let rows = filecraft_ops::rename::preview(&renamer, &items, &others);
+        let pairs: Vec<(RawPath, RawPath)> = rows.iter().filter_map(|r| r.new.as_ref().ok().map(|n| (r.old.clone(), n.clone()))).collect();
+        let token = format!("r{}-{}", std::process::id(), RENAME_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        let out = json!({
+            "token": token,
+            "rows": rows.iter().map(|r| match &r.new {
+                Ok(n) => json!({"old": r.old.display_lossy(), "new": n.display_lossy(), "changed": n != &r.old}),
+                Err(e) => json!({"old": r.old.display_lossy(), "error": e.to_json()}),
+            }).collect::<Vec<_>>(),
+            "valid": pairs.len(),
+        });
+        self.rename_plan = Some((token, (dir, pairs)));
+        Ok(out)
+    }
+
+    /// Applies the previewed plan (`token`) or undoes the last batch (`undo: true`).
+    fn rename_apply(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let (dir, pairs) = if opt_bool(p, "undo")? == Some(true) {
+            let last = self.last_rename.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+            let (dir, done) = last.ok_or_else(|| invalid("nothing to undo"))?;
+            (dir, done.into_iter().map(|(o, n)| (n, o)).collect::<Vec<_>>())
+        } else {
+            let token = p.get("token").and_then(Value::as_str).ok_or_else(|| invalid("token required (from rename.preview)"))?;
+            match self.rename_plan.take() {
+                Some((t, (dir, pairs))) if t == token => (dir, pairs),
+                other => {
+                    self.rename_plan = other;
+                    return Err(FcError::new(ErrorCode::StaleGeneration, "unknown or outdated rename plan; preview again"));
+                }
+            }
+        };
+        let journal = self.ctx.journal_dir.clone();
+        let last = self.last_rename.clone();
+        let run = move || -> Result<filecraft_ops::rename::Applied, FcError> {
+            let applied = filecraft_ops::rename::apply(&dir, &pairs, journal.as_deref())?;
+            *last.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((dir, applied.done.clone()));
+            Ok(applied)
+        };
+        if self.listing.is_some() {
+            let job: crate::queue::JobFn = Box::new(move |_ui| {
+                run().map(|a| filecraft_ops::Report {
+                    state: filecraft_model::OpState::Completed,
+                    copied: a.done.len() as u64,
+                    skipped: 0,
+                    failed: Vec::new(),
+                })
+            });
+            let id = self.operations.submit_job("rename", Vec::new(), std::path::PathBuf::new(), job);
+            return Ok(json!({"accepted": true, "operation_id": id}));
+        }
+        let applied = run()?;
+        self.refresh_all();
+        Ok(json!({
+            "state": "completed",
+            "renamed": applied.done.iter().map(|(o, n)| json!({"old": o.display_lossy(), "new": n.display_lossy()})).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// Whether the last Multi-Rename batch can be undone.
+    pub fn rename_undo_available(&self) -> bool {
+        self.last_rename.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some()
     }
 
     /// Applies a changed setting that the engine itself uses.
@@ -1482,4 +1590,44 @@ fn move_out_of_zip(
         report.failed.extend(r.failed);
     }
     Ok(report)
+}
+
+static RENAME_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// The `spec` object of `rename.preview`; missing fields take Total Commander's defaults.
+fn rename_spec(v: &Value) -> Result<filecraft_ops::rename::RenameSpec, FcError> {
+    let mut s = filecraft_ops::rename::RenameSpec::default();
+    if v.is_null() {
+        return Ok(s);
+    }
+    let o = v.as_object().ok_or_else(|| invalid("spec must be an object"))?;
+    let text = |k: &str, into: &mut String| -> Result<(), FcError> {
+        if let Some(x) = o.get(k) {
+            *into = x.as_str().ok_or_else(|| invalid(format!("{k} must be text")))?.to_owned();
+        }
+        Ok(())
+    };
+    text("name_mask", &mut s.name_mask)?;
+    text("ext_mask", &mut s.ext_mask)?;
+    text("search", &mut s.search)?;
+    text("replace", &mut s.replace)?;
+    s.regex = o.get("regex").and_then(Value::as_bool).unwrap_or(false);
+    s.case_sensitive = o.get("case_sensitive").and_then(Value::as_bool).unwrap_or(false);
+    if let Some(c) = o.get("case") {
+        s.case = c
+            .as_str()
+            .and_then(filecraft_ops::rename::Case::parse)
+            .ok_or_else(|| invalid("case: unchanged, lower, upper, first_upper or words_upper"))?;
+    }
+    if let Some(n) = o.get("counter_start") {
+        s.counter_start = n.as_i64().ok_or_else(|| invalid("counter_start must be a number"))?;
+    }
+    if let Some(n) = o.get("counter_step") {
+        s.counter_step = n.as_i64().ok_or_else(|| invalid("counter_step must be a number"))?;
+    }
+    if let Some(n) = o.get("counter_digits") {
+        s.counter_digits =
+            n.as_u64().filter(|d| (1..=10).contains(d)).and_then(|d| usize::try_from(d).ok()).ok_or_else(|| invalid("counter_digits 1..10"))?;
+    }
+    Ok(s)
 }
