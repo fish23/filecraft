@@ -20,6 +20,9 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 | FC.10 | Zbylé view modes, theme editor, thumbnails, Quick View, toolbar, Change Review (§5a) | GUI regrese X11/Wayland, SB-CR-T01–T09 | — |
 | FC.11 | ECO benchmarky (N4020, GL i CPU renderer, sandbox), traceability, release readiness | všechny gates | — |
 
+**Podmínky vydání v1.0 (release blockers):**
+- Zápisy v automatizaci (CLI/MCP s `--automation-write-root`, sandbox) vynucené jádrem přes handle kořene (`openat2` RESOLVE_BENEATH) místo dnešního odmítnutí `policy_denied` (FC.09, FC-SEC-01/02).
+
 Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokálního disku. Kopírování a mazání se do GUI dostanou až s otestovaným journalem a recovery (FC.03). Pořadí schváleno uživatelem 2026-12-10; etapy lze slučovat, kde to dává smysl.
 
 ## Po v1.0 (pořadí rozhodne uživatel)
