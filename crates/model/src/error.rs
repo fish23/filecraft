@@ -59,11 +59,25 @@ pub struct FcError {
     pub retryable: bool,
     pub operation_id: Option<u64>,
     pub details: Value,
+    /// The place the error is about (review P2): a structured location, never text in the
+    /// message, so the boundary can show it virtual (restricted session) and byte-exact.
+    pub subject: Option<crate::Location>,
 }
 
 impl FcError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
-        FcError { code, message: message.into(), retryable: code.retryable(), operation_id: None, details: Value::Null }
+        FcError { code, message: message.into(), retryable: code.retryable(), operation_id: None, details: Value::Null, subject: None }
+    }
+
+    /// The error is about `loc` (shown by frontends next to the message).
+    pub fn with_subject(mut self, loc: crate::Location) -> Self {
+        self.subject = Some(loc);
+        self
+    }
+
+    /// [`FcError::with_subject`] for a local path.
+    pub fn at_local(self, path: &[u8]) -> Self {
+        self.with_subject(crate::Location::Local(crate::RawPath::from_bytes(path.to_vec())))
     }
 
     pub fn with_details(mut self, details: Value) -> Self {
@@ -78,6 +92,9 @@ impl FcError {
         }
         if !self.details.is_null() {
             v["details"] = self.details.clone();
+        }
+        if let Some(s) = &self.subject {
+            v["subject"] = s.to_json();
         }
         v
     }

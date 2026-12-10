@@ -498,15 +498,14 @@ impl Runner<'_> {
                     "neither (within tolerance)"
                 };
                 format!(
-                    "{} already exists.\nsource: {} B, modified {} s\ntarget: {} B, modified {} s\nnewer: {newer}",
-                    dst.display(),
+                    "The target already exists.\nsource: {} B, modified {} s\ntarget: {} B, modified {} s\nnewer: {newer}",
                     f.src.size,
                     f.src.mtime_ns / 1_000_000_000,
                     f.dst.size,
                     f.dst.mtime_ns / 1_000_000_000,
                 )
             }
-            None => format!("{} already exists.", dst.display()),
+            None => "The target already exists.".to_owned(),
         };
         let req = DecisionRequest {
             id: self.next_request,
@@ -648,7 +647,9 @@ impl Runner<'_> {
             match self.resolve(dst_host, facts.as_ref()) {
                 Action::Cancel => return Ok(ItemOutcome::Cancelled),
                 Action::Skip => return Ok(ItemOutcome::Skipped),
-                Action::Undecided => return Err(FcError::new(ErrorCode::AlreadyExists, format!("{} exists", dst_host.display()))),
+                Action::Undecided => {
+                    return Err(FcError::new(ErrorCode::AlreadyExists, "the target exists").at_local(path_to_raw(dst_host).as_bytes()));
+                }
                 Action::Rename => target = free_name(dst.dir, dst.name, false),
                 Action::RenameExisting => {
                     let aside = free_name(dst.dir, dst.name, true);
@@ -964,7 +965,9 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                     continue;
                 }
                 Action::Undecided => {
-                    r.report.failed.push((src.clone(), FcError::new(ErrorCode::AlreadyExists, format!("{} exists", dst.display()))));
+                    r.report
+                        .failed
+                        .push((src.clone(), FcError::new(ErrorCode::AlreadyExists, "the target exists").at_local(path_to_raw(&dst).as_bytes())));
                     continue;
                 }
                 Action::Rename => target = free_name(&dest, &ms.name, false),
@@ -1095,10 +1098,8 @@ fn restore_aside(r: &mut Runner<'_>, dest: &DirHandle, aside: Option<&RawPath>, 
         }
         Err(e) => r.report.failed.push((
             original.to_path_buf(),
-            FcError::new(
-                e.code,
-                format!("the existing {} could not be put back; it stays as {}", original.display(), host_with_name(original, aside).display()),
-            ),
+            FcError::new(e.code, format!("the existing entry could not be put back; it stays as \"{}\"", aside.display_lossy()))
+                .at_local(path_to_raw(original).as_bytes()),
         )),
     }
 }
@@ -1318,7 +1319,11 @@ pub fn trash_in(scope: &dyn Scope, sources: &[PathBuf], home_trash: &Path, journ
                     };
                 }
                 Err(e) if e.code == ErrorCode::AlreadyExists => continue,
-                Err(e) => return Err(trash_unavailable(format!("{}: {}", info.display(), e.message))),
+                Err(e) => {
+                    return Err(
+                        trash_unavailable(format!("cannot reserve a name in the trash: {}", e.message)).at_local(path_to_raw(&info).as_bytes())
+                    );
+                }
             }
         }
         Err(trash_unavailable("no free name in the trash"))

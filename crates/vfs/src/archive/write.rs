@@ -199,7 +199,8 @@ fn stream(n: &Node, out: &mut dyn Write, ctl: &mut dyn ExtractCtl, done: &mut u6
         ctl.progress(*done);
     }
     if n_total != expect {
-        return Err(FcError::new(ErrorCode::StaleGeneration, format!("{} changed size while packing", n.shown.display())));
+        return Err(FcError::new(ErrorCode::StaleGeneration, "the file changed size while packing")
+            .at_local(filecraft_platform::path_to_raw(&n.shown).as_bytes()));
     }
     Ok(true)
 }
@@ -268,7 +269,7 @@ pub fn pack(sources: &[PathBuf], out: &Path, format: PackFormat, ctl: &mut dyn E
 pub fn pack_in(scope: &dyn Scope, sources: &[PathBuf], out: &Path, format: PackFormat, ctl: &mut dyn ExtractCtl) -> Result<WriteReport, FcError> {
     let (dir, out_name) = scope.entry(&filecraft_platform::path_to_raw(out), EntryNeed::New)?;
     if dir.exists(&out_name) {
-        return Err(FcError::new(ErrorCode::AlreadyExists, format!("{} already exists", out.display())));
+        return Err(FcError::new(ErrorCode::AlreadyExists, "the archive already exists").at_local(filecraft_platform::path_to_raw(out).as_bytes()));
     }
     let mut report = WriteReport::default();
     // Walk first: the staging file created below must not end up inside the archive.

@@ -1,0 +1,27 @@
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.22s
+     Running tests/schema.rs (target/debug/deps/schema-9f482c44bb402dfd)
+
+running 4 tests
+test a_misspelt_parameter_is_refused_and_nothing_happens ... ok
+test parameter_types_are_checked_before_the_handler ... ok
+test unknown_parameters_are_refused_for_every_kind_of_command ... ok
+test list_commands_publishes_the_schema_of_every_implemented_command ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.56s
+     Running tests/boundary.rs (target/debug/deps/boundary-3584d9f704d52daa)
+
+running 4 tests
+test a_notice_never_reveals_the_configuration_directory ... ok
+test errors_carry_their_place_as_a_subject ... ok
+test a_restricted_session_reports_failures_as_virtual_locations ... ok
+test failed_sources_are_byte_exact_locations ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -62,7 +62,11 @@ impl Settings {
                 match std::fs::rename(&path, &aside) {
                     Ok(()) => (
                         Settings { path: Some(path), data: Map::new() },
-                        Some(format!("settings were corrupt; kept as {} and defaults are used", aside.display())),
+                        // The file name only: the configuration directory is not shown to automation (B9).
+                        Some(format!(
+                            "settings were corrupt; kept beside them as {} and defaults are used",
+                            aside.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                        )),
                     ),
                     // Cannot move it: keep it untouched and do not save over it.
                     Err(_) => {

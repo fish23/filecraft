@@ -2101,11 +2101,16 @@ impl App {
     fn collision_dialog(&mut self, ctx: &egui::Context) {
         let Some(op) = self.pending_decision() else { return };
         let d = &op["decision"];
+        // The place comes as a structured subject (review P2), shown as the session shows paths.
+        let subject = filecraft_model::Location::from_json(&d["subject"]).ok().map(|l| self.engine.display_location(&l));
         let mut answer: Option<String> = None;
         let mut apply = self.apply_to_rest;
         egui::Modal::new(egui::Id::unique("fc-collision")).show(ctx, |ui| {
             ui.set_min_width(460.0);
             ui.heading("Target exists");
+            if let Some(s) = &subject {
+                ui.monospace(s);
+            }
             ui.label(d["message"].as_str().unwrap_or(""));
             ui.horizontal_wrapped(|ui| {
                 for o in d["options"].as_array().into_iter().flatten() {

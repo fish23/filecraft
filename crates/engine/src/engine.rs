@@ -320,7 +320,7 @@ impl Engine {
         }
         if !ancestors.is_empty() {
             let mut p = Pending::navigation(None, true);
-            p.relocation_notice = Some(format!("{} no longer exists", gone.display()));
+            p.relocation_notice = Some(format!("{} no longer exists", self.display_location(gone)));
             self.start_listing(side, i, ancestors, p);
         }
     }
@@ -355,7 +355,7 @@ impl Engine {
     /// the response is mapped back and host roots are scrubbed from all text.
     pub fn execute_json(&mut self, request: &str) -> String {
         let response = match CommandEnvelope::parse(request, &self.limits) {
-            Ok(mut env) => match self.inbound(&mut env.params) {
+            Ok(mut env) => match self.inbound_params(&env.command.clone(), &mut env.params) {
                 Ok(()) => self.execute(&env),
                 Err(e) => ResponseEnvelope::error(&env.request_id, e),
             },
@@ -371,7 +371,11 @@ impl Engine {
     pub fn execute(&mut self, env: &CommandEnvelope) -> ResponseEnvelope {
         let result = match catalog::find(&env.command) {
             None => Err(FcError::new(ErrorCode::UnknownCommand, format!("unknown command {}", env.command))),
-            Some(spec) => self.ctx.check(spec).and_then(|()| self.dispatch(spec.id, obj(&env.params))),
+            Some(spec) => self
+                .ctx
+                .check(spec)
+                .and_then(|()| catalog::validate(spec, obj(&env.params), self.ctx.automation))
+                .and_then(|()| self.dispatch(spec.id, obj(&env.params))),
         };
         match result {
             Ok(data) => ResponseEnvelope::ok(&env.request_id, data),
@@ -431,12 +435,26 @@ impl Engine {
         let Some(p) = self.access_policy() else { return text.to_owned() };
         let mut out = text.to_owned();
         for root in p.root_texts() {
-            out = out.replace(&format!("{root}/"), "/").replace(&root, "/");
+            out = crate::access::scrub_root(&out, &root);
         }
         out
     }
 
-    /// Request side of the boundary: every `{"kind":"local", path}` is a virtual path.
+    /// Request side of the boundary: only parameters the command declares as locations are
+    /// translated from virtual paths (review P3); nothing else is reinterpreted.
+    fn inbound_params(&self, command: &str, params: &mut Value) -> Result<(), FcError> {
+        let (Some(spec), Some(map)) = (catalog::find(command), params.as_object_mut()) else { return Ok(()) };
+        for p in spec.params.unwrap_or_default() {
+            if matches!(p.ty, catalog::ParamType::Location | catalog::ParamType::Locations)
+                && let Some(v) = map.get_mut(p.name)
+            {
+                self.inbound(v)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Every `{"kind":"local", path}` inside a location parameter is a virtual path.
     fn inbound(&self, v: &mut Value) -> Result<(), FcError> {
         let Some(p) = self.access_policy() else { return Ok(()) };
         match v {
@@ -932,7 +950,7 @@ impl Engine {
             "copied": report.copied,
             "skipped": report.skipped,
             "failed": report.failed.iter().map(|(path, e)| json!({
-                "source": path.to_string_lossy(),
+                "source": Location::Local(filecraft_platform::path_to_raw(path)).to_json(),
                 "error": e.to_json(),
             })).collect::<Vec<_>>(),
         }))
@@ -1621,10 +1639,8 @@ impl Engine {
         }
         let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
         // FC-FS-09: only by an explicit human choice, never for automation.
+        // Human-only by the schema (refused for automation before the handler runs).
         let direct = opt_bool(p, "direct")?.unwrap_or(false);
-        if direct && self.ctx.automation {
-            return Err(FcError::new(ErrorCode::PolicyDenied, "direct writes (no staging, no guarantees) are for a human user only"));
-        }
         if self.listing.is_some() {
             // Desktop: never on the UI thread; foreground/background and queue (FC-FS-10).
             let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
@@ -1973,7 +1989,10 @@ fn report_json(r: &filecraft_ops::Report) -> Value {
         "state": r.state.as_str(),
         "copied": r.copied,
         "skipped": r.skipped,
-        "failed": r.failed.iter().map(|(path, e)| json!({"source": path.to_string_lossy(), "error": e.to_json()})).collect::<Vec<_>>(),
+        "failed": r.failed.iter().map(|(path, e)| json!({
+            "source": Location::Local(filecraft_platform::path_to_raw(path)).to_json(),
+            "error": e.to_json(),
+        })).collect::<Vec<_>>(),
     })
 }
 

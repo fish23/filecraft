@@ -277,11 +277,16 @@ fn hardlinked_files_may_be_renamed_and_deleted() {
 fn payloads_cannot_widen_the_context() {
     let f = fixture("r");
     let mut e = engine_with(&f.root, &["--read-root", "./src"], &f.trash);
+    // Spoofed policy fields are not parameters of these commands: the schema refuses them before
+    // anything runs (review P3), and without them the policy still refuses the access.
     for (cmd, params) in [
         ("nav.goto", json!({"location": loc("/notes.txt"), "root": "/", "read_roots": ["*"]})),
         ("file.read", json!({"location": loc("/notes.txt"), "policy": {"read": "*"}})),
     ] {
-        assert_eq!(code(&run(&mut e, cmd, params)), "policy_denied", "{cmd}");
+        let spoofed = run(&mut e, cmd, params);
+        assert_eq!(code(&spoofed), "invalid_params", "{cmd}: {spoofed}");
+        assert!(spoofed["data"].is_null(), "{cmd}: nothing returned");
+        assert_eq!(code(&run(&mut e, cmd, json!({"location": loc("/notes.txt")}))), "policy_denied", "{cmd}");
     }
     assert_eq!(code(&run(&mut e, "operation.recover", json!({}))), "policy_denied", "no recovery of other sessions' jobs");
     assert_eq!(code(&run(&mut e, "session.save", json!({}))), "policy_denied", "decision 5");

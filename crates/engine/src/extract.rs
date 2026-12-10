@@ -85,12 +85,18 @@ fn run(
     for src in sources {
         match vfs.extract_into(src, target, &mut ctl) {
             Ok(r) => {
-                failed.extend(r.failed.into_iter().map(|(p, e)| (PathBuf::from(format!("{}::/{}", container_display(src), p.display_lossy())), e)));
+                // The source is the archive file; the error names the entry as a location.
+                let container = innermost_container(src);
+                failed.extend(r.failed.into_iter().map(|(p, e)| {
+                    let entry =
+                        Location::Archive { container: Box::new(src_container(src)), entry: RawPath::from_bytes([b"/", p.as_bytes()].concat()) };
+                    (container.clone(), e.with_subject(entry))
+                }));
                 if r.cancelled {
                     return Ok(Report { state: OpState::Cancelled, copied: 0, skipped: 0, failed });
                 }
             }
-            Err(e) => failed.push((PathBuf::from(src.display()), e)),
+            Err(e) => failed.push((innermost_container(src), e.with_subject(src.clone()))),
         }
         ctl.before += ctl.last;
         ctl.last = 0;
@@ -141,9 +147,22 @@ fn drop_symlinks(dir: &DirHandle, shown: &Path, failed: &mut Vec<(PathBuf, FcErr
     }
 }
 
-fn container_display(loc: &Location) -> String {
+/// The archive an archive location is in (its container location).
+fn src_container(loc: &Location) -> Location {
     match loc {
-        Location::Archive { container, .. } => container.display(),
-        other => other.display(),
+        Location::Archive { container, .. } => container.as_ref().clone(),
+        other => other.clone(),
+    }
+}
+
+/// The local file an archive location ultimately lives in (reported as the source).
+fn innermost_container(loc: &Location) -> PathBuf {
+    let mut cur = loc;
+    while let Location::Archive { container, .. } = cur {
+        cur = container;
+    }
+    match cur {
+        Location::Local(p) => filecraft_platform::raw_to_path(p),
+        _ => PathBuf::new(),
     }
 }

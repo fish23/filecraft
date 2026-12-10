@@ -488,3 +488,28 @@ Výstupy: `docs/tdd/REV2-race-RED.txt`, `docs/tdd/REV2-race-GREEN.txt`.
 - Journal a obnova po pádu zůstávají cestové (interní služba, běží jen v neomezené relaci).
 - Hardlinky: beze změny (rozhodnutí 3). Bind mount uvnitř rootu, který existoval při startu, je průchozí (D-32).
 - Pending grant vytvořený někým jiným před prvním použitím se připne při prvním dosažení.
+
+## Revize kódu — krok 3: schéma parametrů a strukturovaná hranice (2026-12-10, D-32)
+
+Prostředí: Linux x86_64, 2 CPU, rustc **1.97.0** (pinovaný 1.95.0 nejde stáhnout, MSRV NOT RUN), offline, `--locked`.
+
+| Testy | RED (commit `05b092b`) | GREEN |
+|---|---|---|
+| engine `schema` (4, P3/B10) | 3 FAILED: **překlep `dset` zkopíroval soubor do druhého panelu**; neznámé parametry tiše ignorovány; `list_commands` bez schématu. `parameter_types_are_checked_before_the_handler` ok už v RED (handlery typy kontrolovaly; zůstává jako charakterizace) | 4/4 napoprvé |
+| engine `boundary` (4, P2/B6/B9) | 4 FAILED: neúspěšné zdroje jako ztrátový text (`p\u{FFFD}`), v omezené relaci řetězec místo lokace, chyby bez `subject` (cesta jen v textu), **hlášení o poškozeném nastavení poslalo automatizaci hostitelskou cestu ke konfiguraci** | 4/4 napoprvé |
+| engine `access_policy` +1 (čištění rootu na hranici komponenty) | — psáno spolu s opravou; stará implementace dávala pro root `/srv` a `/srv/srv/a` výsledek `//a` | ok |
+| engine `access_enforce` `payloads_cannot_widen_the_context` | regrese po zavedení schématu: podvržené parametry (`root`, `read_roots`, `policy`) teď odmítne schéma (`invalid_params`) dřív než politika | upraveno: podvržený požadavek odmítnut a nic nevrací, **a** tentýž požadavek bez podvrhu dál `policy_denied` — nic oslabeno |
+
+Výstupy: `docs/tdd/REV3-schema-boundary-RED.txt`, `docs/tdd/REV3-schema-boundary-GREEN.txt`.
+
+**Hotovo**
+- **P3 — typované schéma parametrů** (FC-QA-01): každý z 60 implementovaných příkazů v katalogu deklaruje parametry (`location`, `locations`, `target`, `name` = text nebo `_bytes_hex`, `string`, `bool`, `uint`, `int`, `object`, `array`, `any`; povinné; `human_only`). `catalog::validate` běží v `Engine::execute` po kontrole kontextu a před handlerem, pro GUI, CLI i MCP stejně: neznámý nebo překlepnutý parametr, chybějící povinný, špatný typ, `name` i `name_bytes_hex` současně → `invalid_params` (zpráva jmenuje parametr a přijímané); `human_only` (`direct` u copy/move) z automatizace → `policy_denied` (dosavadní ruční kontrola v handleru odstraněna, jeden validátor). `list_commands` publikuje schéma (podklad pro MCP `tools/list` ve FC.09).
+- **Hranice jen podle schématu:** `execute_json` překládá virtuální cesty pouze v parametrech deklarovaných jako lokace; nic jiného se neinterpretuje podle tvaru JSON.
+- **P2 — strukturované místo:** `FcError.subject` (lokace; ven jako `"subject"`, v omezené relaci virtuální, bajtově přesná). Kolize, „cíl existuje“, nevrácená stará verze, koš, balení a rozbalování dávají místo do `subject`, text zprávy cestu nenese. Dotaz na kolizi nese místo jen v `subject` a GUI ho ukazuje přes `display_location`. Reporty pack/unpack/zip/kopie z archivu uvádějí `source` jako lokaci (B6); u položek archivu je zdroj soubor archivu a `subject` lokace položky. Hlášení o poškozeném nastavení uvádí jen jméno souboru (B9). Upozornění „adresář zmizel“ jde přes `display_location`.
+- **Čištění textů (B9):** text rootu se nahrazuje jen jako celý prefix cesty (`access::scrub_root`), virtuální cesta opakující text rootu zůstane.
+
+**Odchylka od návrhu P2 (k posouzení):** samostatné typy `HostPath`/`VirtualPath` pro *všechny* vnitřní lokace nejsou zavedené. Uvnitř enginu je `Location::Local` dál skutečná cesta (rozhodnutí 1), `VirtualPath` existuje jen na hranici a jediné cesty ven z automatizace (`execute_json`, `pump`) jdou přes překladač. Únik hlídají strukturované `subject`/`source`, kanárkový test a nové testy hranice. Úplné typové rozdělení by zasáhlo většinu kódu enginu a frontendů bez dalšího bezpečnostního přínosu nad tuto hranici; pokud ho chceš, je to samostatný krok.
+
+**Brány:** `cargo fmt -- --check` PASS, clippy `-D warnings` PASS, `cargo test --workspace --locked` debug **301 passed / 0 failed / 7 ignored**, release **301 / 0 / 7** (součty řádků `test result` včetně dětských procesů), `cargo xtask layers` PASS, `cargo xtask fs-audit` PASS, `scripts/verify-vendor.sh` PASS, `scripts/gui-smoke.sh` (release) **6/6 PASS**. GUI testy a `async_listing` 10× bez chyby (pád `async_listing` z kroku 2 se nezopakoval; zůstává sledovaný).
+
+**Změny chování:** dosud tiše ignorované nadbytečné parametry jsou chybou — žádný frontend ani test kromě uvedeného je neposílal.

@@ -413,3 +413,15 @@ fn policy_reports_root_identity_and_json() {
     assert_eq!(mcp["root"], "/", "automation sees the virtual root only");
     assert!(!mcp.to_string().contains(t.path().to_str().unwrap()), "no host path in the redacted form");
 }
+
+/// Review B9: the host root is replaced only as a whole path prefix.
+#[test]
+fn scrubbing_replaces_the_root_only_as_a_whole_path_prefix() {
+    use filecraft_engine::access::scrub_root;
+    assert_eq!(scrub_root("/srv/srv/a exists", "/srv"), "/srv/a exists", "a virtual path repeating the root text survives");
+    assert_eq!(scrub_root("cannot open /srv: busy", "/srv"), "cannot open /: busy");
+    assert_eq!(scrub_root("/srvx/a and /srv", "/srv"), "/srvx/a and /", "a longer name is not the root");
+    assert_eq!(scrub_root("x/srv/a", "/srv"), "x/srv/a", "not at a path start");
+    assert_eq!(scrub_root("\"/srv/a\"", "/srv"), "\"/a\"");
+    assert_eq!(scrub_root("anything", "/"), "anything");
+}

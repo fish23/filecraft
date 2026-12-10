@@ -850,3 +850,35 @@ impl filecraft_platform::Scope for Scope {
         true
     }
 }
+
+/// Replaces the host root `root` in `text` by the virtual root, only where it stands as a whole
+/// path prefix: at the start of the text or after a separator character, and followed by `/` or
+/// the end of the path (review B9). A virtual path that repeats the root's text (root `/srv`,
+/// entry `/srv/x`) is left alone, and so is `/srvx`.
+pub fn scrub_root(text: &str, root: &str) -> String {
+    if root.is_empty() || root == "/" {
+        return text.to_owned();
+    }
+    let boundary_before = |i: usize| i == 0 || text[..i].ends_with(|c: char| c.is_whitespace() || "\"'`([{<:,=".contains(c));
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while let Some(off) = text[i..].find(root) {
+        let at = i + off;
+        let end = at + root.len();
+        let after = text[end..].chars().next();
+        let whole = boundary_before(at) && after.is_none_or(|c| c == '/' || c.is_whitespace() || "\"'`)]}>:,;".contains(c));
+        out.push_str(&text[i..at]);
+        if whole {
+            if after == Some('/') {
+                // `<root>/x` → `/x`: the separator after the root becomes the virtual root.
+            } else {
+                out.push('/');
+            }
+        } else {
+            out.push_str(root);
+        }
+        i = end;
+    }
+    out.push_str(&text[i..]);
+    out
+}
