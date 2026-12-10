@@ -196,6 +196,31 @@ impl DirHandle {
         Ok(DirHandle { fd })
     }
 
+    /// Device and inode of the open directory (identity pinning, ADDON Access Policy FC-AP-03).
+    pub fn identity(&self) -> Result<FileIdentity, FcError> {
+        let st = rustix::fs::fstat(&self.fd).map_err(|e| errno_error(e, "fstat"))?;
+        Ok(FileIdentity { dev: st.st_dev, ino: st.st_ino })
+    }
+
+    /// Opens the child directory `name` (one component) beneath this handle without following any
+    /// symlink or magic link (`openat2`, `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS |
+    /// RESOLVE_NO_MAGICLINKS`). A symlink is `PolicyDenied`; without `openat2` it fails closed.
+    pub fn open_dir_nofollow(&self, name: &RawPath) -> Result<DirHandle, FcError> {
+        let n = name.as_bytes();
+        if n.is_empty() || n.contains(&b'/') || n == b"." || n == b".." {
+            return Err(FcError::new(ErrorCode::InvalidParams, "not a single entry name"));
+        }
+        if !resolve_beneath_supported() {
+            return Err(FcError::new(ErrorCode::UnsupportedContext, "kernel-checked resolution (openat2) is unavailable; refusing (fail closed)"));
+        }
+        let how = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_MAGICLINKS;
+        match rustix::fs::openat2(&self.fd, n, DIR_FLAGS | OFlags::NOFOLLOW, Mode::empty(), how) {
+            Ok(fd) => Ok(DirHandle { fd }),
+            Err(Errno::LOOP) => Err(FcError::new(ErrorCode::PolicyDenied, "symbolic link is not followed")),
+            Err(e) => Err(errno_error(e, "open directory")),
+        }
+    }
+
     /// Opens a regular file of this directory for reading; a symlink is never followed.
     pub fn open_file(&self, name: &RawPath) -> Result<std::fs::File, FcError> {
         let fd = rustix::fs::openat(&self.fd, name.as_bytes(), OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())

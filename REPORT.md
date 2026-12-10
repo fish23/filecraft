@@ -354,3 +354,28 @@ Kontrola skutečného stavu checkoutu (commit `1f4ab2e`): FC.01–FC.06 hotové.
 9. **TUI.** ADDON počítá s TUI po v1.0, ale D-28 ho přesunulo do v1.0 (FC.06b). Pokud FC.06a půjde před TUI, TUI dostane indikátor a stejnou sémantiku rovnou.
 10. **Rozsah.** Odhadem srovnatelné s FC.05 + FC.06 dohromady (hlavně bod 1 a AT-FC-AP-04B). Návrh rozstřižení: FC.06a = AP.A + AP.B + AP.C (lokální disk a archivy) + AP.D (GUI); zbytek AP.C do FC.08/FC.09, AP.E do FC.11.
 11. Drobnost: launcher dnes u `--tui` hlásí „planned after v1.0“ — po D-28 neplatí; opraví se s FC.06a nebo FC.06b.
+
+## FC.06a — první řez AP.A: parser, politika, startovní brána (2026-12-10, D-31)
+
+Rozhodnutí 1–11 viz `docs/addons/ACCESS_POLICY_OPEN_DECISIONS.md`.
+
+**Prostředí:** připnutý toolchain 1.95.0 nebylo možné stáhnout (static.rust-lang.org mimo povolenou síť této relace); kontroly běžely s místním **stable 1.97.0**. `cargo fmt --all -- --check` hlásí rozdíly jen v `third_party/` (jiná verze rustfmt; převzatý kód se neformátuje); kód FileCraftu je naformátovaný.
+
+| Testy | RED | GREEN |
+|---|---|---|
+| engine `access_policy` (22 testů, AT-FC-AP-01A/B/C, 02A, 03A, 03B) | kostra API vracející prázdné výsledky: **0/22 passed, 22 failed** (behaviorální selhání) | 21/21 napoprvé + 1 ignorovaný (práva, viz níže) |
+| launcher `startup_gate` (2 testy na skutečné binárce) + 2 unit testy | — psáno spolu s implementací, RED nezaznamenán | 4/4 |
+| launcher `launcher_flags_follow_d13` | změněné očekávání: `--tui` už nehlásí „after v1.0“, ale FC.06b (D-28, bod 11) | ok |
+
+**Hotovo**
+- `filecraft_engine::access`: `AccessArgs::extract` (konzervativní parser: `--root` právě jedna hodnota, opakování = chyba; `--read-root`/`--write-root` vícehodnotové, opakování se sjednocuje, `=` forma má jednu hodnotu, seznam končí další volbou nebo `--`; boolean `--restrictive-root[=true|1|false|0]`, konfliktní opakování = chyba, samostatné `false` není hodnota; překlepy typu `--read-roots` = chyba; žádný JSON ani shell splitting).
+- `AccessPolicy::resolve`: syntaxe před I/O (`..` odmítnuto před normalizací, `*`/`""` se nemíchají s cestami ani spolu), root otevřen a připnut (dev/ino), každý grant procházen pod handle rootu po komponentách přes `openat2(RESOLVE_BENEATH | NO_SYMLINKS | NO_MAGICLINKS)` (bod 4); symlink, soubor v cestě nebo permission denied = chyba (nedostupnost není „neexistuje“); chybějící grant → pending s varováním a bez vytváření (bod 7), s `--restrictive-root` chyba. Absolutní grant jen uvnitř rootu (lexikálně i kanonicky), jinak chyba. Matice §2.1 včetně W ⇒ R, `.`/`./` = celý root, root-only lokálně RW / automatizace nic.
+- `VirtualPath` (bod 1): jediná forma cesty, která smí ven z omezené relace; komponentové porovnání (`src` vs `src2`), syntetičtí předci jen pro navigaci (`navigable`, `visible_children`).
+- `to_json(redact)`: snímek pro indikátor a inspect; redigovaná forma ukazuje kořen jako `/`.
+- Platforma: `DirHandle::identity`, `DirHandle::open_dir_nofollow` (fail closed bez `openat2`).
+- Launcher: brána běží jako první (před journalem, nastavením, relací, obnovou, GUI); chyba = exit 2 a `invalid_params` na stderr, nic se nevytvoří (ověřeno na skutečné binárce). Poziční adresáře s `--root` jsou virtuální cesty uvnitř rootu, bez nich oba panely v kořeni, relace se neobnovuje (body 5, 6).
+- **Platná omezená relace se zatím odmítne** (`unsupported_context`, exit 2): engine politiku ještě nevynucuje (AP.B), a co nejde vynutit, se nesmí nabízet jako funkční (ADDON §8).
+
+**Ověření:** clippy -D warnings PASS; `cargo test --workspace` **235 passed / 0 failed / 7 ignored**. Ignorovaný `unreadable_ancestor_is_not_missing` vyžaduje neprivilegovaného uživatele (root obchází práva adresářů): ručně spuštěn jako `nobody` → PASS.
+
+**Zbývá v FC.06a:** AP.B (vynucení v enginu, frontě a workerech, překlad cest na hranici, koš, relace/záložky, materializace pending grantů, test s kanárkem), AP.D (indikátor v GUI).

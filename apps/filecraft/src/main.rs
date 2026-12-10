@@ -1,12 +1,16 @@
 //! FileCraft desktop binary (D-13 launcher rules).
 //!
-//! `filecraft [--gui] [--hw | --soft] [--safe-mode] [LEFT_DIR [RIGHT_DIR]]`
+//! `filecraft [--gui] [--hw | --soft] [--safe-mode] [ACCESS] [LEFT_DIR [RIGHT_DIR]]`
 //! `--gui` is the default: GL with automatic CPU fallback. `--hw` insists on GL, `--soft` and
-//! `--safe-mode` never touch GL. `--tui` is reserved for the post-v1.0 terminal frontend.
+//! `--safe-mode` never touch GL. `--tui` is the terminal frontend of FC.06b (D-28).
+//!
+//! ACCESS (ADDON Access Policy, D-31) is checked first, before the journal, settings, session,
+//! workers or any window: a bad configuration ends with exit code 2 and nothing touched.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use filecraft_engine::access::{AccessArgs, AccessPolicy, LaunchKind, VirtualPath};
 use filecraft_engine::{Context, Engine};
 use filecraft_ui_egui::{App, HostOptions, ModePref, Renderer};
 
@@ -17,8 +21,16 @@ const USAGE: &str = "usage: filecraft [--gui] [--hw | --soft] [--safe-mode] [LEF
   --safe-mode  CPU renderer, no GPU code at all
   --appearance=system|dark|light   colour mode (default: follow the system)
   --theme=ID   colour theme: filecraft (default) or a Craft theme (pro, adwaita, nord, tokyo-night, …)
-  --tui        terminal interface (not in v1.0)
-  --version    print the version";
+  --tui        terminal interface (FC.06b, not built yet)
+  --version    print the version
+
+restricted session (ADDON Access Policy):
+  --root DIR                 the session sees DIR as its virtual `/`
+  --read-root PATH...        only these subtrees are readable (relative to --root)
+  --write-root PATH...       only these subtrees are writable (and readable)
+  --restrictive-root[=BOOL]  every listed root must already exist
+  `*` = the whole root, \"\" = nothing. End a list with `--` before LEFT_DIR/RIGHT_DIR.
+  With --root, LEFT_DIR and RIGHT_DIR are paths inside the root.";
 
 #[derive(Debug, PartialEq)]
 struct Args {
@@ -65,7 +77,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
                 };
             }
             s if s.starts_with("--theme=") => theme = Some(s["--theme=".len()..].to_owned()),
-            "--tui" => return Err("the terminal interface is planned after v1.0 (ROADMAP: TUI)".into()),
+            "--tui" => return Err("the terminal interface arrives with FC.06b (D-28); it is not built yet".into()),
             "--version" => return Err(format!("filecraft {}", env!("CARGO_PKG_VERSION"))),
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown option {other}\n{USAGE}")),
@@ -96,8 +108,51 @@ fn config_dir() -> Option<PathBuf> {
         .map(|p| p.join("filecraft"))
 }
 
+/// Start directories of the two panels (decision 6). `Ok(None)`: no directories were given and
+/// there is no root — the launcher restores the session or opens the start directory. With a
+/// root, LEFT/RIGHT are virtual paths inside it (relative or `/`-based, never `..`); without
+/// them both panels start at the root. The session is never restored then (decision 5).
+fn start_dirs(policy: Option<&AccessPolicy>, dirs: &[PathBuf], cwd: &std::path::Path) -> Result<Option<(PathBuf, PathBuf)>, String> {
+    use std::os::unix::ffi::OsStrExt;
+    let Some(policy) = policy else {
+        if dirs.is_empty() {
+            return Ok(None);
+        }
+        let abs = |p: &PathBuf| if p.is_absolute() { p.clone() } else { cwd.join(p) };
+        let left = abs(&dirs[0]);
+        let right = dirs.get(1).map(abs).unwrap_or_else(|| left.clone());
+        return Ok(Some((left, right)));
+    };
+    let inside = |p: &PathBuf| -> Result<PathBuf, String> {
+        let v = VirtualPath::parse(p.as_os_str().as_bytes()).map_err(|e| format!("invalid_params: {}: {}", p.display(), e.message))?;
+        let mut host = policy.root_host();
+        for c in v.components() {
+            host.push(std::ffi::OsStr::from_bytes(c));
+        }
+        Ok(host)
+    };
+    let left = dirs.first().map(inside).transpose()?.unwrap_or_else(|| policy.root_host());
+    let right = dirs.get(1).map(inside).transpose()?.unwrap_or_else(|| left.clone());
+    Ok(Some((left, right)))
+}
+
+/// Access flags first (ADDON §1): exit 2 on any error, before anything else starts.
+fn access_gate(argv: Vec<std::ffi::OsString>, cwd: &std::path::Path) -> Result<(Option<AccessPolicy>, Vec<std::ffi::OsString>), String> {
+    let (access, rest) = AccessArgs::extract(argv).map_err(|e| format!("{}: {}", e.code.as_str(), e.message))?;
+    let policy = AccessPolicy::resolve(&access, cwd, LaunchKind::Local).map_err(|e| format!("{}: {}", e.code.as_str(), e.message))?;
+    Ok((policy, rest))
+}
+
 fn main() -> ExitCode {
-    let args = match parse(std::env::args_os().skip(1)) {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+    let (policy, rest) = match access_gate(std::env::args_os().skip(1).collect(), &cwd) {
+        Ok(r) => r,
+        Err(msg) => {
+            eprintln!("filecraft: {msg}");
+            return ExitCode::from(2);
+        }
+    };
+    let args = match parse(rest.into_iter()) {
         Ok(a) => a,
         Err(msg) => {
             let ok = msg.starts_with("filecraft ") || msg.starts_with("usage:");
@@ -109,6 +164,22 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let start = match start_dirs(policy.as_ref(), &args.dirs, &cwd) {
+        Ok(s) => s,
+        Err(msg) => {
+            eprintln!("filecraft: {msg}");
+            return ExitCode::from(2);
+        }
+    };
+    if let Some(policy) = &policy {
+        for w in policy.warnings() {
+            eprintln!("filecraft: warning: {w}");
+        }
+        // AP.A only validates. Until the engine enforces the policy (AP.B), a restricted session
+        // must not open as if it were one (ADDON §8: nothing unenforceable is exposed).
+        eprintln!("filecraft: unsupported_context: restricted sessions (--root) are validated but not enforced yet (FC.06a AP.B); refusing to start");
+        return ExitCode::from(2);
+    }
     let mut ctx = Context::desktop();
     if let Some(dir) = state_dir().map(|d| d.join("journal")) {
         use std::os::unix::fs::DirBuilderExt;
@@ -151,13 +222,10 @@ fn main() -> ExitCode {
         Ok(_) => {}
         Err(e) => app.status = Some(format!("recovery: {}", e.message)),
     }
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
-    let abs = |p: &PathBuf| if p.is_absolute() { p.clone() } else { cwd.join(p) };
-    let restore = !safe && args.dirs.is_empty() && app.engine().setting("session.restore").and_then(|v| v.as_bool()).unwrap_or(true);
+    let restore = !safe && start.is_none() && app.engine().setting("session.restore").and_then(|v| v.as_bool()).unwrap_or(true);
     let restored = restore && app.cmd("session.restore", serde_json::json!({})).ok().and_then(|r| r["restored_tabs"].as_u64()).unwrap_or(0) > 0;
     if !restored {
-        let left = args.dirs.first().map(abs).unwrap_or_else(|| cwd.clone());
-        let right = args.dirs.get(1).map(abs).unwrap_or_else(|| left.clone());
+        let (left, right) = start.unwrap_or_else(|| (cwd.clone(), cwd.clone()));
         app.open(&left, &right);
     }
     match filecraft_ui_egui::run(app, args.opts) {
@@ -197,7 +265,7 @@ mod tests {
         assert!(safe.safe_mode && safe.renderer == Renderer::Auto, "safe mode is a separate switch; the host never tries GL with it");
         assert!(p(&["--hw", "--soft"]).is_err());
         assert!(p(&["--safe-mode", "--hw"]).unwrap_err().contains("never uses the GPU"));
-        assert!(p(&["--tui"]).unwrap_err().contains("after v1.0"));
+        assert!(p(&["--tui"]).unwrap_err().contains("FC.06b"), "D-28: the TUI is part of v1.0 (decision 11)");
         assert!(p(&["--bogus"]).unwrap_err().starts_with("unknown option"));
         assert_eq!(p(&["a", "--", "--soft"]).unwrap().dirs, vec![PathBuf::from("a"), PathBuf::from("--soft")]);
         assert!(p(&["a", "b", "c"]).is_err());
@@ -206,5 +274,42 @@ mod tests {
         assert_eq!(p(&[]).unwrap().mode, ModePref::System);
         assert!(p(&["--appearance=blue"]).is_err());
         assert_eq!(p(&["--theme=nord"]).unwrap().theme.as_deref(), Some("nord"));
+    }
+
+    fn gate(a: &[&str], cwd: &std::path::Path) -> Result<(Option<AccessPolicy>, Vec<std::ffi::OsString>), String> {
+        access_gate(a.iter().map(std::ffi::OsString::from).collect(), cwd)
+    }
+
+    #[test]
+    fn access_flags_are_checked_before_the_launcher_options() {
+        let cwd = std::env::temp_dir();
+        let e = gate(&["--soft", "--read-root", "./x"], &cwd).unwrap_err();
+        assert!(e.starts_with("invalid_params") && e.contains("--root"), "{e}");
+        let e = gate(&["--restrictive-root=false"], &cwd).unwrap_err();
+        assert!(e.starts_with("invalid_params"), "false still needs a root: {e}");
+        let (pol, rest) = gate(&["--soft", "a"], &cwd).unwrap();
+        assert!(pol.is_none());
+        assert_eq!(p(&rest.iter().map(|s| s.to_str().unwrap()).collect::<Vec<_>>()).unwrap().dirs, vec![PathBuf::from("a")]);
+    }
+
+    /// Decision 6 and its follow-up: panels start inside the root, or at the root without dirs.
+    #[test]
+    fn start_directories_with_and_without_root() {
+        let t = std::env::temp_dir().join(format!("fc-launcher-{}", std::process::id()));
+        std::fs::create_dir_all(t.join("2024")).unwrap();
+        let cwd = PathBuf::from("/somewhere");
+        assert_eq!(start_dirs(None, &[], &cwd).unwrap(), None, "no root, no dirs: session or start directory");
+        assert_eq!(start_dirs(None, &[PathBuf::from("a")], &cwd).unwrap(), Some((cwd.join("a"), cwd.join("a"))));
+        let (pol, _) = gate(&["--root", t.to_str().unwrap()], &cwd).unwrap();
+        let pol = pol.unwrap();
+        assert_eq!(start_dirs(Some(&pol), &[], &cwd).unwrap(), Some((t.clone(), t.clone())), "both panels at the root");
+        let dirs = [PathBuf::from("2024"), PathBuf::from("/2025")];
+        assert_eq!(start_dirs(Some(&pol), &dirs, &cwd).unwrap(), Some((t.join("2024"), t.join("2025"))), "relative and `/`-based are both inside");
+        let e = start_dirs(Some(&pol), &[PathBuf::from("../etc")], &cwd).unwrap_err();
+        assert!(e.starts_with("invalid_params"), "no way out of the root: {e}");
+        let (pol2, rest) = gate(&["--root", t.to_str().unwrap(), "--read-root", "2024", "--", "2024"], &cwd).unwrap();
+        assert!(pol2.is_some());
+        assert_eq!(p(&rest.iter().map(|s| s.to_str().unwrap()).collect::<Vec<_>>()).unwrap().dirs, vec![PathBuf::from("2024")], "`--` ends the list");
+        let _ = std::fs::remove_dir_all(&t);
     }
 }

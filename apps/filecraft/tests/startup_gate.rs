@@ -1,0 +1,67 @@
+//! AT-FC-AP-01A on the real binary: a bad access configuration exits with code 2, a diagnostic on
+//! stderr and nothing initialised (no journal, settings or session directory is created).
+
+use std::path::Path;
+use std::process::Command;
+
+use filecraft_testkit::TempDir;
+
+fn run(home: &Path, args: &[&str]) -> (Option<i32>, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_filecraft"))
+        .args(args)
+        .env("HOME", home)
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_CACHE_HOME", home.join("cache"))
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .output()
+        .expect("run filecraft");
+    (out.status.code(), String::from_utf8_lossy(&out.stderr).into_owned())
+}
+
+fn untouched(home: &Path) {
+    let left: Vec<_> = std::fs::read_dir(home).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(left.is_empty(), "nothing may be created before the gate passes: {left:?}");
+}
+
+#[test]
+fn bad_access_configuration_exits_2_before_anything_starts() {
+    let t = TempDir::new("gate");
+    let home = t.dir("home");
+    let data = t.dir("data");
+    let d = data.to_str().unwrap();
+    for args in [
+        vec!["--read-root", "./src"],
+        vec!["--write-root", "*"],
+        vec!["--restrictive-root=false"],
+        vec!["--restrictive-root=0", "--soft"],
+        vec!["--root", "*"],
+        vec!["--root", ""],
+        vec!["--root", d, "--root", d],
+        vec!["--root", d, "--read-root"],
+        vec!["--root", d, "--read-roots", "x"],
+        vec!["--root", d, "--restrictive-root=yes"],
+        vec!["--root", d, "--write-root", "./missing", "--restrictive-root"],
+        vec!["--root", d, "--read-root", "../x"],
+        vec!["--root", d, "../outside"],
+    ] {
+        let (code, err) = run(&home, &args);
+        assert_eq!(code, Some(2), "{args:?}: {err}");
+        assert!(err.contains("invalid_params"), "{args:?}: {err}");
+        untouched(&home);
+    }
+}
+
+#[test]
+fn valid_restricted_session_is_refused_until_enforced() {
+    let t = TempDir::new("gate-ok");
+    let home = t.dir("home");
+    let data = t.dir("data");
+    let (code, err) = run(&home, &["--root", data.to_str().unwrap(), "--write-root", "./out"]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("warning: --write-root ./out does not exist yet"), "pending grant warning: {err}");
+    assert!(err.contains("unsupported_context"), "{err}");
+    untouched(&home);
+    assert!(!data.join("out").exists(), "nothing is created at start");
+}

@@ -492,6 +492,7 @@ name = "filecraft"
 version = "0.0.0"
 dependencies = [
  "filecraft-engine",
+ "filecraft-testkit",
  "filecraft-ui-egui",
  "serde_json",
 ]

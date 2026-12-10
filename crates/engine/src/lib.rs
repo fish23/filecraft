@@ -1,6 +1,7 @@
 //! Frontend-neutral command engine (SPEC §11, FC-ARC-10): the command catalog, policy from the
 //! context, engine-owned session state and view logic. No GUI, renderer or windowing code.
 
+pub mod access;
 mod catalog;
 mod context;
 mod engine;
