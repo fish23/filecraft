@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 use crate::catalog;
 use crate::context::Context;
 use crate::listing::{Job, JobResult, ListingService, Waker, WakerSlot};
+use crate::queue::{Kind, Lane, Mode, Operations};
 use crate::session::{Pending, Session, Side, Tab};
 use crate::view::SortKey;
 
@@ -30,6 +31,8 @@ pub struct Engine {
     watch_events: Option<Receiver<WatchEvent>>,
     /// Events produced while handling commands, delivered by the next `pump`.
     queued: Vec<Value>,
+    /// Background file operations (desktop, FC-FS-10).
+    operations: Operations,
 }
 
 /// The frontend of a synchronous run (CLI/MCP): no questions (the policy must decide), no
@@ -103,7 +106,19 @@ impl Engine {
         } else {
             (None, None, None)
         };
-        Engine { ctx, vfs, session: Session::default(), limits: Limits::default(), waker, listing, watcher, watch_events, queued: Vec::new() }
+        let operations = Operations::new(waker.clone());
+        Engine {
+            ctx,
+            vfs,
+            session: Session::default(),
+            limits: Limits::default(),
+            waker,
+            listing,
+            watcher,
+            watch_events,
+            queued: Vec::new(),
+            operations,
+        }
     }
 
     /// The host's wake-up callback (e.g. a winit event-loop proxy): called from worker threads
@@ -149,6 +164,12 @@ impl Engine {
         for r in results {
             self.apply_result(r, &mut events);
         }
+        let (op_events, finished) = self.operations.events();
+        events.extend(op_events);
+        if finished {
+            self.refresh_all();
+        }
+        self.operations.schedule();
         events
     }
 
@@ -359,6 +380,28 @@ impl Engine {
                 ErrorCode::PolicyDenied,
                 "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
             )),
+            "operation.list" => Ok(self.operations.list()),
+            "operation.status" => self.operations.status(Self::op_id(p)?),
+            "operation.cancel" => self.operations.cancel(Self::op_id(p)?).map(|()| json!({})),
+            "operation.pause" => self.operations.set_paused(Self::op_id(p)?, true).map(|()| json!({})),
+            "operation.resume" => self.operations.set_paused(Self::op_id(p)?, false).map(|()| json!({})),
+            "operation.set_mode" => {
+                let mode =
+                    p.get("mode").and_then(Value::as_str).and_then(Mode::parse).ok_or_else(|| invalid("mode must be foreground or background"))?;
+                self.operations.set_mode(Self::op_id(p)?, mode).map(|()| json!({}))
+            }
+            "operation.reorder" => {
+                let index = opt_u64(p, "index")?.and_then(|i| usize::try_from(i).ok()).ok_or_else(|| invalid("index required"))?;
+                self.operations.reorder(Self::op_id(p)?, index).map(|()| json!({}))
+            }
+            "operation.resolve_collision" => {
+                let id = Self::op_id(p)?;
+                let request_id = opt_u64(p, "request_id")?.ok_or_else(|| invalid("request_id required"))?;
+                let option = p.get("option").and_then(Value::as_str).ok_or_else(|| invalid("option required"))?.to_owned();
+                let apply_to_rest = opt_bool(p, "apply_to_rest")?.unwrap_or(false);
+                let response = filecraft_model::DecisionResponse { request_id, option, apply_to_rest };
+                self.operations.resolve(id, response).map(|()| json!({}))
+            }
             "file.mkdir" => self.mkdir(p),
             "file.copy" => self.transfer(p, false),
             "file.move" => self.transfer(p, true),
@@ -370,6 +413,10 @@ impl Engine {
             }
             other => Err(FcError::new(ErrorCode::Unimplemented, format!("{other} has no handler"))),
         }
+    }
+
+    fn op_id(p: &Map<String, Value>) -> Result<u64, FcError> {
+        opt_u64(p, "id")?.ok_or_else(|| invalid("id required"))
     }
 
     // --- file operations (FC.03) ------------------------------------------------------------
@@ -435,8 +482,10 @@ impl Engine {
 
     /// F5 copy (`moving == false`) and F6 move share sources, destination and policy rules.
     fn transfer(&mut self, p: &Map<String, Value>, moving: bool) -> Result<Value, FcError> {
-        let policy = match p.get("on_collision").and_then(Value::as_str).unwrap_or("fail") {
-            "ask" => return Err(invalid("on_collision=ask needs an interactive frontend")),
+        let interactive = self.listing.is_some();
+        let default_policy = if interactive { "ask" } else { "fail" };
+        let policy = match p.get("on_collision").and_then(Value::as_str).unwrap_or(default_policy) {
+            "ask" if !interactive => return Err(invalid("on_collision=ask needs an interactive frontend")),
             s => filecraft_ops::CollisionPolicy::parse(s).ok_or_else(|| invalid(format!("unknown on_collision {s}")))?,
         };
         let sources = self.copy_sources(p)?;
@@ -453,6 +502,18 @@ impl Engine {
             }
         };
         let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
+        if self.listing.is_some() {
+            // Desktop: never on the UI thread; foreground/background and queue (FC-FS-10).
+            let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
+            let lane = match p.get("start").and_then(Value::as_str).unwrap_or("now") {
+                "now" => Lane::Now,
+                "queue" => Lane::Queue,
+                other => return Err(invalid(format!("unknown start {other}"))),
+            };
+            let kind = if moving { Kind::Move } else { Kind::Copy };
+            let id = self.operations.submit(kind, paths, Self::local_path(&dest)?, policy, mode, lane);
+            return Ok(json!({"accepted": true, "operation_id": id}));
+        }
         let opts = filecraft_ops::CopyOptions { policy, ..filecraft_ops::CopyOptions::default() };
         let dest_path = Self::local_path(&dest)?;
         let report = if moving {

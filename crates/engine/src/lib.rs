@@ -5,6 +5,7 @@ mod catalog;
 mod context;
 mod engine;
 mod listing;
+mod queue;
 mod session;
 mod view;
 

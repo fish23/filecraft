@@ -148,3 +148,17 @@ Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **85 p
 - Známé omezení: na case-insensitive FS (Windows/macOS, později) bude změna jen velikosti písmen potřebovat dvoukrokové přejmenování (capability `case_sensitive`).
 
 Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **92 passed / 0 failed / 1 ignored**, `xtask layers` PASS, `verify-vendor` PASS.
+
+## FC.03 — fronta operací, popředí/pozadí, pozastavení (2026-12-10, D-23)
+
+| Sada | RED | GREEN |
+|---|---|---|
+| model `opstate` (+`Paused`) | chyba kompilace (nová varianta enumu nejde stubovat) | 4/4; 42 povolených hran, ostatní páry odmítnuty |
+| ops `pause` (1 test) | 1 FAILED (pauza ignorována) | 15/15 copy + 6/6 moves |
+| engine `queue` (7 testů) | 7 FAILED (`unimplemented`) | 7/7 napoprvé; 30× paralelně + 10× sériově bez selhání |
+
+- Desktop: `file.copy`/`file.move` vrací `operation_id` hned (`mode` foreground/background, `start` now/queue, výchozí kolize `ask`); worker vlákno na operaci; fronta postupně, „now“ max. 2 souběžně, operace s překrývajícími se cestami nikdy souběžně; dotaz převede operaci do `waiting_decision_running` a ostatní běží; `operation.list/status/cancel/pause/resume/set_mode/reorder/resolve_collision`; pozastavení na checkpointu (`paused`), pozastavená čekající operace se nespustí; po dokončení obnova panelů; události `operation` přes `pump()` + waker.
+- CLI zůstává synchronní (čeká na dokončení).
+- Zbývá ve FC.03: F8 koš, Shift+F8 delete, přímý zápis (FC-FS-09), journal a obnova po pádu s kill testy, ENOSPC, výkon.
+
+Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **100 passed / 0 failed / 1 ignored**, `xtask layers` PASS, `verify-vendor` PASS.

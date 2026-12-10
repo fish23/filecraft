@@ -1,0 +1,50 @@
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test desktop_navigation_returns_immediately_and_completes_through_events ... ok
+test failed_async_navigation_reports_a_notice_and_keeps_the_tab ... ok
+test deleted_current_directory_moves_the_tab_to_the_nearest_existing_parent ... ok
+test headless_cli_stays_synchronous ... ok
+test large_directories_arrive_in_batches ... ok
+test rapid_navigation_keeps_only_the_latest_target ... ok
+test watched_directory_refreshes_by_itself ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+test catalog_ids_are_unique_and_cover_the_spec ... ok
+test no_command_fakes_success_when_not_implemented ... ok
+test sandbox_owner_commands_are_denied_to_automation ... ok
+test ui_only_commands_are_unsupported_headless ... ok
+test unknown_command_and_bad_envelope ... ok
+test write_and_launch_scopes_are_denied_by_context_not_by_payload ... ok
+test list_commands_comes_from_the_catalog_and_marks_availability ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test automation_writes_fail_closed_until_write_roots_are_enforced ... ok
+test copy_selection_to_the_other_panel ... ok
+test explicit_sources_and_destination ... ok
+test mkdir_in_the_current_directory_and_refresh ... ok
+test copy_uses_the_cursor_without_selection_and_reports_collisions ... ok
+test move_selection_to_the_other_panel_and_rename_under_the_cursor ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test huge_digit_runs_do_not_overflow ... ok
+test case_insensitive_with_deterministic_tie_break ... ok
+test invalid_utf8_is_ordered_and_total ... ok
+test numbers_compare_by_value ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test automation_roots_confine_navigation ... ok
+test cursor_moves_within_bounds ... ok
+test failed_navigation_leaves_the_tab_unchanged ... ok
+test goto_lists_naturally_sorted_dirs_first_and_hides_dotfiles ... ok
+test enter_parent_restores_the_cursor_and_history_branches ... ok
+test list_is_paginated ... ok
+test panels_are_independent_and_can_swap ... ok
+test refresh_sees_external_changes_and_keeps_cursor_by_name ... ok
+test selection_is_separate_from_the_cursor ... ok
+test sort_by_name_descending_and_by_size ... ok
+test tabs_open_activate_and_close_but_never_the_last_one ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test background_copy_returns_a_handle_and_completes_through_events ... FAILED
+test a_collision_question_is_an_event_and_its_answer_resumes_the_operation ... FAILED
+test operations_on_overlapping_paths_never_run_together_but_others_do ... FAILED
+test pause_resume_and_cancel ... FAILED
+test queue_order_can_change_and_mode_can_switch ... FAILED
+test unknown_operation_ids_are_rejected ... FAILED
+test the_queue_runs_one_operation_at_a_time ... FAILED
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
