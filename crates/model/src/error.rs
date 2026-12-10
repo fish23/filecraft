@@ -44,6 +44,8 @@ error_codes! {
     AlreadyExists => "already_exists", false;
     CrossDevice => "cross_device", false;
     TrashUnavailable => "trash_unavailable", false;
+    InsufficientSpace => "insufficient_space", false;
+    NoSpace => "no_space", false;
     Busy => "busy", true;
     Io => "io", true;
 }

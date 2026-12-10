@@ -482,7 +482,7 @@ impl Engine {
         if self.listing.is_some() {
             let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
             let kind = if permanent { Kind::Delete } else { Kind::Trash };
-            let id = self.operations.submit(kind, paths, trash, filecraft_ops::CollisionPolicy::Fail, mode, Lane::Now);
+            let id = self.operations.submit(kind, paths, trash, filecraft_ops::CollisionPolicy::Fail, false, mode, Lane::Now);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
         let report =
@@ -544,6 +544,8 @@ impl Engine {
             }
         };
         let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
+        // FC-FS-09: only by an explicit human choice; automation never gets here (writes refused).
+        let direct = opt_bool(p, "direct")?.unwrap_or(false);
         if self.listing.is_some() {
             // Desktop: never on the UI thread; foreground/background and queue (FC-FS-10).
             let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
@@ -553,10 +555,10 @@ impl Engine {
                 other => return Err(invalid(format!("unknown start {other}"))),
             };
             let kind = if moving { Kind::Move } else { Kind::Copy };
-            let id = self.operations.submit(kind, paths, Self::local_path(&dest)?, policy, mode, lane);
+            let id = self.operations.submit(kind, paths, Self::local_path(&dest)?, policy, direct, mode, lane);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
-        let opts = filecraft_ops::CopyOptions { policy, journal_dir: self.ctx.journal_dir.clone(), ..filecraft_ops::CopyOptions::default() };
+        let opts = filecraft_ops::CopyOptions { policy, journal_dir: self.ctx.journal_dir.clone(), direct, ..filecraft_ops::CopyOptions::default() };
         let dest_path = Self::local_path(&dest)?;
         let report = if moving {
             filecraft_ops::run_move(&paths, &dest_path, &opts, &mut NonInteractive)?

@@ -178,3 +178,11 @@ Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **100 
 - Engine: `Context::with_journal_dir`, `operation.recover` (v automatizaci zakázáno), journal i pro frontu. Aplikace nastaví `$XDG_STATE_HOME/filecraft/journal` (FC.04).
 - Zbývá: přímý zápis (FC-FS-09), ENOSPC fault injection a výkon kopie.
 - Brány: fmt, clippy, `cargo test` debug i release **114 passed / 0 failed / 2 ignored** (oprávnění jako root; dětský proces kill testů), layers, verify-vendor — PASS.
+
+## FC.03 závěr — místo na disku, přímý zápis FC-FS-09, výkon
+
+- **Preflight**: před prvním zápisem se porovná potřeba s `statvfs` (f_bavail·f_frsize) → `insufficient_space` s čísly (`needed`, `free`, `direct_possible`). Cíl zůstane netknutý.
+- **ENOSPC/EDQUOT → `no_space`** (errno i io::ErrorKind). Test na reálném 64k tmpfs (`unshare -rm`): Partial/Failed, žádné `.craft_tmp`, každý publikovaný soubor je kompletní.
+- **Přímý zápis (FC-FS-09)**: `CopyOptions.direct` / param `"direct": true`. Bez stagingu a ověření, přepis zkrátí cíl na místě, nedokončený nový soubor se smaže. Preflight u přímého přepisu odečte velikost cíle. Test: 150 KiB přes 200 KiB na 256k fs — bezpečná cesta odmítne, přímý zápis projde. Automatizace/MCP se k němu nedostanou (zápisy jsou pro ně zatím zakázané, blokuje vydání).
+- **Výkon** (release, 512 MiB, 2 běhy): FileCraft 1219/1222 MiB/s (staging+fsync+ověření) vs `cp`+`sync` 1378/1419 MiB/s → **86–88 % `cp`**. Měřeno v cloudovém kontejneru, ne na N4020.
+- Kontroly: fmt PASS, clippy -D warnings PASS, testy debug i release **117 passed / 0 failed / 4 ignored**, layers PASS, verify-vendor PASS.

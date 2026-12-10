@@ -165,6 +165,7 @@ pub struct OpEntry {
     sources: Vec<PathBuf>,
     dest: PathBuf,
     policy: CollisionPolicy,
+    direct: bool,
     mode: Mode,
     lane: Lane,
     shared: Arc<Shared>,
@@ -225,7 +226,8 @@ impl Operations {
         Operations { entries: Vec::new(), next_id: 1, waker, journal_dir }
     }
 
-    pub fn submit(&mut self, kind: Kind, sources: Vec<PathBuf>, dest: PathBuf, policy: CollisionPolicy, mode: Mode, lane: Lane) -> u64 {
+    #[allow(clippy::too_many_arguments)]
+    pub fn submit(&mut self, kind: Kind, sources: Vec<PathBuf>, dest: PathBuf, policy: CollisionPolicy, direct: bool, mode: Mode, lane: Lane) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
         let shared = Arc::new(Shared {
@@ -242,7 +244,7 @@ impl Operations {
             pause: AtomicBool::new(false),
             waker: self.waker.clone(),
         });
-        self.entries.push(OpEntry { id, kind, sources, dest, policy, mode, lane, shared, started: false, reported_version: 0, thread: None });
+        self.entries.push(OpEntry { id, kind, sources, dest, policy, direct, mode, lane, shared, started: false, reported_version: 0, thread: None });
         self.schedule();
         id
     }
@@ -288,11 +290,11 @@ impl Operations {
         let e = &mut self.entries[i];
         e.started = true;
         e.shared.update(|s| s.state = OpState::Running);
-        let (kind, sources, dest, policy, shared) = (e.kind, e.sources.clone(), e.dest.clone(), e.policy, e.shared.clone());
+        let (kind, sources, dest, policy, direct, shared) = (e.kind, e.sources.clone(), e.dest.clone(), e.policy, e.direct, e.shared.clone());
         let journal = self.journal_dir.clone();
         let spawned = std::thread::Builder::new().name(format!("filecraft-op-{}", e.id)).spawn(move || {
             let mut ui = ThreadUi { shared: shared.clone(), last_wake: Instant::now() };
-            let opts = CopyOptions { policy, journal_dir: journal.clone(), ..CopyOptions::default() };
+            let opts = CopyOptions { policy, journal_dir: journal.clone(), direct, ..CopyOptions::default() };
             let result = match kind {
                 Kind::Copy => filecraft_ops::plan_copy(&sources, &dest).map(|plan| filecraft_ops::run_copy(&plan, &opts, &mut ui)),
                 Kind::Move => filecraft_ops::run_move(&sources, &dest, &opts, &mut ui),

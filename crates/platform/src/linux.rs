@@ -21,6 +21,7 @@ fn errno_error(e: Errno, what: &str) -> FcError {
         Errno::ACCESS | Errno::PERM => ErrorCode::PermissionDenied,
         Errno::XDEV => ErrorCode::OutsideRoot,
         Errno::EXIST => ErrorCode::AlreadyExists,
+        Errno::NOSPC | Errno::DQUOT => ErrorCode::NoSpace,
         Errno::NAMETOOLONG | Errno::INVAL => ErrorCode::InvalidParams,
         _ => ErrorCode::Io,
     };
@@ -96,6 +97,12 @@ pub fn rename_replace(from: &Path, to: &Path) -> Result<(), FcError> {
     rustix::fs::rename(from, to).map_err(rename_error)
 }
 
+/// Bytes available to unprivileged writers on the filesystem holding `path`.
+pub fn free_bytes(path: &Path) -> Result<u64, FcError> {
+    let st = rustix::fs::statvfs(path).map_err(|e| errno_error(e, "statvfs"))?;
+    Ok(st.f_bavail.saturating_mul(st.f_frsize))
+}
+
 /// The real user ID (for `$topdir/.Trash-$uid`).
 pub fn current_uid() -> u32 {
     rustix::process::getuid().as_raw()
@@ -111,6 +118,7 @@ pub fn io_error(e: &std::io::Error, what: &str) -> FcError {
                 std::io::ErrorKind::PermissionDenied => ErrorCode::PermissionDenied,
                 std::io::ErrorKind::AlreadyExists => ErrorCode::AlreadyExists,
                 std::io::ErrorKind::InvalidInput => ErrorCode::InvalidParams,
+                std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => ErrorCode::NoSpace,
                 _ => ErrorCode::Io,
             };
             FcError::new(code, format!("{what}: {e}"))

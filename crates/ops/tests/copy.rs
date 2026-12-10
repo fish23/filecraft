@@ -268,7 +268,7 @@ fn overwrite_older_replaces_only_older_targets_with_time_tolerance() {
     let r2 = {
         let (_t, srcs, dst) = conditional_fixture();
         let plan = plan_copy(&srcs, &dst).unwrap();
-        let opts = CopyOptions { policy: CollisionPolicy::OverwriteOlder, mtime_tolerance_ns: 0, journal_dir: None };
+        let opts = CopyOptions { policy: CollisionPolicy::OverwriteOlder, mtime_tolerance_ns: 0, journal_dir: None, direct: false };
         let r = run_copy(&plan, &opts, &mut Ui::default());
         assert_eq!(content(&dst, "within"), "src", "without tolerance 1 s counts as older");
         r
@@ -366,4 +366,30 @@ fn pause_holds_at_a_checkpoint_and_resume_or_cancel_follow() {
     let r = run_copy(&plan_copy(&srcs, &dst2).unwrap(), &CopyOptions { policy: CollisionPolicy::Fail, ..CopyOptions::default() }, &mut ui);
     assert_eq!(r.state, OpState::Cancelled, "cancel while paused, nothing copied");
     assert!(names(&dst2).is_empty());
+}
+
+/// FC-ECO copy throughput (run manually: `cargo test --release -p filecraft-ops --test copy bench -- --ignored --nocapture`).
+#[test]
+#[ignore = "benchmark"]
+fn bench_copy_large_file_vs_cp() {
+    let t = TempDir::new("bench");
+    let size = 512usize << 20;
+    let src = t.file("src/big.bin", &vec![0xA5u8; size]);
+    let dst = t.dir("dst");
+    let t0 = std::time::Instant::now();
+    let r = copy(std::slice::from_ref(&src), &dst, CollisionPolicy::Fail, &mut Ui::default());
+    let ours = t0.elapsed();
+    assert_eq!(r.state, OpState::Completed);
+    let cp_dst = t.dir("cpdst");
+    let t1 = std::time::Instant::now();
+    assert!(std::process::Command::new("cp").arg(&src).arg(&cp_dst).status().unwrap().success());
+    assert!(std::process::Command::new("sync").arg(cp_dst.join("big.bin")).status().unwrap().success());
+    let cp = t1.elapsed();
+    let mib = size as f64 / 1048576.0;
+    println!(
+        "BENCH copy 512 MiB: filecraft {:.0} MiB/s ({ours:?}, staging+fsync+verify) | cp+sync {:.0} MiB/s ({cp:?}) | ratio {:.0} %",
+        mib / ours.as_secs_f64(),
+        mib / cp.as_secs_f64(),
+        100.0 * cp.as_secs_f64() / ours.as_secs_f64()
+    );
 }

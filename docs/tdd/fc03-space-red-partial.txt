@@ -1,0 +1,150 @@
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.59s
+     Running unittests src/lib.rs (target/debug/deps/filecraft_ops-da38237c95b86ab5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/copy.rs (target/debug/deps/copy-9eb123ed7cb07932)
+
+running 15 tests
+test a_source_changing_during_copy_is_not_published ... ok
+test a_conditional_answer_with_apply_to_rest_becomes_the_rule ... ok
+test apply_to_rest_asks_only_once ... ok
+test cancel_before_start_changes_nothing_and_midway_is_partial ... ok
+test collision_asks_and_honours_each_answer ... ok
+test copies_a_file_with_content_mode_and_mtime ... ok
+test copying_into_itself_or_onto_itself_is_refused_before_any_change ... ok
+test copies_a_tree_and_keeps_symlinks_as_symlinks ... ok
+test fail_policy_never_overwrites_and_rename_picks_a_free_name ... ok
+test mkdir_creates_once_and_validates_the_name ... ok
+test overwrite_older_replaces_only_older_targets_with_time_tolerance ... ok
+test pause_holds_at_a_checkpoint_and_resume_or_cancel_follow ... ok
+test overwrite_newer_size_based_and_skip_identical_rules ... ok
+test rename_existing_keeps_the_old_version_beside_the_new_one ... ok
+test special_files_are_refused_and_the_rest_is_copied ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/delete.rs (target/debug/deps/delete-400bc32c7415f4a4)
+
+running 5 tests
+test another_filesystem_uses_its_own_topdir_trash ... ok
+test permanent_delete_removes_trees_but_never_follows_symlinks ... ok
+test equal_names_in_the_trash_get_a_suffix ... ok
+test unavailable_trash_never_falls_back_to_deleting ... ok
+test trash_moves_into_the_home_trash_with_trashinfo ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/moves.rs (target/debug/deps/moves-2e6fd3e6bb7d808a)
+
+running 6 tests
+test cross_filesystem_move_keeps_the_source_when_anything_failed ... ok
+test cross_filesystem_move_copies_then_removes_the_source ... ok
+test move_collisions_follow_the_policy_and_never_clobber_silently ... ok
+test moving_into_itself_is_refused ... ok
+test rename_in_place_without_clobbering ... ok
+test same_filesystem_move_renames_and_keeps_identity ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/recovery.rs (target/debug/deps/recovery-5c59630159f41a4d)
+
+running 7 tests
+
+running 1 test
+test crash_child ... 
+running 1 test
+test crash_child ... test crash_after_moving_the_old_version_aside_restores_it ... ok
+
+running 1 test
+test crash_child ... test a_cross_device_copy_that_differs_keeps_both_and_reports ... ok
+test crash_after_writing_trashinfo_removes_the_orphan ... ok
+test crash_child ... ignored, child process of the crash tests
+
+running 1 test
+test crash_child ... 
+running 1 test
+test crash_child ... test crash_while_staging_leaves_no_debris_after_recovery ... ok
+test crash_between_cross_device_copy_and_source_removal_is_finished_safely ... ok
+test finished_operations_leave_no_journal ... ok
+
+test result: ok. 6 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/space.rs (target/debug/deps/space-00160fb8b7c9f654)
+
+running 4 tests
+test direct_write_overwrites_where_the_safe_path_cannot ... ok
+test preflight_refuses_with_numbers_before_writing ... ok
+test space_child ... ignored, child process of the ENOSPC tests
+test real_enospc_midway_leaves_no_debris_and_complete_files ... FAILED
+
+failures:
+
+---- real_enospc_midway_leaves_no_debris_and_complete_files stdout ----
+
+thread 'real_enospc_midway_leaves_no_debris_and_complete_files' (2240) panicked at crates/ops/tests/space.rs:51:5:
+child failed:
+
+running 1 test
+test space_child ... FAILED
+
+failures:
+
+failures:
+    space_child
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.08s
+
+
+thread 'space_child' (2244) panicked at crates/ops/tests/space.rs:81:13:
+[("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f16", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f16: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f17", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f17: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f18", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f18: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f19", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f19: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f20", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f20: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f21", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f21: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f22", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f22: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f23", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f23: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f24", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f24: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f25", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f25: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f26", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f26: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f27", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f27: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f28", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f28: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f29", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f29: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f30", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f30: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f31", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f31: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f32", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f32: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f33", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f33: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f34", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f34: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f35", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f35: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f36", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f36: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f37", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f37: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f38", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f38: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null }), ("/tmp/filecraft-test-space-src-2232-4-1796905096613120008/f39", FcError { code: Io, message: "copy: cannot save /tmp/filecraft-test-space-mnt-2232-5-1796905096613166415/f39: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null })]
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: space::space_child
+             at ./tests/space.rs:81:13
+   3: space::space_child::{closure#0}
+             at ./tests/space.rs:56:17
+   4: <space::space_child::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: space::in_small_fs
+             at ./tests/space.rs:51:5
+   3: space::real_enospc_midway_leaves_no_debris_and_complete_files
+             at ./tests/space.rs:110:5
+   4: space::real_enospc_midway_leaves_no_debris_and_complete_files::{closure#0}
+             at ./tests/space.rs:109:60
+   5: <space::real_enospc_midway_leaves_no_debris_and_complete_files::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    real_enospc_midway_leaves_no_debris_and_complete_files
+
+test result: FAILED. 2 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+error: test failed, to rerun pass `-p filecraft-ops --test space`
+   Doc-tests filecraft_ops
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 1 target failed:
+    `-p filecraft-ops --test space`

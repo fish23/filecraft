@@ -60,11 +60,13 @@ pub struct CopyOptions {
     pub mtime_tolerance_ns: i128,
     /// Where the crash journal goes (FC-FS-07); `None` = no journal.
     pub journal_dir: Option<PathBuf>,
+    /// FC-FS-09 direct write (no staging, no guarantees): only by explicit human choice.
+    pub direct: bool,
 }
 
 impl Default for CopyOptions {
     fn default() -> Self {
-        CopyOptions { policy: CollisionPolicy::Ask, mtime_tolerance_ns: 2_000_000_000, journal_dir: None }
+        CopyOptions { policy: CollisionPolicy::Ask, mtime_tolerance_ns: 2_000_000_000, journal_dir: None, direct: false }
     }
 }
 
@@ -418,7 +420,8 @@ impl Runner<'_> {
         let (mut file, stamp) = open_file_nofollow(src)?;
         let meta = file.metadata().map_err(|e| io_error(&e, "source"))?;
         let mut cancelled = false;
-        let write = |out: &mut std::fs::File| -> std::io::Result<()> {
+        let direct = self.opts.direct;
+        let mut write = |out: &mut std::fs::File| -> std::io::Result<()> {
             let mut buf = vec![0u8; CHUNK.min(usize::try_from(stamp.size).unwrap_or(CHUNK).max(1))];
             loop {
                 let n = file.read(&mut buf)?;
@@ -449,7 +452,23 @@ impl Runner<'_> {
                 }
             }
         };
-        let result = if overwrite { fc_atomic::atomic_write_checked(dst, write, check) } else { fc_atomic::write_new_checked(dst, write, check) };
+        let result = if direct {
+            // FC-FS-09: straight into the target, no staging and no guarantees.
+            let opened = if overwrite {
+                std::fs::OpenOptions::new().write(true).truncate(true).open(dst)
+            } else {
+                std::fs::OpenOptions::new().write(true).create_new(true).open(dst)
+            };
+            let res = opened.and_then(|mut out| write(&mut out).and_then(|()| out.sync_all()));
+            if res.is_err() && !overwrite {
+                let _ = std::fs::remove_file(dst); // best effort: no half-written new file
+            }
+            res
+        } else if overwrite {
+            fc_atomic::atomic_write_checked(dst, write, check)
+        } else {
+            fc_atomic::write_new_checked(dst, write, check)
+        };
         match result {
             Ok(()) => Ok(ItemOutcome::Done),
             Err(_) if cancelled => Ok(ItemOutcome::Cancelled),
@@ -515,7 +534,7 @@ impl Runner<'_> {
 /// operation automaton (SPEC §6.1).
 pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
     let mut r = new_runner(opts, ui, plan);
-    if let Err(e) = open_journal(&mut r, "copy") {
+    if let Err(e) = preflight(plan, opts).and_then(|()| open_journal(&mut r, "copy")) {
         r.report.failed.push((plan.dest_dir.clone(), e));
         r.go(OpState::Planning);
         r.go(OpState::Failed);
@@ -583,6 +602,27 @@ pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
         }
     }
     finish(r, cancelled)
+}
+
+/// Free space check before anything is written (FC-FS-03/09). The safe path needs the full size
+/// (staging next to an existing target); a direct overwrite reuses the target's space.
+fn preflight(plan: &Plan, opts: &CopyOptions) -> Result<(), FcError> {
+    let mut needed = plan.total_bytes;
+    if opts.direct && matches!(opts.policy, CollisionPolicy::Overwrite) {
+        for item in plan.items.iter().filter(|i| i.kind == ItemKind::File) {
+            if let Ok(m) = std::fs::symlink_metadata(plan.dest_dir.join(&item.rel))
+                && m.is_file()
+            {
+                needed = needed.saturating_sub(m.len().min(item.size));
+            }
+        }
+    }
+    let free = filecraft_platform::free_bytes(&plan.dest_dir)?;
+    if needed > free {
+        return Err(FcError::new(ErrorCode::InsufficientSpace, format!("the copy needs {needed} B, the destination has {free} B free"))
+            .with_details(serde_json::json!({"needed": needed, "free": free, "direct_possible": !opts.direct})));
+    }
+    Ok(())
 }
 
 fn new_runner<'a>(opts: &'a CopyOptions, ui: &'a mut dyn OpUi, plan: &Plan) -> Runner<'a> {
@@ -706,7 +746,8 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                     continue;
                 }
                 let policy = if replace { CollisionPolicy::Overwrite } else { CollisionPolicy::Fail };
-                let sub_opts = CopyOptions { policy, mtime_tolerance_ns: opts.mtime_tolerance_ns, journal_dir: opts.journal_dir.clone() };
+                let sub_opts =
+                    CopyOptions { policy, mtime_tolerance_ns: opts.mtime_tolerance_ns, journal_dir: opts.journal_dir.clone(), direct: opts.direct };
                 if let Err(e) = r.jrec(|j| j.xdev("xdev", src, &target)) {
                     r.report.failed.push((src.clone(), e));
                     continue;
