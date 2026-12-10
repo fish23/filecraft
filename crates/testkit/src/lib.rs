@@ -77,3 +77,24 @@ impl Drop for TempDir {
         let _ = std::fs::remove_dir_all(&self.path);
     }
 }
+
+/// Runs the test `test` of this test binary as the unprivileged user `nobody` when the current
+/// user is root (who bypasses directory permissions), instead of leaving such a test ignored
+/// (review P6). Returns `true` in the process that should run the test body: an unprivileged
+/// user, or the re-executed child. Without `setpriv(1)` the test fails as BLOCKED.
+pub fn unprivileged(test: &str) -> bool {
+    const CHILD: &str = "FC_UNPRIVILEGED_CHILD";
+    if std::env::var_os(CHILD).is_some() || rustix::process::geteuid().as_raw() != 0 {
+        return true;
+    }
+    let exe = std::env::current_exe().expect("test binary");
+    let status = std::process::Command::new("setpriv")
+        .args(["--reuid=65534", "--regid=65534", "--clear-groups", "--"])
+        .arg(exe)
+        .args([test, "--exact", "--nocapture", "--test-threads=1"])
+        .env(CHILD, "1")
+        .status()
+        .expect("BLOCKED: setpriv(1) is needed to drop root for this test");
+    assert!(status.success(), "{test} failed as user nobody (see its output above)");
+    false
+}

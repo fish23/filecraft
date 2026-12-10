@@ -1,0 +1,79 @@
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.10s
+     Running tests/race.rs (target/debug/deps/race-0cb0695c6fcd9230)
+
+running 13 tests
+test a_materialised_pending_grant_is_pinned ... ok
+test a_streamed_write_never_publishes_outside_after_a_swap ... ok
+test copy_never_reads_outside_when_the_source_parent_is_swapped ... ok
+test copy_never_writes_outside_when_the_destination_is_swapped ... ok
+test delete_never_removes_outside_when_the_parent_is_swapped ... ok
+test mkdir_never_creates_outside_when_the_parent_is_swapped ... ok
+test move_never_writes_outside_when_the_destination_is_swapped ... ok
+test multi_rename_never_renames_outside_when_the_directory_is_swapped ... ok
+test pack_never_writes_outside_when_the_destination_is_swapped ... ok
+test rename_never_renames_outside_when_the_parent_is_swapped ... ok
+test the_existing_ancestor_of_a_pending_grant_is_pinned ... ok
+test trash_never_takes_from_outside_when_the_parent_is_swapped ... ok
+test unpack_never_writes_outside_when_the_destination_is_swapped ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.55s
+     Running tests/race_queue.rs (target/debug/deps/race_queue-e88ae099c4c4e6db)
+
+running 1 test
+test a_queued_copy_never_writes_outside_when_the_destination_is_swapped_before_it_starts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.56s
+     Running tests/mounts.rs (target/debug/deps/mounts-5179761e986ae3d9)
+
+running 2 tests
+test mount_child ... ignored, child process of mounts_existing_at_start_are_crossed_later_ones_refused
+
+running 1 test
+test mount_child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.01s
+
+test mounts_existing_at_start_are_crossed_later_ones_refused ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.83s
+     Running tests/hostile.rs (target/debug/deps/hostile-05911af600f8d432)
+
+running 6 tests
+test a_safe_overwrite_never_writes_through_a_swapped_in_symlink ... ok
+test a_source_vanishing_mid_move_gives_a_truthful_partial_report ... ok
+test direct_write_never_removes_a_file_it_did_not_create ... ok
+test direct_overwrite_never_writes_through_a_swapped_in_symlink ... ok
+test trash_keeps_non_utf8_names_byte_exact ... ok
+test rename_on_collision_keeps_non_utf8_names_byte_exact ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.02s
+     Running tests/handles.rs (target/debug/deps/handles-3bc080f454c02eef)
+
+running 6 tests
+test a_confined_handle_never_follows_a_symlink_and_passes_its_confinement_on ... ok
+test a_dir_chain_creates_only_real_directories ... ok
+test a_replace_never_writes_through_a_symlink_at_the_name ... ok
+test remove_tree_removes_links_never_their_targets ... ok
+test rename_between_handles_never_replaces_unless_asked ... ok
+test publish_never_replaces_without_replace_and_replaces_only_the_examined_file ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -15,8 +15,8 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 | FC.04c ✅ | Zbytky FC.04 (D-26): řádek `..`, místní čas v panelech a koši, `inotify_add_watch` ve workeru | GUI + engine testy, fault injection | hotovo (REPORT.md) |
 | FC.05 ✅ | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack, volitelný zápis do ZIPu (D-27) | hostile & memory budgets | hotovo (REPORT.md); F4 v archivu přesunuto do FC.07 |
 | FC.06 ✅ | Multi-Rename, settings/bookmarks, session, obsahové API `file.read/write/stat/find` | cycle/recovery/atomic tests | hotovo (REPORT.md); zbývá: předvolby Multi-Rename, logy FC-SET-03, úklid pracovních souborů po pádu |
-| FC.06a | **Access Policy (ADDON, D-31) — AP.A, AP.B, AP.D hotové; zbývá zápis relativní k handle (release blocker):** AP.A parser `--root/--read-root/--write-root/--restrictive-root` + jediný neměnný Context + startup gate; AP.B virtuální kořen, handles, pending granty, oprávnění pro frontu a workery; AP.C pro lokální disk a archivy; AP.D indikátor `RESTRICTED SESSION` v GUI | AT-FC-AP-01A–04C, 05A, 06A/B, REG | — |
-| REV | **Revize kódu (D-32):** krok 1 rychlé opravy B1/P5, B2, B4, B5 + fmt; krok 2 I/O relativní k handle (P1, P4, P6; uzavírá release blocker FC.06a); krok 3 typová hranice a schéma parametrů (P2, P3); krok 4 neutrální frontend vrstva (P8) | RED/GREEN, hostile a race testy | krok 1 hotový (REPORT.md) |
+| FC.06a ✅ | **Access Policy (ADDON, D-31) — AP.A, AP.B, AP.D hotové; zápis relativní k handle hotový v revizi krok 2 (D-32):** AP.A parser `--root/--read-root/--write-root/--restrictive-root` + jediný neměnný Context + startup gate; AP.B virtuální kořen, handles, pending granty, oprávnění pro frontu a workery; AP.C pro lokální disk a archivy; AP.D indikátor `RESTRICTED SESSION` v GUI | AT-FC-AP-01A–04C, 05A, 06A/B, REG | hotovo (REPORT.md); AT-FC-AP-05B (sandbox) ve FC.08, 06C (CLI/MCP inspect) ve FC.09 |
+| REV | **Revize kódu (D-32):** krok 1 rychlé opravy B1/P5, B2, B4, B5 + fmt; krok 2 I/O relativní k handle (P1, P4, P6; uzavírá release blocker FC.06a); krok 3 typová hranice a schéma parametrů (P2, P3); krok 4 neutrální frontend vrstva (P8) | RED/GREEN, hostile a race testy | kroky 1 a 2 hotové (REPORT.md) |
 | FC.06b | **TUI** `filecraft-tui` (D-28): dvoupanelový terminálový frontend nad stejným enginem; `--tui`, automatické spuštění v terminálu bez grafické relace; od FC.07 každá funkce do GUI i TUI současně | TUI interakční testy (headless terminál), parita s GUI pro FC.01–FC.06 | — |
 | FC.07 | Smart Open, asociace, plný viewer (hex, velké soubory) | security/streaming tests | — |
 | FC.08 | SandboxFS (§5a); Access Policy AP.C pro sandbox (AT-FC-AP-05B) | SB-T02–T07, SB-T09/T10 (Linux) | — |
@@ -25,7 +25,7 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 | FC.11 | ECO benchmarky (N4020, GL i CPU renderer, sandbox), traceability, release readiness; Access Policy AP.E (end-to-end, hostile, ECO velkých seznamů grantů) | všechny gates | — |
 
 **Podmínky vydání v1.0 (release blockers):**
-- Zápisy v automatizaci (CLI/MCP s `--write-root`, sandbox) vynucené jádrem přes handle kořene (`openat2` RESOLVE_BENEATH) místo dnešního odmítnutí `policy_denied` (FC.06a/FC.09, ADDON Access Policy, FC-SEC-02).
+- ~~Zápisy v automatizaci vynucené jádrem přes handle kořene místo odmítnutí `policy_denied`~~ — **v jádře hotovo** (revize krok 2, D-32: všechny zápisy přes handle, `openat2`, mounty ze startu, závodové a stres testy). Zbývá zapojit do launcherů CLI/MCP (FC.09) a sandboxu (FC.08).
 - ADDON Access Policy (D-31) celý: virtuální kořen, read/write roots, startup gate, indikátor.
 
 Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokálního disku. Kopírování a mazání se do GUI dostanou až s otestovaným journalem a recovery (FC.03). Pořadí schváleno uživatelem 2026-12-10; etapy lze slučovat, kde to dává smysl.

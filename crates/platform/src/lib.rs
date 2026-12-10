@@ -3,8 +3,10 @@
 //! capability-described API here.
 
 mod caps;
+pub mod scope;
 mod tz;
 pub use caps::Capabilities;
+pub use scope::{DirChain, EntryNeed, HostScope, Need, Scope};
 pub use tz::{PosixTz, TimeZone, civil};
 
 #[cfg(target_os = "linux")]
@@ -15,8 +17,8 @@ mod linux_tz;
 mod linux_watch;
 #[cfg(target_os = "linux")]
 pub use linux::{
-    DirHandle, FileStamp, Root, capabilities, current_uid, free_bytes, io_error, is_hidden, join, lstat_stamp, open_existing_for_overwrite,
-    open_file_follow, open_file_nofollow, path_to_raw, raw_to_path, rename_noreplace, rename_replace, split_parent,
+    Confinement, DirHandle, FileStamp, capabilities, current_uid, free_bytes, io_error, is_hidden, join, kind_of_mode, lstat_stamp,
+    open_existing_for_overwrite, open_file_follow, open_file_nofollow, path_to_raw, raw_to_path, rename_noreplace, rename_replace, split_parent,
 };
 #[cfg(target_os = "linux")]
 pub use linux_tz::{local_time_zone, zone_from};

@@ -4,7 +4,6 @@
 use std::path::PathBuf;
 
 use filecraft_model::{ErrorCode, FcError};
-use filecraft_platform::{Root, path_to_raw};
 
 use crate::catalog::{CommandSpec, Scope};
 
@@ -15,10 +14,9 @@ pub struct Context {
     pub(crate) owner: bool,
     /// Listing runs in background workers and completes through [`crate::Engine::pump`].
     pub(crate) asynchronous: bool,
-    /// Automation (CLI/MCP with roots): no configuration changes, paths confined.
+    /// Automation (CLI/MCP): no configuration changes, no direct writes, paths confined by its
+    /// access policy (the one validator, review P4).
     pub(crate) automation: bool,
-    /// `None`: interactive user, unrestricted paths. `Some`: automation roots.
-    pub(crate) read_roots: Option<Vec<Root>>,
     /// The home trash (XDG); overridable for tests and portable setups.
     pub(crate) trash_dir: Option<PathBuf>,
     /// Crash journal directory (FC-FS-07); the apps set `$XDG_STATE_HOME/filecraft/journal`.
@@ -43,6 +41,7 @@ impl Context {
     /// Makes this a restricted session (ADDON Access Policy). Only a launcher calls this, with a
     /// policy resolved from its own argv; nothing in a request can reach it (FC-AP-04).
     pub fn with_access(mut self, policy: std::sync::Arc<crate::access::AccessPolicy>) -> Context {
+        self.allow_write &= policy.writes_anything();
         self.access = Some(policy);
         self
     }
@@ -110,7 +109,6 @@ impl Context {
             owner: true,
             asynchronous: false,
             automation: false,
-            read_roots: None,
             trash_dir: None,
             journal_dir: None,
             parent_row: false,
@@ -123,42 +121,20 @@ impl Context {
         }
     }
 
-    /// Automation without any root: reads nothing, writes nothing.
-    pub fn read_only_automation() -> Context {
-        Context {
-            headless: true,
-            allow_write: false,
-            allow_launch: false,
-            owner: false,
-            asynchronous: false,
-            automation: true,
-            read_roots: Some(Vec::new()),
-            trash_dir: None,
-            journal_dir: None,
-            parent_row: false,
-            archive_limits: filecraft_vfs::ArchiveLimits::default(),
-            spool_dir: None,
-            zip_write: false,
-            config_dir: None,
-            state_dir: None,
-            access: None,
+    /// Automation (CLI/MCP) confined by `policy` (ADDON Access Policy, `LaunchKind::Automation`):
+    /// it reads and writes exactly what the policy grants, no configuration changes, no direct
+    /// writes, no launching. There is no automation without a policy.
+    pub fn automation(policy: std::sync::Arc<crate::access::AccessPolicy>) -> Result<Context, FcError> {
+        if policy.kind() != crate::access::LaunchKind::Automation {
+            return Err(FcError::new(ErrorCode::InvalidParams, "an automation context needs an automation access policy"));
         }
-    }
-
-    /// Automation confined to explicit roots (FC-SEC-01): both lists empty is refused.
-    pub fn automation(read: Vec<PathBuf>, write: Vec<PathBuf>) -> Result<Context, FcError> {
-        if read.is_empty() && write.is_empty() {
-            return Err(FcError::new(ErrorCode::PolicyDenied, "automation needs explicit read/write roots"));
-        }
-        let roots = read.iter().map(|p| Root::open(&path_to_raw(p))).collect::<Result<Vec<_>, _>>()?;
         Ok(Context {
             headless: true,
-            allow_write: !write.is_empty(),
+            allow_write: policy.writes_anything(),
             allow_launch: false,
             owner: false,
             asynchronous: false,
             automation: true,
-            read_roots: Some(roots),
             trash_dir: None,
             journal_dir: None,
             parent_row: false,
@@ -167,7 +143,7 @@ impl Context {
             zip_write: false,
             config_dir: None,
             state_dir: None,
-            access: None,
+            access: Some(policy),
         })
     }
 
@@ -180,7 +156,6 @@ impl Context {
             owner: true,
             asynchronous: true,
             automation: false,
-            read_roots: None,
             trash_dir: None,
             journal_dir: None,
             parent_row: true,

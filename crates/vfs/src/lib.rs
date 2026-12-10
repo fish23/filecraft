@@ -4,20 +4,18 @@
 pub mod archive;
 
 use std::collections::HashMap;
-use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{Read, Write};
-use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-pub use archive::write::{Choice, PackFormat, WriteReport, ZipEdit, pack, zip_edit};
+pub use archive::write::{Choice, PackFormat, WriteReport, ZipEdit, pack, pack_in, zip_edit, zip_edit_in};
 pub use archive::{ArchiveFormat, ArchiveLimits, archive_format};
 use archive::{Index, Item, Locator};
 use filecraft_model::{Entry, EntryKind, ErrorCode, FcError, Field, Location, RawPath};
-use filecraft_platform::{DirHandle, Root};
+use filecraft_platform::{DirChain, DirHandle};
 
 /// Cancellation and progress of an extraction.
 pub trait ExtractCtl {
@@ -78,9 +76,8 @@ struct Cache {
 }
 
 pub struct Vfs {
-    /// `None`: interactive, unrestricted. `Some`: reads only beneath these roots (FC-SEC-01).
-    read_roots: Option<Vec<Root>>,
-    /// Restricted session (ADDON Access Policy): takes precedence over `read_roots`.
+    /// Restricted session (ADDON Access Policy): every local read goes through it. `None`:
+    /// unrestricted, as the user navigates. (One access validator, review P4.)
     scope: Option<Arc<dyn ReadScope>>,
     limits: ArchiveLimits,
     /// The nesting depth can change at run time (a setting, D-30).
@@ -98,17 +95,12 @@ fn unsupported_kind() -> FcError {
 impl Vfs {
     pub fn unrestricted() -> Vfs {
         Vfs {
-            read_roots: None,
             scope: None,
             limits: ArchiveLimits::default(),
             max_depth: std::sync::atomic::AtomicUsize::new(ArchiveLimits::default().max_depth),
             spool_dir: None,
             cache: Mutex::default(),
         }
-    }
-
-    pub fn rooted(roots: Vec<Root>) -> Vfs {
-        Vfs { read_roots: Some(roots), ..Vfs::unrestricted() }
     }
 
     /// Confines every local read to `scope` (restricted session).
@@ -141,17 +133,6 @@ impl Vfs {
         self.cache.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn root_for(&self, path: &RawPath) -> Result<Option<&Root>, FcError> {
-        match &self.read_roots {
-            None => Ok(None),
-            Some(roots) => roots
-                .iter()
-                .find(|r| r.relative(path).is_ok())
-                .map(Some)
-                .ok_or_else(|| FcError::new(ErrorCode::OutsideRoot, "outside every read root")),
-        }
-    }
-
     fn open_dir(&self, path: &RawPath) -> Result<DirHandle, FcError> {
         if let Some(scope) = &self.scope {
             return match scope.open_dir(path)? {
@@ -159,27 +140,17 @@ impl Vfs {
                 ScopedDir::Synthetic(_) => Err(FcError::new(ErrorCode::PolicyDenied, "only navigation is allowed here")),
             };
         }
-        match self.root_for(path)? {
-            None => DirHandle::open(path),
-            Some(root) => root.open_dir(path),
-        }
+        DirHandle::open(path)
     }
 
-    /// Opens a local file for reading: within the roots (beneath their handles, no symlink as
-    /// the last component) or, interactively, as the user navigates.
+    /// Opens a local file for reading: through the session's scope (restricted) or as the user
+    /// navigates (symlinks followed); a FIFO, socket or device is refused at once (review B1).
     fn open_local_file(&self, path: &RawPath) -> Result<File, FcError> {
         if let Some(scope) = &self.scope {
             return scope.open_file(path);
         }
-        match self.root_for(path)? {
-            // As the user navigates (symlinks followed), but a FIFO, socket or device is refused at
-            // once instead of blocking the reader (review B1).
-            None => filecraft_platform::open_file_follow(&filecraft_platform::raw_to_path(path)).map(|(f, _)| f),
-            Some(root) => {
-                let (dir, name) = filecraft_platform::split_parent(path).ok_or_else(|| FcError::new(ErrorCode::InvalidParams, "not a file"))?;
-                root.open_dir(&dir)?.open_file(&name)
-            }
-        }
+        // fs-audit: allow (unrestricted read as the user navigates)
+        filecraft_platform::open_file_follow(&filecraft_platform::raw_to_path(path)).map(|(f, _)| f)
     }
 
     /// Lists a directory location.
@@ -366,6 +337,7 @@ impl Vfs {
                 .ok_or_else(|| FcError::new(ErrorCode::NotFound, "no cache directory (XDG_CACHE_HOME/HOME)"))?
                 .join("filecraft/spool"),
         };
+        // fs-audit: allow (spool: internal cache service)
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -373,6 +345,7 @@ impl Vfs {
             .map_err(|e| filecraft_platform::io_error(&e, "create spool directory"))?;
         let name = format!(".spool-{}-{}", std::process::id(), SPOOL_SEQ.fetch_add(1, Ordering::Relaxed));
         let path = dir.join(name);
+        // fs-audit: allow (spool: internal cache service)
         let f = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -380,6 +353,7 @@ impl Vfs {
             .mode(0o600)
             .open(&path)
             .map_err(|e| filecraft_platform::io_error(&e, "create spool file"))?;
+        // fs-audit: allow (spool: internal cache service)
         std::fs::remove_file(&path).map_err(|e| filecraft_platform::io_error(&e, "unlink spool file"))?;
         Ok(f)
     }
@@ -442,23 +416,35 @@ impl Vfs {
         }
     }
 
-    /// Extracts an archive entry (file or directory with everything below it, or the whole
-    /// archive for its root) into `dest_dir`, which should be new and private (a staging
-    /// directory): files are created exclusively, symlinks only at the end, and nothing below
-    /// a symlink or special entry of the archive is written (FC-VFS-03).
+    /// Extracts an archive entry into the directory at `dest_dir` (opened as the user navigates;
+    /// see [`Vfs::extract_into`]).
     pub fn extract(&self, loc: &Location, dest_dir: &Path, ctl: &mut dyn ExtractCtl) -> Result<ExtractReport, FcError> {
+        let dir = DirHandle::open(&filecraft_platform::path_to_raw(dest_dir))?;
+        self.extract_into(loc, &Arc::new(dir), ctl)
+    }
+
+    /// Extracts an archive entry (file or directory with everything below it, or the whole
+    /// archive for its root) into the directory `dest`, which should be new and private (a
+    /// staging directory). Through handles only (review P1): directories are created and opened
+    /// one component at a time without following symlinks, files are created exclusively,
+    /// symlinks only at the end, and nothing below a symlink or special entry of the archive is
+    /// written (FC-VFS-03).
+    pub fn extract_into(&self, loc: &Location, dest: &Arc<DirHandle>, ctl: &mut dyn ExtractCtl) -> Result<ExtractReport, FcError> {
         let (file, index, path) = self.archive_item(loc)?;
         let items: Vec<&Item> = if path.is_empty() { index.items.iter().collect() } else { index.subtree(&path) };
         let base_len = if path.is_empty() { 0 } else { path.iter().rposition(|&b| b == b'/').map_or(0, |i| i + 1) };
         let needed: u64 = items.iter().filter(|i| i.kind == EntryKind::File).map(|i| i.size).sum();
-        let free = filecraft_platform::free_bytes(dest_dir)?;
+        let free = dest.free_bytes()?;
         if needed > free {
             return Err(FcError::new(ErrorCode::InsufficientSpace, format!("extracting needs {needed} bytes, {free} free")));
         }
-        // `create_new` is O_CREAT|O_EXCL: an existing name, symlink or not, is never followed.
         let mut report = ExtractReport::default();
-        let target = |i: &Item| dest_dir.join(OsStr::from_bytes(&i.path[base_len..]));
+        // Components of an item below `dest` (its own name last).
+        let comps = |i: &Item| -> Vec<RawPath> {
+            i.path[base_len..].split(|&b| b == b'/').filter(|c| !c.is_empty()).map(|c| RawPath::from_bytes(c.to_vec())).collect()
+        };
         let refuse = |report: &mut ExtractReport, i: &Item, e: FcError| report.failed.push((RawPath::from_bytes(i.path.clone()), e));
+        let mut chain = DirChain::new(dest.clone());
         let mut files: Vec<&Item> = Vec::new();
         let mut links: Vec<&Item> = Vec::new();
         for &i in &items {
@@ -468,7 +454,7 @@ impl Vfs {
             }
             match i.kind {
                 EntryKind::Dir => {
-                    std::fs::create_dir_all(target(i)).map_err(|e| filecraft_platform::io_error(&e, "create directory"))?;
+                    chain.at(&comps(i), true)?;
                 }
                 EntryKind::File => files.push(i),
                 EntryKind::Symlink => links.push(i),
@@ -476,48 +462,51 @@ impl Vfs {
             }
         }
         let mut written = 0u64;
-        let mut write_one = |i: &Item, r: &mut dyn Read, report: &mut ExtractReport, ctl: &mut dyn ExtractCtl| -> Result<(), FcError> {
-            let dest = target(i);
-            if let Some(parent) = dest.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| filecraft_platform::io_error(&e, "create directory"))?;
-            }
-            let mode = i.mode.map_or(0o644, |m| (m & 0o755) | 0o600);
-            let mut out = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(mode)
-                .open(&dest)
-                .map_err(|e| filecraft_platform::io_error(&e, "create file"))?;
-            let mut buf = vec![0u8; 256 << 10];
-            loop {
-                if ctl.cancelled() {
-                    drop(out);
-                    let _ = std::fs::remove_file(&dest);
-                    report.cancelled = true;
-                    return Ok(());
-                }
-                let n = match r.read(&mut buf) {
-                    Ok(0) => break,
-                    Ok(n) => n,
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                    Err(e) => {
-                        drop(out);
-                        let _ = std::fs::remove_file(&dest);
-                        return Err(archive::io_to_fc(&e, "read archive"));
+        let mut write_one =
+            |i: &Item, r: &mut dyn Read, report: &mut ExtractReport, ctl: &mut dyn ExtractCtl, chain: &mut DirChain| -> Result<(), FcError> {
+                let c = comps(i);
+                let Some((name, parent)) = c.split_last() else { return Err(FcError::new(ErrorCode::InvalidParams, "empty entry name")) };
+                let dir = chain.at(parent, true)?;
+                let mode = i.mode.map_or(0o644, |m| (m & 0o755) | 0o600);
+                let mut out = dir.create_file(name, mode)?;
+                let ours = out.metadata().ok().map(|m| (m.dev(), m.ino()));
+                let remove_ours = |dir: &DirHandle| {
+                    if let (Some(ours), Ok(Some(now))) = (ours, dir.stamp(name))
+                        && (now.dev, now.ino) == ours
+                    {
+                        let _ = dir.unlink(name);
                     }
                 };
-                out.write_all(&buf[..n]).map_err(|e| filecraft_platform::io_error(&e, "write file"))?;
-                written += n as u64;
-                ctl.progress(written);
-            }
-            out.sync_all().map_err(|e| filecraft_platform::io_error(&e, "fsync"))?;
-            if let Some(ns) = i.mtime_ns.and_then(|ns| u64::try_from(ns).ok()) {
-                let _ = out.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(ns));
-            }
-            report.files += 1;
-            report.bytes += i.size;
-            Ok(())
-        };
+                let mut buf = vec![0u8; 256 << 10];
+                loop {
+                    if ctl.cancelled() {
+                        drop(out);
+                        remove_ours(&dir);
+                        report.cancelled = true;
+                        return Ok(());
+                    }
+                    let n = match r.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => n,
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                        Err(e) => {
+                            drop(out);
+                            remove_ours(&dir);
+                            return Err(archive::io_to_fc(&e, "read archive"));
+                        }
+                    };
+                    out.write_all(&buf[..n]).map_err(|e| filecraft_platform::io_error(&e, "write file"))?;
+                    written += n as u64;
+                    ctl.progress(written);
+                }
+                out.sync_all().map_err(|e| filecraft_platform::io_error(&e, "fsync"))?;
+                if let Some(ns) = i.mtime_ns.and_then(|ns| u64::try_from(ns).ok()) {
+                    let _ = out.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(ns));
+                }
+                report.files += 1;
+                report.bytes += i.size;
+                Ok(())
+            };
         if index.format == ArchiveFormat::TarGz {
             let wanted: HashMap<u64, usize> =
                 files.iter().enumerate().filter_map(|(slot, i)| if let Locator::TarGz(o) = i.loc { Some((o, slot)) } else { None }).collect();
@@ -526,7 +515,7 @@ impl Vfs {
                 if report.cancelled {
                     return Err(FcError::new(ErrorCode::InvalidTransition, "cancelled"));
                 }
-                if let Err(e) = write_one(files[slot], r, &mut report, ctl) {
+                if let Err(e) = write_one(files[slot], r, &mut report, ctl, &mut chain) {
                     failures.push((RawPath::from_bytes(files[slot].path.clone()), e));
                 }
                 Ok(())
@@ -538,7 +527,7 @@ impl Vfs {
                 if report.cancelled {
                     break;
                 }
-                let r = archive::read_item(&file, i, &self.limits, u64::MAX, None, &mut |r| write_one(i, r, &mut report, ctl));
+                let r = archive::read_item(&file, i, &self.limits, u64::MAX, None, &mut |r| write_one(i, r, &mut report, ctl, &mut chain));
                 if let Err(e) = r {
                     refuse(&mut report, i, e);
                 }
@@ -547,8 +536,11 @@ impl Vfs {
         if !report.cancelled {
             for i in links {
                 let Some(t) = &i.link else { continue };
-                if let Err(e) = std::os::unix::fs::symlink(OsStr::from_bytes(t), target(i)) {
-                    refuse(&mut report, i, filecraft_platform::io_error(&e, "create symlink"));
+                let c = comps(i);
+                let Some((name, parent)) = c.split_last() else { continue };
+                let r = chain.at(parent, true).and_then(|dir| dir.symlink(&RawPath::from_bytes(t.clone()), name));
+                if let Err(e) = r {
+                    refuse(&mut report, i, e);
                 }
             }
         }

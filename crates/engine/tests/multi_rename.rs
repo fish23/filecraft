@@ -60,12 +60,26 @@ fn collisions_are_shown_and_skipped() {
 }
 
 #[test]
-fn automation_previews_but_does_not_apply_yet() {
+fn automation_previews_and_applies_only_with_write_access() {
     let t = TempDir::new("mrenauto");
     t.file("d/a.txt", b"x");
-    let mut e = Engine::new(Context::automation(vec![t.path().to_path_buf()], vec![]).unwrap());
-    ok(&mut e, "nav.goto", json!({"location": {"kind": "local", "path": t.path().join("d").to_str().unwrap()}}));
+    let mut e = Engine::new(automation(t.path(), &["--read-root", "*"]));
+    ok(&mut e, "nav.goto", json!({"location": {"kind": "local", "path": "/d"}}));
     let p = ok(&mut e, "rename.preview", json!({"names": ["a.txt"], "spec": {"case": "upper"}}));
     assert_eq!(p["rows"][0]["new"], "A.TXT");
-    assert_eq!(run(&mut e, "rename.apply", json!({"token": p["token"]}))["error"]["code"], "policy_denied", "writes for automation come with FC.09");
+    assert_eq!(run(&mut e, "rename.apply", json!({"token": p["token"]}))["error"]["code"], "policy_denied", "read-only policy");
+    let mut e = Engine::new(automation(t.path(), &["--write-root", "d"]));
+    ok(&mut e, "nav.goto", json!({"location": {"kind": "local", "path": "/d"}}));
+    let p = ok(&mut e, "rename.preview", json!({"names": ["a.txt"], "spec": {"case": "upper"}}));
+    ok(&mut e, "rename.apply", json!({"token": p["token"]}));
+    assert!(t.path().join("d/A.TXT").exists());
+}
+
+/// An automation session (CLI/MCP) confined by an access policy: the one validator (review P4).
+fn automation(root: &std::path::Path, extra: &[&str]) -> Context {
+    let mut a: Vec<std::ffi::OsString> = vec!["--root".into(), root.into()];
+    a.extend(extra.iter().map(Into::into));
+    let (args, _) = filecraft_engine::access::AccessArgs::extract(a).unwrap();
+    let policy = filecraft_engine::access::AccessPolicy::resolve(&args, root, filecraft_engine::access::LaunchKind::Automation).unwrap().unwrap();
+    Context::automation(std::sync::Arc::new(policy)).unwrap()
 }

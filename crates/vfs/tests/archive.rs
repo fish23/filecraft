@@ -361,17 +361,6 @@ fn a_changed_archive_is_read_again() {
 }
 
 #[test]
-fn automation_roots_cover_the_container() {
-    let t = TempDir::new("arcroots");
-    let inside = t.file("in/a.zip", &zip(&[("x", b"x")]));
-    let outside = t.file("out/b.zip", &zip(&[("y", b"y")]));
-    let root = filecraft_platform::Root::open(&RawPath::from_bytes(t.path().join("in").as_os_str().as_encoded_bytes().to_vec())).unwrap();
-    let v = Vfs::rooted(vec![root]).with_spool_dir(t.dir("spool"));
-    assert_eq!(names(&v.list(&arc(local(&inside), "/")).unwrap()), ["x"]);
-    assert_eq!(v.list(&arc(local(&outside), "/")).unwrap_err().code, ErrorCode::OutsideRoot);
-}
-
-#[test]
 fn gnu_tar_output_reads_back_when_tar_is_installed() {
     let t = TempDir::new("arcgnu");
     t.file("src/a.txt", b"alpha");

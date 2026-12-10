@@ -448,3 +448,43 @@ Výstupy: `docs/tdd/REV1-hostile-RED.txt`, `docs/tdd/REV1-hostile-GREEN.txt`.
 **Brány:** `cargo fmt -- --check` PASS, `cargo clippy --workspace --all-targets --offline -- -D warnings` PASS, `cargo test --workspace` debug **268 passed / 0 failed / 8 ignored**, release **268 / 0 / 8**, `cargo xtask layers` PASS, `scripts/verify-vendor.sh` PASS. `gui-smoke.sh` NOT RUN (beze změny GUI).
 
 **Zbývá (krok 2):** B3 (fc-atomic následuje symlink v cíli přepisu), B8 (připnutí pending grantů), B11 (fronta bez nové kontroly), přechod ops/VFS na I/O relativní k handle; nastavení práv a času adresářů po kopii (`File::open` adresáře) se přepíše tam.
+
+## Revize kódu — krok 2: I/O relativní k handle, jeden validátor (2026-12-10, D-32)
+
+Prostředí: Linux x86_64, 2 CPU, rustc **1.97.0** (pinovaný 1.95.0 nejde stáhnout, MSRV NOT RUN), offline, `--locked`.
+
+| Testy | RED (commit `10bbc91`) | GREEN |
+|---|---|---|
+| engine `race` (13: AT-FC-AP-04B pro copy zdroj/cíl, move, delete, trash, mkdir, rename, Multi-Rename, pack, unpack, streamovaný zápis; B8 ×2) | **12 FAILED** — každá zápisová operace omezené relace po výměně adresáře za symlink zapsala, přesunula, přejmenovala nebo smazala **mimo root** (copy načetl obsah zvenku); pending grant i jeho předek šly vyměnit. `a_streamed_write_never_publishes_outside_after_a_swap` ok už v RED (staging se dohledával cestou, únik nenastal; zůstává jako regresní test) | 13/13 napoprvé |
+| engine `race_queue` (B11: výměna mezi přijetím operace a startem workeru, globální háček) | FAILED: worker zapsal mimo root | ok |
+| engine `mounts` (AT-FC-AP-04A mounty, skutečně v `unshare -rm`) | FAILED: mount připojený po startu relace byl průchozí | ok |
+| ops `hostile` +1 (B3: bezpečný přepis s podstrčeným symlinkem) | FAILED: **přepsán sentinel mimo cíl** (fc-atomic následoval odkaz) | ok |
+| platform `handles` (6, nové API) | — psáno spolu s implementací | 6/6 v 2. iteraci: test publikace s náhradou počítal s jinou identitou, ale smazaný soubor a nový dostaly **stejné číslo inode**; opraven test (starý soubor zůstává naživu), omezení zapsáno níže |
+| engine `race_stress` (AT-FC-AP-04B reálný stres: vlákno 1,5 s prohazuje adresář se symlinkem ven, relace mezitím kopíruje, zakládá, zapisuje, přejmenovává, maže, dává do koše) | mutace: spuštěn proti kódu commitu `10bbc91` → **FAILED** (zápis mimo root) | ok, 3× debug + 1× release: 17–62 tisíc operací proti 14–18 tisícům výměn |
+
+Výstupy: `docs/tdd/REV2-race-RED.txt`, `docs/tdd/REV2-race-GREEN.txt`.
+
+**Hotovo**
+- **P1 — jediná I/O vrstva relativní k handle.** `filecraft-platform`: `DirHandle` umí `create_dir`, `create_file(_rw)` (`O_EXCL|O_NOFOLLOW`), `open_file(_stamped)`, `open_for_overwrite`, `stamp`/`entry`, `unlink`, `remove_tree` (jen přes handle, symlinky maže, nenásleduje), `rename` mezi handle (`renameat2`, NOREPLACE nebo náhrada), `link`, `symlink`/`read_link`, `sync`, `free_bytes` (`fstatvfs`), `set_mode_and_mtime` a vlastní **publikaci** (`publish`: stage → fsync → kontrola → `linkat` bez přepsání / atomický rename **jen dokud je cíl tentýž soubor**; `publish_new`). `DirChain` drží otevřené adresáře po cestě (deskriptorů nejvýš hloubka stromu). Trait `Scope` (`dir`/`entry` s `Need`/`EntryNeed`) a `HostScope` pro neomezenou relaci; **stejný kód pro oba režimy**.
+- **Omezení cestuje s handle** (`Confinement`): potomci omezeného handle se otevírají jen `openat2(RESOLVE_BENEATH|NO_SYMLINKS|NO_MAGICLINKS)` a jen na mountech, které existovaly při startu (ID mountů ze `/proc/self/mountinfo`, `statx(STATX_MNT_ID)`); soubory také. Bez podpory jádra se omezená relace nespustí (fail closed).
+- `filecraft-ops`: F5, F6 (i přes zařízení), F7, F8, Shift+F8, Shift+F6 a Multi-Rename resolvují své adresáře přes `Scope` **až když běží** (i ve workeru fronty, B11), pod nimi jen handle a jednotlivá jména; plán drží jména, ne cesty k otevření. fc-atomic se pro operace nepoužívá (B3), zůstává pro nastavení a relaci. Kontrola „do sebe“ podle identity adresáře (kopie), u přesunu preflight + jádro.
+- `filecraft-vfs`: rozbalování (`extract_into`), balení (`pack_in`) a přepis ZIPu (`zip_edit_in`) přes handle; staging rozbalování se zakládá, plní i maže přes handle cíle.
+- `filecraft-engine`: politika přístupu implementuje `Scope` (strážci i operace sdílí jednu implementaci); **B8** — pending grant se připne při prvním dosažení a předek, ke kterému byl ukotven, se kontroluje; streamovaný zápis drží handle adresáře od `write_begin` po `commit` a přepíše jen soubor prozkoumaný na začátku.
+- **P4 — jediný validátor:** odstraněny `platform::Root`, `Vfs::rooted`, `Context::read_only_automation` a starý `Context::automation(read, write)`. Automatizace = `Context::automation(AccessPolicy s LaunchKind::Automation)`. Ruční seznam zápisových příkazů zakázaných automatizaci zrušen: **zápisy automatizace se řídí politikou** (release blocker FC-SEC-02 / ADDON zvednut v jádře; launchery CLI/MCP přijdou ve FC.09). Relace bez jakéhokoli zápisového grantu odmítá zápisové příkazy už kontextem. `direct: true` je pro automatizaci `policy_denied`.
+- **P6:** dva dříve `#[ignore]` testy (oprávnění adresářů) běží automaticky jako `nobody` (`testkit::unprivileged`, `setpriv`); mounty skutečně v `unshare -rm`; globální háčky závodů pro workery.
+- **`cargo xtask fs-audit`**: v `ops`, `vfs`, `engine` a `ui-egui` nesmí být cestové volání souborového systému mimo interní služby (journal, nastavení) a řádky s `// fs-audit: allow (důvod)` (12 výjimek: relace, spool, mapování rootu při startu, čtení v neomezené navigaci, `HostScope`, preflight). Mutace (přidané `std::fs::remove_file`) → FAIL.
+
+**Změny dřívějších testů** (kontrakt podle ADDONu / P4, nic neoslabeno):
+- `archives`, `navigation`, `content_api`, `multi_rename`, `file_ops`, `settings`, `catalog_policy`: automatizace přes `AccessPolicy` a virtuální cesty; `outside_root` → `policy_denied` (mimo root se v omezené relaci nedá ani adresovat). Testy, které čekaly, že automatizace „zatím nezapisuje“, teď ověřují zápis **přesně tam, kde je grant**, a odmítnutí jinde.
+- Odstraněny testy starého `Root` (4 v platform, 1 ve vfs); vlastnosti pokrývají `VirtualPath`/`access_policy`, `handles` a engine `archives`.
+- `ops/tests/copy.rs`: inicializace `CopyOptions` přes `..default()` (nové pole `scope`).
+
+**Brány:** `cargo fmt -- --check` PASS, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` PASS, `cargo test --workspace --locked` debug **291 passed / 0 failed / 7 ignored**, release **291 / 0 / 7** (součty řádků `test result`, včetně dětských procesů crash/mount/`nobody` testů), `cargo xtask layers` PASS, `cargo xtask fs-audit` PASS, `scripts/verify-vendor.sh` PASS, `scripts/gui-smoke.sh` (release) **6/6 PASS**, omezená relace `--soft --root` na Xvfb spuštěna. Opakování: `race`, `race_queue`, `mounts`, `queue` 15× bez chyby, GUI testy 10× bez chyby.
+
+**Známá omezení / otevřené**
+- `async_listing`: 1 selhání v 75 bězích (běh 4 z 15 sekvenčních), výstup se neuložil; v dalších 150 bězích (30 sekvenčně, 120 pod paralelní zátěží) se nezopakovalo. Sledovat; neprohlašuji za vyřešené.
+- Identita `(dev, ino)` se po smazání souboru může recyklovat: „přepiš jen prozkoumaný soubor“ nerozliší soubor smazaný a nový se stejným inode. Únik mimo root to nedovolí (jde o jména v tomtéž handle), jen náhradu cizího souboru uvnitř zapisovatelné oblasti.
+- Neomezená relace otevírá **zadané** cesty tak, jak je uživatel vidí (symlinky v nich následuje, `HostScope`); pod nimi už jen handle.
+- Journal a obnova po pádu zůstávají cestové (interní služba, běží jen v neomezené relaci).
+- Hardlinky: beze změny (rozhodnutí 3). Bind mount uvnitř rootu, který existoval při startu, je průchozí (D-32).
+- Pending grant vytvořený někým jiným před prvním použitím se připne při prvním dosažení.

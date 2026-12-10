@@ -7,7 +7,7 @@ use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use filecraft_model::{EntryKind, ErrorCode, RawPath};
-use filecraft_platform::{DirHandle, Root, capabilities, path_to_raw, raw_to_path};
+use filecraft_platform::{DirHandle, capabilities, path_to_raw, raw_to_path};
 use filecraft_testkit::TempDir;
 
 fn raw(p: &Path) -> RawPath {
@@ -71,62 +71,28 @@ fn opening_missing_or_non_directory_is_a_structured_error() {
     assert_eq!(DirHandle::open(&RawPath::from_bytes(b"relative/path".to_vec())).unwrap_err().code, ErrorCode::InvalidParams);
 }
 
-#[test]
-fn root_maps_paths_by_components_not_by_string_prefix() {
-    let t = TempDir::new("root");
-    let inside = t.dir("in");
-    t.dir("in2");
-    let root = Root::open(&raw(&inside)).unwrap();
-    assert_eq!(root.relative(&raw(&inside.join("a/b"))).unwrap().as_bytes(), b"a/b");
-    assert_eq!(root.relative(&raw(&inside)).unwrap().as_bytes(), b".");
-    for outside in [t.path().join("in2"), t.path().join("in2/x"), t.path().to_path_buf()] {
-        assert_eq!(root.relative(&raw(&outside)).unwrap_err().code, ErrorCode::OutsideRoot, "{outside:?}");
-    }
-}
+// Review P4 (D-32): the old automation `Root` is gone; the access policy (engine) is the one
+// validator. Path mapping by components is tested on `VirtualPath` (engine `access_policy`), the
+// kernel-checked walk on confined handles (`handles.rs`).
 
 #[test]
-fn root_rejects_dot_dot_components_even_if_they_land_inside() {
-    let t = TempDir::new("dotdot");
-    let inside = t.dir("in/a");
-    let root = Root::open(&raw(&t.path().join("in"))).unwrap();
-    let sneaky = inside.join("../a");
-    assert_eq!(root.relative(&raw(&sneaky)).unwrap_err().code, ErrorCode::OutsideRoot);
-}
-
-#[test]
-fn symlink_escape_from_a_root_is_refused_by_the_kernel_check() {
-    let t = TempDir::new("escape");
-    let inside = t.dir("in");
-    let secret = t.dir("secret");
-    std::fs::write(secret.join("s.txt"), b"secret").unwrap();
-    symlink(&secret, inside.join("abs")).unwrap();
-    symlink("../secret", inside.join("rel")).unwrap();
-    t.dir("in/ok");
-    symlink("ok", inside.join("inner")).unwrap();
-    let root = Root::open(&raw(&inside)).unwrap();
-    for name in ["abs", "rel"] {
-        let e = root.open_dir(&raw(&inside.join(name))).unwrap_err();
-        assert_eq!(e.code, ErrorCode::OutsideRoot, "{name}");
-    }
-    assert!(root.open_dir(&raw(&inside.join("inner"))).is_ok(), "symlink resolving inside the root is fine");
-}
-
-#[test]
-fn a_root_handle_keeps_pointing_at_the_same_directory_after_a_rename_race() {
+fn a_directory_handle_keeps_pointing_at_the_same_directory_after_a_rename_race() {
     let t = TempDir::new("toctou");
     let inside = t.dir("in");
     std::fs::write(inside.join("original"), b"").unwrap();
-    let root = Root::open(&raw(&inside)).unwrap();
+    let h = DirHandle::open(&raw(&inside)).unwrap();
     std::fs::rename(&inside, t.path().join("moved")).unwrap();
     std::fs::create_dir(&inside).unwrap();
     std::fs::write(inside.join("impostor"), b"").unwrap();
-    let listed = root.open_dir(&raw(&inside)).unwrap().list().unwrap();
-    assert_eq!(names(&listed), vec![b"original".to_vec()]);
+    assert_eq!(names(&h.list().unwrap()), vec![b"original".to_vec()]);
 }
 
 #[test]
-#[ignore = "needs a non-root user: root bypasses directory permissions"]
 fn unreadable_directory_is_permission_denied() {
+    // Root bypasses directory permissions: run as `nobody` (review P6).
+    if !filecraft_testkit::unprivileged("unreadable_directory_is_permission_denied") {
+        return;
+    }
     use std::os::unix::fs::PermissionsExt;
     let t = TempDir::new("perm");
     let d = t.dir("locked");

@@ -3,10 +3,13 @@
 //! moved into place by the ordinary move with its collision rules (D-20) and journal. Whatever
 //! stays in the staging directory (skipped, cancelled) is removed with it.
 
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use filecraft_model::{ErrorCode, FcError, Location, OpState, ProgressEvent};
+use filecraft_model::{EntryKind, ErrorCode, FcError, Location, OpState, ProgressEvent, RawPath};
 use filecraft_ops::{CopyOptions, OpUi, Report};
+use filecraft_platform::DirHandle;
 use filecraft_vfs::{ExtractCtl, Vfs};
 
 struct Ctl<'a> {
@@ -31,6 +34,8 @@ static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Extracts `sources` (archive locations) and moves the results into `dest`.
 /// With `into`, everything lands in a new directory of that name (unpack into a subdirectory).
+/// The destination is opened through `opts.scope` now, and the private staging directory is
+/// created, filled and removed through handles (review P1).
 pub fn copy_out(
     vfs: &Vfs,
     sources: &[Location],
@@ -39,31 +44,38 @@ pub fn copy_out(
     ui: &mut dyn OpUi,
     into: Option<&std::ffi::OsStr>,
 ) -> Result<Report, FcError> {
-    if !dest.is_dir() {
-        return Err(FcError::new(ErrorCode::NotADirectory, "the target is not a directory"));
-    }
+    let dir = opts
+        .scope
+        .dir(&filecraft_platform::path_to_raw(dest), filecraft_platform::Need::Write)
+        .map_err(|e| if e.code == ErrorCode::NotADirectory { FcError::new(ErrorCode::NotADirectory, "the target is not a directory") } else { e })?;
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let staging = dest.join(format!(".filecraft-extract-{}-{seq}", std::process::id()));
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new().mode(0o700).create(&staging).map_err(|e| filecraft_platform::io_error(&e, "create staging directory"))?;
-    }
-    let result = match into {
-        Some(name) => std::fs::create_dir(staging.join(name))
-            .map_err(|e| filecraft_platform::io_error(&e, "create directory"))
-            .and_then(|()| run(vfs, sources, &staging, &staging.join(name), dest, opts, ui)),
-        None => run(vfs, sources, &staging, &staging, dest, opts, ui),
-    };
-    let _ = std::fs::remove_dir_all(&staging);
+    let staging_name = RawPath::from_bytes(format!(".filecraft-extract-{}-{seq}", std::process::id()).into_bytes());
+    dir.create_dir(&staging_name, 0o700)?;
+    let staging = dest.join(filecraft_platform::raw_to_path(&staging_name));
+    let result = (|| {
+        let staged = Arc::new(dir.open_dir_nofollow(&staging_name)?);
+        match into {
+            Some(name) => {
+                let n = RawPath::from_bytes(name.as_bytes().to_vec());
+                staged.create_dir(&n, 0o755)?;
+                let target = Arc::new(staged.open_dir_nofollow(&n)?);
+                run(vfs, sources, &staging, &staged, &target, dest, opts, ui)
+            }
+            None => run(vfs, sources, &staging, &staged, &staged, dest, opts, ui),
+        }
+    })();
+    let _ = dir.remove_tree(&staging_name);
     result
 }
 
-/// Extracts into `target` (inside `staging`), then moves what `staging` holds into `dest`.
+/// Extracts into `target` (inside `staged`), then moves what `staged` holds into `dest`.
+#[allow(clippy::too_many_arguments)]
 fn run(
     vfs: &Vfs,
     sources: &[Location],
     staging: &Path,
-    target: &Path,
+    staged: &Arc<DirHandle>,
+    target: &Arc<DirHandle>,
     dest: &Path,
     opts: &CopyOptions,
     ui: &mut dyn OpUi,
@@ -71,7 +83,7 @@ fn run(
     let mut failed: Vec<(PathBuf, FcError)> = Vec::new();
     let mut ctl = Ctl { ui, before: 0, last: 0 };
     for src in sources {
-        match vfs.extract(src, target, &mut ctl) {
+        match vfs.extract_into(src, target, &mut ctl) {
             Ok(r) => {
                 failed.extend(r.failed.into_iter().map(|(p, e)| (PathBuf::from(format!("{}::/{}", container_display(src), p.display_lossy())), e)));
                 if r.cancelled {
@@ -87,11 +99,10 @@ fn run(
     if ui.cancelled() {
         return Ok(Report { state: OpState::Cancelled, copied: 0, skipped: 0, failed });
     }
-    if opts.no_symlinks {
-        drop_symlinks(staging, &mut failed);
+    if opts.no_symlinks || opts.scope.restricted() {
+        drop_symlinks(staged, Path::new(""), &mut failed);
     }
-    let mut items: Vec<PathBuf> =
-        std::fs::read_dir(staging).map_err(|e| filecraft_platform::io_error(&e, "read staging"))?.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    let mut items: Vec<PathBuf> = staged.list()?.into_iter().map(|e| staging.join(filecraft_platform::raw_to_path(&e.name))).collect();
     items.sort();
     if items.is_empty() {
         let state = if failed.is_empty() { OpState::Completed } else { OpState::Failed };
@@ -111,17 +122,20 @@ fn run(
 
 /// Restricted session: links extracted from an archive are removed from the staging area before
 /// anything is moved into place, and reported (ADDON Access Policy: no new symlinks).
-fn drop_symlinks(dir: &Path, failed: &mut Vec<(PathBuf, FcError)>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let path = e.path();
-        match e.file_type() {
-            Ok(t) if t.is_symlink() => {
-                let _ = std::fs::remove_file(&path);
-                let name = path.file_name().map(PathBuf::from).unwrap_or_default();
+fn drop_symlinks(dir: &DirHandle, shown: &Path, failed: &mut Vec<(PathBuf, FcError)>) {
+    let Ok(entries) = dir.list() else { return };
+    for e in entries {
+        let name = shown.join(filecraft_platform::raw_to_path(&e.name));
+        match e.kind {
+            EntryKind::Symlink => {
+                let _ = dir.unlink(&e.name);
                 failed.push((name, FcError::new(ErrorCode::PolicyDenied, "symbolic links are not created in a restricted session")));
             }
-            Ok(t) if t.is_dir() => drop_symlinks(&path, failed),
+            EntryKind::Dir => {
+                if let Ok(sub) = dir.open_dir_nofollow(&e.name) {
+                    drop_symlinks(&sub, &name, failed);
+                }
+            }
             _ => {}
         }
     }

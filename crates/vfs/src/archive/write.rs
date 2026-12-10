@@ -9,11 +9,13 @@ use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use filecraft_model::{ErrorCode, FcError};
+use filecraft_model::{EntryKind, ErrorCode, FcError, Field, RawPath};
+use filecraft_platform::{DirHandle, EntryNeed, HostScope, Scope};
 
 use super::tar;
 use crate::ExtractCtl;
@@ -78,9 +80,11 @@ enum NodeKind {
     Symlink,
 }
 
-/// One local item to put into an archive, under `name` (archive path, no leading slash).
+/// One local item to put into an archive, under `name` (archive path, no leading slash). It is
+/// read through its directory handle (review P1); `shown` is for reports only.
 struct Node {
-    fs: PathBuf,
+    at: Option<(Arc<DirHandle>, RawPath)>,
+    shown: PathBuf,
     name: Vec<u8>,
     kind: NodeKind,
     size: u64,
@@ -88,70 +92,70 @@ struct Node {
     mode: u32,
 }
 
-/// Walks the sources without following symlinks. Special files are reported, not packed.
-fn collect(sources: &[PathBuf], prefix: &[u8], failed: &mut Vec<(PathBuf, FcError)>) -> Result<Vec<Node>, FcError> {
+/// Walks the sources through `scope` and handles, without following symlinks. Special files are
+/// reported, not packed.
+fn collect(scope: &dyn Scope, sources: &[PathBuf], prefix: &[u8], failed: &mut Vec<(PathBuf, FcError)>) -> Result<Vec<Node>, FcError> {
     let mut out = Vec::new();
-    let mut stack: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    let mut stack: Vec<(Arc<DirHandle>, RawPath, PathBuf, Vec<u8>)> = Vec::new();
     for s in sources.iter().rev() {
-        let base = s.file_name().ok_or_else(|| FcError::new(ErrorCode::InvalidParams, "a source has no name"))?;
+        let (dir, base) = scope.entry(&filecraft_platform::path_to_raw(s), EntryNeed::Read)?;
         let mut name = prefix.to_vec();
         if !name.is_empty() {
             name.push(b'/');
         }
         name.extend_from_slice(base.as_bytes());
-        stack.push((s.clone(), name));
+        stack.push((Arc::new(dir), base, s.clone(), name));
     }
-    while let Some((fs, name)) = stack.pop() {
-        let m = match std::fs::symlink_metadata(&fs) {
-            Ok(m) => m,
+    while let Some((dir, base, shown, name)) = stack.pop() {
+        let e = match dir.entry(&base) {
+            Ok(e) => e,
             Err(e) => {
-                failed.push((fs, io(&e, "stat")));
+                failed.push((shown, e));
                 continue;
             }
         };
-        let ft = m.file_type();
-        let kind = if ft.is_dir() {
-            NodeKind::Dir
-        } else if ft.is_file() {
-            NodeKind::File
-        } else if ft.is_symlink() {
-            NodeKind::Symlink
-        } else {
-            failed.push((fs, FcError::new(ErrorCode::InvalidParams, "special files are not packed")));
-            continue;
+        let kind = match e.kind {
+            EntryKind::Dir => NodeKind::Dir,
+            EntryKind::File => NodeKind::File,
+            EntryKind::Symlink => NodeKind::Symlink,
+            EntryKind::Other => {
+                failed.push((shown, FcError::new(ErrorCode::InvalidParams, "special files are not packed")));
+                continue;
+            }
         };
+        let known = |f: &Field<u64>| if let Field::Known(v) = f { *v } else { 0 };
+        let size = if kind == NodeKind::File { known(&e.size) } else { 0 };
+        let mtime = if let Field::Known(ns) = e.modified_ns { i64::try_from(ns.div_euclid(1_000_000_000)).unwrap_or(0) } else { 0 };
+        let mode = if let Field::Known(m) = e.mode { m } else { 0o644 };
         if kind == NodeKind::Dir {
-            let mut children: Vec<_> =
-                std::fs::read_dir(&fs).map_err(|e| io(&e, "read directory"))?.filter_map(Result::ok).map(|d| d.file_name()).collect();
-            children.sort();
+            let sub = Arc::new(dir.open_dir_nofollow(&base)?);
+            let mut children = sub.list()?;
+            children.sort_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
             for c in children.into_iter().rev() {
                 let mut n = name.clone();
                 n.push(b'/');
-                n.extend_from_slice(c.as_bytes());
-                stack.push((fs.join(&c), n));
+                n.extend_from_slice(c.name.as_bytes());
+                stack.push((sub.clone(), c.name.clone(), shown.join(filecraft_platform::raw_to_path(&c.name)), n));
             }
         }
-        out.push(Node { size: if kind == NodeKind::File { m.len() } else { 0 }, mtime: m.mtime(), mode: m.mode() & 0o7777, fs, name, kind });
+        out.push(Node { at: Some((dir, base)), shown, name, kind, size, mtime, mode });
     }
     Ok(out)
 }
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// A new hidden staging file next to `target`.
-fn staging_for(target: &Path, tag: &str) -> Result<(PathBuf, File), FcError> {
-    let dir = target.parent().ok_or_else(|| FcError::new(ErrorCode::InvalidParams, "no parent directory"))?;
-    let name = target.file_name().unwrap_or_default().to_string_lossy();
-    let path = dir.join(format!(".{name}.filecraft-{tag}-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
-    let f = std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o644).open(&path).map_err(|e| io(&e, "create staging file"))?;
-    Ok((path, f))
-}
-
-fn sync_dir(path: &Path) {
-    if let Some(dir) = path.parent()
-        && let Ok(d) = File::open(dir)
-    {
-        let _ = d.sync_all();
+/// A new hidden staging file in `dir`, next to `name`.
+fn staging_in(dir: &DirHandle, name: &RawPath, tag: &str) -> Result<(RawPath, File), FcError> {
+    let shown = String::from_utf8_lossy(name.as_bytes()).into_owned();
+    loop {
+        let stage =
+            RawPath::from_bytes(format!(".{shown}.filecraft-{tag}-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)).into_bytes());
+        match dir.create_file_rw(&stage, 0o644) {
+            Ok(f) => return Ok((stage, f)),
+            Err(e) if e.code == ErrorCode::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
     }
 }
 
@@ -174,8 +178,9 @@ fn zip_options(n: &Node) -> zip::write::SimpleFileOptions {
 }
 
 /// Copies a local file into `out` in chunks, honouring cancellation; `false` when cancelled.
-fn stream(src: &Path, expect: u64, out: &mut dyn Write, ctl: &mut dyn ExtractCtl, done: &mut u64) -> Result<bool, FcError> {
-    let (mut f, _) = filecraft_platform::open_file_nofollow(src)?;
+fn stream(n: &Node, out: &mut dyn Write, ctl: &mut dyn ExtractCtl, done: &mut u64) -> Result<bool, FcError> {
+    let mut f = open_node(n)?;
+    let expect = n.size;
     let mut buf = vec![0u8; 256 << 10];
     let mut n_total = 0u64;
     loop {
@@ -194,9 +199,19 @@ fn stream(src: &Path, expect: u64, out: &mut dyn Write, ctl: &mut dyn ExtractCtl
         ctl.progress(*done);
     }
     if n_total != expect {
-        return Err(FcError::new(ErrorCode::StaleGeneration, format!("{} changed size while packing", src.display())));
+        return Err(FcError::new(ErrorCode::StaleGeneration, format!("{} changed size while packing", n.shown.display())));
     }
     Ok(true)
+}
+
+fn open_node(n: &Node) -> Result<File, FcError> {
+    let (dir, name) = n.at.as_ref().ok_or_else(|| FcError::new(ErrorCode::InvalidParams, "nothing to read"))?;
+    dir.open_file(name)
+}
+
+fn read_link_node(n: &Node) -> Result<RawPath, FcError> {
+    let (dir, name) = n.at.as_ref().ok_or_else(|| FcError::new(ErrorCode::InvalidParams, "nothing to read"))?;
+    dir.read_link(name)
 }
 
 fn utf8_name(n: &Node) -> Result<&str, FcError> {
@@ -210,19 +225,19 @@ fn zip_add(w: &mut zip::ZipWriter<File>, nodes: &[Node], report: &mut WriteRepor
         let name = match utf8_name(n) {
             Ok(s) => s,
             Err(e) => {
-                report.failed.push((n.fs.clone(), e));
+                report.failed.push((n.shown.clone(), e));
                 continue;
             }
         };
         let r = match n.kind {
             NodeKind::Dir => w.add_directory(name, zip_options(n)).map_err(|e| zip_err(&e, "write ZIP")),
-            NodeKind::Symlink => match std::fs::read_link(&n.fs) {
-                Ok(t) => w.add_symlink(name, t.to_string_lossy(), zip_options(n)).map_err(|e| zip_err(&e, "write ZIP")),
-                Err(e) => Err(io(&e, "read symlink")),
+            NodeKind::Symlink => match read_link_node(n) {
+                Ok(t) => w.add_symlink(name, t.display_lossy(), zip_options(n)).map_err(|e| zip_err(&e, "write ZIP")),
+                Err(e) => Err(e),
             },
             NodeKind::File => {
                 w.start_file(name, zip_options(n)).map_err(|e| zip_err(&e, "write ZIP"))?;
-                if !stream(&n.fs, n.size, w, ctl, &mut done)? {
+                if !stream(n, w, ctl, &mut done)? {
                     return Ok(false);
                 }
                 report.files += 1;
@@ -236,26 +251,34 @@ fn zip_add(w: &mut zip::ZipWriter<File>, nodes: &[Node], report: &mut WriteRepor
             if n.kind == NodeKind::File {
                 return Err(e);
             }
-            report.failed.push((n.fs.clone(), e));
+            report.failed.push((n.shown.clone(), e));
         }
     }
     Ok(true)
 }
 
-/// Packs `sources` into a new archive `out` (never replacing an existing file).
+/// Packs `sources` into a new archive `out` (unrestricted session).
 pub fn pack(sources: &[PathBuf], out: &Path, format: PackFormat, ctl: &mut dyn ExtractCtl) -> Result<WriteReport, FcError> {
-    if out.exists() || std::fs::symlink_metadata(out).is_ok() {
+    pack_in(&HostScope, sources, out, format, ctl)
+}
+
+/// Packs `sources` into a new archive `out` (never replacing an existing file), through `scope`:
+/// the sources are read and the archive is staged and published through directory handles
+/// opened now (review P1).
+pub fn pack_in(scope: &dyn Scope, sources: &[PathBuf], out: &Path, format: PackFormat, ctl: &mut dyn ExtractCtl) -> Result<WriteReport, FcError> {
+    let (dir, out_name) = scope.entry(&filecraft_platform::path_to_raw(out), EntryNeed::New)?;
+    if dir.exists(&out_name) {
         return Err(FcError::new(ErrorCode::AlreadyExists, format!("{} already exists", out.display())));
     }
     let mut report = WriteReport::default();
     // Walk first: the staging file created below must not end up inside the archive.
-    let nodes = collect(sources, b"", &mut report.failed)?;
+    let nodes = collect(scope, sources, b"", &mut report.failed)?;
     let needed: u64 = nodes.iter().map(|n| n.size).sum();
-    let free = filecraft_platform::free_bytes(out.parent().unwrap_or(Path::new("/")))?;
+    let free = dir.free_bytes()?;
     if needed > free {
         return Err(FcError::new(ErrorCode::InsufficientSpace, format!("packing may need up to {needed} bytes, {free} free")));
     }
-    let (staging, file) = staging_for(out, "pack")?;
+    let (staging, file) = staging_in(&dir, &out_name, "pack")?;
     let result = (|| -> Result<Option<File>, FcError> {
         match format {
             PackFormat::Zip => {
@@ -273,12 +296,12 @@ pub fn pack(sources: &[PathBuf], out: &Path, format: PackFormat, ctl: &mut dyn E
                     let mtime = u64::try_from(n.mtime).unwrap_or(0);
                     match n.kind {
                         NodeKind::Dir => w.dir(&n.name, mtime, n.mode).map_err(|e| io(&e, "write archive"))?,
-                        NodeKind::Symlink => match std::fs::read_link(&n.fs) {
-                            Ok(t) => w.symlink(&n.name, t.as_os_str().as_bytes(), mtime).map_err(|e| io(&e, "write archive"))?,
-                            Err(e) => report.failed.push((n.fs.clone(), io(&e, "read symlink"))),
+                        NodeKind::Symlink => match read_link_node(n) {
+                            Ok(t) => w.symlink(&n.name, t.as_bytes(), mtime).map_err(|e| io(&e, "write archive"))?,
+                            Err(e) => report.failed.push((n.shown.clone(), e)),
                         },
                         NodeKind::File => {
-                            let (mut f, _) = filecraft_platform::open_file_nofollow(&n.fs)?;
+                            let mut f = open_node(n)?;
                             let mut guarded = Guard { inner: &mut f, ctl: &mut *ctl, done: &mut done, cancelled: false };
                             let r = w.file(&n.name, n.size, mtime, n.mode, &mut guarded);
                             if guarded.cancelled {
@@ -295,27 +318,29 @@ pub fn pack(sources: &[PathBuf], out: &Path, format: PackFormat, ctl: &mut dyn E
             }
         }
     })();
+    let remove = || {
+        let _ = dir.unlink(&staging);
+    };
     let file = match result {
         Ok(Some(f)) => f,
         Ok(None) => {
-            let _ = std::fs::remove_file(&staging);
+            remove();
             report.cancelled = true;
             return Ok(report);
         }
         Err(e) => {
-            let _ = std::fs::remove_file(&staging);
+            remove();
             return Err(e);
         }
     };
     if let Err(e) = file.sync_all() {
-        let _ = std::fs::remove_file(&staging);
+        remove();
         return Err(io(&e, "fsync archive"));
     }
-    if let Err(e) = filecraft_platform::rename_noreplace(&staging, out) {
-        let _ = std::fs::remove_file(&staging);
+    if let Err(e) = dir.publish_new(&staging, &out_name) {
+        remove();
         return Err(e);
     }
-    sync_dir(out);
     Ok(report)
 }
 
@@ -361,7 +386,7 @@ fn under(name: &[u8], path: &[u8]) -> bool {
     name == path || (name.len() > path.len() && name.starts_with(path) && name[path.len()] == b'/')
 }
 
-/// Applies `edit` to the ZIP at `zip_path` by writing a new archive and replacing the old one.
+/// Applies `edit` to the ZIP at `zip_path` (unrestricted session).
 pub fn zip_edit(
     zip_path: &Path,
     edit: &ZipEdit,
@@ -369,16 +394,22 @@ pub fn zip_edit(
     ctl: &mut dyn ExtractCtl,
     on_collision: &mut dyn FnMut(&[u8]) -> Choice,
 ) -> Result<WriteReport, FcError> {
-    let original = std::fs::symlink_metadata(zip_path).map_err(|e| io(&e, "stat ZIP"))?;
-    if !original.is_file() {
-        return Err(FcError::new(ErrorCode::InvalidParams, "not a regular file"));
-    }
-    let stamp = (original.dev(), original.ino(), original.len(), original.mtime(), original.mtime_nsec());
-    // Never a FIFO or device swapped in after the stat (review B1), and still the file examined.
-    let (mut src, opened) = filecraft_platform::open_file_nofollow(zip_path)?;
-    if (opened.dev, opened.ino) != (original.dev(), original.ino()) {
-        return Err(FcError::new(ErrorCode::StaleGeneration, "the ZIP was replaced while it was opened; nothing changed"));
-    }
+    zip_edit_in(&HostScope, zip_path, edit, max_entries, ctl, on_collision)
+}
+
+/// Applies `edit` to the ZIP at `zip_path` by writing a new archive beside it and replacing the
+/// old one, all through the directory handle opened through `scope` now (review P1).
+pub fn zip_edit_in(
+    scope: &dyn Scope,
+    zip_path: &Path,
+    edit: &ZipEdit,
+    max_entries: u64,
+    ctl: &mut dyn ExtractCtl,
+    on_collision: &mut dyn FnMut(&[u8]) -> Choice,
+) -> Result<WriteReport, FcError> {
+    let (dir, zip_name) = scope.entry(&filecraft_platform::path_to_raw(zip_path), EntryNeed::Change)?;
+    // Never a FIFO or device, never through a symlink (review B1).
+    let (mut src, original) = dir.open_file_stamped(&zip_name)?;
     fc_zip::check_entry_count_seekable(&mut src, max_entries).map_err(|e| FcError::new(ErrorCode::LimitExceeded, e.to_string()))?;
     let mut old = zip::ZipArchive::new(src).map_err(|e| zip_err(&e, "read ZIP"))?;
     // Old entries by normalized name; `None` = dropped, `Some(name)` = kept under that name.
@@ -395,7 +426,7 @@ pub fn zip_edit(
             if !dest.is_empty() && !keep.iter().flatten().any(|n| under(n, dest)) {
                 return Err(FcError::new(ErrorCode::NotFound, "no such directory in the archive"));
             }
-            for n in collect(sources, dest, &mut report.failed)? {
+            for n in collect(scope, sources, dest, &mut report.failed)? {
                 let taken = keep.iter().position(|k| k.as_deref() == Some(n.name.as_slice()));
                 let dir_exists = n.kind == NodeKind::Dir && exists(&keep, &n.name);
                 match (taken, n.kind) {
@@ -421,7 +452,7 @@ pub fn zip_edit(
                 return Err(FcError::new(ErrorCode::AlreadyExists, "already exists in the archive"));
             }
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-            nodes.push(Node { fs: PathBuf::new(), name: path.clone(), kind: NodeKind::Dir, size: 0, mtime: now, mode: 0o755 });
+            nodes.push(Node { at: None, shown: PathBuf::new(), name: path.clone(), kind: NodeKind::Dir, size: 0, mtime: now, mode: 0o755 });
         }
         ZipEdit::Delete(paths) => {
             for p in paths {
@@ -450,9 +481,9 @@ pub fn zip_edit(
             }
         }
     }
-    let (staging, file) = staging_for(zip_path, "zip")?;
+    let (staging, file) = staging_in(&dir, &zip_name, "zip")?;
     let fail = |e: FcError| {
-        let _ = std::fs::remove_file(&staging);
+        let _ = dir.unlink(&staging);
         Err(e)
     };
     let mut w = zip::ZipWriter::new(file);
@@ -474,7 +505,7 @@ pub fn zip_edit(
     match zip_add(&mut w, &nodes, &mut report, ctl) {
         Ok(true) => {}
         Ok(false) => {
-            let _ = std::fs::remove_file(&staging);
+            let _ = dir.unlink(&staging);
             report.cancelled = true;
             return Ok(report);
         }
@@ -488,20 +519,19 @@ pub fn zip_edit(
         return fail(io(&e, "fsync ZIP"));
     }
     // The new archive must read back before it replaces anything.
-    let check = File::open(&staging).map_err(|e| io(&e, "reopen")).and_then(|f| zip::ZipArchive::new(f).map_err(|e| zip_err(&e, "verify ZIP")));
+    let check = dir.open_file(&staging).and_then(|f| zip::ZipArchive::new(f).map_err(|e| zip_err(&e, "verify ZIP")));
     if let Err(e) = check {
         return fail(e);
     }
-    let now = std::fs::symlink_metadata(zip_path).map_err(|e| io(&e, "stat ZIP"));
-    match now {
-        Ok(m) if (m.dev(), m.ino(), m.len(), m.mtime(), m.mtime_nsec()) == stamp => {}
+    match dir.stamp(&zip_name) {
+        Ok(Some(now)) if (now.dev, now.ino, now.size, now.mtime_ns) == (original.dev, original.ino, original.size, original.mtime_ns) => {}
         Ok(_) => return fail(FcError::new(ErrorCode::StaleGeneration, "the ZIP changed while it was being rewritten; nothing was replaced")),
         Err(e) => return fail(e),
     }
-    let _ = std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(original.mode() & 0o7777));
-    if let Err(e) = filecraft_platform::rename_replace(&staging, zip_path) {
+    let _ = file.set_permissions(std::fs::Permissions::from_mode(original.mode & 0o7777));
+    if let Err(e) = dir.rename(&staging, &dir, &zip_name, true) {
         return fail(e);
     }
-    sync_dir(zip_path);
+    let _ = dir.sync();
     Ok(report)
 }

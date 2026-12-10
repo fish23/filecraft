@@ -129,8 +129,17 @@ fn session_saves_and_restores_panels_without_running_anything() {
 #[test]
 fn automation_cannot_change_configuration() {
     let t = TempDir::new("settingsauto");
-    let ctx = Context::automation(vec![t.path().to_path_buf()], vec![]).unwrap().with_config_dir(t.path().join("config"));
+    let ctx = automation(t.path(), &["--read-root", "*"]).with_config_dir(t.path().join("config"));
     let mut e = Engine::new(ctx);
     assert_eq!(code(&run(&mut e, "settings.set", json!({"key": "archives.zip_write", "value": true}))), "policy_denied");
     assert_eq!(code(&run(&mut e, "bookmark.add", json!({"label": "x", "location": loc(t.path())}))), "policy_denied");
+}
+
+/// An automation session (CLI/MCP) confined by an access policy: the one validator (review P4).
+fn automation(root: &std::path::Path, extra: &[&str]) -> Context {
+    let mut a: Vec<std::ffi::OsString> = vec!["--root".into(), root.into()];
+    a.extend(extra.iter().map(Into::into));
+    let (args, _) = filecraft_engine::access::AccessArgs::extract(a).unwrap();
+    let policy = filecraft_engine::access::AccessPolicy::resolve(&args, root, filecraft_engine::access::LaunchKind::Automation).unwrap().unwrap();
+    Context::automation(std::sync::Arc::new(policy)).unwrap()
 }

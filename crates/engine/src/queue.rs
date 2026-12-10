@@ -228,7 +228,8 @@ pub struct Operations {
     journal_dir: Option<PathBuf>,
     vfs: Arc<Vfs>,
     /// Restricted session (ADDON Access Policy): jobs never create symlinks.
-    pub(crate) no_symlinks: bool,
+    /// How operations reach the filesystem when they start (review P1, B11).
+    pub(crate) scope: Arc<dyn filecraft_platform::Scope>,
 }
 
 fn not_found(id: u64) -> FcError {
@@ -237,7 +238,7 @@ fn not_found(id: u64) -> FcError {
 
 impl Operations {
     pub fn new(waker: WakerSlot, journal_dir: Option<PathBuf>, vfs: Arc<Vfs>) -> Operations {
-        Operations { entries: Vec::new(), next_id: 1, waker, journal_dir, vfs, no_symlinks: false }
+        Operations { entries: Vec::new(), next_id: 1, waker, journal_dir, vfs, scope: Arc::new(filecraft_platform::HostScope) }
     }
 
     /// F5 out of archives: extract `entries`, then move into `dest` (see `extract::copy_out`).
@@ -384,11 +385,11 @@ impl Operations {
         let job = e.job.take();
         let vfs = self.vfs.clone();
         let journal = self.journal_dir.clone();
-        let no_symlinks = self.no_symlinks;
+        let scope = self.scope.clone();
         let spawned = std::thread::Builder::new().name(format!("filecraft-op-{}", e.id)).spawn(move || {
             filecraft_ops::fault("queue.job_start");
             let mut ui = ThreadUi { shared: shared.clone(), last_wake: Instant::now() };
-            let opts = CopyOptions { policy, journal_dir: journal.clone(), direct, no_symlinks, ..CopyOptions::default() };
+            let opts = CopyOptions { policy, journal_dir: journal.clone(), direct, scope: scope.clone(), ..CopyOptions::default() };
             let result = match kind {
                 Kind::Job(_) => match job {
                     Some(job) => job(&mut ui),
@@ -397,10 +398,10 @@ impl Operations {
                 Kind::Copy if extract.is_some() => {
                     crate::extract::copy_out(&vfs, extract.as_deref().unwrap_or_default(), &dest, &opts, &mut ui, None)
                 }
-                Kind::Copy => filecraft_ops::plan_copy(&sources, &dest).map(|plan| filecraft_ops::run_copy(&plan, &opts, &mut ui)),
+                Kind::Copy => filecraft_ops::plan_copy_in(&*scope, &sources, &dest).map(|plan| filecraft_ops::run_copy(&plan, &opts, &mut ui)),
                 Kind::Move => filecraft_ops::run_move(&sources, &dest, &opts, &mut ui),
-                Kind::Trash => Ok(filecraft_ops::trash(&sources, &dest, journal.as_deref())),
-                Kind::Delete => Ok(filecraft_ops::delete_permanently(&sources)),
+                Kind::Trash => Ok(filecraft_ops::trash_in(&*scope, &sources, &dest, journal.as_deref())),
+                Kind::Delete => Ok(filecraft_ops::delete_permanently_in(&*scope, &sources)),
             };
             shared.update(|s| match result {
                 Ok(r) => {

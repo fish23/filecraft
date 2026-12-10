@@ -129,6 +129,10 @@ pub fn open_existing_for_overwrite(path: &Path, expected: FileIdentity) -> Resul
     let flags = OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
     let fd = rustix::fs::open(path, flags, Mode::empty())
         .map_err(|e| if e == Errno::LOOP { symlink_not_followed() } else { errno_error(e, "open target") })?;
+    finish_overwrite_open(fd, expected)
+}
+
+fn finish_overwrite_open(fd: OwnedFd, expected: FileIdentity) -> Result<std::fs::File, FcError> {
     let st = rustix::fs::fstat(&fd).map_err(|e| errno_error(e, "fstat"))?;
     if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
         return Err(not_regular());
@@ -235,6 +239,11 @@ fn require_absolute(path: &RawPath) -> Result<(), FcError> {
     if path.as_bytes().first() == Some(&b'/') { Ok(()) } else { Err(FcError::new(ErrorCode::InvalidParams, "an absolute path is required")) }
 }
 
+/// The kind of entry an `st_mode` describes.
+pub fn kind_of_mode(mode: u32) -> EntryKind {
+    kind_of(FileType::from_raw_mode(mode))
+}
+
 fn kind_of(file_type: FileType) -> EntryKind {
     match file_type {
         FileType::RegularFile => EntryKind::File,
@@ -244,26 +253,91 @@ fn kind_of(file_type: FileType) -> EntryKind {
     }
 }
 
-/// An open directory. Operations go through the handle, so renaming the path afterwards does
-/// not redirect them (TOCTOU, FC-SEC-02).
+/// What confines a restricted session, carried by every directory handle opened from its root
+/// (review P1, D-32): child directories are opened only with `openat2(RESOLVE_BENEATH |
+/// RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS)`, and only on mounts that existed when the
+/// session started (a mount that appears or is replaced later has a new mount ID and is
+/// refused). Without `openat2` or mount IDs (`statx`, Linux ≥ 5.8) a confinement cannot be
+/// created: fail closed.
+#[derive(Debug)]
+pub struct Confinement {
+    mounts: std::collections::HashSet<u64>,
+}
+
+impl Confinement {
+    /// Snapshot of the mounts existing now (`/proc/self/mountinfo`).
+    pub fn snapshot() -> Result<Confinement, FcError> {
+        if !resolve_beneath_supported() {
+            return Err(FcError::new(ErrorCode::UnsupportedContext, "kernel-checked resolution (openat2) is unavailable; refusing (fail closed)"));
+        }
+        let text = std::fs::read_to_string("/proc/self/mountinfo")
+            .map_err(|e| FcError::new(ErrorCode::UnsupportedContext, format!("mount table unavailable ({e}); refusing (fail closed)")))?;
+        let mounts: std::collections::HashSet<u64> = text.lines().filter_map(|l| l.split(' ').next()?.parse().ok()).collect();
+        if mounts.is_empty() {
+            return Err(FcError::new(ErrorCode::UnsupportedContext, "empty mount table; refusing (fail closed)"));
+        }
+        Ok(Confinement { mounts })
+    }
+
+    fn check(&self, fd: impl std::os::fd::AsFd) -> Result<(), FcError> {
+        let id = mount_id(fd)?;
+        if self.mounts.contains(&id) {
+            Ok(())
+        } else {
+            Err(FcError::new(ErrorCode::PolicyDenied, "a filesystem mounted after the session started is not entered"))
+        }
+    }
+}
+
+fn mount_id(fd: impl std::os::fd::AsFd) -> Result<u64, FcError> {
+    let st = rustix::fs::statx(fd, "", AtFlags::EMPTY_PATH, rustix::fs::StatxFlags::MNT_ID).map_err(|e| errno_error(e, "statx"))?;
+    if st.stx_mask & rustix::fs::StatxFlags::MNT_ID.bits() == 0 {
+        return Err(FcError::new(ErrorCode::UnsupportedContext, "mount IDs unavailable (Linux < 5.8); refusing (fail closed)"));
+    }
+    Ok(st.stx_mnt_id)
+}
+
+fn single_name(name: &RawPath) -> Result<&[u8], FcError> {
+    let n = name.as_bytes();
+    if n.is_empty() || n.contains(&b'/') || n.contains(&0) || n == b"." || n == b".." {
+        return Err(FcError::new(ErrorCode::InvalidParams, "not a single entry name"));
+    }
+    Ok(n)
+}
+
+/// An open directory. Every operation of FileCraft below a directory it was given goes through
+/// handles and single entry names (review P1): renaming or swapping a path afterwards never
+/// redirects it (TOCTOU, FC-SEC-02). A confined handle passes its confinement to every directory
+/// opened from it.
 #[derive(Debug)]
 pub struct DirHandle {
     fd: OwnedFd,
+    confinement: Option<std::sync::Arc<Confinement>>,
 }
 
 impl DirHandle {
     /// Opens an absolute directory path for interactive navigation (symlinks in the path are
-    /// followed, as the user navigates them).
+    /// followed, as the user navigates them). Unconfined.
     pub fn open(path: &RawPath) -> Result<DirHandle, FcError> {
         require_absolute(path)?;
         let fd = rustix::fs::open(path.as_bytes(), DIR_FLAGS, Mode::empty()).map_err(|e| errno_error(e, "open directory"))?;
-        Ok(DirHandle { fd })
+        Ok(DirHandle { fd, confinement: None })
     }
 
-    /// A second handle to the same open directory (`dup`, close-on-exec).
+    /// This handle, confined: it and everything opened from it obey `c` (its own mount included).
+    pub fn confine(self, c: std::sync::Arc<Confinement>) -> Result<DirHandle, FcError> {
+        c.check(&self.fd)?;
+        Ok(DirHandle { fd: self.fd, confinement: Some(c) })
+    }
+
+    pub fn is_confined(&self) -> bool {
+        self.confinement.is_some()
+    }
+
+    /// A second handle to the same open directory (`dup`, close-on-exec), same confinement.
     pub fn try_clone(&self) -> Result<DirHandle, FcError> {
         let fd = rustix::io::fcntl_dupfd_cloexec(&self.fd, 0).map_err(|e| errno_error(e, "duplicate handle"))?;
-        Ok(DirHandle { fd })
+        Ok(DirHandle { fd, confinement: self.confinement.clone() })
     }
 
     /// Device and inode of the open directory (identity pinning, ADDON Access Policy FC-AP-03).
@@ -272,55 +346,270 @@ impl DirHandle {
         Ok(FileIdentity { dev: st.st_dev, ino: st.st_ino })
     }
 
-    /// Opens the child directory `name` (one component) beneath this handle without following any
-    /// symlink or magic link (`openat2`, `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS |
-    /// RESOLVE_NO_MAGICLINKS`). A symlink is `PolicyDenied`; without `openat2` it fails closed.
+    /// Opens the child directory `name` (one component) without following a symlink. Confined:
+    /// `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS)` and the mount
+    /// check; unconfined: `openat(O_NOFOLLOW | O_DIRECTORY)`, the same for one plain component.
+    /// A symlink is `PolicyDenied`.
     pub fn open_dir_nofollow(&self, name: &RawPath) -> Result<DirHandle, FcError> {
-        let n = name.as_bytes();
-        if n.is_empty() || n.contains(&b'/') || n == b"." || n == b".." {
-            return Err(FcError::new(ErrorCode::InvalidParams, "not a single entry name"));
-        }
-        if !resolve_beneath_supported() {
-            return Err(FcError::new(ErrorCode::UnsupportedContext, "kernel-checked resolution (openat2) is unavailable; refusing (fail closed)"));
-        }
-        let how = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_MAGICLINKS;
-        match rustix::fs::openat2(&self.fd, n, DIR_FLAGS, Mode::empty(), how) {
-            Ok(fd) => Ok(DirHandle { fd }),
-            Err(Errno::LOOP) => Err(FcError::new(ErrorCode::PolicyDenied, "symbolic link is not followed")),
-            Err(e) => Err(errno_error(e, "open directory")),
-        }
+        let n = single_name(name)?;
+        let fd = match &self.confinement {
+            Some(c) => {
+                if !resolve_beneath_supported() {
+                    return Err(FcError::new(
+                        ErrorCode::UnsupportedContext,
+                        "kernel-checked resolution (openat2) is unavailable; refusing (fail closed)",
+                    ));
+                }
+                let how = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_MAGICLINKS;
+                let fd = match rustix::fs::openat2(&self.fd, n, DIR_FLAGS, Mode::empty(), how) {
+                    Ok(fd) => fd,
+                    Err(Errno::LOOP) => return Err(symlink_not_followed()),
+                    Err(e) => return Err(errno_error(e, "open directory")),
+                };
+                c.check(&fd)?;
+                fd
+            }
+            None => match rustix::fs::openat(&self.fd, n, DIR_FLAGS | OFlags::NOFOLLOW, Mode::empty()) {
+                Ok(fd) => fd,
+                Err(Errno::LOOP) => return Err(symlink_not_followed()),
+                // O_NOFOLLOW|O_DIRECTORY on a symlink can also report ENOTDIR.
+                Err(Errno::NOTDIR) if self.entry_kind(n) == Some(EntryKind::Symlink) => return Err(symlink_not_followed()),
+                Err(e) => return Err(errno_error(e, "open directory")),
+            },
+        };
+        Ok(DirHandle { fd, confinement: self.confinement.clone() })
     }
 
-    /// Creates the child directory `name` (one component) and opens it without following
-    /// symlinks; an existing directory of that name is opened instead (pending grants, FC-AP-03).
+    fn entry_kind(&self, n: &[u8]) -> Option<EntryKind> {
+        rustix::fs::statat(&self.fd, n, AtFlags::SYMLINK_NOFOLLOW).ok().map(|st| kind_of(FileType::from_raw_mode(st.st_mode)))
+    }
+
+    /// Creates the child directory `name` and opens it without following symlinks; an existing
+    /// directory of that name is opened instead (pending grants, FC-AP-03).
     pub fn create_dir_nofollow(&self, name: &RawPath) -> Result<DirHandle, FcError> {
-        match rustix::fs::mkdirat(&self.fd, name.as_bytes(), Mode::from_raw_mode(0o777)) {
+        match rustix::fs::mkdirat(&self.fd, single_name(name)?, Mode::from_raw_mode(0o777)) {
             Ok(()) | Err(Errno::EXIST) => self.open_dir_nofollow(name),
             Err(e) => Err(errno_error(e, "create directory")),
         }
     }
 
+    /// Creates the child directory `name` with `mode` (umask applies); never replaces anything.
+    pub fn create_dir(&self, name: &RawPath, mode: u32) -> Result<(), FcError> {
+        rustix::fs::mkdirat(&self.fd, single_name(name)?, Mode::from_raw_mode(mode)).map_err(|e| errno_error(e, "create directory"))
+    }
+
     /// Opens a regular file of this directory for reading; a symlink is never followed and a
     /// FIFO, socket or device is refused at once (see `open_regular_at`).
     pub fn open_file(&self, name: &RawPath) -> Result<std::fs::File, FcError> {
-        let n = name.as_bytes();
-        if n.is_empty() || n.contains(&b'/') || n == b"." || n == b".." {
-            return Err(FcError::new(ErrorCode::InvalidParams, "not a single entry name"));
+        self.open_file_stamped(name).map(|(f, _)| f)
+    }
+
+    /// [`DirHandle::open_file`] with the file's stamp (for "did it change?" checks).
+    pub fn open_file_stamped(&self, name: &RawPath) -> Result<(std::fs::File, FileStamp), FcError> {
+        let (f, st) = open_regular_at(&self.fd, single_name(name)?, false)?;
+        if let Some(c) = &self.confinement {
+            c.check(&f)?; // a file bind-mounted later is not read
         }
-        open_regular_at(&self.fd, n, false).map(|(f, _)| f)
+        Ok((f, st))
+    }
+
+    /// Creates the new regular file `name` exclusively (`O_CREAT | O_EXCL | O_NOFOLLOW`): an
+    /// existing entry, a symlink included, is never followed or replaced.
+    pub fn create_file(&self, name: &RawPath, mode: u32) -> Result<std::fs::File, FcError> {
+        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let fd = rustix::fs::openat(&self.fd, single_name(name)?, flags, Mode::from_raw_mode(mode)).map_err(|e| errno_error(e, "create file"))?;
+        Ok(std::fs::File::from(fd))
+    }
+
+    /// [`DirHandle::create_file`] opened for reading and writing (archives being written seek).
+    pub fn create_file_rw(&self, name: &RawPath, mode: u32) -> Result<std::fs::File, FcError> {
+        let flags = OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let fd = rustix::fs::openat(&self.fd, single_name(name)?, flags, Mode::from_raw_mode(mode)).map_err(|e| errno_error(e, "create file"))?;
+        Ok(std::fs::File::from(fd))
+    }
+
+    /// Publishes the finished file `stage` under `name` without ever replacing an existing entry
+    /// (`linkat`, falling back to `renameat2(RENAME_NOREPLACE)` where hard links are not
+    /// supported), then removes the staging name. An existing `name` is `AlreadyExists`.
+    pub fn publish_new(&self, stage: &RawPath, name: &RawPath) -> Result<(), FcError> {
+        match self.link(stage, self, name) {
+            Ok(()) => {
+                let _ = self.unlink(stage);
+                Ok(())
+            }
+            Err(e) if e.code == ErrorCode::AlreadyExists => Err(e),
+            Err(_) => self.rename(stage, self, name, false),
+        }?;
+        let _ = self.sync();
+        Ok(())
+    }
+
+    /// Opens the existing regular file `name` for a direct overwrite (FC-FS-09) and truncates it,
+    /// only if it is still the file that was examined (see [`open_existing_for_overwrite`]).
+    pub fn open_for_overwrite(&self, name: &RawPath, expected: FileIdentity) -> Result<std::fs::File, FcError> {
+        let flags = OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+        let fd = rustix::fs::openat(&self.fd, single_name(name)?, flags, Mode::empty())
+            .map_err(|e| if e == Errno::LOOP { symlink_not_followed() } else { errno_error(e, "open target") })?;
+        finish_overwrite_open(fd, expected)
     }
 
     /// The entry `name` of this directory with `lstat` semantics (a symlink is not followed).
     pub fn entry(&self, name: &RawPath) -> Result<Entry, FcError> {
-        let st = rustix::fs::statat(&self.fd, name.as_bytes(), AtFlags::SYMLINK_NOFOLLOW).map_err(|e| errno_error(e, "lstat"))?;
-        Ok(Entry {
-            name: name.clone(),
-            kind: kind_of(FileType::from_raw_mode(st.st_mode)),
-            size: u64::try_from(st.st_size).map_or(Field::Unknown, Field::Known),
-            modified_ns: Field::Known(i128::from(st.st_mtime) * 1_000_000_000 + i128::from(st.st_mtime_nsec)),
-            mode: Field::Known(st.st_mode & 0o7777),
-            identity: Some(FileIdentity { dev: st.st_dev, ino: st.st_ino }),
-        })
+        let st = rustix::fs::statat(&self.fd, single_name(name)?, AtFlags::SYMLINK_NOFOLLOW).map_err(|e| errno_error(e, "lstat"))?;
+        Ok(entry_of(name.clone(), &st))
+    }
+
+    /// The `lstat` stamp of entry `name`; `None` when there is no such entry.
+    pub fn stamp(&self, name: &RawPath) -> Result<Option<FileStamp>, FcError> {
+        match rustix::fs::statat(&self.fd, single_name(name)?, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(st) => Ok(Some(stamp_of(&st))),
+            Err(Errno::NOENT) => Ok(None),
+            Err(e) => Err(errno_error(e, "lstat")),
+        }
+    }
+
+    /// Whether entry `name` exists (`lstat`; any other error counts as existing: never assume a
+    /// free name that might not be).
+    pub fn exists(&self, name: &RawPath) -> bool {
+        !matches!(self.stamp(name), Ok(None))
+    }
+
+    /// Removes the non-directory entry `name` (a symlink itself, never its target).
+    pub fn unlink(&self, name: &RawPath) -> Result<(), FcError> {
+        rustix::fs::unlinkat(&self.fd, single_name(name)?, AtFlags::empty()).map_err(|e| errno_error(e, "remove"))
+    }
+
+    /// Removes `name` and, for a directory, everything below it, through handles only; symlinks
+    /// are removed, never followed. Confined handles never enter a later mount.
+    pub fn remove_tree(&self, name: &RawPath) -> Result<(), FcError> {
+        let n = single_name(name)?;
+        let st = rustix::fs::statat(&self.fd, n, AtFlags::SYMLINK_NOFOLLOW).map_err(|e| errno_error(e, "remove"))?;
+        if FileType::from_raw_mode(st.st_mode) != FileType::Directory {
+            return self.unlink(name);
+        }
+        let dir = self.open_dir_nofollow(name)?;
+        for e in dir.list()? {
+            dir.remove_tree(&e.name)?;
+        }
+        rustix::fs::unlinkat(&self.fd, n, AtFlags::REMOVEDIR).map_err(|e| errno_error(e, "remove directory"))
+    }
+
+    /// Renames entry `name` to `to_name` in directory `to` (`renameat2`). Without `replace` an
+    /// existing target is never replaced (`RENAME_NOREPLACE`); with it, it is replaced in one
+    /// atomic step. Only names change: nothing is followed.
+    pub fn rename(&self, name: &RawPath, to: &DirHandle, to_name: &RawPath, replace: bool) -> Result<(), FcError> {
+        let flags = if replace { rustix::fs::RenameFlags::empty() } else { rustix::fs::RenameFlags::NOREPLACE };
+        rustix::fs::renameat_with(&self.fd, single_name(name)?, &to.fd, single_name(to_name)?, flags).map_err(rename_error)
+    }
+
+    /// Gives the file `name` the second name `to_name` in `to` (`linkat`, never following a
+    /// symlink); an existing `to_name` is `AlreadyExists` (no-clobber publish).
+    pub fn link(&self, name: &RawPath, to: &DirHandle, to_name: &RawPath) -> Result<(), FcError> {
+        rustix::fs::linkat(&self.fd, single_name(name)?, &to.fd, single_name(to_name)?, AtFlags::empty()).map_err(|e| errno_error(e, "link"))
+    }
+
+    /// Creates the symlink `name` with content `target` (never replacing anything).
+    pub fn symlink(&self, target: &RawPath, name: &RawPath) -> Result<(), FcError> {
+        rustix::fs::symlinkat(target.as_bytes(), &self.fd, single_name(name)?).map_err(|e| errno_error(e, "create link"))
+    }
+
+    /// The content of the symlink `name`.
+    pub fn read_link(&self, name: &RawPath) -> Result<RawPath, FcError> {
+        rustix::fs::readlinkat(&self.fd, single_name(name)?, Vec::new())
+            .map(|c| RawPath::from_bytes(c.into_bytes()))
+            .map_err(|e| errno_error(e, "read link"))
+    }
+
+    /// Flushes the directory's entries to storage (after a rename or link).
+    pub fn sync(&self) -> Result<(), FcError> {
+        rustix::fs::fsync(&self.fd).map_err(|e| errno_error(e, "fsync directory"))
+    }
+
+    /// Bytes available to unprivileged writers on this directory's filesystem.
+    pub fn free_bytes(&self) -> Result<u64, FcError> {
+        let st = rustix::fs::fstatvfs(&self.fd).map_err(|e| errno_error(e, "statvfs"))?;
+        Ok(st.f_bavail.saturating_mul(st.f_frsize))
+    }
+
+    /// Sets this directory's own permission bits and modification time (after copying into it).
+    pub fn set_mode_and_mtime(&self, mode: u32, mtime_ns: Option<i128>) -> Result<(), FcError> {
+        rustix::fs::fchmod(&self.fd, Mode::from_raw_mode(mode & 0o7777)).map_err(|e| errno_error(e, "chmod"))?;
+        if let Some(ns) = mtime_ns {
+            let ts = rustix::fs::Timespec {
+                tv_sec: i64::try_from(ns.div_euclid(1_000_000_000)).unwrap_or(0),
+                tv_nsec: i64::try_from(ns.rem_euclid(1_000_000_000)).unwrap_or(0) as _,
+            };
+            let omit = rustix::fs::Timespec { tv_sec: 0, tv_nsec: rustix::fs::UTIME_OMIT };
+            rustix::fs::futimens(&self.fd, &rustix::fs::Timestamps { last_access: omit, last_modification: ts })
+                .map_err(|e| errno_error(e, "set time"))?;
+        }
+        Ok(())
+    }
+
+    /// Stages a new file beside `name`, lets `fill` write it, flushes it, runs `check` (e.g. "the
+    /// source is unchanged") and publishes it (review P1, B3): without `replace` by `linkat`
+    /// (an existing `name` is never replaced: `AlreadyExists`); with `replace`, by an atomic
+    /// rename over `name`, only while `name` is still the file examined (`StaleGeneration`
+    /// otherwise). Names only: nothing is ever written through a symlink. The staging file has a
+    /// name `fc_atomic::sweep_temp_files` recognises (crash recovery) and is removed on failure.
+    pub fn publish(
+        &self,
+        name: &RawPath,
+        replace: Option<FileIdentity>,
+        mode: u32,
+        fill: &mut dyn FnMut(&mut std::fs::File) -> Result<(), FcError>,
+        check: &mut dyn FnMut() -> Result<(), FcError>,
+    ) -> Result<(), FcError> {
+        let n = single_name(name)?;
+        let stem = String::from_utf8_lossy(n).into_owned();
+        let stage = loop {
+            let candidate = RawPath::from_bytes(fc_atomic::temp_name(&stem).into_bytes());
+            match self.create_file(&candidate, mode) {
+                Ok(f) => break (candidate, f),
+                Err(e) if e.code == ErrorCode::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        };
+        let (stage_name, mut file) = stage;
+        let ours = file.metadata().map(|m| {
+            use std::os::unix::fs::MetadataExt;
+            (m.dev(), m.ino())
+        });
+        let remove_stage = || {
+            if let (Ok(ours), Ok(Some(now))) = (&ours, self.stamp(&stage_name))
+                && (now.dev, now.ino) == *ours
+            {
+                let _ = self.unlink(&stage_name);
+            }
+        };
+        let result = (|| {
+            fill(&mut file)?;
+            file.sync_all().map_err(|e| io_error(&e, "fsync"))?;
+            check()?;
+            match replace {
+                None => match self.link(&stage_name, self, name) {
+                    Ok(()) => Ok(()),
+                    Err(e) if e.code == ErrorCode::AlreadyExists => Err(e),
+                    // No hard links on this filesystem: a rename that never replaces.
+                    Err(_) => self.rename(&stage_name, self, name, false),
+                },
+                Some(examined) => {
+                    match self.stamp(name)? {
+                        Some(now)
+                            if (FileIdentity { dev: now.dev, ino: now.ino }) == examined
+                                && FileType::from_raw_mode(now.mode) == FileType::RegularFile => {}
+                        _ => return Err(FcError::new(ErrorCode::StaleGeneration, "the target was replaced after it was checked; not overwritten")),
+                    }
+                    self.rename(&stage_name, self, name, true)
+                }
+            }
+        })();
+        // After a link the stage is a second name of the published file; after a rename it is
+        // gone. Either way, nothing of ours stays under the staging name.
+        remove_stage();
+        result?;
+        let _ = self.sync();
+        Ok(())
     }
 
     /// Lists entries with `lstat` semantics: symbolic links are reported, never followed.
@@ -347,14 +636,7 @@ impl DirHandle {
             }
             let raw_name = RawPath::from_bytes(name.to_vec());
             match rustix::fs::statat(&self.fd, item.file_name(), AtFlags::SYMLINK_NOFOLLOW) {
-                Ok(st) => entries.push(Entry {
-                    name: raw_name,
-                    kind: kind_of(FileType::from_raw_mode(st.st_mode)),
-                    size: u64::try_from(st.st_size).map_or(Field::Unknown, Field::Known),
-                    modified_ns: Field::Known(i128::from(st.st_mtime) * 1_000_000_000 + i128::from(st.st_mtime_nsec)),
-                    mode: Field::Known(st.st_mode & 0o7777),
-                    identity: Some(FileIdentity { dev: st.st_dev, ino: st.st_ino }),
-                }),
+                Ok(st) => entries.push(entry_of(raw_name, &st)),
                 Err(Errno::NOENT) => continue,
                 Err(e) => {
                     let code = errno_error(e, "lstat").code;
@@ -377,45 +659,13 @@ impl DirHandle {
     }
 }
 
-/// An automation root (FC-SEC-01): a directory handle plus its absolute path. Paths are mapped
-/// by components and opened beneath the handle with kernel enforcement (`RESOLVE_BENEATH`,
-/// `RESOLVE_NO_MAGICLINKS`). Without kernel support the root fails closed.
-#[derive(Debug)]
-pub struct Root {
-    dir: DirHandle,
-    components: Vec<Vec<u8>>,
-}
-
-impl Root {
-    pub fn open(path: &RawPath) -> Result<Root, FcError> {
-        require_absolute(path)?;
-        let components = components(path.as_bytes())?.into_iter().map(<[u8]>::to_vec).collect();
-        Ok(Root { dir: DirHandle::open(path)?, components })
-    }
-
-    /// The path relative to the root (`.` for the root itself); `OutsideRoot` otherwise.
-    pub fn relative(&self, path: &RawPath) -> Result<RawPath, FcError> {
-        require_absolute(path)?;
-        let comps = components(path.as_bytes())?;
-        let inside = comps.len() >= self.components.len() && comps.iter().zip(&self.components).all(|(a, b)| *a == b.as_slice());
-        if !inside {
-            return Err(FcError::new(ErrorCode::OutsideRoot, "path is outside the automation root"));
-        }
-        let rest = &comps[self.components.len()..];
-        Ok(RawPath::from_bytes(if rest.is_empty() { b".".to_vec() } else { rest.join(&b'/') }))
-    }
-
-    /// Opens a directory inside the root; symlinks may not leave it.
-    pub fn open_dir(&self, path: &RawPath) -> Result<DirHandle, FcError> {
-        if !resolve_beneath_supported() {
-            return Err(FcError::new(
-                ErrorCode::UnsupportedContext,
-                "kernel-checked root resolution (openat2) is unavailable; refusing (fail closed)",
-            ));
-        }
-        let rel = self.relative(path)?;
-        let fd = rustix::fs::openat2(&self.dir.fd, rel.as_bytes(), DIR_FLAGS, Mode::empty(), ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS)
-            .map_err(|e| errno_error(e, "open directory in root"))?;
-        Ok(DirHandle { fd })
+fn entry_of(name: RawPath, st: &rustix::fs::Stat) -> Entry {
+    Entry {
+        name,
+        kind: kind_of(FileType::from_raw_mode(st.st_mode)),
+        size: u64::try_from(st.st_size).map_or(Field::Unknown, Field::Known),
+        modified_ns: Field::Known(i128::from(st.st_mtime) * 1_000_000_000 + i128::from(st.st_mtime_nsec)),
+        mode: Field::Known(st.st_mode & 0o7777),
+        identity: Some(FileIdentity { dev: st.st_dev, ino: st.st_ino }),
     }
 }

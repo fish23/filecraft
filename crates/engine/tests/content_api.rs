@@ -119,12 +119,27 @@ fn writes_create_overwrite_stream_and_check_expected() {
 }
 
 #[test]
-fn automation_reads_inside_roots_and_cannot_write_yet() {
+fn automation_reads_and_writes_exactly_what_its_policy_grants() {
+    // Review step 2: writes of automation are enforced beneath the root handle, so they follow
+    // the policy instead of being refused wholesale (release blocker FC-SEC-02 lifted).
     let t = TempDir::new("contentauto");
-    t.file("root/a.txt", b"a");
-    t.file("out/b.txt", b"b");
-    let mut e = Engine::new(Context::automation(vec![t.path().join("root")], vec![]).unwrap());
-    assert_eq!(ok(&mut e, "file.read", json!({"location": loc(&t.path().join("root/a.txt"))}))["text"], "a");
-    assert_eq!(code(&run(&mut e, "file.read", json!({"location": loc(&t.path().join("out/b.txt"))}))), "outside_root");
-    assert_eq!(code(&run(&mut e, "file.write", json!({"location": loc(&t.path().join("root/c.txt")), "text": "c"}))), "policy_denied");
+    t.file("r/root/a.txt", b"a");
+    t.file("r/other/b.txt", b"b");
+    t.dir("r/out");
+    let mut e = Engine::new(automation(&t.path().join("r"), &["--read-root", "root", "--write-root", "out"]));
+    let vloc = |p: &str| json!({"kind": "local", "path": p});
+    assert_eq!(ok(&mut e, "file.read", json!({"location": vloc("/root/a.txt")}))["text"], "a");
+    assert_eq!(code(&run(&mut e, "file.read", json!({"location": vloc("/other/b.txt")}))), "policy_denied");
+    assert_eq!(code(&run(&mut e, "file.write", json!({"location": vloc("/root/c.txt"), "text": "c"}))), "policy_denied");
+    ok(&mut e, "file.write", json!({"location": vloc("/out/c.txt"), "text": "c"}));
+    assert_eq!(std::fs::read(t.path().join("r/out/c.txt")).unwrap(), b"c");
+}
+
+/// An automation session (CLI/MCP) confined by an access policy: the one validator (review P4).
+fn automation(root: &std::path::Path, extra: &[&str]) -> Context {
+    let mut a: Vec<std::ffi::OsString> = vec!["--root".into(), root.into()];
+    a.extend(extra.iter().map(Into::into));
+    let (args, _) = filecraft_engine::access::AccessArgs::extract(a).unwrap();
+    let policy = filecraft_engine::access::AccessPolicy::resolve(&args, root, filecraft_engine::access::LaunchKind::Automation).unwrap().unwrap();
+    Context::automation(std::sync::Arc::new(policy)).unwrap()
 }

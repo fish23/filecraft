@@ -46,6 +46,9 @@ pub struct Engine {
     writes: std::collections::HashMap<String, StreamedWrite>,
     /// The last applied batch (directory, old → new), for Undo; filled in by the job.
     last_rename: Arc<std::sync::Mutex<Option<RenameBatch>>>,
+    /// How every operation reaches the filesystem when it runs (review P1): the access policy of
+    /// a restricted session, else the user's view of the host.
+    scope: Arc<dyn filecraft_platform::Scope>,
 }
 
 /// The frontend of a synchronous run (CLI/MCP): no questions (the policy must decide), no
@@ -101,10 +104,13 @@ fn opt_bool(p: &Map<String, Value>, key: &str) -> Result<Option<bool>, FcError> 
 
 impl Engine {
     pub fn new(mut ctx: Context) -> Engine {
-        let mut vfs = match (&ctx.access, ctx.read_roots.take()) {
-            (Some(policy), _) => Vfs::scoped(Arc::new(crate::access::Scope(policy.clone()))),
-            (None, None) => Vfs::unrestricted(),
-            (None, Some(roots)) => Vfs::rooted(roots),
+        let scope: Arc<dyn filecraft_platform::Scope> = match &ctx.access {
+            Some(policy) => Arc::new(crate::access::Scope(policy.clone())),
+            None => Arc::new(filecraft_platform::HostScope),
+        };
+        let mut vfs = match &ctx.access {
+            Some(policy) => Vfs::scoped(Arc::new(crate::access::Scope(policy.clone()))),
+            None => Vfs::unrestricted(),
         }
         .with_archive_limits(ctx.archive_limits);
         if let Some(d) = &ctx.spool_dir {
@@ -127,7 +133,7 @@ impl Engine {
             (None, None, None)
         };
         let mut operations = Operations::new(waker.clone(), ctx.journal_dir.clone(), vfs.clone());
-        operations.no_symlinks = ctx.access.is_some();
+        operations.scope = scope.clone();
         let (settings, settings_notice) = crate::settings::Settings::load(ctx.config_dir.as_deref());
         if settings.get("archives.zip_write").ok().and_then(|v| v.as_bool()) == Some(true) {
             ctx.zip_write = true;
@@ -151,6 +157,7 @@ impl Engine {
             rename_plan: None,
             writes: std::collections::HashMap::new(),
             last_rename: Arc::default(),
+            scope,
         }
     }
 
@@ -486,124 +493,63 @@ impl Engine {
         }
     }
 
-    fn virtual_or_denied(p: &AccessPolicy, raw: &RawPath) -> Result<VirtualPath, FcError> {
-        p.virtual_of(raw).ok_or_else(|| FcError::new(ErrorCode::PolicyDenied, "outside the session root"))
+    /// The checks below run when a command is accepted, for an early, clear answer; the
+    /// operation repeats them through the same scope when it runs (review P1, B11). Unrestricted
+    /// sessions have nothing to check here.
+    fn restricted(&self) -> bool {
+        self.ctx.access.is_some()
     }
 
-    fn need(p: &AccessPolicy, access: Access, v: &VirtualPath) -> Result<(), FcError> {
-        if p.allows(access, v) {
-            return Ok(());
-        }
-        let what = if access == Access::Write { "not writable" } else { "not readable" };
-        Err(FcError::new(ErrorCode::PolicyDenied, format!("{v} is {what} in this session")))
-    }
-
-    /// The entry `v` as seen from its parent (opened beneath the root without symlinks).
-    fn lstat_entry(p: &AccessPolicy, v: &VirtualPath, materialize: bool) -> Result<Option<filecraft_model::Entry>, FcError> {
-        let (Some(parent), Some(name)) = (v.parent(), v.components().last()) else { return Ok(None) };
-        let dir = p.open_dir(&parent, materialize)?;
-        match dir.entry(&RawPath::from_bytes(name.clone())) {
-            Ok(e) => Ok(Some(e)),
-            Err(e) if e.code == ErrorCode::NotFound => Ok(None),
-            Err(e) => Err(e),
-        }
-    }
-
-    /// A source that is only read (copy, pack, unpack): R, reached without symlinks.
+    /// A source that is only read (copy, pack, unpack).
     fn guard_read(&self, loc: &Location) -> Result<(), FcError> {
-        let Some(p) = self.access_policy() else { return Ok(()) };
         match loc {
-            Location::Local(raw) => {
-                let v = Self::virtual_or_denied(p, raw)?;
-                Self::need(p, Access::Read, &v)?;
-                Self::lstat_entry(p, &v, false).map(|_| ())
-            }
+            Location::Local(raw) if self.restricted() => self.scope.entry(raw, filecraft_platform::EntryNeed::Read).map(drop),
             Location::Archive { container, .. } => self.guard_read(container),
-            Location::Sandbox { .. } => Ok(()),
+            _ => Ok(()),
         }
     }
 
-    /// A directory something is created in (copy/move/unpack destination): W; a pending grant on
+    /// A directory something is created in (copy/move/unpack destination); a pending grant on
     /// the way is materialised (decision 7).
     fn guard_dest(&self, loc: &Location) -> Result<(), FcError> {
-        let Some(p) = self.access_policy() else { return Ok(()) };
         match loc {
-            Location::Local(raw) => {
-                let v = Self::virtual_or_denied(p, raw)?;
-                Self::need(p, Access::Write, &v)?;
-                p.open_dir(&v, true).map(|_| ())
-            }
+            Location::Local(raw) if self.restricted() => self.scope.dir(raw, filecraft_platform::Need::Write).map(drop),
             Location::Archive { container, .. } => self.guard_change(container),
-            Location::Sandbox { .. } => Ok(()),
+            _ => Ok(()),
         }
     }
 
-    /// A new entry (mkdir, file.write, pack output, rename target): W; never over a symlink.
+    /// A new entry (mkdir, file.write, pack output, rename target): never over a symlink.
     fn guard_new(&self, loc: &Location) -> Result<(), FcError> {
-        let Some(p) = self.access_policy() else { return Ok(()) };
         match loc {
-            Location::Local(raw) => {
-                let v = Self::virtual_or_denied(p, raw)?;
-                Self::need(p, Access::Write, &v)?;
-                if let Some(e) = Self::lstat_entry(p, &v, true)?
-                    && e.kind == filecraft_model::EntryKind::Symlink
-                {
-                    return Err(FcError::new(ErrorCode::PolicyDenied, format!("{v}: symbolic links are not changed in a restricted session")));
-                }
-                Ok(())
-            }
+            Location::Local(raw) if self.restricted() => self.scope.entry(raw, filecraft_platform::EntryNeed::New).map(drop),
             Location::Archive { container, .. } => self.guard_change(container),
-            Location::Sandbox { .. } => Ok(()),
+            _ => Ok(()),
         }
     }
 
-    /// An existing entry that is changed, moved or removed: W, not the root or a grant itself
-    /// (ADDON §4.1), and not a symlink (ADDON §4: no mutation of an unverifiable link).
+    /// An existing entry that is changed, moved or removed: not the root or a grant itself
+    /// (ADDON §4.1), not a symlink (ADDON §4).
     fn guard_change(&self, loc: &Location) -> Result<(), FcError> {
-        let Some(p) = self.access_policy() else { return Ok(()) };
         match loc {
-            Location::Local(raw) => {
-                let v = Self::virtual_or_denied(p, raw)?;
-                Self::need(p, Access::Write, &v)?;
-                if v.is_root() || p.is_grant(&v) {
-                    return Err(FcError::new(ErrorCode::PolicyDenied, format!("{v} is a root of this session and cannot be moved or removed")));
-                }
-                match Self::lstat_entry(p, &v, false)? {
-                    Some(e) if e.kind == filecraft_model::EntryKind::Symlink => {
-                        Err(FcError::new(ErrorCode::PolicyDenied, format!("{v}: symbolic links are not changed in a restricted session")))
-                    }
-                    _ => Ok(()),
-                }
-            }
+            Location::Local(raw) if self.restricted() => self.scope.entry(raw, filecraft_platform::EntryNeed::Change).map(drop),
             Location::Archive { container, .. } => self.guard_change(container),
-            Location::Sandbox { .. } => Ok(()),
+            _ => Ok(()),
         }
     }
 
-    /// F8 in a restricted session (decision 2): only into a trash inside the writable area and on
-    /// the same filesystem as every source (otherwise XDG would pick `$topdir/.Trash-$uid`).
-    fn guard_trash(&self, trash: &std::path::Path, sources: &[std::path::PathBuf]) -> Result<(), FcError> {
+    /// F8 in a restricted session (decision 2): only into a trash inside the writable area (the
+    /// operation also requires it on the sources' filesystem, when it runs).
+    fn guard_trash(&self, trash: &std::path::Path) -> Result<(), FcError> {
         let Some(p) = self.access_policy() else { return Ok(()) };
-        let unavailable = || {
-            FcError::new(
-                ErrorCode::TrashUnavailable,
-                "the trash is not available in this session (it lies outside the writable area); Shift+F8 deletes permanently",
-            )
-        };
-        let raw = filecraft_platform::path_to_raw(trash);
-        let v = p.virtual_of(&raw).ok_or_else(unavailable)?;
-        if !p.allows(Access::Write, &v) {
-            return Err(unavailable());
+        let v = p.virtual_of(&filecraft_platform::path_to_raw(trash));
+        if v.is_some_and(|v| p.allows(Access::Write, &v)) {
+            return Ok(());
         }
-        let dev = |path: &std::path::Path| {
-            use std::os::unix::fs::MetadataExt;
-            path.ancestors().find_map(|a| std::fs::symlink_metadata(a).ok()).map(|m| m.dev())
-        };
-        let trash_dev = dev(trash);
-        if sources.iter().any(|s| dev(s) != trash_dev) {
-            return Err(unavailable());
-        }
-        self.guard_dest(&Location::Local(raw)).or_else(|e| if e.code == ErrorCode::NotFound { Ok(()) } else { Err(e) })
+        Err(FcError::new(
+            ErrorCode::TrashUnavailable,
+            "the trash is not available in this session (it lies outside the writable area); Shift+F8 deletes permanently",
+        ))
     }
 
     fn dispatch(&mut self, id: &str, p: &Map<String, Value>) -> Result<Value, FcError> {
@@ -678,15 +624,6 @@ impl Engine {
                     tab.sort.dirs_first = d;
                 }
                 Ok(json!({}))
-            }
-            "file.mkdir" | "file.copy" | "file.move" | "file.rename" | "file.trash" | "file.delete" | "operation.recover" | "archive.pack"
-            | "archive.unpack" | "rename.apply" | "file.write" | "file.write_begin" | "file.write_chunk" | "file.write_commit"
-                if self.ctx.automation =>
-            {
-                Err(FcError::new(
-                    ErrorCode::PolicyDenied,
-                    "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
-                ))
             }
             "operation.list" => Ok(self.operations.list()),
             "operation.recover" if self.ctx.access.is_some() => Err(FcError::new(
@@ -795,7 +732,7 @@ impl Engine {
             "file.write_abort" => {
                 let h = p.get("handle").and_then(Value::as_str).ok_or_else(|| invalid("handle required"))?;
                 let w = self.writes.remove(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
-                let _ = std::fs::remove_file(&w.staging);
+                w.discard();
                 Ok(json!({}))
             }
             "rename.preview" => self.rename_preview(p),
@@ -848,7 +785,7 @@ impl Engine {
             let inner = filecraft_vfs::archive::dir_path(entry.as_bytes())?;
             return self.run_zip_edit(p, zip, filecraft_vfs::ZipEdit::Mkdir(inner), filecraft_ops::CollisionPolicy::Fail, Vec::new());
         }
-        filecraft_ops::mkdir(&Self::local_path(&target)?)?;
+        filecraft_ops::mkdir_in(&*self.scope, &Self::local_path(&target)?)?;
         self.refresh_all();
         Ok(json!({"location": target.to_json()}))
     }
@@ -900,7 +837,7 @@ impl Engine {
         let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
         let trash = self.ctx.home_trash().ok_or_else(|| FcError::new(ErrorCode::TrashUnavailable, "no home directory for the trash"))?;
         if !permanent {
-            self.guard_trash(&trash, &paths)?;
+            self.guard_trash(&trash)?;
         }
         filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
         if self.listing.is_some() {
@@ -909,8 +846,11 @@ impl Engine {
             let id = self.operations.submit(kind, paths, trash, filecraft_ops::CollisionPolicy::Fail, false, mode, Lane::Now);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
-        let report =
-            if permanent { filecraft_ops::delete_permanently(&paths) } else { filecraft_ops::trash(&paths, &trash, self.ctx.journal_dir.as_deref()) };
+        let report = if permanent {
+            filecraft_ops::delete_permanently_in(&*self.scope, &paths)
+        } else {
+            filecraft_ops::trash_in(&*self.scope, &paths, &trash, self.ctx.journal_dir.as_deref())
+        };
         for tab in self.session.panels.iter_mut().flat_map(|panel| panel.tabs.iter_mut()) {
             tab.selection.clear();
         }
@@ -962,9 +902,9 @@ impl Engine {
             let containers: Vec<std::path::PathBuf> = sources.iter().filter_map(innermost_local).collect();
             if let Some((zip, paths)) = remove_after {
                 let (vfs, journal, max) = (self.vfs.clone(), self.ctx.journal_dir.clone(), self.vfs.archive_limits().max_entries);
-                let no_symlinks = self.ctx.access.is_some();
+                let scope = self.scope.clone();
                 let job: crate::queue::JobFn = Box::new(move |ui| {
-                    let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, no_symlinks, ..filecraft_ops::CopyOptions::default() };
+                    let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, scope, ..filecraft_ops::CopyOptions::default() };
                     move_out_of_zip(&vfs, &sources, &dest_path, &opts, ui, &zip, paths, max)
                 });
                 let id = self.operations.submit_job("move", containers, self.ctx.journal_dir.clone().unwrap_or_default(), job);
@@ -977,7 +917,7 @@ impl Engine {
         let opts = filecraft_ops::CopyOptions {
             policy,
             journal_dir: self.ctx.journal_dir.clone(),
-            no_symlinks: self.ctx.access.is_some(),
+            scope: self.scope.clone(),
             ..filecraft_ops::CopyOptions::default()
         };
         let report = match remove_after {
@@ -1089,15 +1029,16 @@ impl Engine {
         chunk.insert("handle".into(), json!(h));
         if let Err(e) = self.write_chunk(&chunk) {
             if let Some(w) = self.writes.remove(&h) {
-                let _ = std::fs::remove_file(&w.staging);
+                w.discard();
             }
             return Err(e);
         }
         self.write_commit(&chunk)
     }
 
-    /// Starts a streamed write: a private staging file next to the target. Nothing replaces the
-    /// target before `file.write_commit`.
+    /// Starts a streamed write: a private staging file next to the target, created through the
+    /// target directory's handle, which the write keeps until commit (review P1): nothing is
+    /// looked up by path again, and nothing replaces the target before `file.write_commit`.
     fn write_begin(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let loc = Location::from_json(p.get("location").ok_or_else(|| invalid("location required"))?)?;
         let target = Self::local_path(&loc)?;
@@ -1107,33 +1048,37 @@ impl Engine {
             "overwrite" => true,
             other => return Err(invalid(format!("mode must be create or overwrite, not {other}"))),
         };
-        let dir = target.parent().ok_or_else(|| invalid("no parent directory"))?;
-        if !dir.is_dir() {
-            return Err(FcError::new(ErrorCode::NotFound, "the parent directory does not exist (no implicit creation)"));
-        }
-        let exists = std::fs::symlink_metadata(&target).is_ok();
-        if exists && !overwrite {
+        let (dir, name) = self.scope.entry(&filecraft_platform::path_to_raw(&target), filecraft_platform::EntryNeed::New).map_err(|e| {
+            if e.code == ErrorCode::NotFound {
+                FcError::new(ErrorCode::NotFound, "the parent directory does not exist (no implicit creation)")
+            } else {
+                e
+            }
+        })?;
+        let existing = dir.stamp(&name)?;
+        if existing.is_some() && !overwrite {
             return Err(FcError::new(ErrorCode::AlreadyExists, "the file exists; use mode overwrite"));
         }
-        if !exists && overwrite {
-            return Err(FcError::new(ErrorCode::NotFound, "nothing to overwrite; use mode create"));
-        }
+        let examined = match existing {
+            None if overwrite => return Err(FcError::new(ErrorCode::NotFound, "nothing to overwrite; use mode create")),
+            None => None,
+            Some(s) if filecraft_platform::kind_of_mode(s.mode) != EntryKind::File => {
+                return Err(FcError::new(ErrorCode::InvalidParams, "only a regular file can be overwritten"));
+            }
+            Some(s) => Some(filecraft_model::FileIdentity { dev: s.dev, ino: s.ino }),
+        };
         // Optimistic check: the caller's idea of the current file (`expected`: size, modified_ns).
         let expected = p.get("expected").cloned();
         if let Some(exp) = &expected {
-            check_expected(&target, exp)?;
+            check_expected(existing.as_ref(), exp)?;
         }
         if self.writes.len() >= 16 {
             return Err(FcError::new(ErrorCode::Busy, "too many open writes"));
         }
         let handle = format!("w{}-{}", std::process::id(), RENAME_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-        let staging = dir.join(format!(".{}.filecraft-write-{handle}", target.file_name().unwrap_or_default().to_string_lossy()));
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&staging)
-            .map_err(|e| filecraft_platform::io_error(&e, "create staging file"))?;
-        self.writes.insert(handle.clone(), StreamedWrite { target, staging, overwrite, expected, written: 0 });
+        let stage = RawPath::from_bytes([b".", name.as_bytes(), format!(".filecraft-write-{handle}").as_bytes()].concat());
+        let file = dir.create_file(&stage, 0o666)?;
+        self.writes.insert(handle.clone(), StreamedWrite { dir, name, stage, file, target, examined, expected, written: 0 });
         Ok(json!({"handle": handle}))
     }
 
@@ -1150,39 +1095,37 @@ impl Engine {
             return Err(invalid("at most 1 MiB per chunk"));
         }
         let w = self.writes.get_mut(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
-        let mut f = std::fs::OpenOptions::new().append(true).open(&w.staging).map_err(|e| filecraft_platform::io_error(&e, "open staging file"))?;
-        std::io::Write::write_all(&mut f, &data).map_err(|e| filecraft_platform::io_error(&e, "write"))?;
+        std::io::Write::write_all(&mut w.file, &data).map_err(|e| filecraft_platform::io_error(&e, "write"))?;
         w.written += data.len() as u64;
         Ok(json!({"written": w.written}))
     }
 
-    /// fsync, check `expected` again, then publish: never replacing for `create`, atomically
-    /// for `overwrite` (FC-FS-03).
+    /// fsync, check `expected` again, then publish through the kept directory handle: never
+    /// replacing for `create`; for `overwrite` atomically, and only the file examined at begin.
     fn write_commit(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let h = p.get("handle").and_then(Value::as_str).ok_or_else(|| invalid("handle required"))?;
         let w = self.writes.remove(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
-        let fail = |e: FcError| {
-            let _ = std::fs::remove_file(&w.staging);
-            Err(e)
-        };
-        if let Err(e) = std::fs::File::open(&w.staging).and_then(|f| f.sync_all()) {
-            return fail(filecraft_platform::io_error(&e, "fsync"));
-        }
-        if let Some(exp) = &w.expected
-            && let Err(e) = check_expected(&w.target, exp)
-        {
-            return fail(e);
-        }
-        let r = if w.overwrite {
-            filecraft_platform::rename_replace(&w.staging, &w.target)
-        } else {
-            filecraft_platform::rename_noreplace(&w.staging, &w.target)
-        };
-        if let Err(e) = r {
-            return fail(e);
-        }
-        if let Some(d) = w.target.parent().and_then(|d| std::fs::File::open(d).ok()) {
-            let _ = d.sync_all();
+        let result = (|| -> Result<(), FcError> {
+            w.file.sync_all().map_err(|e| filecraft_platform::io_error(&e, "fsync"))?;
+            let now = w.dir.stamp(&w.name)?;
+            if let Some(exp) = &w.expected {
+                check_expected(now.as_ref(), exp)?;
+            }
+            match w.examined {
+                None => w.dir.publish_new(&w.stage, &w.name),
+                Some(examined) => match now {
+                    Some(n) if (filecraft_model::FileIdentity { dev: n.dev, ino: n.ino }) == examined => {
+                        w.dir.rename(&w.stage, &w.dir, &w.name, true)?;
+                        let _ = w.dir.sync();
+                        Ok(())
+                    }
+                    _ => Err(FcError::new(ErrorCode::StaleGeneration, "the file was replaced since the write began; nothing replaced")),
+                },
+            }
+        })();
+        if let Err(e) = result {
+            w.discard();
+            return Err(e);
         }
         self.refresh_all();
         Ok(json!({"written": w.written, "location": Location::Local(filecraft_platform::path_to_raw(&w.target)).to_json()}))
@@ -1262,8 +1205,9 @@ impl Engine {
         filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
         let journal = self.ctx.journal_dir.clone();
         let last = self.last_rename.clone();
+        let scope = self.scope.clone();
         let run = move || -> Result<filecraft_ops::rename::Applied, FcError> {
-            let applied = filecraft_ops::rename::apply(&dir, &pairs, journal.as_deref())?;
+            let applied = filecraft_ops::rename::apply_in(&*scope, &dir, &pairs, journal.as_deref())?;
             *last.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((dir, applied.done.clone()));
             Ok(applied)
         };
@@ -1337,6 +1281,7 @@ impl Engine {
             .collect();
         let doc = json!({"schema": 1, "active_panel": self.session.active.as_str(), "panels": panels});
         if let Some(dir) = path.parent() {
+            // fs-audit: allow (session file: internal state service)
             std::fs::create_dir_all(dir).map_err(|e| filecraft_platform::io_error(&e, "create state directory"))?;
         }
         let bytes = serde_json::to_vec_pretty(&doc).map_err(|e| invalid(e.to_string()))?;
@@ -1348,6 +1293,7 @@ impl Engine {
     /// Only navigation happens: no operation and no program is started (FC-SET-02).
     fn session_restore(&mut self) -> Result<Value, FcError> {
         let path = self.session_path()?;
+        // fs-audit: allow (session file: internal state service)
         let doc: Value = match std::fs::read(&path) {
             Ok(b) => serde_json::from_slice(&b).map_err(|_| invalid("the saved session is damaged"))?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!({"restored_tabs": 0})),
@@ -1435,12 +1381,6 @@ impl Engine {
                 "the archive is read-only: writing into ZIP archives is switched off (Tools menu, D-27)",
             ));
         }
-        if self.ctx.automation {
-            return Err(FcError::new(
-                ErrorCode::PolicyDenied,
-                "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
-            ));
-        }
         self.guard_change(container)?;
         Ok((filecraft_platform::raw_to_path(path), filecraft_vfs::archive::dir_path(entry.as_bytes())?))
     }
@@ -1460,14 +1400,15 @@ impl Engine {
             let mut paths = delete_after.clone();
             paths.push(zip.clone());
             let dest = zip.clone();
-            let job: crate::queue::JobFn = Box::new(move |ui| zip_job(&zip, &edit, policy, &delete_after, max, ui));
+            let scope = self.scope.clone();
+            let job: crate::queue::JobFn = Box::new(move |ui| zip_job(&*scope, &zip, &edit, policy, &delete_after, max, ui));
             let id = self.operations.submit_job("zip", paths, dest, job);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
         if policy == filecraft_ops::CollisionPolicy::Ask {
             return Err(invalid("on_collision=ask needs an interactive frontend"));
         }
-        let report = zip_job(&zip, &edit, policy, &delete_after, max, &mut NonInteractive)?;
+        let report = zip_job(&*self.scope, &zip, &edit, policy, &delete_after, max, &mut NonInteractive)?;
         self.refresh_all();
         Ok(report_json(&report))
     }
@@ -1497,14 +1438,15 @@ impl Engine {
             let mut paths = sources.clone();
             paths.push(out.clone());
             let target = out.clone();
+            let scope = self.scope.clone();
             let job: crate::queue::JobFn = Box::new(move |ui| {
                 let mut ctl = UiCtl { ui };
-                filecraft_vfs::pack(&sources, &out, format, &mut ctl).map(write_report)
+                filecraft_vfs::pack_in(&*scope, &sources, &out, format, &mut ctl).map(write_report)
             });
             let id = self.operations.submit_job("pack", paths, target, job);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
-        let report = filecraft_vfs::pack(&sources, &out, format, &mut UiCtl { ui: &mut NonInteractive }).map(write_report)?;
+        let report = filecraft_vfs::pack_in(&*self.scope, &sources, &out, format, &mut UiCtl { ui: &mut NonInteractive }).map(write_report)?;
         self.refresh_all();
         let mut v = report_json(&report);
         v["location"] = Location::Local(filecraft_platform::path_to_raw(&out)).to_json();
@@ -1554,20 +1496,15 @@ impl Engine {
             let vfs = self.vfs.clone();
             let paths: Vec<std::path::PathBuf> = innermost_local(&root).into_iter().chain(std::iter::once(dest.clone())).collect();
             let target = dest.clone();
-            let no_symlinks = self.ctx.access.is_some();
+            let scope = self.scope.clone();
             let job: crate::queue::JobFn = Box::new(move |ui| {
-                let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, no_symlinks, ..filecraft_ops::CopyOptions::default() };
+                let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, scope, ..filecraft_ops::CopyOptions::default() };
                 crate::extract::copy_out(&vfs, &[root], &dest, &opts, ui, into.as_deref())
             });
             let id = self.operations.submit_job("unpack", paths, target, job);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
-        let opts = filecraft_ops::CopyOptions {
-            policy,
-            journal_dir: journal,
-            no_symlinks: self.ctx.access.is_some(),
-            ..filecraft_ops::CopyOptions::default()
-        };
+        let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, scope: self.scope.clone(), ..filecraft_ops::CopyOptions::default() };
         let report = crate::extract::copy_out(&self.vfs, &[root], &dest, &opts, &mut NonInteractive, into.as_deref())?;
         self.refresh_all();
         Ok(report_json(&report))
@@ -1635,7 +1572,7 @@ impl Engine {
             let _ = container;
             return self.run_zip_edit(p, zip, filecraft_vfs::ZipEdit::Rename { from, to }, filecraft_ops::CollisionPolicy::Fail, Vec::new());
         }
-        let new_path = filecraft_ops::rename_entry(&Self::local_path(&source)?, &new_name)?;
+        let new_path = filecraft_ops::rename_entry_in(&*self.scope, &Self::local_path(&source)?, &new_name)?;
         let new_loc = Location::Local(filecraft_platform::path_to_raw(&new_path));
         self.refresh_all();
         if p.get("source").is_none() {
@@ -1683,8 +1620,11 @@ impl Engine {
             return self.run_zip_edit(p, zip, filecraft_vfs::ZipEdit::Add { dest: inner, sources: paths }, policy, delete_after);
         }
         let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
-        // FC-FS-09: only by an explicit human choice; automation never gets here (writes refused).
+        // FC-FS-09: only by an explicit human choice, never for automation.
         let direct = opt_bool(p, "direct")?.unwrap_or(false);
+        if direct && self.ctx.automation {
+            return Err(FcError::new(ErrorCode::PolicyDenied, "direct writes (no staging, no guarantees) are for a human user only"));
+        }
         if self.listing.is_some() {
             // Desktop: never on the UI thread; foreground/background and queue (FC-FS-10).
             let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
@@ -1701,14 +1641,14 @@ impl Engine {
             policy,
             journal_dir: self.ctx.journal_dir.clone(),
             direct,
-            no_symlinks: self.ctx.access.is_some(),
+            scope: self.scope.clone(),
             ..filecraft_ops::CopyOptions::default()
         };
         let dest_path = Self::local_path(&dest)?;
         let report = if moving {
             filecraft_ops::run_move(&paths, &dest_path, &opts, &mut NonInteractive)?
         } else {
-            let plan = filecraft_ops::plan_copy(&paths, &dest_path)?;
+            let plan = filecraft_ops::plan_copy_in(&*self.scope, &paths, &dest_path)?;
             filecraft_ops::run_copy(&plan, &opts, &mut NonInteractive)
         };
         if moving {
@@ -2054,6 +1994,7 @@ impl filecraft_vfs::ExtractCtl for CellCtl<'_, '_> {
 /// A ZIP change with collisions decided by `policy` (asking through `ui` for `ask`), then the
 /// local sources of a move removed when everything went in.
 fn zip_job(
+    scope: &dyn filecraft_platform::Scope,
     zip: &std::path::Path,
     edit: &filecraft_vfs::ZipEdit,
     policy: filecraft_ops::CollisionPolicy,
@@ -2099,11 +2040,11 @@ fn zip_job(
         }
         c
     };
-    let r = filecraft_vfs::zip_edit(zip, edit, max_entries, &mut CellCtl(&cell), &mut decide)?;
+    let r = filecraft_vfs::zip_edit_in(scope, zip, edit, max_entries, &mut CellCtl(&cell), &mut decide)?;
     let clean = !r.cancelled && r.failed.is_empty() && r.skipped == 0;
     let mut report = write_report(r);
     if clean && !delete_after.is_empty() {
-        let removed = filecraft_ops::delete_permanently(delete_after);
+        let removed = filecraft_ops::delete_permanently_in(scope, delete_after);
         report.failed.extend(removed.failed);
     }
     Ok(report)
@@ -2123,7 +2064,7 @@ fn move_out_of_zip(
 ) -> Result<filecraft_ops::Report, FcError> {
     let mut report = crate::extract::copy_out(vfs, sources, dest, opts, ui, None)?;
     if report.state == filecraft_model::OpState::Completed && report.failed.is_empty() && report.skipped == 0 {
-        let r = filecraft_vfs::zip_edit(zip, &filecraft_vfs::ZipEdit::Delete(paths), max_entries, &mut UiCtl { ui }, &mut |_| {
+        let r = filecraft_vfs::zip_edit_in(&*opts.scope, zip, &filecraft_vfs::ZipEdit::Delete(paths), max_entries, &mut UiCtl { ui }, &mut |_| {
             filecraft_vfs::Choice::Cancel
         })?;
         report.failed.extend(r.failed);
@@ -2171,22 +2112,38 @@ fn rename_spec(v: &Value) -> Result<filecraft_ops::rename::RenameSpec, FcError> 
     Ok(s)
 }
 
-/// An open `file.write_begin`.
+/// An open `file.write_begin`: the target directory's handle (kept until commit), the target
+/// name, the open staging file and what was examined at begin.
 struct StreamedWrite {
+    dir: filecraft_platform::DirHandle,
+    name: RawPath,
+    stage: RawPath,
+    file: std::fs::File,
     target: std::path::PathBuf,
-    staging: std::path::PathBuf,
-    overwrite: bool,
+    /// The file to be replaced (`overwrite`), as examined at begin.
+    examined: Option<filecraft_model::FileIdentity>,
     expected: Option<Value>,
     written: u64,
 }
 
+impl StreamedWrite {
+    /// Removes the staging file (while it is still the one this write created).
+    fn discard(self) {
+        use std::os::unix::fs::MetadataExt;
+        let ours = self.file.metadata().ok().map(|m| (m.dev(), m.ino()));
+        if let (Some(ours), Ok(Some(now))) = (ours, self.dir.stamp(&self.stage))
+            && (now.dev, now.ino) == ours
+        {
+            let _ = self.dir.unlink(&self.stage);
+        }
+    }
+}
+
 /// `expected` = `{"size": n, "modified_ns": t}` (either or both) must match the target now.
-fn check_expected(target: &std::path::Path, exp: &Value) -> Result<(), FcError> {
-    use std::os::unix::fs::MetadataExt;
-    let m = std::fs::symlink_metadata(target).map_err(|e| filecraft_platform::io_error(&e, "stat"))?;
-    let mtime = i128::from(m.mtime()) * 1_000_000_000 + i128::from(m.mtime_nsec());
-    let size_ok = exp["size"].as_u64().is_none_or(|s| s == m.len());
-    let time_ok = exp["modified_ns"].as_i64().is_none_or(|t| i128::from(t) == mtime);
+fn check_expected(now: Option<&filecraft_platform::FileStamp>, exp: &Value) -> Result<(), FcError> {
+    let Some(m) = now else { return Err(FcError::new(ErrorCode::NotFound, "the file is gone (expected does not match)")) };
+    let size_ok = exp["size"].as_u64().is_none_or(|s| s == m.size);
+    let time_ok = exp["modified_ns"].as_i64().is_none_or(|t| i128::from(t) == m.mtime_ns);
     if size_ok && time_ok {
         Ok(())
     } else {

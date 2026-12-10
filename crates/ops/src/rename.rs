@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 
 use filecraft_model::{ErrorCode, FcError, RawPath};
-use filecraft_platform::{TimeZone, raw_to_path};
+use filecraft_platform::{EntryNeed, HostScope, Need, Scope, TimeZone, path_to_raw, raw_to_path};
 
 use crate::journal::Journal;
 
@@ -314,65 +314,76 @@ pub struct Applied {
 
 static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-fn temp_name(dir: &Path) -> PathBuf {
-    dir.join(format!(".filecraft-ren-{}-{}", std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
+fn temp_name() -> RawPath {
+    RawPath::from_bytes(format!(".filecraft-ren-{}-{}", std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).into_bytes())
+}
+
+/// Renames `pairs` (old → new) inside `dir` in two phases (unrestricted session).
+pub fn apply(dir: &Path, pairs: &[(RawPath, RawPath)], journal_dir: Option<&Path>) -> Result<Applied, FcError> {
+    apply_in(&HostScope, dir, pairs, journal_dir)
 }
 
 /// Renames `pairs` (old → new) inside `dir` in two phases. Rows equal to their old name are
-/// skipped. Any failure rolls the whole batch back; the error says what happened.
-pub fn apply(dir: &Path, pairs: &[(RawPath, RawPath)], journal_dir: Option<&Path>) -> Result<Applied, FcError> {
+/// skipped. Every name is checked through `scope` when the batch runs, and every rename goes
+/// through the one directory handle opened then (review P1). Any failure rolls the whole batch
+/// back; the error says what happened.
+pub fn apply_in(scope: &dyn Scope, dir: &Path, pairs: &[(RawPath, RawPath)], journal_dir: Option<&Path>) -> Result<Applied, FcError> {
     let pairs: Vec<&(RawPath, RawPath)> = pairs.iter().filter(|(o, n)| o != n).collect();
-    let mut journal = journal_dir.map(|d| Journal::begin(d, "rename")).transpose()?;
+    let d = scope.dir(&path_to_raw(dir), Need::Write)?;
+    for (old, new) in &pairs {
+        scope.entry(&path_to_raw(&dir.join(raw_to_path(old))), EntryNeed::Change)?;
+        scope.entry(&path_to_raw(&dir.join(raw_to_path(new))), EntryNeed::New)?;
+    }
+    let mut journal = journal_dir.map(|j| Journal::begin(j, "rename")).transpose()?;
     // Stale check: every source still there, every target free unless it is itself a source.
     for (old, new) in &pairs {
-        let from = dir.join(raw_to_path(old));
-        std::fs::symlink_metadata(&from)
-            .map_err(|_| FcError::new(ErrorCode::StaleGeneration, format!("{} is gone; preview again", old.display_lossy())))?;
-        let to = dir.join(raw_to_path(new));
+        if !d.exists(old) {
+            return Err(FcError::new(ErrorCode::StaleGeneration, format!("{} is gone; preview again", old.display_lossy())));
+        }
         let is_source = pairs.iter().any(|(o, _)| o == new);
-        if !is_source && std::fs::symlink_metadata(&to).is_ok() {
+        if !is_source && d.exists(new) {
             return Err(FcError::new(ErrorCode::StaleGeneration, format!("{} appeared meanwhile; preview again", new.display_lossy())));
         }
     }
-    let mut temps: Vec<(PathBuf, PathBuf)> = Vec::new(); // (original, temp)
-    let rollback = |temps: &[(PathBuf, PathBuf)], finals: &[(PathBuf, PathBuf)]| {
+    let host = |n: &RawPath| -> PathBuf { dir.join(raw_to_path(n)) };
+    let mut temps: Vec<(RawPath, RawPath)> = Vec::new(); // (original, temp)
+    let rollback = |temps: &[(RawPath, RawPath)], finals: &[(RawPath, RawPath)]| {
         for (orig, fin) in finals.iter().rev() {
-            let _ = filecraft_platform::rename_noreplace(fin, orig);
+            let _ = d.rename(fin, &d, orig, false);
         }
         for (orig, tmp) in temps.iter().rev() {
-            let _ = filecraft_platform::rename_noreplace(tmp, orig);
+            let _ = d.rename(tmp, &d, orig, false);
         }
     };
     for (old, _) in &pairs {
-        let from = dir.join(raw_to_path(old));
-        let tmp = temp_name(dir);
+        let tmp = temp_name();
         if let Some(j) = journal.as_mut() {
-            j.aside(&from, &tmp)?;
+            j.aside(&host(old), &host(&tmp))?;
         }
         crate::journal::fault("rename_phase1");
-        if let Err(e) = filecraft_platform::rename_noreplace(&from, &tmp) {
+        if let Err(e) = d.rename(old, &d, &tmp, false) {
             rollback(&temps, &[]);
             return Err(e);
         }
-        temps.push((from, tmp));
+        temps.push(((*old).clone(), tmp));
     }
-    let mut finals: Vec<(PathBuf, PathBuf)> = Vec::new(); // (original, final)
-    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new(); // temps already moved to final
+    let mut finals: Vec<(RawPath, RawPath)> = Vec::new(); // (original, final)
+    let mut moved: Vec<RawPath> = Vec::new(); // originals whose temp already moved to final
     for (i, (_, new)) in pairs.iter().enumerate() {
         let (orig, tmp) = &temps[i];
-        let to = dir.join(raw_to_path(new));
         crate::journal::fault("rename_phase2");
-        if let Err(e) = filecraft_platform::rename_noreplace(tmp, &to) {
-            let left: Vec<(PathBuf, PathBuf)> = temps.iter().filter(|(o, _)| !moved.iter().any(|(m, _)| m == o)).cloned().collect();
+        if let Err(e) = d.rename(tmp, &d, new, false) {
+            let left: Vec<(RawPath, RawPath)> = temps.iter().filter(|(o, _)| !moved.contains(o)).cloned().collect();
             rollback(&left, &finals);
             return Err(e);
         }
-        moved.push((orig.clone(), tmp.clone()));
-        finals.push((orig.clone(), to));
+        moved.push(orig.clone());
+        finals.push((orig.clone(), new.clone()));
     }
+    let _ = d.sync();
     if let Some(j) = journal.as_mut() {
         for (orig, _) in &temps {
-            j.aside_done(orig)?;
+            j.aside_done(&host(orig))?;
         }
     }
     if let Some(j) = journal {

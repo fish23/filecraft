@@ -238,12 +238,13 @@ impl AccessArgs {
 // Policy (FC-AP-02/03)
 
 /// One granted subtree. `identity`: the granted directory, or for a pending grant its deepest
-/// existing ancestor (pinned for materialisation in AP.B).
+/// existing ancestor `anchor` (both pinned at start, FC-AP-03 point 5).
 #[derive(Clone, Debug)]
 struct Grant {
     path: VirtualPath,
     identity: FileIdentity,
     pending: bool,
+    anchor: VirtualPath,
 }
 
 #[derive(Clone, Debug)]
@@ -296,6 +297,9 @@ pub struct AccessPolicy {
     restrictive: bool,
     restrictive_given: bool,
     warnings: Vec<String>,
+    /// Pending grants pinned once they exist (materialised by FileCraft or found created):
+    /// a later replacement is refused (review B8). Runtime state, never a widening.
+    pins: std::sync::Mutex<std::collections::HashMap<VirtualPath, FileIdentity>>,
 }
 
 /// A grant value before filesystem access.
@@ -335,9 +339,13 @@ impl AccessPolicy {
         let write = args.write.as_deref().map(|v| Self::specs(v, WRITE, &comps, &root_host)).transpose()?;
         let restrictive = args.restrictive.unwrap_or(false);
 
-        // Open and pin the root; the user's own choice of root may go through symlinks.
+        // Open and pin the root; the user's own choice of root may go through symlinks. The handle
+        // is confined: no symlinks below it, only mounts that exist now (review step 2, D-32);
+        // without kernel support the session does not start (fail closed).
         let root = DirHandle::open(&RawPath::from_bytes(root_host.as_os_str().as_bytes().to_vec()))
             .map_err(|e| invalid(format!("--root {}: not an existing directory ({})", root_host.display(), e.code.as_str())))?;
+        let confinement = filecraft_platform::Confinement::snapshot().map_err(|e| invalid(format!("--root: {}", e.message)))?;
+        let root = root.confine(Arc::new(confinement)).map_err(|e| invalid(format!("--root: {}", e.message)))?;
         let root_identity = root.identity().map_err(|e| invalid(format!("--root: {}", e.message)))?;
 
         let mut warnings = Vec::new();
@@ -361,11 +369,13 @@ impl AccessPolicy {
             restrictive,
             restrictive_given: args.restrictive.is_some(),
             warnings,
+            pins: std::sync::Mutex::default(),
         }))
     }
 
     /// Classifies the values of one flag; specials do not mix with paths or each other.
     fn specs(values: &[OsString], flag: &str, root: &[Vec<u8>], root_host: &Path) -> Result<Vec<Spec>, FcError> {
+        // fs-audit: allow (start-up mapping of absolute grants, not enforcement)
         let canonical = std::fs::canonicalize(root_host).ok().and_then(|c| host_components(c.as_os_str().as_bytes()).ok());
         let mut out = Vec::new();
         for v in values {
@@ -434,11 +444,13 @@ impl AccessPolicy {
             let mut cur: Option<DirHandle> = None;
             let mut identity = root_identity;
             let mut pending = false;
+            let mut anchor = VirtualPath::root();
             for c in &path.0 {
                 let dir = cur.as_ref().unwrap_or(root);
                 match dir.open_dir_nofollow(&RawPath::from_bytes(c.clone())) {
                     Ok(h) => {
                         identity = h.identity()?;
+                        anchor.0.push(c.clone());
                         cur = Some(h);
                     }
                     Err(e) if e.code == ErrorCode::NotFound => {
@@ -463,9 +475,15 @@ impl AccessPolicy {
                 let then = if flag == WRITE { "it is created on the first write into it" } else { "nothing is readable there until it appears" };
                 warnings.push(format!("{flag} .{path} does not exist yet; {then}"));
             }
-            grants.push(Grant { path, identity, pending });
+            grants.push(Grant { path, identity, pending, anchor });
         }
         Ok(GrantSet::Paths(grants))
+    }
+
+    /// Whether this policy grants writing anywhere at all (else write commands are refused by
+    /// the context, before any payload is looked at).
+    pub fn writes_anything(&self) -> bool {
+        !matches!(self.write, GrantSet::None)
     }
 
     /// Whether `access` is granted at `p` (W implies R; subtrees inherit).
@@ -567,6 +585,7 @@ impl AccessPolicy {
     /// The real root and its canonical form as text (to scrub messages at the boundary).
     pub(crate) fn root_texts(&self) -> Vec<String> {
         let mut out = vec![self.root_host.to_string_lossy().into_owned()];
+        // fs-audit: allow (texts to scrub, not enforcement)
         if let Ok(c) = std::fs::canonicalize(&self.root_host) {
             let c = c.to_string_lossy().into_owned();
             if !out.contains(&c) {
@@ -591,16 +610,10 @@ impl AccessPolicy {
             let next = match dir.open_dir_nofollow(&name) {
                 Ok(h) => h,
                 Err(e) if e.code == ErrorCode::NotFound && materialize && self.pending_write_prefix(&prefix) => dir.create_dir_nofollow(&name)?,
-                Err(e) if e.code == ErrorCode::PolicyDenied => {
-                    return Err(FcError::new(ErrorCode::PolicyDenied, format!("{prefix}: symbolic links are not followed in a restricted session")));
-                }
+                Err(e) if e.code == ErrorCode::PolicyDenied => return Err(FcError::new(ErrorCode::PolicyDenied, format!("{prefix}: {}", e.message))),
                 Err(e) => return Err(FcError::new(e.code, format!("{prefix}: {}", e.code.as_str().replace('_', " ")))),
             };
-            if let Some(want) = self.anchored_identity(&prefix)
-                && next.identity()? != want
-            {
-                return Err(FcError::new(ErrorCode::PolicyDenied, format!("{prefix} was replaced since the session started; restart FileCraft")));
-            }
+            self.check_pinned(&prefix, &next)?;
             cur = Some(next);
         }
         match cur {
@@ -619,12 +632,59 @@ impl AccessPolicy {
         matches!(&self.write, GrantSet::Paths(g) if g.iter().any(|g| g.pending && g.path.starts_with(prefix)))
     }
 
-    /// The pinned identity of an anchored grant at exactly `p`.
-    fn anchored_identity(&self, p: &VirtualPath) -> Option<FileIdentity> {
-        [&self.read, &self.write].into_iter().find_map(|s| match s {
-            GrantSet::Paths(g) => g.iter().find(|g| !g.pending && &g.path == p).map(|g| g.identity),
-            _ => None,
-        })
+    /// Identity pinning along every walk (FC-AP-03 point 5, review B8): a grant anchored at start,
+    /// the existing ancestor a pending grant was anchored to, and a pending grant once it exists
+    /// (pinned the first time it is reached). A replacement is refused.
+    fn check_pinned(&self, prefix: &VirtualPath, opened: &DirHandle) -> Result<(), FcError> {
+        let replaced = || FcError::new(ErrorCode::PolicyDenied, format!("{prefix} was replaced since the session started; restart FileCraft"));
+        let id = opened.identity()?;
+        for set in [&self.read, &self.write] {
+            let GrantSet::Paths(grants) = set else { continue };
+            for g in grants {
+                if !g.pending && &g.path == prefix && g.identity != id {
+                    return Err(replaced());
+                }
+                if g.pending && !g.anchor.is_root() && &g.anchor == prefix && g.identity != id {
+                    return Err(replaced());
+                }
+                if g.pending && &g.path == prefix {
+                    let mut pins = self.pins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    match pins.get(prefix) {
+                        Some(pinned) if *pinned != id => return Err(replaced()),
+                        Some(_) => {}
+                        None => {
+                            pins.insert(prefix.clone(), id);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Like [`AccessPolicy::open_dir`], creating missing directories where writing is allowed
+    /// (the trash inside the writable area).
+    fn open_dir_creating(&self, v: &VirtualPath) -> Result<DirHandle, FcError> {
+        let mut cur: Option<DirHandle> = None;
+        for depth in 0..v.0.len() {
+            let name = RawPath::from_bytes(v.0[depth].clone());
+            let prefix = VirtualPath(v.0[..=depth].to_vec());
+            let dir = cur.as_ref().map_or(self.root.as_ref(), |h| h);
+            let next = match dir.open_dir_nofollow(&name) {
+                Ok(h) => h,
+                Err(e) if e.code == ErrorCode::NotFound && (self.pending_write_prefix(&prefix) || self.allows(Access::Write, &prefix)) => {
+                    dir.create_dir_nofollow(&name)?
+                }
+                Err(e) if e.code == ErrorCode::PolicyDenied => return Err(FcError::new(ErrorCode::PolicyDenied, format!("{prefix}: {}", e.message))),
+                Err(e) => return Err(FcError::new(e.code, format!("{prefix}: {}", e.code.as_str().replace('_', " ")))),
+            };
+            self.check_pinned(&prefix, &next)?;
+            cur = Some(next);
+        }
+        match cur {
+            Some(h) => Ok(h),
+            None => self.root.try_clone(),
+        }
     }
 
     /// Structured snapshot for the indicator and inspect. `redact`: automation form, without the
@@ -683,7 +743,7 @@ impl filecraft_vfs::ReadScope for Scope {
             _ => return Err(FcError::new(ErrorCode::InvalidParams, "not a file")),
         };
         p.open_dir(&parent, false)?.open_file(&name).map_err(|e| match e.code {
-            ErrorCode::PolicyDenied => FcError::new(ErrorCode::PolicyDenied, format!("{v}: symbolic links are not followed in a restricted session")),
+            ErrorCode::PolicyDenied => FcError::new(ErrorCode::PolicyDenied, format!("{v}: {}", e.message)),
             code => FcError::new(code, format!("{v}: {}", code.as_str().replace('_', " "))),
         })
     }
@@ -710,5 +770,83 @@ impl filecraft_vfs::ReadScope for Scope {
             });
         }
         Err(not_readable(&v))
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Operations of a restricted session (review P1, D-32)
+
+impl Scope {
+    fn virtual_path(&self, path: &RawPath) -> Result<VirtualPath, FcError> {
+        self.0.virtual_of(path).ok_or_else(outside)
+    }
+
+    fn need(&self, access: Access, v: &VirtualPath) -> Result<(), FcError> {
+        if self.0.allows(access, v) {
+            return Ok(());
+        }
+        let what = if access == Access::Write { "not writable" } else { "not readable" };
+        Err(FcError::new(ErrorCode::PolicyDenied, format!("{v} is {what} in this session")))
+    }
+}
+
+/// What an operation of a restricted session may do, decided **when it runs** (queue workers
+/// included), and the handles it works through: opened beneath the pinned root, confined (no
+/// symlinks, no later mounts), with every pin checked on the way (ADDON §4, §4.1).
+impl filecraft_platform::Scope for Scope {
+    fn dir(&self, path: &RawPath, need: filecraft_platform::Need) -> Result<DirHandle, FcError> {
+        let v = self.virtual_path(path)?;
+        match need {
+            filecraft_platform::Need::Read => {
+                self.need(Access::Read, &v)?;
+                self.0.open_dir(&v, false)
+            }
+            filecraft_platform::Need::Write => {
+                self.need(Access::Write, &v)?;
+                self.0.open_dir(&v, true)
+            }
+            filecraft_platform::Need::Create => {
+                self.need(Access::Write, &v)?;
+                self.0.open_dir_creating(&v)
+            }
+        }
+    }
+
+    fn entry(&self, path: &RawPath, need: filecraft_platform::EntryNeed) -> Result<(DirHandle, RawPath), FcError> {
+        let v = self.virtual_path(path)?;
+        let (Some(parent), Some(name)) = (v.parent(), v.components().last()) else {
+            return Err(FcError::new(ErrorCode::PolicyDenied, "the root of this session cannot be moved or removed"));
+        };
+        let name = RawPath::from_bytes(name.clone());
+        let symlink = |dir: &DirHandle| matches!(dir.entry(&name), Ok(e) if e.kind == filecraft_model::EntryKind::Symlink);
+        match need {
+            filecraft_platform::EntryNeed::Read => {
+                self.need(Access::Read, &v)?;
+                Ok((self.0.open_dir(&parent, false)?, name))
+            }
+            filecraft_platform::EntryNeed::Change => {
+                self.need(Access::Write, &v)?;
+                if self.0.is_grant(&v) {
+                    return Err(FcError::new(ErrorCode::PolicyDenied, format!("{v} is a root of this session and cannot be moved or removed")));
+                }
+                let dir = self.0.open_dir(&parent, false)?;
+                if symlink(&dir) {
+                    return Err(FcError::new(ErrorCode::PolicyDenied, format!("{v}: symbolic links are not changed in a restricted session")));
+                }
+                Ok((dir, name))
+            }
+            filecraft_platform::EntryNeed::New => {
+                self.need(Access::Write, &v)?;
+                let dir = self.0.open_dir(&parent, true)?;
+                if symlink(&dir) {
+                    return Err(FcError::new(ErrorCode::PolicyDenied, format!("{v}: symbolic links are not changed in a restricted session")));
+                }
+                Ok((dir, name))
+            }
+        }
+    }
+
+    fn restricted(&self) -> bool {
+        true
     }
 }

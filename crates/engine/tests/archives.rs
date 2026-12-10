@@ -162,16 +162,17 @@ fn archives_are_read_only_with_a_clear_code() {
 
 #[test]
 fn automation_reads_archives_inside_its_roots_like_a_user() {
+    // Review P4: automation is an access policy (virtual paths, one validator).
     let t = TempDir::new("earchauto");
-    t.file("root/s.zip", &zip(&[("x.txt", b"x")]));
-    t.file("other/o.zip", &zip(&[("y.txt", b"y")]));
-    let ctx = Context::automation(vec![t.path().join("root")], vec![]).unwrap().with_spool_dir(t.dir("spool"));
+    t.file("root/in/s.zip", &zip(&[("x.txt", b"x")]));
+    t.file("root/other/o.zip", &zip(&[("y.txt", b"y")]));
+    let ctx = automation(&t.path().join("root"), &["--read-root", "in"]).with_spool_dir(t.dir("spool"));
     let mut e = Engine::new(ctx);
-    let inside = json!({"kind": "archive", "container": loc(&t.path().join("root/s.zip")), "entry": "/"});
+    let inside = json!({"kind": "archive", "container": {"kind": "local", "path": "/in/s.zip"}, "entry": "/"});
     ok(&mut e, "nav.goto", json!({"location": inside}));
     assert_eq!(names(&mut e, "left"), ["x.txt"]);
-    let outside = json!({"kind": "archive", "container": loc(&t.path().join("other/o.zip")), "entry": "/"});
-    assert_eq!(code(&run(&mut e, "nav.goto", json!({"location": outside}))), "outside_root");
+    let outside = json!({"kind": "archive", "container": {"kind": "local", "path": "/other/o.zip"}, "entry": "/"});
+    assert_eq!(code(&run(&mut e, "nav.goto", json!({"location": outside}))), "policy_denied");
 }
 
 #[test]
@@ -305,4 +306,13 @@ fn filecraft_vfs_read(e: &Engine, zip: &std::path::Path, entry: &str) -> Vec<u8>
         entry: filecraft_model::RawPath::from_bytes(entry.as_bytes().to_vec()),
     };
     e.read_task(loc, 1 << 20)().unwrap().0
+}
+
+/// An automation session (CLI/MCP) confined by an access policy: the one validator (review P4).
+fn automation(root: &std::path::Path, extra: &[&str]) -> Context {
+    let mut a: Vec<std::ffi::OsString> = vec!["--root".into(), root.into()];
+    a.extend(extra.iter().map(Into::into));
+    let (args, _) = filecraft_engine::access::AccessArgs::extract(a).unwrap();
+    let policy = filecraft_engine::access::AccessPolicy::resolve(&args, root, filecraft_engine::access::LaunchKind::Automation).unwrap().unwrap();
+    Context::automation(std::sync::Arc::new(policy)).unwrap()
 }

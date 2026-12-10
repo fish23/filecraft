@@ -96,12 +96,21 @@ fn explicit_sources_and_destination() {
 }
 
 #[test]
-fn automation_writes_fail_closed_until_write_roots_are_enforced() {
+fn automation_writes_exactly_where_granted_and_never_directly() {
+    // Review step 2: kernel-checked, handle-relative writes replace the blanket refusal.
     let t = TempDir::new("eauto");
-    let mut e = Engine::new(Context::automation(vec![t.path().to_path_buf()], vec![t.path().to_path_buf()]).unwrap());
-    let r = run(&mut e, "file.mkdir", json!({"parent": loc(t.path()), "name": "x"}));
-    assert_eq!(code(&r), "policy_denied");
+    t.file("src/a.txt", b"A");
+    t.dir("out");
+    let mut e = Engine::new(automation(t.path(), &["--read-root", "*", "--write-root", "out"]));
+    let vloc = |p: &str| json!({"kind": "local", "path": p});
+    assert_eq!(code(&run(&mut e, "file.mkdir", json!({"parent": vloc("/"), "name": "x"}))), "policy_denied");
     assert!(!t.path().join("x").exists());
+    assert_eq!(code(&run(&mut e, "file.mkdir", json!({"parent": vloc("/out"), "name": "x"}))), "<ok>");
+    assert!(t.path().join("out/x").is_dir());
+    let direct = run(&mut e, "file.copy", json!({"sources": [vloc("/src/a.txt")], "dest": vloc("/out"), "direct": true}));
+    assert_eq!(code(&direct), "policy_denied", "direct writes are for a human user only");
+    assert_eq!(code(&run(&mut e, "file.copy", json!({"sources": [vloc("/src/a.txt")], "dest": vloc("/out")}))), "<ok>");
+    assert_eq!(std::fs::read(t.path().join("out/a.txt")).unwrap(), b"A");
 }
 
 #[test]
@@ -182,4 +191,13 @@ fn operation_recover_cleans_up_after_a_crash() {
     assert_eq!(r["reports"].as_array().unwrap().len(), 1);
     assert!(!dst.join(".x.1-0.craft_tmp").exists());
     assert!(std::fs::read_dir(&journal).unwrap().next().is_none());
+}
+
+/// An automation session (CLI/MCP) confined by an access policy: the one validator (review P4).
+fn automation(root: &std::path::Path, extra: &[&str]) -> Context {
+    let mut a: Vec<std::ffi::OsString> = vec!["--root".into(), root.into()];
+    a.extend(extra.iter().map(Into::into));
+    let (args, _) = filecraft_engine::access::AccessArgs::extract(a).unwrap();
+    let policy = filecraft_engine::access::AccessPolicy::resolve(&args, root, filecraft_engine::access::LaunchKind::Automation).unwrap().unwrap();
+    Context::automation(std::sync::Arc::new(policy)).unwrap()
 }

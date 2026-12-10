@@ -381,8 +381,11 @@ fn restrictive_false_keeps_pending_grants() {
 }
 
 #[test]
-#[ignore = "needs a non-root user: root bypasses directory permissions"]
 fn unreadable_ancestor_is_not_missing() {
+    // Root bypasses directory permissions: run as `nobody` (review P6).
+    if !filecraft_testkit::unprivileged("unreadable_ancestor_is_not_missing") {
+        return;
+    }
     let t = tree();
     let locked = t.dir("locked");
     use std::os::unix::fs::PermissionsExt;

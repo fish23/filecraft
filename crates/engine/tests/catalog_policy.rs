@@ -190,7 +190,8 @@ fn ui_only_commands_are_unsupported_headless() {
 
 #[test]
 fn write_and_launch_scopes_are_denied_by_context_not_by_payload() {
-    let mut e = Engine::new(Context::read_only_automation());
+    let t = filecraft_testkit::TempDir::new("catauto");
+    let mut e = Engine::new(automation(t.path(), &[])); // `--root` alone: deny-all for automation
     assert_eq!(code(&run(&mut e, "file.mkdir", json!({"allow_write": true}))), "policy_denied");
     assert_eq!(code(&run(&mut e, "file.execute", json!({}))), "policy_denied");
     let mut e = Engine::new(Context::headless_cli());
@@ -199,8 +200,18 @@ fn write_and_launch_scopes_are_denied_by_context_not_by_payload() {
 
 #[test]
 fn sandbox_owner_commands_are_denied_to_automation() {
-    let mut e = Engine::new(Context::read_only_automation());
+    let t = filecraft_testkit::TempDir::new("catauto2");
+    let mut e = Engine::new(automation(t.path(), &[]));
     for id in ["sandbox.commit", "sandbox.discard", "sandbox.create", "sandbox.validate"] {
         assert_eq!(code(&run(&mut e, id, json!({}))), "policy_denied", "{id}");
     }
+}
+
+/// An automation session (CLI/MCP) confined by an access policy: the one validator (review P4).
+fn automation(root: &std::path::Path, extra: &[&str]) -> Context {
+    let mut a: Vec<std::ffi::OsString> = vec!["--root".into(), root.into()];
+    a.extend(extra.iter().map(Into::into));
+    let (args, _) = filecraft_engine::access::AccessArgs::extract(a).unwrap();
+    let policy = filecraft_engine::access::AccessPolicy::resolve(&args, root, filecraft_engine::access::LaunchKind::Automation).unwrap().unwrap();
+    Context::automation(std::sync::Arc::new(policy)).unwrap()
 }

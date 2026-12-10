@@ -1,20 +1,28 @@
-//! Filesystem operations (SPEC §6): planning and running F5 copy and F7 mkdir.
+//! Filesystem operations (SPEC §6): F5 copy, F6 move/rename, F7 mkdir, F8 trash, Shift+F8 delete.
+//!
+//! **Handles only (review P1, D-32).** An operation resolves the directories it was given (the
+//! sources' parents, the destination) through its [`Scope`] when it *runs* (in a queue worker
+//! too), never earlier; below them it works only with directory handles and single entry
+//! names (`openat`/`mkdirat`/`renameat2`/`linkat`/`unlinkat`), never following a symlink. A
+//! directory swapped for a symlink after the checks cannot redirect it. Paths are kept only to
+//! report and to journal.
 //!
 //! Every file is streamed into a staging file beside the target, flushed, checked against the
 //! source's stamp and only then published: without overwrite by a no-clobber link, with
-//! overwrite by an atomic rename (fc-atomic), so the original target stays until that commit
-//! point (FC-FS-03). Decisions go through [`OpUi`] as frontend-neutral requests (FC-ARC-10).
-//! Journal and crash recovery (FC-FS-07) build on this in the next slice.
+//! overwrite by an atomic rename while the target is still the file examined, so the original
+//! target stays until that commit point (FC-FS-03). Decisions go through [`OpUi`] as
+//! frontend-neutral requests (FC-ARC-10). Crash journal and recovery: FC-FS-07.
 
+use std::ffi::OsString;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
-
-use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use filecraft_model::{DecisionOption, DecisionRequest, DecisionResponse, ErrorCode, FcError, FileIdentity, Location, OpState, ProgressEvent};
-use filecraft_platform::{FileStamp, io_error, lstat_stamp, open_file_nofollow, path_to_raw, raw_to_path, rename_noreplace, rename_replace};
+use filecraft_model::{
+    DecisionOption, DecisionRequest, DecisionResponse, EntryKind, ErrorCode, FcError, Field, FileIdentity, Location, OpState, ProgressEvent, RawPath,
+};
+use filecraft_platform::{DirChain, DirHandle, EntryNeed, FileStamp, HostScope, Need, Scope, io_error, path_to_raw, raw_to_path};
 
 mod journal;
 pub mod rename;
@@ -61,6 +69,7 @@ impl CollisionPolicy {
     }
 }
 
+#[derive(Clone)]
 pub struct CopyOptions {
     pub policy: CollisionPolicy,
     /// Modification times closer than this count as equal (FAT and network filesystems).
@@ -69,13 +78,28 @@ pub struct CopyOptions {
     pub journal_dir: Option<PathBuf>,
     /// FC-FS-09 direct write (no staging, no guarantees): only by explicit human choice.
     pub direct: bool,
-    /// Restricted session (ADDON Access Policy): symbolic links are never created.
+    /// Symbolic links are never created (a restricted scope implies it).
     pub no_symlinks: bool,
+    /// How the operation reaches the filesystem when it runs (review P1).
+    pub scope: Arc<dyn Scope>,
 }
 
 impl Default for CopyOptions {
     fn default() -> Self {
-        CopyOptions { policy: CollisionPolicy::Ask, mtime_tolerance_ns: 2_000_000_000, journal_dir: None, direct: false, no_symlinks: false }
+        CopyOptions {
+            policy: CollisionPolicy::Ask,
+            mtime_tolerance_ns: 2_000_000_000,
+            journal_dir: None,
+            direct: false,
+            no_symlinks: false,
+            scope: Arc::new(HostScope),
+        }
+    }
+}
+
+impl CopyOptions {
+    fn no_links(&self) -> bool {
+        self.no_symlinks || self.scope.restricted()
     }
 }
 
@@ -100,18 +124,43 @@ enum ItemKind {
     Special,
 }
 
-#[derive(Clone, Debug)]
-struct Item {
-    src: PathBuf,
-    rel: PathBuf,
-    kind: ItemKind,
-    size: u64,
+fn item_kind(k: EntryKind) -> ItemKind {
+    match k {
+        EntryKind::Dir => ItemKind::Dir,
+        EntryKind::File => ItemKind::File,
+        EntryKind::Symlink => ItemKind::Symlink,
+        EntryKind::Other => ItemKind::Special,
+    }
 }
 
-/// An immutable copy plan (FC-MOD-04): what will be copied where.
+/// A top-level source: where it is (host path, for reports and the journal) and under which
+/// name it arrives.
+#[derive(Clone, Debug)]
+struct Top {
+    src: PathBuf,
+    dest_name: RawPath,
+}
+
+/// One entry of the plan: below top source `top`, at the components `sub`.
+#[derive(Clone, Debug)]
+struct Item {
+    top: usize,
+    sub: Vec<RawPath>,
+    kind: ItemKind,
+    size: u64,
+    mode: u32,
+    mtime_ns: Option<i128>,
+}
+
+/// An immutable copy plan (FC-MOD-04): what will be copied where. It holds names, not open
+/// directories: the operation opens everything again, through its scope, when it runs.
 #[derive(Debug)]
 pub struct Plan {
     dest_dir: PathBuf,
+    tops: Vec<Top>,
+    /// How the sources are reached when the plan runs (copy: read; a move across filesystems:
+    /// change).
+    need: EntryNeed,
     items: Vec<Item>,
     total_bytes: u64,
 }
@@ -128,6 +177,26 @@ impl Plan {
     pub fn total_bytes(&self) -> u64 {
         self.total_bytes
     }
+
+    fn src_path(&self, item: &Item) -> PathBuf {
+        let mut p = self.tops[item.top].src.clone();
+        for c in &item.sub {
+            p.push(raw_to_path(c));
+        }
+        p
+    }
+
+    /// Components below the top source's parent: the source's own name, then `sub`.
+    fn src_comps(&self, item: &Item) -> Vec<RawPath> {
+        let top = &self.tops[item.top].src;
+        let name = top.file_name().map(|n| RawPath::from_bytes(n.as_bytes().to_vec())).unwrap_or_else(|| RawPath::from_bytes(Vec::new()));
+        std::iter::once(name).chain(item.sub.iter().cloned()).collect()
+    }
+
+    /// Components below the destination: the arriving name, then `sub`.
+    fn dest_comps(&self, item: &Item) -> Vec<RawPath> {
+        std::iter::once(self.tops[item.top].dest_name.clone()).chain(item.sub.iter().cloned()).collect()
+    }
 }
 
 #[derive(Debug)]
@@ -142,71 +211,99 @@ fn invalid(msg: impl Into<String>) -> FcError {
     FcError::new(ErrorCode::InvalidParams, msg)
 }
 
-fn kind_of(m: &std::fs::Metadata) -> ItemKind {
-    let ft = m.file_type();
-    if ft.is_symlink() {
-        ItemKind::Symlink
-    } else if ft.is_dir() {
-        ItemKind::Dir
-    } else if ft.is_file() {
-        ItemKind::File
-    } else {
-        ItemKind::Special
+fn name_of(path: &Path) -> Result<RawPath, FcError> {
+    path.file_name().map(|n| RawPath::from_bytes(n.as_bytes().to_vec())).ok_or_else(|| invalid("source has no name"))
+}
+
+fn host_join(base: &Path, comps: &[RawPath]) -> PathBuf {
+    let mut p = base.to_path_buf();
+    for c in comps {
+        p.push(raw_to_path(c));
+    }
+    p
+}
+
+fn known<T: Copy>(f: &Field<T>) -> Option<T> {
+    match f {
+        Field::Known(v) => Some(*v),
+        _ => None,
     }
 }
 
-/// Plans copying `sources` into `dest_dir`. Symlinks are never followed; copying a directory
-/// into itself, or a file onto itself, is refused here, before anything changes.
+/// Plans copying `sources` into `dest_dir` (unrestricted session).
 pub fn plan_copy(sources: &[PathBuf], dest_dir: &Path) -> Result<Plan, FcError> {
-    let dest_real = std::fs::canonicalize(dest_dir).map_err(|e| io_error(&e, "destination"))?;
-    if !dest_real.is_dir() {
-        return Err(FcError::new(ErrorCode::NotADirectory, "destination is not a directory"));
-    }
+    plan_copy_in(&HostScope, sources, dest_dir)
+}
+
+/// Plans copying `sources` into `dest_dir` through `scope`. Symlinks are never followed;
+/// copying a directory into itself, or into the directory it is in, is refused here, before
+/// anything changes (by directory identity, not by path text).
+pub fn plan_copy_in(scope: &dyn Scope, sources: &[PathBuf], dest_dir: &Path) -> Result<Plan, FcError> {
+    let tops = sources.iter().map(|s| Ok(Top { src: s.clone(), dest_name: name_of(s)? })).collect::<Result<Vec<_>, FcError>>()?;
+    plan_tops(scope, tops, dest_dir, EntryNeed::Read)
+}
+
+fn plan_tops(scope: &dyn Scope, tops: Vec<Top>, dest_dir: &Path, need: EntryNeed) -> Result<Plan, FcError> {
+    let dest = scope.dir(&path_to_raw(dest_dir), Need::Write)?;
+    let dest_id = dest.identity()?;
     let mut items = Vec::new();
     let mut total_bytes = 0u64;
-    for src in sources {
-        let name = src.file_name().ok_or_else(|| invalid("source has no name"))?;
-        let parent = src.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let parent_real = std::fs::canonicalize(parent).map_err(|e| io_error(&e, "source"))?;
-        let meta = std::fs::symlink_metadata(src).map_err(|e| io_error(&e, "source"))?;
-        if parent_real == dest_real {
+    for (i, top) in tops.iter().enumerate() {
+        let (parent, name) = scope.entry(&path_to_raw(&top.src), need)?;
+        if parent.identity()? == dest_id {
             return Err(invalid("source and destination are the same directory"));
         }
-        if meta.is_dir() && dest_real.starts_with(parent_real.join(name)) {
-            return Err(invalid("cannot copy a directory into itself"));
-        }
-        walk(src, PathBuf::from(name), meta, &mut items, &mut total_bytes)?;
+        let e = parent.entry(&name)?;
+        walk(Arc::new(parent), name, i, Vec::new(), &e, dest_id, &mut items, &mut total_bytes)?;
     }
-    Ok(Plan { dest_dir: dest_real, items, total_bytes })
+    Ok(Plan { dest_dir: dest_dir.to_path_buf(), tops, need, items, total_bytes })
 }
 
-/// Adds `src` (as `rel` under the destination) and, for a directory, its tree in pre-order.
-fn walk(src: &Path, rel: PathBuf, meta: std::fs::Metadata, items: &mut Vec<Item>, total_bytes: &mut u64) -> Result<(), FcError> {
-    {
-        let mut stack = vec![(src.to_path_buf(), rel, meta)];
-        while let Some((path, rel, meta)) = stack.pop() {
-            let kind = kind_of(&meta);
-            let size = if kind == ItemKind::File { meta.len() } else { 0 };
-            *total_bytes = total_bytes.saturating_add(size);
-            items.push(Item { src: path.clone(), rel: rel.clone(), kind, size });
-            if kind == ItemKind::Dir {
-                let mut children: Vec<_> =
-                    std::fs::read_dir(&path).map_err(|e| io_error(&e, "read directory"))?.filter_map(Result::ok).map(|e| e.file_name()).collect();
-                children.sort();
-                for child in children.into_iter().rev() {
-                    let p = path.join(&child);
-                    let m = std::fs::symlink_metadata(&p).map_err(|e| io_error(&e, "source"))?;
-                    stack.push((p, rel.join(&child), m));
-                }
+/// Adds an entry and, for a directory, its tree in pre-order (children sorted), through handles.
+#[allow(clippy::too_many_arguments)]
+fn walk(
+    parent: Arc<DirHandle>,
+    name: RawPath,
+    top: usize,
+    sub: Vec<RawPath>,
+    entry: &filecraft_model::Entry,
+    dest_id: FileIdentity,
+    items: &mut Vec<Item>,
+    total_bytes: &mut u64,
+) -> Result<(), FcError> {
+    let mut stack = vec![(parent, name, sub, entry.clone())];
+    while let Some((parent, name, sub, e)) = stack.pop() {
+        let kind = item_kind(e.kind);
+        let size = if kind == ItemKind::File { known(&e.size).unwrap_or(0) } else { 0 };
+        *total_bytes = total_bytes.saturating_add(size);
+        items.push(Item { top, sub: sub.clone(), kind, size, mode: known(&e.mode).unwrap_or(0o755), mtime_ns: known(&e.modified_ns) });
+        if kind == ItemKind::Dir {
+            let dir = parent.open_dir_nofollow(&name)?;
+            if dir.identity()? == dest_id {
+                return Err(invalid("cannot copy a directory into itself"));
+            }
+            let dir = Arc::new(dir);
+            let mut children = dir.list()?;
+            children.sort_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
+            for c in children.into_iter().rev() {
+                let mut s = sub.clone();
+                s.push(c.name.clone());
+                stack.push((dir.clone(), c.name.clone(), s, c));
             }
         }
     }
     Ok(())
 }
 
-/// `F7`: creates one directory; never replaces anything.
+/// `F7`: creates one directory (unrestricted session); never replaces anything.
 pub fn mkdir(path: &Path) -> Result<(), FcError> {
-    std::fs::create_dir(path).map_err(|e| io_error(&e, "create directory"))
+    mkdir_in(&HostScope, path)
+}
+
+/// `F7` through `scope`: the new name is created beneath its parent's handle.
+pub fn mkdir_in(scope: &dyn Scope, path: &Path) -> Result<(), FcError> {
+    let (dir, name) = scope.entry(&path_to_raw(path), EntryNeed::New)?;
+    dir.create_dir(&name, 0o777)
 }
 
 /// Splits a name into stem and extension at the first `.` that is not the leading one, on raw
@@ -218,26 +315,27 @@ fn split_stem(name: &[u8]) -> (&[u8], &[u8]) {
     }
 }
 
-/// `stem` + `middle` + `ext` as a file name (bytes, never re-encoded).
-fn with_middle(stem: &[u8], middle: &str, ext: &[u8]) -> OsString {
-    OsString::from_vec([stem, middle.as_bytes(), ext].concat())
+/// `stem` + `middle` + `ext` as a name (bytes, never re-encoded).
+fn with_middle(stem: &[u8], middle: &str, ext: &[u8]) -> RawPath {
+    RawPath::from_bytes([stem, middle.as_bytes(), ext].concat())
 }
 
 /// `name (2).ext`, `name (3).ext`, … (or `name (old).ext`, `name (old 2).ext`, …): the first
-/// name that does not exist. Byte-exact for any name.
-fn free_name(path: &Path, old: bool) -> PathBuf {
-    let name = path.file_name().map(OsStr::as_bytes).unwrap_or_default();
-    let (stem, ext) = split_stem(name);
-    let dir = path.parent().unwrap_or(Path::new("."));
-    (1u64..)
+/// name that does not exist in `dir`. Byte-exact for any name.
+fn free_name(dir: &DirHandle, name: &RawPath, old: bool) -> RawPath {
+    let (stem, ext) = split_stem(name.as_bytes());
+    (1u64..10_000)
         .map(|n| match (old, n) {
             (true, 1) => with_middle(stem, " (old)", ext),
             (true, n) => with_middle(stem, &format!(" (old {n})"), ext),
             (false, n) => with_middle(stem, &format!(" ({})", n + 1), ext),
         })
-        .map(|candidate| dir.join(candidate))
-        .find(|p| std::fs::symlink_metadata(p).is_err())
-        .unwrap_or_else(|| path.to_path_buf())
+        .find(|candidate| !dir.exists(candidate))
+        .unwrap_or_else(|| name.clone())
+}
+
+fn host_with_name(path: &Path, name: &RawPath) -> PathBuf {
+    path.with_file_name(OsString::from_vec(name.as_bytes().to_vec()))
 }
 
 /// How one collision is resolved.
@@ -321,9 +419,16 @@ struct Runner<'a> {
 }
 
 enum ItemOutcome {
-    Done,
+    /// Done; the name it arrived under (differs from the planned one after "rename copy").
+    Done(RawPath),
     Skipped,
     Cancelled,
+}
+
+/// Where one entry is: its directory (a handle) and its name.
+struct At<'a> {
+    dir: &'a DirHandle,
+    name: &'a RawPath,
 }
 
 impl Runner<'_> {
@@ -435,145 +540,160 @@ impl Runner<'_> {
         }
     }
 
-    /// Copies one file. `overwrite`: the identity of the existing target examined at the collision
-    /// check, which is to be replaced (`None`: the target must not exist).
-    fn copy_file(&mut self, src: &Path, dst: &Path, overwrite: Option<FileIdentity>) -> Result<ItemOutcome, FcError> {
-        self.note_staging(dst)?;
-        let (mut file, stamp) = open_file_nofollow(src)?;
-        let meta = file.metadata().map_err(|e| io_error(&e, "source"))?;
+    /// Copies one regular file `src` to `dst`. `overwrite`: the identity of the existing target
+    /// examined at the collision check, which is to be replaced (`None`: it must not exist).
+    fn copy_file(&mut self, src: At<'_>, dst: At<'_>, overwrite: Option<FileIdentity>, dst_host: &Path) -> Result<ItemOutcome, FcError> {
+        self.note_staging(dst_host)?;
+        let (mut file, stamp) = src.dir.open_file_stamped(src.name)?;
+        let mode = stamp.mode & 0o7777;
+        let mtime = std::time::UNIX_EPOCH + std::time::Duration::from_nanos(u64::try_from(stamp.mtime_ns).unwrap_or(0));
         let mut cancelled = false;
         let direct = self.opts.direct;
-        let mut write = |out: &mut std::fs::File| -> std::io::Result<()> {
+        let mut write = |out: &mut std::fs::File| -> Result<(), FcError> {
             let mut buf = vec![0u8; CHUNK.min(usize::try_from(stamp.size).unwrap_or(CHUNK).max(1))];
             loop {
-                let n = file.read(&mut buf)?;
+                let n = file.read(&mut buf).map_err(|e| io_error(&e, "read source"))?;
                 if n == 0 {
                     break;
                 }
                 if self.checkpoint() {
                     cancelled = true;
-                    return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled"));
+                    return Err(FcError::new(ErrorCode::InvalidTransition, "cancelled"));
                 }
-                out.write_all(&buf[..n])?;
+                out.write_all(&buf[..n]).map_err(|e| io_error(&e, "write"))?;
                 self.done_bytes += n as u64;
                 self.progress();
             }
             fault("copy.staged");
-            out.set_permissions(meta.permissions())?;
-            out.set_modified(meta.modified()?)?;
+            out.set_permissions(<std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(mode)).map_err(|e| io_error(&e, "chmod"))?;
+            out.set_modified(mtime).map_err(|e| io_error(&e, "set time"))?;
             Ok(())
         };
         // Right before publishing: the source must still be what we read (FC-FS-03).
-        let changed = std::cell::Cell::new(false);
-        let check = |_: &Path| -> std::io::Result<()> {
-            match lstat_stamp(src) {
-                Ok(now) if now == stamp => Ok(()),
+        let mut changed = false;
+        let mut check = || -> Result<(), FcError> {
+            match src.dir.stamp(src.name) {
+                Ok(Some(now)) if now == stamp => Ok(()),
                 _ => {
-                    changed.set(true);
-                    Err(std::io::Error::other("source changed during copy"))
+                    changed = true;
+                    Err(FcError::new(ErrorCode::StaleGeneration, "source changed during copy; not published"))
                 }
             }
         };
         let result = if direct {
-            // FC-FS-09: straight into the target, no staging and no guarantees.
-            // Even here: never through a symlink, never a file swapped in after the check, and never
-            // removing a file this copy did not create (review B2).
+            // FC-FS-09: straight into the target, no staging and no guarantees. Even here: never
+            // through a symlink, never a file swapped in after the check, and never removing a
+            // file this copy did not create (review B2).
             fault("copy.direct.before_open");
             let mut out = match overwrite {
-                Some(examined) => filecraft_platform::open_existing_for_overwrite(dst, examined)?,
-                None => std::fs::OpenOptions::new().write(true).create_new(true).open(dst).map_err(|e| io_error(&e, "create target"))?,
+                Some(examined) => dst.dir.open_for_overwrite(dst.name, examined)?,
+                None => dst.dir.create_file(dst.name, 0o600)?,
             };
-            let ours = out.metadata().ok().map(|m| (m.dev(), m.ino()));
-            let res = write(&mut out).and_then(|()| out.sync_all());
+            let ours = out.metadata().ok().map(|m| {
+                use std::os::unix::fs::MetadataExt;
+                (m.dev(), m.ino())
+            });
+            let res = write(&mut out).and_then(|()| out.sync_all().map_err(|e| io_error(&e, "fsync")));
             if res.is_err() && overwrite.is_none() {
                 // Best effort, no half-written new file; only while the name still holds ours.
-                if let (Some(ours), Ok(now)) = (ours, std::fs::symlink_metadata(dst))
-                    && (now.dev(), now.ino()) == ours
+                if let (Some(ours), Ok(Some(now))) = (ours, dst.dir.stamp(dst.name))
+                    && (now.dev, now.ino) == ours
                 {
-                    let _ = std::fs::remove_file(dst);
+                    let _ = dst.dir.unlink(dst.name);
                 }
             }
             res
-        } else if overwrite.is_some() {
-            fault("copy.before_publish");
-            fc_atomic::atomic_write_checked(dst, write, check)
         } else {
-            fc_atomic::write_new_checked(dst, write, check)
+            fault("copy.before_publish");
+            dst.dir.publish(dst.name, overwrite, 0o600, &mut write, &mut check)
         };
         match result {
-            Ok(()) => Ok(ItemOutcome::Done),
+            Ok(()) => Ok(ItemOutcome::Done(dst.name.clone())),
             Err(_) if cancelled => Ok(ItemOutcome::Cancelled),
-            Err(_) if changed.get() => Err(FcError::new(ErrorCode::StaleGeneration, "source changed during copy; not published")),
-            Err(e) => Err(io_error(&e, "copy")),
+            Err(_) if changed => Err(FcError::new(ErrorCode::StaleGeneration, "source changed during copy; not published")),
+            Err(e) => Err(e),
         }
     }
 
-    fn copy_item(&mut self, item: &Item, dst: &Path) -> Result<ItemOutcome, FcError> {
+    fn copy_item(&mut self, item: &Item, src: At<'_>, dst: At<'_>, dst_host: &Path) -> Result<ItemOutcome, FcError> {
         let mut aside_of: Option<PathBuf> = None;
-        let outcome = self.copy_item_inner(item, dst, &mut aside_of);
-        if let (Ok(ItemOutcome::Done), Some(orig)) = (&outcome, &aside_of) {
+        let outcome = self.copy_item_inner(item, src, dst, dst_host, &mut aside_of);
+        if let (Ok(ItemOutcome::Done(_)), Some(orig)) = (&outcome, &aside_of) {
             self.jrec(|j| j.aside_done(orig))?;
         }
         outcome
     }
 
-    fn copy_item_inner(&mut self, item: &Item, dst: &Path, aside_of: &mut Option<PathBuf>) -> Result<ItemOutcome, FcError> {
-        let mut target = dst.to_path_buf();
+    fn copy_item_inner(
+        &mut self,
+        item: &Item,
+        src: At<'_>,
+        dst: At<'_>,
+        dst_host: &Path,
+        aside_of: &mut Option<PathBuf>,
+    ) -> Result<ItemOutcome, FcError> {
+        let mut target = dst.name.clone();
         let mut overwrite = None;
-        if let Ok(existing) = std::fs::symlink_metadata(dst) {
-            if item.kind == ItemKind::Dir && existing.is_dir() {
-                return Ok(ItemOutcome::Done); // merge into the existing directory
+        if let Some(existing) = dst.dir.stamp(dst.name)? {
+            let existing_kind = filecraft_platform::kind_of_mode(existing.mode);
+            if item.kind == ItemKind::Dir && existing_kind == EntryKind::Dir {
+                return Ok(ItemOutcome::Done(target)); // merge into the existing directory
             }
-            let facts = if item.kind == ItemKind::File && existing.is_file() {
-                Some(Facts { src: lstat_stamp(&item.src)?, dst: lstat_stamp(dst)?, tolerance: self.opts.mtime_tolerance_ns })
+            let facts = if item.kind == ItemKind::File && existing_kind == EntryKind::File {
+                let s = src.dir.stamp(src.name)?.ok_or_else(|| FcError::new(ErrorCode::NotFound, "source vanished"))?;
+                Some(Facts { src: s, dst: existing, tolerance: self.opts.mtime_tolerance_ns })
             } else {
                 None
             };
-            match self.resolve(dst, facts.as_ref()) {
+            match self.resolve(dst_host, facts.as_ref()) {
                 Action::Cancel => return Ok(ItemOutcome::Cancelled),
                 Action::Skip => return Ok(ItemOutcome::Skipped),
-                Action::Undecided => return Err(FcError::new(ErrorCode::AlreadyExists, format!("{} exists", dst.display()))),
-                Action::Rename => target = free_name(dst, false),
+                Action::Undecided => return Err(FcError::new(ErrorCode::AlreadyExists, format!("{} exists", dst_host.display()))),
+                Action::Rename => target = free_name(dst.dir, dst.name, false),
                 Action::RenameExisting => {
-                    let aside = free_name(dst, true);
-                    self.jrec(|j| j.aside(dst, &aside))?;
-                    std::fs::rename(dst, &aside).map_err(|e| io_error(&e, "rename existing"))?;
+                    let aside = free_name(dst.dir, dst.name, true);
+                    self.jrec(|j| j.aside(dst_host, &host_with_name(dst_host, &aside)))?;
+                    dst.dir.rename(dst.name, dst.dir, &aside, false)?;
                     fault("copy.renamed_existing");
-                    *aside_of = Some(dst.to_path_buf());
+                    *aside_of = Some(dst_host.to_path_buf());
                 }
                 Action::Overwrite => {
-                    if item.kind != ItemKind::File || !existing.is_file() {
+                    if item.kind != ItemKind::File || existing_kind != EntryKind::File {
                         return Err(FcError::new(ErrorCode::AlreadyExists, "only a file can overwrite a file"));
                     }
-                    overwrite = Some(FileIdentity { dev: existing.dev(), ino: existing.ino() });
+                    overwrite = Some(FileIdentity { dev: existing.dev, ino: existing.ino });
                 }
             }
         }
+        let at = At { dir: dst.dir, name: &target };
         match item.kind {
-            ItemKind::Dir => std::fs::create_dir(&target).map(|()| ItemOutcome::Done).map_err(|e| io_error(&e, "create directory")),
-            ItemKind::File => self.copy_file(&item.src, &target, overwrite),
-            ItemKind::Symlink if self.opts.no_symlinks => {
+            ItemKind::Dir => dst.dir.create_dir(&target, 0o777).map(|()| ItemOutcome::Done(target.clone())),
+            ItemKind::File => self.copy_file(src, at, overwrite, &host_with_name(dst_host, &target)),
+            ItemKind::Symlink if self.opts.no_links() => {
                 Err(FcError::new(ErrorCode::PolicyDenied, "symbolic links are not copied in a restricted session"))
             }
             ItemKind::Symlink => {
-                let link = std::fs::read_link(&item.src).map_err(|e| io_error(&e, "read link"))?;
-                std::os::unix::fs::symlink(link, &target).map(|()| ItemOutcome::Done).map_err(|e| io_error(&e, "create link"))
+                let link = src.dir.read_link(src.name)?;
+                dst.dir.symlink(&link, &target).map(|()| ItemOutcome::Done(target.clone()))
             }
             ItemKind::Special => Err(FcError::new(ErrorCode::PolicyDenied, "special files (sockets, FIFOs, devices) are not copied")),
         }
     }
 }
 
+/// A directory opened for an operation and an entry name in it.
+type Opened = (Arc<DirHandle>, RawPath);
+
 /// Runs a plan. Every item ends as copied, skipped or failed; the report's state follows the
-/// operation automaton (SPEC §6.1).
+/// operation automaton (SPEC §6.1). Everything is opened again through the scope here.
 pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
     let mut r = new_runner(opts, ui, plan);
-    if let Err(e) = preflight(plan, opts).and_then(|()| open_journal(&mut r, "copy")) {
-        r.report.failed.push((plan.dest_dir.clone(), e));
-        r.go(OpState::Planning);
-        r.go(OpState::Failed);
-        r.report.state = r.state;
-        return r.report;
+    let dest = match opts.scope.dir(&path_to_raw(&plan.dest_dir), Need::Write) {
+        Ok(d) => Arc::new(d),
+        Err(e) => return fail_at_start(r, plan.dest_dir.clone(), e),
+    };
+    if let Err(e) = preflight(plan, opts, &dest).and_then(|()| open_journal(&mut r, "copy")) {
+        return fail_at_start(r, plan.dest_dir.clone(), e);
     }
     r.go(OpState::Planning);
     r.go(OpState::Ready);
@@ -581,25 +701,69 @@ pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
     if !cancelled {
         r.go(OpState::Running);
     }
-    let mut skipped_dirs: Vec<PathBuf> = Vec::new();
+    // The top sources' parents, opened through the scope now (`None`: failed, reported once).
+    let mut tops: Vec<Option<Option<Opened>>> = vec![None; plan.tops.len()];
+    let mut dchain = DirChain::new(dest.clone());
+    let mut schain: Option<(usize, DirChain)> = None;
+    let mut skipped_dirs: Vec<Vec<RawPath>> = Vec::new();
+    // Planned destination prefixes that arrived under another name ("rename copy" of a directory).
+    let mut renamed: Vec<(Vec<RawPath>, RawPath)> = Vec::new();
     // Directory modes and times are applied after their contents (a read-only source directory
     // must not block copying into its copy).
-    let mut dir_meta: Vec<(PathBuf, std::fs::Metadata)> = Vec::new();
+    let mut dir_meta: Vec<(Vec<RawPath>, u32, Option<i128>)> = Vec::new();
     for item in &plan.items {
         if cancelled || r.checkpoint() {
             cancelled = true;
             break;
         }
-        if skipped_dirs.iter().any(|d| item.rel.starts_with(d) && item.rel != *d) {
+        let planned = plan.dest_comps(item);
+        if skipped_dirs.iter().any(|d| planned.starts_with(d) && planned.len() > d.len()) {
             continue;
         }
-        let dst = plan.dest_dir.join(&item.rel);
-        match r.copy_item(item, &dst) {
-            Ok(ItemOutcome::Done) => {
-                if item.kind == ItemKind::Dir
-                    && let Ok(m) = std::fs::symlink_metadata(&item.src)
-                {
-                    dir_meta.push((dst.clone(), m));
+        let src_host = plan.src_path(item);
+        let top = match &tops[item.top] {
+            Some(t) => t.clone(),
+            None => {
+                let t = match opts.scope.entry(&path_to_raw(&plan.tops[item.top].src), plan.need) {
+                    Ok((d, n)) => Some((Arc::new(d), n)),
+                    Err(e) => {
+                        r.report.failed.push((plan.tops[item.top].src.clone(), e));
+                        None
+                    }
+                };
+                tops[item.top] = Some(t.clone());
+                t
+            }
+        };
+        let Some((top_parent, _)) = top else { continue };
+        let mut dcomps = planned.clone();
+        for (from, to) in &renamed {
+            if dcomps.starts_with(from) {
+                dcomps[from.len() - 1] = to.clone();
+            }
+        }
+        let dst_host = host_join(&plan.dest_dir, &dcomps);
+        let scomps = plan.src_comps(item);
+        if schain.as_ref().is_none_or(|(t, _)| *t != item.top) {
+            schain = Some((item.top, DirChain::new(top_parent)));
+        }
+        let Some((_, chain)) = schain.as_mut() else { continue };
+        let (Some((sname, sparent)), Some((dname, dparent))) = (scomps.split_last(), dcomps.split_last()) else { continue };
+        let (sname, sparent, dname, dparent) = (sname.clone(), sparent.to_vec(), dname.clone(), dparent.to_vec());
+        let dirs = chain.at(&sparent, false).and_then(|s| dchain.at(&dparent, false).map(|d| (s, d)));
+        let outcome = match dirs {
+            Ok((sdir, ddir)) => r.copy_item(item, At { dir: &sdir, name: &sname }, At { dir: &ddir, name: &dname }, &dst_host),
+            Err(e) => Err(e),
+        };
+        match outcome {
+            Ok(ItemOutcome::Done(arrived)) => {
+                if item.kind == ItemKind::Dir {
+                    if arrived != dname {
+                        renamed.push((planned.clone(), arrived.clone()));
+                    }
+                    let mut at = dparent.clone();
+                    at.push(arrived);
+                    dir_meta.push((at, item.mode, item.mtime_ns));
                 }
                 r.go(OpState::Committing);
                 r.report.copied += 1;
@@ -614,7 +778,7 @@ pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
                 r.done_items += 1;
                 r.done_bytes += item.size;
                 if item.kind == ItemKind::Dir {
-                    skipped_dirs.push(item.rel.clone());
+                    skipped_dirs.push(planned);
                 }
             }
             Ok(ItemOutcome::Cancelled) => {
@@ -623,35 +787,46 @@ pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
             }
             Err(e) => {
                 if item.kind == ItemKind::Dir {
-                    skipped_dirs.push(item.rel.clone());
+                    skipped_dirs.push(planned);
                 }
-                r.report.failed.push((item.src.clone(), e));
+                r.report.failed.push((src_host, e));
             }
         }
     }
-    for (dir, meta) in dir_meta.iter().rev() {
-        let _ = std::fs::set_permissions(dir, meta.permissions());
-        if let (Ok(f), Ok(t)) = (std::fs::File::open(dir), meta.modified()) {
-            let _ = f.set_modified(t);
+    for (comps, mode, mtime) in dir_meta.iter().rev() {
+        if let Ok(d) = dchain.at(comps, false) {
+            let _ = d.set_mode_and_mtime(*mode, *mtime);
         }
     }
     finish(r, cancelled)
 }
 
+fn fail_at_start(mut r: Runner<'_>, at: PathBuf, e: FcError) -> Report {
+    r.report.failed.push((at, e));
+    r.go(OpState::Planning);
+    r.go(OpState::Failed);
+    r.report.state = r.state;
+    r.report
+}
+
 /// Free space check before anything is written (FC-FS-03/09). The safe path needs the full size
 /// (staging next to an existing target); a direct overwrite reuses the target's space.
-fn preflight(plan: &Plan, opts: &CopyOptions) -> Result<(), FcError> {
+fn preflight(plan: &Plan, opts: &CopyOptions, dest: &Arc<DirHandle>) -> Result<(), FcError> {
     let mut needed = plan.total_bytes;
     if opts.direct && matches!(opts.policy, CollisionPolicy::Overwrite) {
+        let mut chain = DirChain::new(dest.clone());
         for item in plan.items.iter().filter(|i| i.kind == ItemKind::File) {
-            if let Ok(m) = std::fs::symlink_metadata(plan.dest_dir.join(&item.rel))
-                && m.is_file()
+            let comps = plan.dest_comps(item);
+            if let Some((name, parent)) = comps.split_last()
+                && let Ok(dir) = chain.at(parent, false)
+                && let Ok(Some(s)) = dir.stamp(name)
+                && filecraft_platform::kind_of_mode(s.mode) == EntryKind::File
             {
-                needed = needed.saturating_sub(m.len().min(item.size));
+                needed = needed.saturating_sub(s.size.min(item.size));
             }
         }
     }
-    let free = filecraft_platform::free_bytes(&plan.dest_dir)?;
+    let free = dest.free_bytes()?;
     if needed > free {
         return Err(FcError::new(ErrorCode::InsufficientSpace, format!("the copy needs {needed} B, the destination has {free} B free"))
             .with_details(serde_json::json!({"needed": needed, "free": free, "direct_possible": !opts.direct})));
@@ -702,13 +877,41 @@ fn finish(mut r: Runner<'_>, cancelled: bool) -> Report {
     r.report
 }
 
+/// The source of a move, resolved through the scope when the move runs.
+struct MoveSource {
+    src: PathBuf,
+    dir: Arc<DirHandle>,
+    name: RawPath,
+}
+
 /// F6: moves `sources` into `dest_dir`. On one filesystem each top-level item is renamed
 /// without replacing anything (identity kept); across filesystems it is copied with the same
 /// verified publish as F5 and the source is removed only after its whole copy succeeded
-/// (FC-FS-04). Collisions follow [`CopyOptions::policy`].
+/// (FC-FS-04). Collisions follow [`CopyOptions::policy`]. Every directory is opened through
+/// `opts.scope` here, when the move runs.
 pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &mut dyn OpUi) -> Result<Report, FcError> {
-    let plan = plan_copy(sources, dest_dir)?; // validates: not into itself, not onto itself
-    let mut r = new_runner(opts, ui, &plan);
+    let dest = Arc::new(opts.scope.dir(&path_to_raw(dest_dir), Need::Write)?);
+    let dest_id = dest.identity()?;
+    // Validation before any change (the kernel also refuses a directory into itself).
+    // fs-audit: allow (preflight message only)
+    let dest_real = std::fs::canonicalize(dest_dir).ok();
+    let mut resolved = Vec::new();
+    for src in sources {
+        let (dir, name) = opts.scope.entry(&path_to_raw(src), EntryNeed::Change)?;
+        if dir.identity()? == dest_id {
+            return Err(invalid("source and destination are the same directory"));
+        }
+        // fs-audit: allow (preflight)
+        if let (Some(d), Ok(s)) = (&dest_real, std::fs::canonicalize(src))
+            && d.starts_with(&s)
+        {
+            return Err(invalid("cannot move a directory into itself"));
+        }
+        resolved.push(MoveSource { src: src.clone(), dir: Arc::new(dir), name });
+    }
+    let empty = Plan { dest_dir: dest_dir.to_path_buf(), tops: Vec::new(), need: EntryNeed::Change, items: Vec::new(), total_bytes: 0 };
+    let mut r = new_runner(opts, ui, &empty);
+    r.total_items = sources.len() as u64;
     open_journal(&mut r, "move")?;
     r.go(OpState::Planning);
     r.go(OpState::Ready);
@@ -718,36 +921,39 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
     }
     // Every item ends as moved, skipped or failed: an error about one source never aborts the
     // operation after others already moved (truthful Partial, journal closed; review B4).
-    for src in sources {
+    for ms in &resolved {
         if cancelled || r.checkpoint() {
             cancelled = true;
             break;
         }
-        let Some(name) = src.file_name() else { continue };
-        let dst = plan.dest_dir.join(name);
-        let mut target = dst.clone();
-        let mut replace = false;
+        let src = &ms.src;
+        let dst = dest_dir.join(raw_to_path(&ms.name));
+        let mut target = ms.name.clone();
+        let mut replace = None;
         // The existing target set aside by "rename existing" (journaled like F5 does).
-        let mut aside: Option<PathBuf> = None;
-        if let Ok(existing) = std::fs::symlink_metadata(&dst) {
-            let src_meta = match std::fs::symlink_metadata(src) {
-                Ok(m) => m,
+        let mut aside: Option<RawPath> = None;
+        let existing = match dest.stamp(&ms.name) {
+            Ok(e) => e,
+            Err(e) => {
+                r.report.failed.push((src.clone(), e));
+                continue;
+            }
+        };
+        if let Some(existing) = existing {
+            let src_stamp = match ms.dir.stamp(&ms.name) {
+                Ok(Some(s)) => s,
+                Ok(None) => {
+                    r.report.failed.push((src.clone(), FcError::new(ErrorCode::NotFound, "source: no such file or directory")));
+                    continue;
+                }
                 Err(e) => {
-                    r.report.failed.push((src.clone(), io_error(&e, "source")));
+                    r.report.failed.push((src.clone(), e));
                     continue;
                 }
             };
-            let facts = if src_meta.is_file() && existing.is_file() {
-                match (lstat_stamp(src), lstat_stamp(&dst)) {
-                    (Ok(s), Ok(d)) => Some(Facts { src: s, dst: d, tolerance: opts.mtime_tolerance_ns }),
-                    (Err(e), _) | (_, Err(e)) => {
-                        r.report.failed.push((src.clone(), e));
-                        continue;
-                    }
-                }
-            } else {
-                None
-            };
+            let files = filecraft_platform::kind_of_mode(src_stamp.mode) == EntryKind::File
+                && filecraft_platform::kind_of_mode(existing.mode) == EntryKind::File;
+            let facts = files.then_some(Facts { src: src_stamp, dst: existing, tolerance: opts.mtime_tolerance_ns });
             match r.resolve(&dst, facts.as_ref()) {
                 Action::Cancel => {
                     cancelled = true;
@@ -761,30 +967,38 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                     r.report.failed.push((src.clone(), FcError::new(ErrorCode::AlreadyExists, format!("{} exists", dst.display()))));
                     continue;
                 }
-                Action::Rename => target = free_name(&dst, false),
+                Action::Rename => target = free_name(&dest, &ms.name, false),
                 Action::RenameExisting => {
-                    let to = free_name(&dst, true);
-                    if let Err(e) = r.jrec(|j| j.aside(&dst, &to)) {
+                    let to = free_name(&dest, &ms.name, true);
+                    if let Err(e) = r.jrec(|j| j.aside(&dst, &host_with_name(&dst, &to))) {
                         r.report.failed.push((src.clone(), e));
                         continue;
                     }
-                    if let Err(e) = std::fs::rename(&dst, &to) {
-                        r.report.failed.push((src.clone(), io_error(&e, "rename existing")));
+                    if let Err(e) = dest.rename(&ms.name, &dest, &to, false) {
+                        r.report.failed.push((src.clone(), e));
                         continue;
                     }
                     fault("move.renamed_existing");
                     aside = Some(to);
                 }
                 Action::Overwrite => {
-                    if !(src_meta.is_file() && existing.is_file()) {
+                    if !files {
                         r.report.failed.push((src.clone(), FcError::new(ErrorCode::AlreadyExists, "only a file can overwrite a file")));
                         continue;
                     }
-                    replace = true;
+                    replace = Some(FileIdentity { dev: existing.dev, ino: existing.ino });
                 }
             }
         }
-        let renamed = if replace { rename_replace(src, &target) } else { rename_noreplace(src, &target) };
+        let renamed = match replace {
+            // Replace only the file examined at the collision check.
+            Some(examined) => match dest.stamp(&target) {
+                Ok(Some(now)) if (FileIdentity { dev: now.dev, ino: now.ino }) == examined => ms.dir.rename(&ms.name, &dest, &target, true),
+                Ok(_) => Err(FcError::new(ErrorCode::StaleGeneration, "the target was replaced after it was checked; not overwritten")),
+                Err(e) => Err(e),
+            },
+            None => ms.dir.rename(&ms.name, &dest, &target, false),
+        };
         let moved = match renamed {
             Ok(()) => {
                 r.go(OpState::Committing);
@@ -795,11 +1009,11 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                 fault("move.item_done");
                 true
             }
-            Err(e) if e.code == ErrorCode::CrossDevice => match move_across_devices(&mut r, src, &target, name, replace, &plan.dest_dir, opts) {
+            Err(e) if e.code == ErrorCode::CrossDevice => match move_across_devices(&mut r, ms, &target, replace.is_some(), dest_dir, opts) {
                 XdevOutcome::Moved => true,
                 XdevOutcome::NotMoved => false,
                 XdevOutcome::Cancelled => {
-                    restore_aside(&mut r, aside.as_deref(), &dst);
+                    restore_aside(&mut r, &dest, aside.as_ref(), &ms.name, &dst);
                     cancelled = true;
                     break;
                 }
@@ -814,7 +1028,7 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                 let _ = r.jrec(|j| j.aside_done(&dst));
             }
         } else {
-            restore_aside(&mut r, aside.as_deref(), &dst);
+            restore_aside(&mut r, &dest, aside.as_ref(), &ms.name, &dst);
         }
     }
     Ok(finish(r, cancelled))
@@ -827,38 +1041,22 @@ enum XdevOutcome {
 }
 
 /// One top-level item of F6 across filesystems: copied under the final name with the verified
-/// publish of F5, the source removed only after the whole copy arrived. Failures go to the report.
-fn move_across_devices(
-    r: &mut Runner<'_>,
-    src: &Path,
-    target: &Path,
-    name: &OsStr,
-    replace: bool,
-    dest_dir: &Path,
-    opts: &CopyOptions,
-) -> XdevOutcome {
+/// publish of F5, the source removed (through its handle) only after the whole copy arrived.
+/// Failures go to the report.
+fn move_across_devices(r: &mut Runner<'_>, ms: &MoveSource, target: &RawPath, replace: bool, dest_dir: &Path, opts: &CopyOptions) -> XdevOutcome {
+    let src = &ms.src;
+    let target_host = dest_dir.join(raw_to_path(target));
     let fail = |r: &mut Runner<'_>, e: FcError| {
-        r.report.failed.push((src.to_path_buf(), e));
+        r.report.failed.push((src.clone(), e));
         XdevOutcome::NotMoved
     };
-    let meta = match std::fs::symlink_metadata(src) {
-        Ok(m) => m,
-        Err(e) => return fail(r, io_error(&e, "source")),
-    };
-    let mut sub = Plan { dest_dir: dest_dir.to_path_buf(), items: Vec::new(), total_bytes: 0 };
-    let rel = PathBuf::from(target.file_name().unwrap_or(name));
-    if let Err(e) = walk(src, rel, meta.clone(), &mut sub.items, &mut sub.total_bytes) {
-        return fail(r, e);
-    }
     let policy = if replace { CollisionPolicy::Overwrite } else { CollisionPolicy::Fail };
-    let sub_opts = CopyOptions {
-        policy,
-        mtime_tolerance_ns: opts.mtime_tolerance_ns,
-        journal_dir: opts.journal_dir.clone(),
-        direct: opts.direct,
-        no_symlinks: opts.no_symlinks,
+    let sub_opts = CopyOptions { policy, ..opts.clone() };
+    let sub = match plan_tops(&*opts.scope, vec![Top { src: src.clone(), dest_name: target.clone() }], dest_dir, EntryNeed::Change) {
+        Ok(p) => p,
+        Err(e) => return fail(r, e),
     };
-    if let Err(e) = r.jrec(|j| j.xdev("xdev", src, target)) {
+    if let Err(e) = r.jrec(|j| j.xdev("xdev", src, &target_host)) {
         return fail(r, e);
     }
     let sub_report = run_copy(&sub, &sub_opts, &mut *r.ui);
@@ -866,22 +1064,18 @@ fn move_across_devices(
     r.report.skipped += sub_report.skipped;
     match sub_report.state {
         OpState::Completed => {
-            if let Err(e) = r.jrec(|j| j.xdev("xdev_copied", src, target)) {
+            if let Err(e) = r.jrec(|j| j.xdev("xdev_copied", src, &target_host)) {
                 return fail(r, e);
             }
             fault("move.xdev_copied");
-            let removed = if meta.is_dir() { std::fs::remove_dir_all(src) } else { std::fs::remove_file(src) };
-            match removed {
+            match ms.dir.remove_tree(&ms.name) {
                 Ok(()) => {
-                    let _ = r.jrec(|j| j.xdev("xdev_removed", src, target));
-                    XdevOutcome::Moved
+                    let _ = r.jrec(|j| j.xdev("xdev_removed", src, &target_host));
                 }
                 // The copy is complete at the target; only the source stays behind.
-                Err(e) => {
-                    r.report.failed.push((src.to_path_buf(), io_error(&e, "remove source after copy")));
-                    XdevOutcome::Moved
-                }
+                Err(e) => r.report.failed.push((src.clone(), FcError::new(e.code, format!("remove source after copy: {}", e.message)))),
             }
+            XdevOutcome::Moved
         }
         OpState::Cancelled | OpState::Cancelling => XdevOutcome::Cancelled,
         _ => {
@@ -893,24 +1087,35 @@ fn move_across_devices(
 
 /// The item did not arrive: the existing target set aside goes back under its name, never over
 /// anything that appeared there meanwhile (then it stays aside and the report says where).
-fn restore_aside(r: &mut Runner<'_>, aside: Option<&Path>, original: &Path) {
+fn restore_aside(r: &mut Runner<'_>, dest: &DirHandle, aside: Option<&RawPath>, name: &RawPath, original: &Path) {
     let Some(aside) = aside else { return };
-    match rename_noreplace(aside, original) {
+    match dest.rename(aside, dest, name, false) {
         Ok(()) => {
             let _ = r.jrec(|j| j.aside_done(original));
         }
         Err(e) => r.report.failed.push((
             original.to_path_buf(),
-            FcError::new(e.code, format!("the existing {} could not be put back; it stays as {}", original.display(), aside.display())),
+            FcError::new(
+                e.code,
+                format!("the existing {} could not be put back; it stays as {}", original.display(), host_with_name(original, aside).display()),
+            ),
         )),
     }
 }
 
-/// F6 on one entry: renames in place, never replacing an existing entry.
-pub fn rename_entry(path: &Path, new_name: &filecraft_model::RawPath) -> Result<PathBuf, FcError> {
+/// Shift+F6 on one entry (unrestricted session): renames in place, never replacing anything.
+pub fn rename_entry(path: &Path, new_name: &RawPath) -> Result<PathBuf, FcError> {
+    rename_entry_in(&HostScope, path, new_name)
+}
+
+/// Shift+F6 through `scope`: both names in the one directory opened for the source.
+pub fn rename_entry_in(scope: &dyn Scope, path: &Path, new_name: &RawPath) -> Result<PathBuf, FcError> {
     let parent = path.parent().ok_or_else(|| invalid("no parent directory"))?;
     let target = raw_to_path(&filecraft_platform::join(&path_to_raw(parent), new_name)?);
-    rename_noreplace(path, &target)?;
+    let (dir, name) = scope.entry(&path_to_raw(path), EntryNeed::Change)?;
+    scope.entry(&path_to_raw(&target), EntryNeed::New)?; // permission of the new name
+    dir.rename(&name, &dir, new_name, false)?;
+    let _ = dir.sync();
     Ok(target)
 }
 
@@ -928,7 +1133,7 @@ impl OpUi for NoUi {
 
 /// Runs `step` for every source through the operation automaton.
 fn run_simple(sources: &[PathBuf], mut step: impl FnMut(&Path) -> Result<(), FcError>) -> Report {
-    let empty = Plan { dest_dir: PathBuf::new(), items: Vec::new(), total_bytes: 0 };
+    let empty = Plan { dest_dir: PathBuf::new(), tops: Vec::new(), need: EntryNeed::Change, items: Vec::new(), total_bytes: 0 };
     let opts = CopyOptions::default();
     let mut ui = NoUi;
     let mut r = new_runner(&opts, &mut ui, &empty);
@@ -948,13 +1153,17 @@ fn run_simple(sources: &[PathBuf], mut step: impl FnMut(&Path) -> Result<(), FcE
     finish(r, false)
 }
 
-/// Shift+F8: removes files and directory trees permanently. Symlinks are removed, never
-/// followed (`remove_dir_all` does not descend into them). Confirmation is the caller's job.
+/// Shift+F8 (unrestricted session).
 pub fn delete_permanently(sources: &[PathBuf]) -> Report {
+    delete_permanently_in(&HostScope, sources)
+}
+
+/// Shift+F8: removes files and directory trees permanently, through handles; symlinks are
+/// removed, never followed. Confirmation is the caller's job.
+pub fn delete_permanently_in(scope: &dyn Scope, sources: &[PathBuf]) -> Report {
     run_simple(sources, |src| {
-        let meta = std::fs::symlink_metadata(src).map_err(|e| io_error(&e, "delete"))?;
-        let res = if meta.is_dir() { std::fs::remove_dir_all(src) } else { std::fs::remove_file(src) };
-        res.map_err(|e| io_error(&e, "delete"))
+        let (dir, name) = scope.entry(&path_to_raw(src), EntryNeed::Change)?;
+        dir.remove_tree(&name)
     })
 }
 
@@ -962,8 +1171,10 @@ fn trash_unavailable(msg: impl Into<String>) -> FcError {
     FcError::new(ErrorCode::TrashUnavailable, msg)
 }
 
+/// Device of `path` or its nearest existing ancestor (metadata only: picks the XDG trash).
 fn dev_of(path: &Path) -> Option<u64> {
     use std::os::unix::fs::MetadataExt;
+    // fs-audit: allow (metadata)
     path.ancestors().find_map(|p| std::fs::symlink_metadata(p).ok()).map(|m| m.dev())
 }
 
@@ -980,38 +1191,59 @@ fn topdir(path: &Path, dev: u64) -> PathBuf {
     top
 }
 
-fn ensure_trash_dirs(trash: &Path) -> Result<(), FcError> {
-    for sub in ["files", "info"] {
-        std::fs::create_dir_all(trash.join(sub)).map_err(|e| trash_unavailable(format!("{}: {e}", trash.display())))?;
+/// `name` inside `parent`, created private (`0o700`, never a chmod afterwards) when missing.
+fn private_dir(parent: &DirHandle, name: &[u8]) -> Result<DirHandle, FcError> {
+    let n = RawPath::from_bytes(name.to_vec());
+    match parent.create_dir(&n, 0o700) {
+        Ok(()) => {}
+        Err(e) if e.code == ErrorCode::AlreadyExists => {}
+        Err(e) => return Err(trash_unavailable(format!("cannot create the trash: {}", e.message))),
     }
-    Ok(())
+    parent.open_dir_nofollow(&n).map_err(|e| trash_unavailable(format!("trash: {}", e.message)))
 }
 
-/// Picks the trash for `src` (XDG Trash spec): the home trash on its own filesystem, else
-/// `$topdir/.Trash/$uid` (sticky, not a symlink) or `$topdir/.Trash-$uid`. Never across devices.
-fn trash_for(src: &Path, home_trash: &Path) -> Result<(PathBuf, Option<PathBuf>), FcError> {
-    use std::os::unix::fs::PermissionsExt;
-    let dev = dev_of(src).ok_or_else(|| trash_unavailable("source vanished"))?;
+/// The trash for a source on device `dev` (XDG Trash spec), as handles to its `files` and
+/// `info` and its path: the home trash on its own filesystem, else `$topdir/.Trash/$uid`
+/// (sticky, not a symlink) or `$topdir/.Trash-$uid`; never across devices. A restricted
+/// session has only the home trash (inside its writable area, decision 2).
+struct Trash {
+    path: PathBuf,
+    top: Option<PathBuf>,
+    files: DirHandle,
+    info: DirHandle,
+}
+
+fn trash_for(scope: &dyn Scope, dev: u64, src: &Path, home_trash: &Path) -> Result<Trash, FcError> {
+    let open = |path: &Path, top: Option<PathBuf>, base: DirHandle| -> Result<Trash, FcError> {
+        Ok(Trash { path: path.to_path_buf(), top, files: private_dir(&base, b"files")?, info: private_dir(&base, b"info")? })
+    };
     if dev_of(home_trash) == Some(dev) {
-        ensure_trash_dirs(home_trash)?;
-        return Ok((home_trash.to_path_buf(), None));
+        let parent = home_trash.parent().ok_or_else(|| trash_unavailable("no trash directory"))?;
+        let data = scope.dir(&path_to_raw(parent), Need::Create).map_err(|e| trash_unavailable(format!("trash: {}", e.message)))?;
+        let name = home_trash.file_name().map(|n| n.as_bytes().to_vec()).unwrap_or_else(|| b"Trash".to_vec());
+        return open(home_trash, None, private_dir(&data, &name)?);
+    }
+    if scope.restricted() {
+        return Err(trash_unavailable(
+            "the trash is not available in this session (it lies outside the writable area); Shift+F8 deletes permanently",
+        ));
     }
     let top = topdir(src, dev);
     let uid = filecraft_platform::current_uid();
-    let shared = top.join(".Trash");
-    if let Ok(m) = std::fs::symlink_metadata(&shared)
-        && m.is_dir()
-        && m.permissions().mode() & 0o1000 != 0
+    let top_h = scope.dir(&path_to_raw(&top), Need::Write).map_err(|e| trash_unavailable(e.message))?;
+    let shared = RawPath::from_bytes(b".Trash".to_vec());
+    if let Ok(e) = top_h.entry(&shared)
+        && e.kind == EntryKind::Dir
+        && known(&e.mode).is_some_and(|m| m & 0o1000 != 0)
+        && let Ok(sh) = top_h.open_dir_nofollow(&shared)
+        && let Ok(t) = private_dir(&sh, uid.to_string().as_bytes())
+        && let Ok(tr) = open(&top.join(".Trash").join(uid.to_string()), Some(top.clone()), t)
     {
-        let t = shared.join(uid.to_string());
-        if ensure_trash_dirs(&t).is_ok() {
-            return Ok((t, Some(top)));
-        }
+        return Ok(tr);
     }
-    let t = top.join(format!(".Trash-{uid}"));
-    ensure_trash_dirs(&t)?;
-    let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(0o700));
-    Ok((t, Some(top)))
+    let name = format!(".Trash-{uid}");
+    let t = private_dir(&top_h, name.as_bytes())?;
+    open(&top.join(name), Some(top.clone()), t)
 }
 
 /// RFC 2396 percent-encoding of a path's bytes, keeping `/` (XDG `.trashinfo` `Path=`).
@@ -1040,49 +1272,53 @@ fn deletion_date() -> String {
     trash_deletion_date(ZONE.get_or_init(filecraft_platform::local_time_zone), now)
 }
 
-/// F8: moves each source into the trash. Reserves the name by creating `info/<name>.trashinfo`
-/// exclusively, then renames without replacing; an unavailable trash is an error, never a
-/// silent permanent delete (FC-FS-06).
+/// F8 (unrestricted session).
 pub fn trash(sources: &[PathBuf], home_trash: &Path, journal_dir: Option<&Path>) -> Report {
+    trash_in(&HostScope, sources, home_trash, journal_dir)
+}
+
+/// F8: moves each source into the trash. Reserves the name by creating `info/<name>.trashinfo`
+/// exclusively, then renames (handle to handle) without replacing; an unavailable trash is an
+/// error, never a silent permanent delete (FC-FS-06).
+pub fn trash_in(scope: &dyn Scope, sources: &[PathBuf], home_trash: &Path, journal_dir: Option<&Path>) -> Report {
     let mut journal = match journal_dir.map(|d| Journal::begin(d, "trash")).transpose() {
         Ok(j) => j,
         Err(e) => return run_simple(sources, |_| Err(journal_error(e.clone()))),
     };
     let report = run_simple(sources, |src| {
-        let (trash, top) = trash_for(src, home_trash)?;
-        let name = src.file_name().ok_or_else(|| invalid("no name"))?.as_bytes();
-        let (stem, ext) = split_stem(name);
-        let abs = std::fs::canonicalize(src.parent().unwrap_or(Path::new(".")))
-            .map_err(|e| io_error(&e, "trash"))?
-            .join(src.file_name().unwrap_or_default());
-        let shown = match &top {
+        let (dir, name) = scope.entry(&path_to_raw(src), EntryNeed::Change)?;
+        let dev = dir.stamp(&name)?.ok_or_else(|| trash_unavailable("source vanished"))?.dev;
+        let trash = trash_for(scope, dev, src, home_trash)?;
+        let (stem, ext) = split_stem(name.as_bytes());
+        // fs-audit: allow (.trashinfo text)
+        let abs = std::fs::canonicalize(src.parent().unwrap_or(Path::new("."))).map_err(|e| io_error(&e, "trash"))?.join(raw_to_path(&name));
+        let shown = match &trash.top {
             Some(t) => abs.strip_prefix(t).map(Path::to_path_buf).unwrap_or(abs.clone()),
             None => abs.clone(),
         };
         let body = format!("[Trash Info]\nPath={}\nDeletionDate={}\n", percent_encode(path_to_raw(&shown).as_bytes()), deletion_date());
         for n in 1u32..10_000 {
-            let candidate = if n == 1 { OsString::from_vec(name.to_vec()) } else { with_middle(stem, &format!(".{n}"), ext) };
-            let mut info_name = candidate.clone();
-            info_name.push(".trashinfo");
-            let info = trash.join("info").join(info_name);
-            let file = trash.join("files").join(&candidate);
+            let candidate = if n == 1 { name.clone() } else { with_middle(stem, &format!(".{n}"), ext) };
+            let info_name = RawPath::from_bytes([candidate.as_bytes(), b".trashinfo"].concat());
+            let info = trash.path.join("info").join(raw_to_path(&info_name));
+            let file = trash.path.join("files").join(raw_to_path(&candidate));
             if let Some(j) = &mut journal {
                 j.trash(src, &info, &file).map_err(journal_error)?;
             }
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(&info) {
+            match trash.info.create_file(&info_name, 0o600) {
                 Ok(mut f) => {
                     f.write_all(body.as_bytes()).and_then(|()| f.sync_all()).map_err(|e| io_error(&e, "trashinfo"))?;
                     fault("trash.info_written");
-                    return match rename_noreplace(src, &file) {
+                    return match dir.rename(&name, &trash.files, &candidate, false) {
                         Ok(()) => Ok(()),
                         Err(e) => {
-                            let _ = std::fs::remove_file(&info);
-                            Err(e)
+                            let _ = trash.info.unlink(&info_name);
+                            Err(if e.code == ErrorCode::CrossDevice { trash_unavailable("the trash is on another filesystem") } else { e })
                         }
                     };
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(trash_unavailable(format!("{}: {e}", info.display()))),
+                Err(e) if e.code == ErrorCode::AlreadyExists => continue,
+                Err(e) => return Err(trash_unavailable(format!("{}: {}", info.display(), e.message))),
             }
         }
         Err(trash_unavailable("no free name in the trash"))
