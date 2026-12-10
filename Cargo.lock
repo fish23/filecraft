@@ -432,6 +432,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fc-glhost"
+version = "0.1.0"
+dependencies = [
+ "glow",
+ "glutin",
+ "glutin-winit",
+ "winit",
+]
+
+[[package]]
 name = "fc-sniff"
 version = "0.1.0"
 
@@ -470,6 +480,7 @@ version = "0.0.0"
 dependencies = [
  "filecraft-engine",
  "filecraft-ui-egui",
+ "serde_json",
 ]
 
 [[package]]
@@ -556,15 +567,18 @@ dependencies = [
 name = "filecraft-ui-egui"
 version = "0.0.0"
 dependencies = [
+ "bytemuck",
  "egui",
  "egui-winit",
  "egui_glow",
+ "fc-glhost",
  "fc-softrender",
  "filecraft-engine",
  "filecraft-model",
- "glutin",
- "glutin-winit",
+ "filecraft-platform",
+ "filecraft-testkit",
  "raw-window-handle",
+ "serde_json",
  "softbuffer",
  "winit",
 ]

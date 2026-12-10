@@ -24,6 +24,7 @@ Kontrola integrity: `scripts/verify-vendor.sh`. Aktualizace výhradně `scripts/
 | `third_party/emath` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 3 (viz ORIGIN.md) | 0.1 MiB | `5edd86eff43f23dd…` |
 | `third_party/epaint` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 10 (viz ORIGIN.md) | 0.8 MiB | `1c402e6536fcecc8…` |
 | `third_party/epaint_default_fonts` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 5 (viz ORIGIN.md) | 0.7 MiB | `632c21c5d6baa59f…` |
+| `third_party/glhost` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 (copies of both licences in this folder) | 0 (viz ORIGIN.md) | 0.0 MiB | `eb1221413e446e35…` |
 | `third_party/softrender` | https://crates.io/crates/hdrshot-egui-backend (repo https://github.com/snaketech-tu/hdrshot; original https://github.com/DGriffin91/egui_software_backend) | `hdrshot-egui-backend 0.2.0` .crate `088cf499827bfe1f…` | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.1 MiB | `f320f45159f701a8…` |
 | `third_party/winit` | https://github.com/storytold/winit | `3fd7ae64762f82a73b78bd24f453f82c4291067d` (craft/0.30.13) | Apache-2.0 | 21 (viz ORIGIN.md) | 1.7 MiB | `402aa6f4f25a818c…` |
 | `dormant/egui-winit-platforms` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `2948243a33c5f114…` |

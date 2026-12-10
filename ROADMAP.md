@@ -11,7 +11,7 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 | FC.01 | Test harness, model, schémata příkazů, katalog s politikou, stavové automaty, `DecisionRequest`/`ProgressEvent`, natural sort, headless testovací frontend (FC-ARC-10) — **slučováno s FC.02** | headless, raw path & schema tests | první řez hotový (REPORT.md); zbývá schéma parametrů, traceability |
 | FC.02 | Platform capability rozhraní + Linux backend, fd policy, local VFS, listing/watch, `nav.*` přes engine | hostile root/path/TOCTOU tests | async listing + inotify hotové; zbývá `nav.mounts` |
 | FC.03 | Fronta, F5 copy, F6 move/rename, F7 mkdir, F8 trash, Shift+F8 delete, kolize, journal/recovery | crash/fault tests, no data loss | první řez: F5 copy, F7 mkdir, kolize D-20 hotové; zbývá move/trash/delete, fronta, journal |
-| FC.04 | **M1 – první použitelné GUI:** egui host (glow + CPU fallback, `--gui/--hw/--soft/--safe-mode`), dva panely, taby, klávesnice, Full/Brief, řazení, quick search, F3 interní text viewer, kolizní dialogy, progress/cancel | reálné UI interakce, renderer fallback | — |
+| FC.04 ✅ | **M1 – první použitelné GUI:** egui host (glow + CPU fallback, `--gui/--hw/--soft/--safe-mode`), dva panely, taby, klávesnice, Full/Brief, řazení, quick search, F3 interní text viewer, kolizní dialogy, progress/cancel | reálné UI interakce, renderer fallback | — |
 | FC.05 | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack | hostile & memory budgets | — |
 | FC.06 | Multi-Rename, settings/bookmarks, session, obsahové API `file.read/write/stat/find` | cycle/recovery/atomic tests | — |
 | FC.07 | Smart Open, asociace, plný viewer (hex, velké soubory) | security/streaming tests | — |

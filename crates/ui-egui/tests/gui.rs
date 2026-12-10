@@ -1,0 +1,321 @@
+//! FC.04 GUI interaction tests: real egui frames driven by synthetic keyboard input, over a
+//! real desktop engine (background listing, operation queue, journal, trash). No display needed.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use egui::{Event, Key, Modifiers, RawInput};
+use filecraft_engine::{Context, Engine};
+use filecraft_testkit::TempDir;
+use filecraft_ui_egui::{App, Dialog, ViewMode};
+
+struct Gui {
+    app: App,
+    ctx: egui::Context,
+    t: TempDir,
+}
+
+impl Gui {
+    /// Left panel: `a/` with files and a dir; right panel: empty `b/`.
+    fn new() -> Gui {
+        let t = TempDir::new("gui");
+        t.file("a/alpha.txt", b"alpha\n");
+        t.file("a/beta.log", b"0123456789");
+        t.file("a/readme.md", b"Hello from FileCraft\nsecond line\n");
+        t.file("a/sub/inner.txt", b"x");
+        t.dir("b");
+        t.dir("trash");
+        t.dir("journal");
+        let ctx = Context::desktop().with_trash_dir(t.path().join("trash")).with_journal_dir(t.path().join("journal"));
+        let mut app = App::new(Engine::new(ctx));
+        app.open(&t.path().join("a"), &t.path().join("b"));
+        let mut g = Gui { app, ctx: egui::Context::default(), t };
+        g.settle();
+        g
+    }
+
+    fn p(&self, rel: &str) -> PathBuf {
+        self.t.path().join(rel)
+    }
+
+    fn frame(&mut self, events: Vec<Event>) {
+        let raw =
+            RawInput { events, screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..RawInput::default() };
+        let app = &mut self.app;
+        let mut out = self.ctx.run_ui(raw, |ui| app.ui(ui));
+        // Tessellate like the host does, then drop the texture changes on purpose.
+        let _ = self.ctx.tessellate(std::mem::take(&mut out.shapes), out.pixels_per_point);
+        out.textures_delta.clear();
+    }
+
+    fn key_with(&mut self, modifiers: Modifiers, key: Key) {
+        self.frame(vec![
+            Event::ModifiersChanged(modifiers),
+            Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers },
+            Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers },
+            Event::ModifiersChanged(Modifiers::NONE),
+        ]);
+        self.settle();
+    }
+
+    fn key(&mut self, key: Key) {
+        self.key_with(Modifiers::NONE, key);
+    }
+
+    fn text(&mut self, s: &str) {
+        self.frame(vec![Event::Text(s.to_owned())]);
+        self.settle();
+    }
+
+    /// Pumps until listings and operations are idle (bounded), drawing a frame each time.
+    fn settle(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            self.app.pump();
+            let s = self.app.engine().session();
+            let listing = s.panels.iter().any(|p| p.tabs.iter().any(|t| t.pending.is_some()));
+            if !listing && !self.app.busy() || self.app.pending_decision().is_some() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "GUI did not settle: {:?}", self.app.operations);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        self.frame(Vec::new());
+    }
+
+    fn side(&self) -> usize {
+        self.app.engine().session().active.index()
+    }
+
+    fn tab(&self, side: usize) -> &filecraft_engine::Tab {
+        let p = &self.app.engine().session().panels[side];
+        &p.tabs[p.active_tab]
+    }
+
+    fn cursor(&self) -> String {
+        self.tab(self.side()).cursor.as_ref().map(|c| c.display_lossy()).unwrap_or_default()
+    }
+
+    fn location(&self, side: usize) -> PathBuf {
+        PathBuf::from(self.tab(side).location.as_ref().map(filecraft_model::Location::display).unwrap_or_default())
+    }
+
+    fn goto_cursor(&mut self, name: &str) {
+        self.key(Key::Home);
+        for _ in 0..20 {
+            if self.cursor() == name {
+                return;
+            }
+            self.key(Key::ArrowDown);
+        }
+        panic!("{name} not found, cursor at {}", self.cursor());
+    }
+}
+
+fn read(p: &Path) -> String {
+    std::fs::read_to_string(p).unwrap()
+}
+
+#[test]
+fn cursor_starts_on_first_entry_and_arrows_move_it() {
+    let mut g = Gui::new();
+    assert_eq!(g.cursor(), "sub", "directories first, cursor on the first entry like TC");
+    g.key(Key::ArrowDown);
+    assert_eq!(g.cursor(), "alpha.txt");
+    g.key(Key::End);
+    assert_eq!(g.cursor(), "readme.md");
+    g.key(Key::Home);
+    assert_eq!(g.cursor(), "sub");
+}
+
+#[test]
+fn enter_opens_directory_and_backspace_returns_with_cursor_on_it() {
+    let mut g = Gui::new();
+    g.goto_cursor("sub");
+    g.key(Key::Enter);
+    assert_eq!(g.location(0), g.p("a/sub"));
+    assert_eq!(g.cursor(), "inner.txt");
+    g.key(Key::Backspace);
+    assert_eq!(g.location(0), g.p("a"));
+    assert_eq!(g.cursor(), "sub", "back in the parent the cursor stays on the directory we came from");
+    g.key_with(Modifiers::ALT, Key::ArrowLeft);
+    assert_eq!(g.location(0), g.p("a/sub"), "Alt+Left goes back in history");
+}
+
+#[test]
+fn tab_switches_panels_and_ctrl_u_swaps_them() {
+    let mut g = Gui::new();
+    assert_eq!(g.side(), 0);
+    g.key(Key::Tab);
+    assert_eq!(g.side(), 1);
+    g.key_with(Modifiers::COMMAND, Key::U);
+    assert_eq!(g.location(0), g.p("b"));
+    assert_eq!(g.location(1), g.p("a"));
+}
+
+#[test]
+fn quick_search_jumps_by_typed_prefix_and_escape_ends_it() {
+    let mut g = Gui::new();
+    g.text("re");
+    assert_eq!(g.cursor(), "readme.md");
+    assert_eq!(g.app.quick.as_deref(), Some("re"));
+    g.key(Key::Backspace);
+    assert_eq!(g.app.quick.as_deref(), Some("r"));
+    g.key(Key::Escape);
+    assert_eq!(g.app.quick, None);
+    g.text("B");
+    assert_eq!(g.cursor(), "beta.log", "case-insensitive");
+}
+
+#[test]
+fn insert_selects_and_advances_plus_minus_select_all_and_none() {
+    let mut g = Gui::new();
+    g.goto_cursor("alpha.txt");
+    g.key(Key::Insert);
+    assert_eq!(g.cursor(), "beta.log");
+    g.key(Key::Insert);
+    assert_eq!(g.tab(0).selection.len(), 2);
+    g.key(Key::Minus);
+    assert!(g.tab(0).selection.is_empty());
+    g.key(Key::Plus);
+    assert_eq!(g.tab(0).selection.len(), 4);
+}
+
+#[test]
+fn sort_and_view_mode_keys() {
+    let mut g = Gui::new();
+    g.key_with(Modifiers::COMMAND, Key::F6);
+    assert_eq!(g.tab(0).sort.key.as_str(), "size");
+    g.key_with(Modifiers::COMMAND, Key::F6);
+    assert!(g.tab(0).sort.descending, "the same sort key again reverses the order");
+    g.key_with(Modifiers::COMMAND, Key::F1);
+    assert_eq!(g.app.view_mode[0], ViewMode::Brief);
+    g.key_with(Modifiers::COMMAND, Key::F2);
+    assert_eq!(g.app.view_mode[0], ViewMode::Full);
+}
+
+#[test]
+fn f5_copies_selection_to_the_other_panel() {
+    let mut g = Gui::new();
+    g.goto_cursor("alpha.txt");
+    g.key(Key::Insert);
+    g.key(Key::Insert); // alpha.txt + beta.log
+    g.key(Key::F5);
+    match &g.app.dialog {
+        Some(Dialog::Transfer { moving: false, dest, .. }) => assert_eq!(Path::new(dest), g.p("b")),
+        other => panic!("expected the copy dialog, got {other:?}"),
+    }
+    g.key(Key::Enter);
+    assert_eq!(read(&g.p("b/alpha.txt")), "alpha\n");
+    assert_eq!(read(&g.p("b/beta.log")), "0123456789");
+    assert!(g.p("a/alpha.txt").exists(), "copy keeps the source");
+    assert!(g.tab(0).selection.is_empty(), "selection cleared after the batch");
+    assert_eq!(g.app.operations.last().unwrap()["state"], "completed");
+}
+
+#[test]
+fn f6_moves_and_escape_cancels_a_dialog() {
+    let mut g = Gui::new();
+    g.goto_cursor("beta.log");
+    g.key(Key::F6);
+    g.key(Key::Escape);
+    assert!(g.app.dialog.is_none());
+    assert!(g.p("a/beta.log").exists(), "cancelled dialog does nothing");
+    g.key(Key::F6);
+    g.key(Key::Enter);
+    assert!(!g.p("a/beta.log").exists());
+    assert_eq!(read(&g.p("b/beta.log")), "0123456789");
+}
+
+#[test]
+fn collision_dialog_answers_from_the_keyboard() {
+    let mut g = Gui::new();
+    std::fs::write(g.p("b/alpha.txt"), "old").unwrap();
+    g.goto_cursor("alpha.txt");
+    g.key(Key::F5);
+    g.key(Key::Enter);
+    let op = g.app.pending_decision().expect("collision asks the user");
+    let options: Vec<String> = op["decision"]["options"].as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap().to_owned()).collect();
+    let skip = options.iter().position(|o| o == "skip").expect("skip offered");
+    g.key([Key::Num1, Key::Num2, Key::Num3, Key::Num4][skip]);
+    assert_eq!(read(&g.p("b/alpha.txt")), "old", "skip keeps the target");
+    g.goto_cursor("alpha.txt");
+    g.key(Key::F5);
+    g.key(Key::Enter);
+    let over = options.iter().position(|o| o == "overwrite").expect("overwrite offered");
+    g.key([Key::Num1, Key::Num2, Key::Num3, Key::Num4][over]);
+    assert_eq!(read(&g.p("b/alpha.txt")), "alpha\n");
+}
+
+#[test]
+fn f7_makes_a_directory_from_typed_name() {
+    let mut g = Gui::new();
+    g.key(Key::F7);
+    assert!(matches!(g.app.dialog, Some(Dialog::Mkdir { .. })));
+    g.frame(Vec::new()); // the text field takes focus
+    g.text("new dir");
+    g.key(Key::Enter);
+    assert!(g.p("a/new dir").is_dir());
+}
+
+#[test]
+fn f8_trashes_and_shift_f8_deletes_after_confirmation() {
+    let mut g = Gui::new();
+    g.goto_cursor("alpha.txt");
+    g.key(Key::F8);
+    assert!(matches!(g.app.dialog, Some(Dialog::Remove { permanent: false, .. })));
+    g.key(Key::Enter);
+    assert!(!g.p("a/alpha.txt").exists());
+    assert!(g.p("trash/files/alpha.txt").exists(), "F8 goes to the XDG trash");
+    g.goto_cursor("beta.log");
+    g.key_with(Modifiers::SHIFT, Key::F8);
+    assert!(matches!(g.app.dialog, Some(Dialog::Remove { permanent: true, .. })));
+    g.key(Key::Enter);
+    assert!(!g.p("a/beta.log").exists());
+    assert!(!g.p("trash/files/beta.log").exists());
+}
+
+#[test]
+fn f3_views_text_and_escape_closes() {
+    let mut g = Gui::new();
+    g.goto_cursor("readme.md");
+    g.key(Key::F3);
+    g.app.wait_viewer(Duration::from_secs(5));
+    g.frame(Vec::new());
+    let v = g.app.viewer.as_ref().expect("viewer open");
+    assert_eq!(v.lines, vec!["Hello from FileCraft", "second line"]);
+    assert!(!v.truncated);
+    g.key(Key::Escape);
+    assert!(g.app.viewer.is_none());
+}
+
+#[test]
+fn ctrl_t_opens_a_tab_and_ctrl_w_closes_it() {
+    let mut g = Gui::new();
+    g.key_with(Modifiers::COMMAND, Key::T);
+    assert_eq!(g.app.engine().session().panels[0].tabs.len(), 2);
+    assert_eq!(g.location(0), g.p("a"), "the new tab starts where we were");
+    let active = g.app.engine().session().panels[0].active_tab;
+    g.key_with(Modifiers::COMMAND, Key::Tab);
+    assert_ne!(g.app.engine().session().panels[0].active_tab, active, "Ctrl+Tab cycles tabs");
+    g.key_with(Modifiers::COMMAND, Key::W);
+    assert_eq!(g.app.engine().session().panels[0].tabs.len(), 1);
+    g.key_with(Modifiers::COMMAND, Key::W);
+    assert_eq!(g.app.engine().session().panels[0].tabs.len(), 1, "the last tab stays");
+}
+
+#[test]
+fn f10_requests_quit() {
+    let mut g = Gui::new();
+    g.key(Key::F10);
+    assert!(g.app.quit_requested);
+}
+
+#[test]
+fn formatting_helpers() {
+    assert_eq!(filecraft_ui_egui::app::format_size(1234567), "1\u{2009}234\u{2009}567");
+    assert_eq!(filecraft_ui_egui::app::format_size(12), "12");
+    assert_eq!(filecraft_ui_egui::app::format_time(0), "1970-01-01 00:00");
+    assert_eq!(filecraft_ui_egui::app::format_time(1_765_324_800_000_000_000), "2025-12-10 00:00");
+    assert_eq!(filecraft_ui_egui::app::format_time(-1_000_000_000), "1969-12-31 23:59");
+}

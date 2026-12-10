@@ -186,3 +186,24 @@ Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **100 
 - **Přímý zápis (FC-FS-09)**: `CopyOptions.direct` / param `"direct": true`. Bez stagingu a ověření, přepis zkrátí cíl na místě, nedokončený nový soubor se smaže. Preflight u přímého přepisu odečte velikost cíle. Test: 150 KiB přes 200 KiB na 256k fs — bezpečná cesta odmítne, přímý zápis projde. Automatizace/MCP se k němu nedostanou (zápisy jsou pro ně zatím zakázané, blokuje vydání).
 - **Výkon** (release, 512 MiB, 2 běhy): FileCraft 1219/1222 MiB/s (staging+fsync+ověření) vs `cp`+`sync` 1378/1419 MiB/s → **86–88 % `cp`**. Měřeno v cloudovém kontejneru, ne na N4020.
 - Kontroly: fmt PASS, clippy -D warnings PASS, testy debug i release **117 passed / 0 failed / 4 ignored**, layers PASS, verify-vendor PASS.
+
+## FC.04 — M1: první použitelné GUI
+
+**Hotovo**
+- `filecraft` spouštěč podle D-13: `--gui` (GL s CPU fallbackem), `--hw`, `--soft`, `--safe-mode`, `--tui` (odmítne: po v1.0), adresáře levého/pravého panelu. Journal v `$XDG_STATE_HOME/filecraft/journal` (0700), `operation.recover` při startu.
+- Host (`crates/ui-egui/src/host.rs`): winit + egui-winit; renderer glow nebo CPU (`fc-softrender` do softbufferu). Bez vlákna navíc a bez pollingu: spí do vstupu, probuzení enginu nebo termínu překreslení z egui.
+- `third_party/glhost`: vytvoření GL kontextu z `pure_glow.rs` pinnutého egui (MIT/Apache, ORIGIN.md). Jediné `unsafe` GL cesty je tam; `crates/*` a `apps/*` zůstávají `forbid(unsafe_code)`.
+- GUI (`app.rs`, jen prezentační stav; vše jde přes příkazy enginu jako u CLI/MCP): dva panely, taby, Full/Brief, řazení klávesou i klikem na hlavičku, rychlé hledání, výběr (Insert, mezerník, +/-/*, pravé tlačítko, Ctrl+klik), F3 textový prohlížeč (načítá ve vlákně, max 16 MiB do FC.07), F5/F6 dialog s cílem a během na pozadí, Shift+F6 přejmenování, F7, F8 koš, Shift+F8 trvalé smazání s potvrzením, kolizní dialog (myš i klávesy 1–9/A), lišta operací s průběhem, pauzou, zrušením a přepínáním popředí/pozadí.
+- Nalezená a opravená chyba: kolizní dialog mohl ukázat již zodpovězenou otázku znovu, dokud worker odpověď nepřevzal. GUI si pamatuje zodpovězený dotaz (`pending_decision`). Projevilo se to jako občasný pád testu (6/25), po opravě 40/40.
+
+**Ověření**
+- 15 GUI testů (`crates/ui-egui/tests/gui.rs`) řídí skutečné snímky egui syntetickými klávesami nad desktopovým enginem (asynchronní výpis, fronta, journal, koš): navigace, historie, taby, prohození panelů, rychlé hledání, výběr, řazení a režimy, F5/F6/F7/F8/Shift+F8, kolize přeskočit/přepsat, F3, F10. 40× za sebou bez chyby.
+- `scripts/gui-smoke.sh` na skutečném X serveru (Xvfb + Mesa llvmpipe), debug i release: `--gui`/`--hw` → gl, `--soft`/`--safe-mode` → soft, s rozbitým GL `--gui` → soft s důvodem fallbacku, `--hw` → chyba. 6/6 PASS.
+- ECO nečinnost: 0 tiků CPU za 5 s (soft i gl, Xvfb).
+- Snímky: `docs/screenshots/fc04-gl.png`, `fc04-soft.png`.
+- Kontroly: fmt PASS, clippy -D warnings PASS, testy debug i release **133 passed / 0 failed / 4 ignored**, layers PASS, verify-vendor PASS. Žádný nový externí crate (glow, bytemuck už v grafu).
+
+**NOT RUN / omezení**
+- Wayland jen přeložený, nespuštěný (v kontejneru není kompozitor). N4020 neměřen.
+- Časy v UTC (místní zóna přijde s nastavením). Chybí položka `..` v panelu (Backspace funguje). Velikost písma, barvy, ikony a panel nástrojů až FC.10.
+- Rychlé hledání je v GUI (stav prezentace), do katalogu příkazů `quick_search` přijde se zbytkem FC.02.

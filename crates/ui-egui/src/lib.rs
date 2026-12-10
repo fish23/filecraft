@@ -1,1 +1,10 @@
-//! egui frontend (SPEC §3–§4, §9). Skeleton from FC.00b: no application code yet.
+//! egui frontend and desktop host for FileCraft (FC.04, M1).
+//!
+//! [`app::App`] is presentation state over the engine; [`host::run`] puts it in a winit
+//! window with the GL renderer or the CPU fallback (D-13, FC-UX-06).
+
+pub mod app;
+pub mod host;
+
+pub use app::{App, Dialog, ViewMode};
+pub use host::{HostOptions, HostReport, Renderer, run};

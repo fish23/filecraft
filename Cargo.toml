@@ -29,6 +29,9 @@ egui-winit = { path = "third_party/egui-winit", default-features = false, featur
 egui_glow = { path = "third_party/egui_glow", default-features = false, features = ["winit", "clipboard", "wayland", "x11"] }
 winit = { path = "third_party/winit", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
 fc-softrender = { path = "third_party/softrender" }
+fc-glhost = { path = "third_party/glhost" }
+glow = "0.17.0"
+bytemuck = "1.25.2"
 fc-atomic = { path = "third_party/craft-bits/atomic" }
 fc-zip = { path = "third_party/craft-bits/zip" }
 fc-tar = { path = "third_party/craft-bits/tar" }

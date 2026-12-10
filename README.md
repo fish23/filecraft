@@ -63,7 +63,18 @@ cargo xtask layers                       # jádro nesmí záviset na GUI/rendere
 scripts/verify-vendor.sh                 # integrita a licence cizího kódu
 ```
 
-Binárky (zatím kostry bez funkcí): `filecraft` (GUI), `filecraft-cli` (CLI), `filecraft-mcp` (MCP server).
+Binárky: `filecraft` (GUI, od FC.04 použitelné), `filecraft-cli` a `filecraft-mcp` (zatím kostry).
+
+## Spuštění GUI
+
+```sh
+cargo run --release -p filecraft -- [--gui | --hw | --soft | --safe-mode] [LEVÝ_ADRESÁŘ [PRAVÝ_ADRESÁŘ]]
+```
+
+- `--gui` (výchozí): OpenGL, při selhání automaticky CPU renderer. `--hw`: jen OpenGL. `--soft`: jen CPU. `--safe-mode`: CPU, GPU se vůbec nedotkne.
+- Klávesy (Total Commander): šipky/PgUp/PgDn/Home/End, Enter vstup, Backspace nahoru, Alt+←/→ historie, Tab druhý panel, Insert/mezerník výběr, `+`/`-`/Num`*` vybrat vše/nic/invertovat, psaní písmen = rychlé hledání, Ctrl+T/W/Tab taby, Ctrl+U prohodit panely, Ctrl+R obnovit, Ctrl+H skryté soubory, Ctrl+F1/F2 Brief/Full, Ctrl+F3–F6 řazení (jméno, přípona, čas, velikost), F3 prohlížeč, F5 kopírovat, F6 přesunout, Shift+F6 přejmenovat, F7 nový adresář, F8/Delete koš, Shift+F8 trvalé smazání, F10 konec. V kolizním dialogu volí klávesy 1–9, A = „pro všechny“.
+- Journal kopírování leží v `$XDG_STATE_HOME/filecraft/journal`; po pádu se při startu dokončí nebo vrátí.
+- Smoke test rendererů na X11: `scripts/gui-smoke.sh` (potřebuje Xvfb a Mesa).
 
 ## Struktura
 
