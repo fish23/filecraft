@@ -1,0 +1,7 @@
+test cross_filesystem_move_keeps_the_source_when_anything_failed ... FAILED
+test cross_filesystem_move_copies_then_removes_the_source ... FAILED
+test move_collisions_follow_the_policy_and_never_clobber_silently ... FAILED
+test moving_into_itself_is_refused ... FAILED
+test rename_in_place_without_clobbering ... FAILED
+test same_filesystem_move_renames_and_keeps_identity ... FAILED
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s

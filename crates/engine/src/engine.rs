@@ -355,12 +355,14 @@ impl Engine {
                 }
                 Ok(json!({}))
             }
-            "file.mkdir" | "file.copy" if self.ctx.automation => Err(FcError::new(
+            "file.mkdir" | "file.copy" | "file.move" | "file.rename" if self.ctx.automation => Err(FcError::new(
                 ErrorCode::PolicyDenied,
                 "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
             )),
             "file.mkdir" => self.mkdir(p),
-            "file.copy" => self.copy(p),
+            "file.copy" => self.transfer(p, false),
+            "file.move" => self.transfer(p, true),
+            "file.rename" => self.rename(p),
             "view.hidden_set" => {
                 let show = opt_bool(p, "show")?.ok_or_else(|| invalid("show required"))?;
                 self.tab_mut(p)?.show_hidden = show;
@@ -410,7 +412,29 @@ impl Engine {
         names.iter().map(|n| self.vfs.child(&here, n)).collect()
     }
 
-    fn copy(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+    fn rename(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let source = match p.get("source") {
+            Some(v) => Location::from_json(v)?,
+            None => {
+                let name = self.tab(p)?.cursor.clone().ok_or_else(|| invalid("no entry under the cursor"))?;
+                self.vfs.child(&self.current(p)?, &name)?
+            }
+        };
+        let new_name = raw_field(p, "new_name")?;
+        let new_path = filecraft_ops::rename_entry(&Self::local_path(&source)?, &new_name)?;
+        let new_loc = Location::Local(filecraft_platform::path_to_raw(&new_path));
+        self.refresh_all();
+        if p.get("source").is_none() {
+            let tab = self.tab_mut(p)?;
+            if tab.entries.iter().any(|e| e.name == new_name) {
+                tab.cursor = Some(new_name);
+            }
+        }
+        Ok(json!({"location": new_loc.to_json()}))
+    }
+
+    /// F5 copy (`moving == false`) and F6 move share sources, destination and policy rules.
+    fn transfer(&mut self, p: &Map<String, Value>, moving: bool) -> Result<Value, FcError> {
         let policy = match p.get("on_collision").and_then(Value::as_str).unwrap_or("fail") {
             "ask" => return Err(invalid("on_collision=ask needs an interactive frontend")),
             s => filecraft_ops::CollisionPolicy::parse(s).ok_or_else(|| invalid(format!("unknown on_collision {s}")))?,
@@ -429,9 +453,19 @@ impl Engine {
             }
         };
         let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
-        let plan = filecraft_ops::plan_copy(&paths, &Self::local_path(&dest)?)?;
         let opts = filecraft_ops::CopyOptions { policy, ..filecraft_ops::CopyOptions::default() };
-        let report = filecraft_ops::run_copy(&plan, &opts, &mut NonInteractive);
+        let dest_path = Self::local_path(&dest)?;
+        let report = if moving {
+            filecraft_ops::run_move(&paths, &dest_path, &opts, &mut NonInteractive)?
+        } else {
+            let plan = filecraft_ops::plan_copy(&paths, &dest_path)?;
+            filecraft_ops::run_copy(&plan, &opts, &mut NonInteractive)
+        };
+        if moving {
+            for tab in self.session.panels.iter_mut().flat_map(|panel| panel.tabs.iter_mut()) {
+                tab.selection.clear();
+            }
+        }
         self.refresh_all();
         Ok(json!({
             "state": report.state.as_str(),

@@ -10,7 +10,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use filecraft_model::{DecisionOption, DecisionRequest, DecisionResponse, ErrorCode, FcError, Location, OpState, ProgressEvent};
-use filecraft_platform::{FileStamp, io_error, lstat_stamp, open_file_nofollow, path_to_raw};
+use filecraft_platform::{FileStamp, io_error, lstat_stamp, open_file_nofollow, path_to_raw, raw_to_path, rename_noreplace, rename_replace};
 
 const CHUNK: usize = 4 << 20;
 
@@ -152,11 +152,19 @@ pub fn plan_copy(sources: &[PathBuf], dest_dir: &Path) -> Result<Plan, FcError> 
         if meta.is_dir() && dest_real.starts_with(parent_real.join(name)) {
             return Err(invalid("cannot copy a directory into itself"));
         }
-        let mut stack = vec![(src.clone(), PathBuf::from(name), meta)];
+        walk(src, PathBuf::from(name), meta, &mut items, &mut total_bytes)?;
+    }
+    Ok(Plan { dest_dir: dest_real, items, total_bytes })
+}
+
+/// Adds `src` (as `rel` under the destination) and, for a directory, its tree in pre-order.
+fn walk(src: &Path, rel: PathBuf, meta: std::fs::Metadata, items: &mut Vec<Item>, total_bytes: &mut u64) -> Result<(), FcError> {
+    {
+        let mut stack = vec![(src.to_path_buf(), rel, meta)];
         while let Some((path, rel, meta)) = stack.pop() {
             let kind = kind_of(&meta);
             let size = if kind == ItemKind::File { meta.len() } else { 0 };
-            total_bytes = total_bytes.saturating_add(size);
+            *total_bytes = total_bytes.saturating_add(size);
             items.push(Item { src: path.clone(), rel: rel.clone(), kind, size });
             if kind == ItemKind::Dir {
                 let mut children: Vec<_> =
@@ -170,7 +178,7 @@ pub fn plan_copy(sources: &[PathBuf], dest_dir: &Path) -> Result<Plan, FcError> 
             }
         }
     }
-    Ok(Plan { dest_dir: dest_real, items, total_bytes })
+    Ok(())
 }
 
 /// `F7`: creates one directory; never replaces anything.
@@ -440,18 +448,7 @@ impl Runner<'_> {
 /// Runs a plan. Every item ends as copied, skipped or failed; the report's state follows the
 /// operation automaton (SPEC §6.1).
 pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
-    let mut r = Runner {
-        opts,
-        ui,
-        state: OpState::Queued,
-        rule: None,
-        next_request: 0,
-        done_bytes: 0,
-        done_items: 0,
-        total_bytes: plan.total_bytes,
-        total_items: plan.items.len() as u64,
-        report: Report { state: OpState::Queued, copied: 0, skipped: 0, failed: Vec::new() },
-    };
+    let mut r = new_runner(opts, ui, plan);
     r.go(OpState::Planning);
     r.go(OpState::Ready);
     let mut cancelled = r.ui.cancelled();
@@ -512,6 +509,25 @@ pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
             let _ = f.set_modified(t);
         }
     }
+    finish(r, cancelled)
+}
+
+fn new_runner<'a>(opts: &'a CopyOptions, ui: &'a mut dyn OpUi, plan: &Plan) -> Runner<'a> {
+    Runner {
+        opts,
+        ui,
+        state: OpState::Queued,
+        rule: None,
+        next_request: 0,
+        done_bytes: 0,
+        done_items: 0,
+        total_bytes: plan.total_bytes,
+        total_items: plan.items.len() as u64,
+        report: Report { state: OpState::Queued, copied: 0, skipped: 0, failed: Vec::new() },
+    }
+}
+
+fn finish(mut r: Runner<'_>, cancelled: bool) -> Report {
     let copied = r.report.copied > 0;
     if cancelled {
         r.go(OpState::Cancelling);
@@ -524,4 +540,113 @@ pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
     }
     r.report.state = r.state;
     r.report
+}
+
+/// F6: moves `sources` into `dest_dir`. On one filesystem each top-level item is renamed
+/// without replacing anything (identity kept); across filesystems it is copied with the same
+/// verified publish as F5 and the source is removed only after its whole copy succeeded
+/// (FC-FS-04). Collisions follow [`CopyOptions::policy`].
+pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &mut dyn OpUi) -> Result<Report, FcError> {
+    let plan = plan_copy(sources, dest_dir)?; // validates: not into itself, not onto itself
+    let mut r = new_runner(opts, ui, &plan);
+    r.go(OpState::Planning);
+    r.go(OpState::Ready);
+    let mut cancelled = r.ui.cancelled();
+    if !cancelled {
+        r.go(OpState::Running);
+    }
+    for src in sources {
+        if cancelled || r.ui.cancelled() {
+            cancelled = true;
+            break;
+        }
+        let Some(name) = src.file_name() else { continue };
+        let dst = plan.dest_dir.join(name);
+        let mut target = dst.clone();
+        let mut replace = false;
+        if let Ok(existing) = std::fs::symlink_metadata(&dst) {
+            let src_meta = std::fs::symlink_metadata(src).map_err(|e| io_error(&e, "source"))?;
+            let facts = if src_meta.is_file() && existing.is_file() {
+                Some(Facts { src: lstat_stamp(src)?, dst: lstat_stamp(&dst)?, tolerance: opts.mtime_tolerance_ns })
+            } else {
+                None
+            };
+            match r.resolve(&dst, facts.as_ref()) {
+                Action::Cancel => {
+                    cancelled = true;
+                    break;
+                }
+                Action::Skip => {
+                    r.report.skipped += 1;
+                    continue;
+                }
+                Action::Undecided => {
+                    r.report.failed.push((src.clone(), FcError::new(ErrorCode::AlreadyExists, format!("{} exists", dst.display()))));
+                    continue;
+                }
+                Action::Rename => target = free_name(&dst, false),
+                Action::RenameExisting => {
+                    if let Err(e) = std::fs::rename(&dst, free_name(&dst, true)) {
+                        r.report.failed.push((src.clone(), io_error(&e, "rename existing")));
+                        continue;
+                    }
+                }
+                Action::Overwrite => {
+                    if !(src_meta.is_file() && existing.is_file()) {
+                        r.report.failed.push((src.clone(), FcError::new(ErrorCode::AlreadyExists, "only a file can overwrite a file")));
+                        continue;
+                    }
+                    replace = true;
+                }
+            }
+        }
+        let renamed = if replace { rename_replace(src, &target) } else { rename_noreplace(src, &target) };
+        match renamed {
+            Ok(()) => {
+                r.go(OpState::Committing);
+                r.report.copied += 1;
+                r.done_items += 1;
+                r.progress();
+                r.go(OpState::Running);
+            }
+            Err(e) if e.code == ErrorCode::CrossDevice => {
+                // Copy under the final name, then remove the source only if everything arrived.
+                let meta = std::fs::symlink_metadata(src).map_err(|e| io_error(&e, "source"))?;
+                let mut sub = Plan { dest_dir: plan.dest_dir.clone(), items: Vec::new(), total_bytes: 0 };
+                let rel = PathBuf::from(target.file_name().unwrap_or(name));
+                if let Err(e) = walk(src, rel, meta.clone(), &mut sub.items, &mut sub.total_bytes) {
+                    r.report.failed.push((src.clone(), e));
+                    continue;
+                }
+                let policy = if replace { CollisionPolicy::Overwrite } else { CollisionPolicy::Fail };
+                let sub_opts = CopyOptions { policy, mtime_tolerance_ns: opts.mtime_tolerance_ns };
+                let sub_report = run_copy(&sub, &sub_opts, &mut *r.ui);
+                r.report.copied += sub_report.copied;
+                r.report.skipped += sub_report.skipped;
+                match sub_report.state {
+                    OpState::Completed => {
+                        let removed = if meta.is_dir() { std::fs::remove_dir_all(src) } else { std::fs::remove_file(src) };
+                        if let Err(e) = removed {
+                            r.report.failed.push((src.clone(), io_error(&e, "remove source after copy")));
+                        }
+                    }
+                    OpState::Cancelled | OpState::Cancelling => {
+                        cancelled = true;
+                        break;
+                    }
+                    _ => r.report.failed.extend(sub_report.failed),
+                }
+            }
+            Err(e) => r.report.failed.push((src.clone(), e)),
+        }
+    }
+    Ok(finish(r, cancelled))
+}
+
+/// F6 on one entry: renames in place, never replacing an existing entry.
+pub fn rename_entry(path: &Path, new_name: &filecraft_model::RawPath) -> Result<PathBuf, FcError> {
+    let parent = path.parent().ok_or_else(|| invalid("no parent directory"))?;
+    let target = raw_to_path(&filecraft_platform::join(&path_to_raw(parent), new_name)?);
+    rename_noreplace(path, &target)?;
+    Ok(target)
 }

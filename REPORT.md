@@ -133,3 +133,18 @@ Brány po této změně: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug
 - Zbývá ve FC.03: F6 move/rename (včetně EXDEV), F8 koš, Shift+F8 delete, fronta na pozadí s průběhem pro GUI, journal a obnova po pádu s kill testy, ENOSPC fault injection, výkon kopie (>RAM, srovnání s `cp`).
 
 Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **85 passed / 0 failed / 1 ignored**, `xtask layers` PASS, `verify-vendor` PASS.
+
+## FC.03 — F6 přesun a přejmenování (2026-12-10)
+
+| Sada | RED | GREEN |
+|---|---|---|
+| ops `moves` (6 testů) | 6 FAILED na `todo!("RED")` | 6/6 napoprvé; přesun mezi souborovými systémy testován reálně (/tmp ext4 → /dev/shm tmpfs) |
+| engine `file_ops` (+1 test) | 1 FAILED (`unimplemented`) | 6/6 |
+
+- Stejný FS: `renameat2(RENAME_NOREPLACE)` (nikdy nepřepíše), přepsání jen `overwrite` a jen soubor→soubor atomickým `rename`; identita (inode) zachována.
+- Mezi FS (`cross_device`): kopie s ověřenou publikací jako F5, zdroj se smaže až po úplném úspěchu; při jakékoliv chybě zůstává zdroj celý (stav `partial`).
+- Přejmenování na místě bez přepsání, validace jména (`/`, `.`, `..`, prázdné), změna jen velikosti písmen; kurzor následuje přejmenovanou položku.
+- Engine: `file.move`, `file.rename`; refaktor `run_copy`/`run_move` na společný běh automatu.
+- Známé omezení: na case-insensitive FS (Windows/macOS, později) bude změna jen velikosti písmen potřebovat dvoukrokové přejmenování (capability `case_sensitive`).
+
+Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **92 passed / 0 failed / 1 ignored**, `xtask layers` PASS, `verify-vendor` PASS.

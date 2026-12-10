@@ -82,6 +82,20 @@ pub fn lstat_stamp(path: &Path) -> Result<FileStamp, FcError> {
     rustix::fs::lstat(path).map(|st| stamp_of(&st)).map_err(|e| errno_error(e, "lstat"))
 }
 
+fn rename_error(e: Errno) -> FcError {
+    if e == Errno::XDEV { FcError::new(ErrorCode::CrossDevice, "source and target are on different filesystems") } else { errno_error(e, "rename") }
+}
+
+/// Renames without ever replacing an existing target (`renameat2(RENAME_NOREPLACE)`).
+pub fn rename_noreplace(from: &Path, to: &Path) -> Result<(), FcError> {
+    rustix::fs::renameat_with(CWD, from, CWD, to, rustix::fs::RenameFlags::NOREPLACE).map_err(rename_error)
+}
+
+/// Renames over an existing target atomically (the old target is replaced in one step).
+pub fn rename_replace(from: &Path, to: &Path) -> Result<(), FcError> {
+    rustix::fs::rename(from, to).map_err(rename_error)
+}
+
 /// Maps an `io::Error` from std/fc-atomic to a structured error.
 pub fn io_error(e: &std::io::Error, what: &str) -> FcError {
     match e.raw_os_error() {

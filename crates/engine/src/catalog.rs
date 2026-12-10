@@ -107,8 +107,8 @@ const CATALOG: &[CommandSpec] = &[
     c("view.quick_search", Session, false),
     // file operations
     c("file.copy", Write, true),
-    c("file.move", Write, false),
-    c("file.rename", Write, false),
+    c("file.move", Write, true),
+    c("file.rename", Write, true),
     c("file.mkdir", Write, true),
     c("file.trash", Write, false),
     c("file.delete", Write, false),

@@ -103,3 +103,29 @@ fn automation_writes_fail_closed_until_write_roots_are_enforced() {
     assert_eq!(code(&r), "policy_denied");
     assert!(!t.path().join("x").exists());
 }
+
+#[test]
+fn move_selection_to_the_other_panel_and_rename_under_the_cursor() {
+    let t = TempDir::new("emove");
+    t.file("left/a.txt", b"A");
+    t.file("left/keep.txt", b"K");
+    let right = t.dir("right");
+    let mut e = Engine::new(Context::headless_cli());
+    ok(&mut e, "nav.goto", json!({"target": {"panel": "left"}, "location": loc(&t.path().join("left"))}));
+    ok(&mut e, "nav.goto", json!({"target": {"panel": "right"}, "location": loc(&right)}));
+    ok(&mut e, "selection.toggle", json!({"name": "a.txt"}));
+    let r = ok(&mut e, "file.move", json!({"on_collision": "fail"}));
+    assert_eq!(r["state"], "completed");
+    assert_eq!(names(&mut e, "left"), ["keep.txt"]);
+    assert_eq!(names(&mut e, "right"), ["a.txt"]);
+
+    ok(&mut e, "cursor.set", json!({"target": {"panel": "left"}, "name": "keep.txt"}));
+    let r = ok(&mut e, "file.rename", json!({"target": {"panel": "left"}, "new_name": "kept.txt"}));
+    assert_eq!(r["location"]["path"], t.path().join("left/kept.txt").to_str().unwrap());
+    assert_eq!(names(&mut e, "left"), ["kept.txt"]);
+    let s = ok(&mut e, "session.inspect", json!({}));
+    assert_eq!(s["panels"][0]["tabs"][0]["cursor"], "kept.txt", "the cursor follows the renamed entry");
+    std::fs::write(t.path().join("left/other"), b"").unwrap();
+    assert_eq!(code(&run(&mut e, "file.rename", json!({"target": {"panel": "left"}, "new_name": "other"}))), "already_exists");
+    assert_eq!(code(&run(&mut e, "file.rename", json!({"target": {"panel": "left"}, "new_name": "../x"}))), "invalid_params");
+}

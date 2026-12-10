@@ -42,6 +42,7 @@ error_codes! {
     PermissionDenied => "permission_denied", false;
     OutsideRoot => "outside_root", false;
     AlreadyExists => "already_exists", false;
+    CrossDevice => "cross_device", false;
     Busy => "busy", true;
     Io => "io", true;
 }
