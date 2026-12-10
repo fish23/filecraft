@@ -1,0 +1,15 @@
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.69s
+     Running tests/content_api.rs (target/debug/deps/content_api-2c8f884bb905136c)
+
+running 4 tests
+test automation_reads_inside_roots_and_cannot_write_yet ... ok
+test stat_and_ranged_read_text_bytes_and_archives ... ok
+test find_by_mask_with_limits_and_archives_on_request ... ok
+test writes_create_overwrite_stream_and_check_expected ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

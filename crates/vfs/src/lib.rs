@@ -175,6 +175,43 @@ impl Vfs {
         }
     }
 
+    /// Metadata of one entry (FC-FILE-03): local with `lstat` semantics, or inside an archive.
+    pub fn stat(&self, loc: &Location) -> Result<Entry, FcError> {
+        match loc {
+            Location::Local(path) => {
+                let (dir, name) =
+                    filecraft_platform::split_parent(path).ok_or_else(|| FcError::new(ErrorCode::InvalidParams, "the root has no entry"))?;
+                self.open_dir(&dir)?.entry(&name)
+            }
+            Location::Archive { container, .. } => {
+                let (_, index, path) = self.archive_item(loc)?;
+                match index.get(&path) {
+                    Some(item) => Ok(entry_of(item)),
+                    None => {
+                        // The archive root: described as a directory named after the archive.
+                        let name = match container.as_ref() {
+                            Location::Local(p) => filecraft_platform::split_parent(p).map(|(_, n)| n),
+                            Location::Archive { entry, .. } => {
+                                entry.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec()))
+                            }
+                            Location::Sandbox { .. } => None,
+                        }
+                        .unwrap_or_else(|| RawPath::from_bytes(b"/".to_vec()));
+                        Ok(Entry {
+                            name,
+                            kind: EntryKind::Dir,
+                            size: Field::Unknown,
+                            modified_ns: Field::Unknown,
+                            mode: Field::Unknown,
+                            identity: None,
+                        })
+                    }
+                }
+            }
+            Location::Sandbox { .. } => Err(unsupported_kind()),
+        }
+    }
+
     /// The child location for an entry name of a directory location.
     pub fn child(&self, loc: &Location, name: &RawPath) -> Result<Location, FcError> {
         match loc {

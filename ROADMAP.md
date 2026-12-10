@@ -14,7 +14,7 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 | FC.04 ✅ | **M1 – první použitelné GUI:** egui host (glow + CPU fallback, `--gui/--hw/--soft/--safe-mode`), dva panely, taby, klávesnice, Full/Brief, řazení, quick search, F3 interní text viewer, kolizní dialogy, progress/cancel | reálné UI interakce, renderer fallback | — |
 | FC.04c ✅ | Zbytky FC.04 (D-26): řádek `..`, místní čas v panelech a koši, `inotify_add_watch` ve workeru | GUI + engine testy, fault injection | hotovo (REPORT.md) |
 | FC.05 ✅ | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack, volitelný zápis do ZIPu (D-27) | hostile & memory budgets | hotovo (REPORT.md); F4 v archivu přesunuto do FC.07 |
-| FC.06 | Multi-Rename, settings/bookmarks, session, obsahové API `file.read/write/stat/find` | cycle/recovery/atomic tests | — |
+| FC.06 ✅ | Multi-Rename, settings/bookmarks, session, obsahové API `file.read/write/stat/find` | cycle/recovery/atomic tests | hotovo (REPORT.md); zbývá: předvolby Multi-Rename, logy FC-SET-03, úklid pracovních souborů po pádu |
 | FC.06b | **TUI** `filecraft-tui` (D-28): dvoupanelový terminálový frontend nad stejným enginem; `--tui`, automatické spuštění v terminálu bez grafické relace; od FC.07 každá funkce do GUI i TUI současně | TUI interakční testy (headless terminál), parita s GUI pro FC.01–FC.06 | — |
 | FC.07 | Smart Open, asociace, plný viewer (hex, velké soubory) | security/streaming tests | — |
 | FC.08 | SandboxFS (§5a) | SB-T02–T07, SB-T09/T10 (Linux) | — |

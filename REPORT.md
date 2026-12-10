@@ -309,3 +309,31 @@ Prostředí: Linux x86_64, 2 CPU, rustc 1.97.0 (pinovaný 1.95.0 nejde stáhnout
 - Po pádu během přepisu ZIPu zůstane skrytý `.…filecraft-zip-…` soubor vedle archivu (originál je celý); úklid ručně nebo v FC.06 při startu.
 - Přesun do ZIPu smaže lokální zdroje jen tehdy, když prošlo všechno (nic přeskočeno ani selhané).
 - Automatizace: zápisy (včetně pack/unpack a ZIPu) dál `policy_denied` až do FC.09 (release blocker beze změny); pak stejná práva jako člověk.
+
+## FC.06 — nastavení, záložky, relace, Multi-Rename, obsahové API (2026-12-10, D-30)
+
+| Sada | RED | GREEN |
+|---|---|---|
+| engine `settings` (5 testů) | chyba kompilace (`Context::with_config_dir` neexistuje) | 5/5 napoprvé |
+| ops `rename` (7 testů + dětský proces) | — psáno spolu s implementací, RED nezaznamenán | 6/7 v 1. iteraci: náhled nehlásil kolizi u druhé položky (první už byla přepsána na chybu) — opravena implementace |
+| engine `multi_rename` (3 testy) | — | 2/3: chybné očekávání v testu (prostý text `(` není chyba) — opraven test |
+| engine `content_api` (4 testy) | — psáno spolu s implementací | 4/4 |
+| GUI (+2: Ctrl+D, Ctrl+M) | — | ok |
+
+**Hotovo**
+- **Nastavení** (`settings.get/set/reset`): `appearance`, `theme`, `archives.zip_write`, `archives.max_depth` (1–10, platí hned), `terminal.always_tui` (pro FC.06b), `session.restore`. Soubor `$XDG_CONFIG_HOME/filecraft/settings.json`, atomický zápis (fc-atomic), neznámé klíče se zachovají, poškozený soubor se přesune na `settings.json.corrupt-<čas>` a nikdy se nepřepíše. Automatizace konfiguraci měnit nesmí. Safe mode nečte ani nezapisuje.
+- **Záložky** (`bookmark.*`, Ctrl+D „Directory hotlist“: 1–9 otevře, A přidá aktuální adresář), i umístění v archivech.
+- **Relace**: uloží se při zavření okna (`$XDG_STATE_HOME/filecraft/session.json`), při startu bez adresářů se obnoví (panely, taby, aktivní tab a panel, řazení, skryté soubory); chybějící adresář → nejbližší existující rodič; nic se nespouští.
+- **Multi-Rename** (Ctrl+M, `rename.preview`/`rename.apply`) podle předlohy uživatele (`docs/mockups/tc-multi-rename.png` → `docs/screenshots/fc06-multi-rename.png`): masky TC, hledat/nahradit jako prostý text, RegEx jen zaškrtnutím (výchozí vypnuto, D-30), velikost písmen, počítadlo, živá tabulka, Start!, Undo, Seznam výsledků. Dvoufázové přejmenování přes dočasná jména (prohození a↔b i cykly), žádné přepsání, zastaralý plán odmítnut, chyba = návrat všeho zpět, po pádu journal vrátí původní jména (kill test).
+- **Obsahové API** (FC-FILE-01–04): `file.stat`, `file.read` (rozsahy do 1 MiB, `text` jen pro platné UTF-8, jinak `bytes_hex`, i z archivů), `file.find` (masky `*`/`?`, víc masek přes `;`, limity počtu/hloubky/času, archivy jen na vyžádání), `file.write` a `write_begin/chunk/commit/abort` (create/overwrite výslovně, `expected` otisk, staging + fsync + publikace bez přepsání nebo atomicky, žádné implicitní adresáře).
+
+**Ověření**
+- Kontroly: fmt PASS, clippy -D warnings PASS, `cargo test --workspace` debug i release **210 passed / 0 failed / 6 ignored**, layers PASS, verify-vendor PASS (nový `regex`), `gui-smoke.sh` (release) 6/6 PASS.
+- Změna dřívějšího testu: harness používal `file.find` jako příklad neimplementovaného příkazu; teď je to `sandbox.create`.
+
+**Omezení / zbývá**
+- Předvolby (rozbalovací seznam `<default>` z předlohy) v Multi-Rename zatím nejsou.
+- Logy s rotací (FC-SET-03) zatím nejsou.
+- Skryté pracovní soubory po pádu (`.…filecraft-zip-…`, `-pack-`, `-write-`) se zatím automaticky neuklízejí (originály jsou celé); úklid při startu vyžaduje jejich evidenci v journalu — k doplnění.
+- Zápis přes automatizaci (`file.write`, `rename.apply` …) dál `policy_denied` až do FC.09.
+- Zápis do položky ZIPu přes `file.write` → `unsupported` (zápis do ZIPu jde přes F5/F6/F7/Shift+F6/F8).

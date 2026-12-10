@@ -207,6 +207,19 @@ impl DirHandle {
         Ok(std::fs::File::from(fd))
     }
 
+    /// The entry `name` of this directory with `lstat` semantics (a symlink is not followed).
+    pub fn entry(&self, name: &RawPath) -> Result<Entry, FcError> {
+        let st = rustix::fs::statat(&self.fd, name.as_bytes(), AtFlags::SYMLINK_NOFOLLOW).map_err(|e| errno_error(e, "lstat"))?;
+        Ok(Entry {
+            name: name.clone(),
+            kind: kind_of(FileType::from_raw_mode(st.st_mode)),
+            size: u64::try_from(st.st_size).map_or(Field::Unknown, Field::Known),
+            modified_ns: Field::Known(i128::from(st.st_mtime) * 1_000_000_000 + i128::from(st.st_mtime_nsec)),
+            mode: Field::Known(st.st_mode & 0o7777),
+            identity: Some(FileIdentity { dev: st.st_dev, ino: st.st_ino }),
+        })
+    }
+
     /// Lists entries with `lstat` semantics: symbolic links are reported, never followed.
     pub fn list(&self) -> Result<Vec<Entry>, FcError> {
         let mut all = Vec::new();

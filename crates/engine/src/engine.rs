@@ -41,6 +41,8 @@ pub struct Engine {
     settings: crate::settings::Settings,
     /// The last Multi-Rename preview: token, directory, old → new for the valid rows.
     rename_plan: Option<(String, RenameBatch)>,
+    /// Open streamed writes (`file.write_begin` … `commit`/`abort`): handle → state.
+    writes: std::collections::HashMap<String, StreamedWrite>,
     /// The last applied batch (directory, old → new), for Undo; filled in by the job.
     last_rename: Arc<std::sync::Mutex<Option<RenameBatch>>>,
 }
@@ -144,6 +146,7 @@ impl Engine {
             operations,
             settings,
             rename_plan: None,
+            writes: std::collections::HashMap::new(),
             last_rename: Arc::default(),
         }
     }
@@ -427,7 +430,7 @@ impl Engine {
                 Ok(json!({}))
             }
             "file.mkdir" | "file.copy" | "file.move" | "file.rename" | "file.trash" | "file.delete" | "operation.recover" | "archive.pack"
-            | "archive.unpack" | "rename.apply"
+            | "archive.unpack" | "rename.apply" | "file.write" | "file.write_begin" | "file.write_chunk" | "file.write_commit"
                 if self.ctx.automation =>
             {
                 Err(FcError::new(
@@ -511,6 +514,22 @@ impl Engine {
                 let id = p.get("id").and_then(Value::as_str).ok_or_else(|| invalid("id required"))?;
                 let loc = Location::from_json(&self.settings.bookmark(id)?["location"])?;
                 self.navigate(p, loc, None, true)
+            }
+            "file.stat" => {
+                let loc = Location::from_json(p.get("location").ok_or_else(|| invalid("location required"))?)?;
+                Ok(json!({"entry": self.vfs.stat(&loc)?.to_json()}))
+            }
+            "file.read" => self.file_read(p),
+            "file.find" => self.file_find(p),
+            "file.write" => self.file_write(p),
+            "file.write_begin" => self.write_begin(p),
+            "file.write_chunk" => self.write_chunk(p),
+            "file.write_commit" => self.write_commit(p),
+            "file.write_abort" => {
+                let h = p.get("handle").and_then(Value::as_str).ok_or_else(|| invalid("handle required"))?;
+                let w = self.writes.remove(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
+                let _ = std::fs::remove_file(&w.staging);
+                Ok(json!({}))
             }
             "rename.preview" => self.rename_preview(p),
             "rename.apply" => self.rename_apply(p),
@@ -692,6 +711,195 @@ impl Engine {
                 "error": e.to_json(),
             })).collect::<Vec<_>>(),
         }))
+    }
+
+    /// FC-FILE-01: `length` bytes (at most 1 MiB per call) from `offset`, streamed (the file is
+    /// never loaded whole); `text` only for valid UTF-8, otherwise `bytes_hex`. Archives too.
+    fn file_read(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        const MAX_CHUNK: u64 = 1 << 20;
+        let loc = Location::from_json(p.get("location").ok_or_else(|| invalid("location required"))?)?;
+        let offset = opt_u64(p, "offset")?.unwrap_or(0);
+        let length = opt_u64(p, "length")?.unwrap_or(64 << 10);
+        if length > MAX_CHUNK {
+            return Err(invalid(format!("length is at most {MAX_CHUNK} bytes per call")));
+        }
+        let (bytes, eof) = self.vfs.with_reader(&loc, u64::MAX, &mut |r| {
+            let skipped = std::io::copy(&mut std::io::Read::take(&mut *r, offset), &mut std::io::sink())
+                .map_err(|e| filecraft_vfs::archive::io_to_fc(&e, "read"))?;
+            if skipped < offset {
+                return Ok((Vec::new(), true));
+            }
+            let mut buf = Vec::new();
+            std::io::Read::take(&mut *r, length + 1).read_to_end(&mut buf).map_err(|e| filecraft_vfs::archive::io_to_fc(&e, "read"))?;
+            let eof = buf.len() as u64 <= length;
+            buf.truncate(usize::try_from(length).unwrap_or(usize::MAX));
+            Ok((buf, eof))
+        })?;
+        let mut out = json!({"offset": offset, "length": bytes.len(), "eof": eof});
+        match String::from_utf8(bytes) {
+            Ok(text) => out["text"] = json!(text),
+            Err(e) => out["bytes_hex"] = json!(e.into_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>()),
+        }
+        Ok(out)
+    }
+
+    /// FC-FILE-04: entries under `root` whose name matches `mask` (`*`, `?`, case-insensitive;
+    /// several masks separated by `;`), breadth-first, limited in count, depth and time. Symlinks
+    /// are not followed; archives are entered only with `include_archives`.
+    fn file_find(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let root = match p.get("root") {
+            Some(v) => Location::from_json(v)?,
+            None => self.current(p)?,
+        };
+        let masks: Vec<Vec<char>> = p
+            .get("mask")
+            .and_then(Value::as_str)
+            .unwrap_or("*")
+            .split(';')
+            .map(|m| m.trim().to_lowercase().chars().collect::<Vec<char>>())
+            .filter(|m| !m.is_empty())
+            .collect();
+        let max_depth = opt_u64(p, "max_depth")?.unwrap_or(32);
+        let limit = opt_u64(p, "limit")?.unwrap_or(1000).min(10_000);
+        let archives = opt_bool(p, "include_archives")?.unwrap_or(false);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(opt_u64(p, "max_seconds")?.unwrap_or(10).min(60));
+        let mut found = Vec::new();
+        let mut queue = std::collections::VecDeque::from([(root, 0u64)]);
+        let mut truncated = false;
+        while let Some((dir, depth)) = queue.pop_front() {
+            if std::time::Instant::now() > deadline {
+                truncated = true;
+                break;
+            }
+            let Ok(entries) = self.vfs.list(&dir) else { continue };
+            for e in entries {
+                let chars: Vec<char> = e.name.display_lossy().to_lowercase().chars().collect();
+                let child = self.vfs.child(&dir, &e.name)?;
+                if masks.iter().any(|m| glob(m, &chars)) {
+                    if found.len() as u64 >= limit {
+                        truncated = true;
+                        break;
+                    }
+                    found.push(json!({"location": child.to_json(), "kind": e.kind.as_str(), "size": e.size.known()}));
+                }
+                if depth < max_depth {
+                    if e.kind == EntryKind::Dir {
+                        queue.push_back((child, depth + 1));
+                    } else if archives && e.kind == EntryKind::File && filecraft_vfs::archive_format(e.name.as_bytes()).is_some() {
+                        queue.push_back((Location::Archive { container: Box::new(child), entry: RawPath::from_bytes(b"/".to_vec()) }, depth + 1));
+                    }
+                }
+            }
+            if truncated {
+                break;
+            }
+        }
+        Ok(json!({"results": found, "truncated": truncated}))
+    }
+
+    /// FC-FILE-02: writes a whole file at once (`text` or `bytes_hex`), `mode` create or overwrite.
+    fn file_write(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let h = self.write_begin(p)?["handle"].as_str().unwrap_or_default().to_owned();
+        let mut chunk = p.clone();
+        chunk.insert("handle".into(), json!(h));
+        if let Err(e) = self.write_chunk(&chunk) {
+            if let Some(w) = self.writes.remove(&h) {
+                let _ = std::fs::remove_file(&w.staging);
+            }
+            return Err(e);
+        }
+        self.write_commit(&chunk)
+    }
+
+    /// Starts a streamed write: a private staging file next to the target. Nothing replaces the
+    /// target before `file.write_commit`.
+    fn write_begin(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let loc = Location::from_json(p.get("location").ok_or_else(|| invalid("location required"))?)?;
+        let target = Self::local_path(&loc)?;
+        let overwrite = match p.get("mode").and_then(Value::as_str).unwrap_or("create") {
+            "create" => false,
+            "overwrite" => true,
+            other => return Err(invalid(format!("mode must be create or overwrite, not {other}"))),
+        };
+        let dir = target.parent().ok_or_else(|| invalid("no parent directory"))?;
+        if !dir.is_dir() {
+            return Err(FcError::new(ErrorCode::NotFound, "the parent directory does not exist (no implicit creation)"));
+        }
+        let exists = std::fs::symlink_metadata(&target).is_ok();
+        if exists && !overwrite {
+            return Err(FcError::new(ErrorCode::AlreadyExists, "the file exists; use mode overwrite"));
+        }
+        if !exists && overwrite {
+            return Err(FcError::new(ErrorCode::NotFound, "nothing to overwrite; use mode create"));
+        }
+        // Optimistic check: the caller's idea of the current file (`expected`: size, modified_ns).
+        let expected = p.get("expected").cloned();
+        if let Some(exp) = &expected {
+            check_expected(&target, exp)?;
+        }
+        if self.writes.len() >= 16 {
+            return Err(FcError::new(ErrorCode::Busy, "too many open writes"));
+        }
+        let handle = format!("w{}-{}", std::process::id(), RENAME_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        let staging = dir.join(format!(".{}.filecraft-write-{handle}", target.file_name().unwrap_or_default().to_string_lossy()));
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&staging)
+            .map_err(|e| filecraft_platform::io_error(&e, "create staging file"))?;
+        self.writes.insert(handle.clone(), StreamedWrite { target, staging, overwrite, expected, written: 0 });
+        Ok(json!({"handle": handle}))
+    }
+
+    fn write_chunk(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        const MAX_CHUNK: usize = 1 << 20;
+        let h = p.get("handle").and_then(Value::as_str).ok_or_else(|| invalid("handle required"))?;
+        let data = match (p.get("text").and_then(Value::as_str), p.get("bytes_hex").and_then(Value::as_str)) {
+            (Some(t), None) => t.as_bytes().to_vec(),
+            (None, Some(hx)) => decode_hex(hx).ok_or_else(|| invalid("bytes_hex: not hex"))?,
+            (None, None) => Vec::new(),
+            _ => return Err(invalid("give text or bytes_hex, not both")),
+        };
+        if data.len() > MAX_CHUNK {
+            return Err(invalid("at most 1 MiB per chunk"));
+        }
+        let w = self.writes.get_mut(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&w.staging).map_err(|e| filecraft_platform::io_error(&e, "open staging file"))?;
+        std::io::Write::write_all(&mut f, &data).map_err(|e| filecraft_platform::io_error(&e, "write"))?;
+        w.written += data.len() as u64;
+        Ok(json!({"written": w.written}))
+    }
+
+    /// fsync, check `expected` again, then publish: never replacing for `create`, atomically
+    /// for `overwrite` (FC-FS-03).
+    fn write_commit(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let h = p.get("handle").and_then(Value::as_str).ok_or_else(|| invalid("handle required"))?;
+        let w = self.writes.remove(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
+        let fail = |e: FcError| {
+            let _ = std::fs::remove_file(&w.staging);
+            Err(e)
+        };
+        if let Err(e) = std::fs::File::open(&w.staging).and_then(|f| f.sync_all()) {
+            return fail(filecraft_platform::io_error(&e, "fsync"));
+        }
+        if let Some(exp) = &w.expected
+            && let Err(e) = check_expected(&w.target, exp)
+        {
+            return fail(e);
+        }
+        let r = if w.overwrite {
+            filecraft_platform::rename_replace(&w.staging, &w.target)
+        } else {
+            filecraft_platform::rename_noreplace(&w.staging, &w.target)
+        };
+        if let Err(e) = r {
+            return fail(e);
+        }
+        if let Some(d) = w.target.parent().and_then(|d| std::fs::File::open(d).ok()) {
+            let _ = d.sync_all();
+        }
+        self.refresh_all();
+        Ok(json!({"written": w.written, "location": Location::Local(filecraft_platform::path_to_raw(&w.target)).to_json()}))
     }
 
     /// Ctrl+M preview (FC-REN-01, FC-MCP-04): new names for the selection (or `names`), with
@@ -1630,4 +1838,57 @@ fn rename_spec(v: &Value) -> Result<filecraft_ops::rename::RenameSpec, FcError> 
             n.as_u64().filter(|d| (1..=10).contains(d)).and_then(|d| usize::try_from(d).ok()).ok_or_else(|| invalid("counter_digits 1..10"))?;
     }
     Ok(s)
+}
+
+/// An open `file.write_begin`.
+struct StreamedWrite {
+    target: std::path::PathBuf,
+    staging: std::path::PathBuf,
+    overwrite: bool,
+    expected: Option<Value>,
+    written: u64,
+}
+
+/// `expected` = `{"size": n, "modified_ns": t}` (either or both) must match the target now.
+fn check_expected(target: &std::path::Path, exp: &Value) -> Result<(), FcError> {
+    use std::os::unix::fs::MetadataExt;
+    let m = std::fs::symlink_metadata(target).map_err(|e| filecraft_platform::io_error(&e, "stat"))?;
+    let mtime = i128::from(m.mtime()) * 1_000_000_000 + i128::from(m.mtime_nsec());
+    let size_ok = exp["size"].as_u64().is_none_or(|s| s == m.len());
+    let time_ok = exp["modified_ns"].as_i64().is_none_or(|t| i128::from(t) == mtime);
+    if size_ok && time_ok {
+        Ok(())
+    } else {
+        Err(FcError::new(ErrorCode::StaleGeneration, "the file changed since it was read (expected does not match)"))
+    }
+}
+
+fn decode_hex(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+}
+
+/// `*` and `?` over characters (already lowercased).
+fn glob(mask: &[char], name: &[char]) -> bool {
+    let (mut m, mut n) = (0, 0);
+    let (mut star, mut mark) = (None, 0);
+    while n < name.len() {
+        if m < mask.len() && (mask[m] == '?' || mask[m] == name[n]) {
+            m += 1;
+            n += 1;
+        } else if m < mask.len() && mask[m] == '*' {
+            star = Some(m);
+            mark = n;
+            m += 1;
+        } else if let Some(s) = star {
+            m = s + 1;
+            mark += 1;
+            n = mark;
+        } else {
+            return false;
+        }
+    }
+    mask[m..].iter().all(|&c| c == '*')
 }
