@@ -7,7 +7,7 @@
 //!
 //! `cargo xtask layers` checks the layering rules:
 //!
-//! - FC-ARC-01/10: model, platform, vfs, ops, engine, mcp-adapter, cli, mcp binary and the test
+//! - FC-ARC-01/10: model, platform, vfs, ops, engine, frontend (D-32 P8), mcp-adapter, cli, mcp binary and the test
 //!   harness have no GUI, renderer, windowing or TUI package anywhere in their dependency tree;
 //! - no crate below `filecraft-ui-egui` depends on it.
 //!
@@ -22,6 +22,7 @@ const CORE: &[&str] = &[
     "filecraft-vfs",
     "filecraft-ops",
     "filecraft-engine",
+    "filecraft-frontend",
     "filecraft-mcp-adapter",
     "filecraft-cli",
     "filecraft-mcp",
@@ -64,7 +65,7 @@ fn main() -> ExitCode {
 }
 
 /// Where path-based filesystem calls are not allowed.
-const FS_AUDIT_DIRS: &[&str] = &["crates/ops/src", "crates/vfs/src", "crates/engine/src", "crates/ui-egui/src"];
+const FS_AUDIT_DIRS: &[&str] = &["crates/ops/src", "crates/vfs/src", "crates/engine/src", "crates/frontend/src", "crates/ui-egui/src"];
 
 /// Internal services with fixed locations, outside any session's scope (ADDON §4): the crash
 /// journal and recovery (unrestricted sessions only), and the settings file.

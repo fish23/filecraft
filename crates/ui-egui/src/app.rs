@@ -1,161 +1,88 @@
-//! The FileCraft egui frontend (FC.04, M1). Presentation state only (FC-ARC-10): everything
-//! that changes files or panels goes through engine commands, exactly as CLI/MCP would send them.
+//! The FileCraft egui frontend (FC.04, M1). Drawing and egui input only: the presentation
+//! state, the keymap and every action live in the frontend-neutral [`Frontend`] that the TUI
+//! shares (D-32 P8, FC-ARC-10). Everything that changes files or panels goes through engine
+//! commands, exactly as CLI/MCP would send them.
 
-use std::path::Path;
-use std::sync::mpsc;
+use std::ops::{Deref, DerefMut};
 
-use egui::{Align, Key, Modifiers, RichText, Sense, Ui};
+use egui::{Align, Modifiers, RichText, Sense, Ui};
 use filecraft_engine::{Engine, is_parent_row};
-use filecraft_model::{CommandEnvelope, Entry, EntryKind, FcError, Location, RawPath, ResponseEnvelope, put_raw_field};
-use filecraft_platform::TimeZone;
-use serde_json::{Map, Value, json};
+use filecraft_frontend::{Action, Frontend, Input, KEY_BAR, Mods, shortcut, split_ext, target};
+use filecraft_model::{Entry, EntryKind, Location, RawPath};
+use serde_json::{Value, json};
+
+pub use filecraft_frontend::{
+    AccessRows, CASES, Dialog, KEYS, MultiRename, VIEWER_LIMIT, ViewMode, Viewer, format_size, format_time, format_time_in,
+};
 
 use crate::icons;
 use crate::theme::{self, ModePref, Palette, ThemeInfo};
 
-/// The key reference shown by Help → Keyboard.
-pub const KEYS: &[(&str, &str)] = &[
-    ("Arrows, PgUp/PgDn, Home/End", "move the cursor"),
-    ("Enter / Backspace", "open / go up"),
-    ("Alt+Left / Alt+Right", "back / forward"),
-    ("Tab", "other panel"),
-    ("Insert, Space, right click", "select"),
-    ("+  -  Num *", "select all / none / invert"),
-    ("letters", "quick search (Esc ends)"),
-    ("Ctrl+T / Ctrl+W / Ctrl+Tab", "new / close / next tab"),
-    ("Ctrl+U", "swap panels"),
-    ("Ctrl+R / Ctrl+H", "refresh / hidden files"),
-    ("Ctrl+F1 / Ctrl+F2", "Brief / Full"),
-    ("Ctrl+F3 … Ctrl+F6", "sort by name, extension, date, size"),
-    ("F3", "view"),
-    ("F5 / F6 / Shift+F6", "copy / move / rename"),
-    ("F7", "new directory"),
-    ("F8 / Shift+F8", "trash / delete permanently"),
-    ("Alt+F5 / Alt+F9", "pack / unpack"),
-    ("Ctrl+M", "Multi-Rename"),
-    ("Ctrl+D", "directory hotlist"),
-    ("1-9, A", "collision dialog: option, apply to all"),
-    ("F10", "quit"),
-];
-
-/// Largest file the M1 viewer loads (the streaming viewer comes in FC.07).
-pub const VIEWER_LIMIT: u64 = 16 << 20;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ViewMode {
-    Brief,
-    Full,
-}
-
-#[derive(Clone, PartialEq, Debug)]
-pub enum Dialog {
-    Transfer {
-        moving: bool,
-        dest: String,
-        background: bool,
-    },
-    Mkdir {
-        name: String,
-    },
-    Rename {
-        from: RawPath,
-        name: String,
-    },
-    Remove {
-        permanent: bool,
-        what: String,
-    },
-    /// Alt+F5: archive name and format (ZIP or TAR.GZ) in the other panel.
-    Pack {
-        name: String,
-        zip: bool,
-    },
-    /// Alt+F9: target directory, optionally a subdirectory named after the archive.
-    Unpack {
-        dest: String,
-        subdir: bool,
-    },
-    /// Confirms switching on writing into ZIP archives (D-27).
-    ZipWrite,
-    /// Ctrl+D: saved directories (FC-SET-01); 1-9 open, the field adds the current one.
-    Hotlist,
-    /// Ctrl+I or the RESTRICTED SESSION indicator: the session's access policy, read-only (FC-AP-06).
-    AccessPolicy,
-}
-
-/// Viewer loader result: the bytes and whether the file was longer than [`VIEWER_LIMIT`].
-type LoadResult = Result<(Vec<u8>, bool), String>;
-
-/// Ctrl+M Multi-Rename (D-30): Total Commander's tool. Every field change previews again; only
-/// Start changes files.
-#[derive(Clone, Debug)]
-pub struct MultiRename {
-    pub name_mask: String,
-    pub ext_mask: String,
-    pub search: String,
-    pub replace: String,
-    pub regex: bool,
-    pub case_sensitive: bool,
-    pub case: &'static str,
-    pub counter_start: i64,
-    pub counter_step: i64,
-    pub counter_digits: u64,
-    /// The names being renamed, in panel order (fixed when the tool opens).
-    names: Vec<RawPath>,
-    /// The names before the last Start, for Undo.
-    before: Option<Vec<RawPath>>,
-    pub rows: Vec<Value>,
-    token: Option<String>,
-    previewed: Option<Value>,
-    pub status: String,
-    pub results: Vec<String>,
-    show_results: bool,
-}
-
-const CASES: [(&str, &str); 5] = [
-    ("unchanged", "Unchanged"),
-    ("lower", "lowercase"),
-    ("upper", "UPPERCASE"),
-    ("first_upper", "First letter uppercase"),
-    ("words_upper", "First Of Each Word"),
-];
-
-impl MultiRename {
-    fn spec(&self) -> Value {
-        json!({
-            "name_mask": self.name_mask, "ext_mask": self.ext_mask, "search": self.search, "replace": self.replace,
-            "regex": self.regex, "case_sensitive": self.case_sensitive, "case": self.case,
-            "counter_start": self.counter_start, "counter_step": self.counter_step, "counter_digits": self.counter_digits,
-        })
+/// The egui key a neutral key is reported as.
+pub fn egui_key(k: filecraft_frontend::Key) -> egui::Key {
+    use egui::Key as E;
+    use filecraft_frontend::Key;
+    match k {
+        Key::Up => E::ArrowUp,
+        Key::Down => E::ArrowDown,
+        Key::Left => E::ArrowLeft,
+        Key::Right => E::ArrowRight,
+        Key::PageUp => E::PageUp,
+        Key::PageDown => E::PageDown,
+        Key::Home => E::Home,
+        Key::End => E::End,
+        Key::Enter => E::Enter,
+        Key::Escape => E::Escape,
+        Key::Backspace => E::Backspace,
+        Key::Tab => E::Tab,
+        Key::Insert => E::Insert,
+        Key::Delete => E::Delete,
+        Key::Space => E::Space,
+        Key::Plus => E::Plus,
+        Key::Minus => E::Minus,
+        Key::NumpadMultiply => E::NumpadMultiply,
+        Key::F(n) => E::from_name(&format!("F{n}")).unwrap_or(E::F35),
+        Key::Char(c) => E::from_name(&c.to_ascii_uppercase().to_string()).unwrap_or(E::Questionmark),
     }
 }
 
-pub struct Viewer {
-    pub title: String,
-    pub lines: Vec<String>,
-    pub truncated: bool,
-    pub error: Option<String>,
-    rx: Option<mpsc::Receiver<LoadResult>>,
+/// egui modifiers of a binding: Ctrl is egui's command modifier.
+pub fn egui_mods(m: Mods) -> Modifiers {
+    Modifiers { alt: m.alt, ctrl: false, shift: m.shift, mac_cmd: false, command: m.ctrl }
+}
+
+/// One egui frame's input, as the shared frontend reads it (`consume_key` semantics).
+struct EguiInput<'a>(&'a egui::Context);
+
+impl Input for EguiInput<'_> {
+    fn consume(&mut self, mods: Mods, key: filecraft_frontend::Key) -> bool {
+        self.0.input_mut(|i| i.consume_key(egui_mods(mods), egui_key(key)))
+    }
+
+    fn take_text(&mut self, accept: &mut dyn FnMut(&str) -> bool) -> String {
+        self.0.input_mut(|i| {
+            let mut s = String::new();
+            if i.modifiers.ctrl || i.modifiers.alt || i.modifiers.command {
+                return s;
+            }
+            i.events.retain(|e| match e {
+                egui::Event::Text(t) if accept(t) => {
+                    s.push_str(t);
+                    false
+                }
+                _ => true,
+            });
+            s
+        })
+    }
+
+    fn discard_text(&mut self) {
+        self.0.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(_))));
+    }
 }
 
 pub struct App {
-    engine: Engine,
-    next_request: u64,
-    pub view_mode: [ViewMode; 2],
-    /// Quick search buffer (TC: type letters to jump).
-    pub quick: Option<String>,
-    pub dialog: Option<Dialog>,
-    pub viewer: Option<Viewer>,
-    /// Last error or notice, shown in the status line.
-    pub status: Option<String>,
-    /// Cached `operation.list`, refreshed after every pump.
-    pub operations: Vec<Value>,
-    apply_to_rest: bool,
-    /// The last answered decision: the cached operation list can still show it until the worker
-    /// picks the answer up, and it must not be offered (or answered) twice.
-    answered: Option<(u64, u64)>,
-    pub quit_requested: bool,
-    scroll_to_cursor: bool,
+    fe: Frontend,
     /// Theme by id, mode, and the palette resolved from them (D-24).
     theme_id: String,
     mode: ModePref,
@@ -165,79 +92,20 @@ pub struct App {
     fonts_installed: bool,
     /// Text of a path box while it is being edited.
     path_edit: [Option<String>; 2],
-    show_keys: bool,
-    /// The open Multi-Rename tool.
-    pub multi_rename: Option<MultiRename>,
-    /// Zone of the dates in the panels (`TZ`, else `/etc/localtime`), read once at start.
-    time_zone: TimeZone,
-    /// The access policy detail, built once when opened (large grant lists are not rebuilt per frame).
-    access_rows: Option<AccessRows>,
 }
 
-/// Rows of the access policy detail: one engine snapshot, formatted once (FC-AP-06).
-pub struct AccessRows {
-    pub root: String,
-    pub restrictive: bool,
-    pub read_mode: String,
-    pub write_mode: String,
-    /// (kind, virtual path, note): `READ`/`WRITE`, the path as given (`./src`), `pending` or "".
-    pub rows: Vec<(&'static str, String, &'static str)>,
-}
-
-impl AccessRows {
-    fn from_snapshot(v: &Value) -> AccessRows {
-        let mode = |m: &Value| match m["mode"].as_str() {
-            Some("all_within_root") => "ALL WITHIN ROOT".to_owned(),
-            Some("none") => "NONE".to_owned(),
-            _ => format!("{} path(s)", m["paths"].as_array().map_or(0, Vec::len)),
-        };
-        let mut rows = Vec::new();
-        for (kind, key) in [("READ", "read"), ("WRITE", "write")] {
-            for g in v[key]["paths"].as_array().into_iter().flatten() {
-                let path = g["path"].as_str().unwrap_or("?");
-                rows.push((kind, format!(".{path}"), if g["pending"] == true { "pending" } else { "" }));
-            }
-        }
-        AccessRows {
-            root: v["root"].as_str().unwrap_or("?").to_owned(),
-            restrictive: v["restrictive_root"] == true,
-            read_mode: mode(&v["read"]),
-            write_mode: mode(&v["write"]),
-            rows,
-        }
+/// The presentation state is the shared frontend's: `app.dialog`, `app.act(…)`, `app.pump()`.
+impl Deref for App {
+    type Target = Frontend;
+    fn deref(&self) -> &Frontend {
+        &self.fe
     }
 }
 
-fn side_name(i: usize) -> &'static str {
-    if i == 0 { "left" } else { "right" }
-}
-
-fn target(i: usize) -> Value {
-    json!({"panel": side_name(i)})
-}
-
-pub fn format_size(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3);
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push('\u{2009}');
-        }
-        out.push(c);
+impl DerefMut for App {
+    fn deref_mut(&mut self) -> &mut Frontend {
+        &mut self.fe
     }
-    out
-}
-
-/// `YYYY-MM-DD HH:MM` in UTC.
-pub fn format_time(ns: i128) -> String {
-    format_time_in(ns, &TimeZone::utc())
-}
-
-/// `YYYY-MM-DD HH:MM` in zone `tz` (the panels use the local zone).
-pub fn format_time_in(ns: i128, tz: &TimeZone) -> String {
-    let secs = i64::try_from(ns.div_euclid(1_000_000_000)).unwrap_or(0);
-    let (y, m, d, hh, mm, _) = tz.local(secs);
-    format!("{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}")
 }
 
 /// The `..` row gets an "up" arrow, everything else its file-type icon.
@@ -249,35 +117,10 @@ fn paint_row_icon(painter: &egui::Painter, name: &str, kind: EntryKind, up: bool
     }
 }
 
-fn is_archive(name: &RawPath) -> bool {
-    filecraft_engine::archive_format(name.as_bytes())
-}
-
-fn split_ext(name: &str, kind: EntryKind) -> (&str, &str) {
-    if kind == EntryKind::Dir {
-        return (name, "");
-    }
-    match name.rfind('.') {
-        Some(i) if i > 0 => (&name[..i], &name[i + 1..]),
-        _ => (name, ""),
-    }
-}
-
 impl App {
     pub fn new(engine: Engine) -> App {
         App {
-            engine,
-            next_request: 1,
-            view_mode: [ViewMode::Full; 2],
-            quick: None,
-            dialog: None,
-            viewer: None,
-            status: None,
-            operations: Vec::new(),
-            apply_to_rest: false,
-            answered: None,
-            quit_requested: false,
-            scroll_to_cursor: true,
+            fe: Frontend::new(engine),
             theme_id: "filecraft".into(),
             mode: ModePref::System,
             palette: theme::base_palette(true),
@@ -285,358 +128,48 @@ impl App {
             applied: None,
             fonts_installed: false,
             path_edit: [None, None],
-            show_keys: false,
-            multi_rename: None,
-            time_zone: filecraft_platform::local_time_zone(),
-            access_rows: None,
         }
     }
 
-    pub fn engine(&self) -> &Engine {
-        &self.engine
+    pub fn frontend(&self) -> &Frontend {
+        &self.fe
     }
 
-    pub fn engine_mut(&mut self) -> &mut Engine {
-        &mut self.engine
+    pub fn frontend_mut(&mut self) -> &mut Frontend {
+        &mut self.fe
     }
 
-    /// Opens both panels (left, right) at the given directories.
-    pub fn open(&mut self, left: &Path, right: &Path) {
-        for (i, dir) in [left, right].into_iter().enumerate() {
-            let loc = Location::Local(filecraft_platform::path_to_raw(dir));
-            self.run("nav.goto", json!({"target": target(i), "location": loc.to_json()}));
-        }
-    }
+    // --- keyboard ------------------------------------------------------------------------
 
-    /// One command, as a CLI or MCP client would send it.
-    pub fn cmd(&mut self, command: &str, params: Value) -> Result<Value, FcError> {
-        self.cmd_raw(command, params)
-    }
-
-    fn cmd_raw(&mut self, command: &str, params: Value) -> Result<Value, FcError> {
-        let env = CommandEnvelope { request_id: format!("gui{}", self.next_request), command: command.to_owned(), params };
-        self.next_request += 1;
-        match self.engine.execute(&env) {
-            ResponseEnvelope::Ok { data, .. } => Ok(data),
-            ResponseEnvelope::Accepted { operation_id, .. } => Ok(json!({"operation_id": operation_id})),
-            ResponseEnvelope::Error { error, .. } => Err(error),
-        }
-    }
-
-    /// Runs a command; an error goes to the status line.
-    fn run(&mut self, command: &str, params: Value) {
-        let r = self.cmd_raw(command, params);
-        self.report(r);
-    }
-
-    fn report(&mut self, r: Result<Value, FcError>) {
-        if let Err(e) = r {
-            self.status = Some(e.message);
-        }
-    }
-
-    /// Applies background results. Returns true when anything changed (the host repaints).
-    pub fn pump(&mut self) -> bool {
-        let events = self.engine.pump();
-        for ev in &events {
-            if ev["event"] == "notice"
-                && let Some(m) = ev["message"].as_str()
-            {
-                self.status = Some(m.to_owned());
+    /// The shared frontend owns the keyboard; only an edited path box is the GUI's own.
+    fn handle_keys(&mut self, ctx: &egui::Context) {
+        let fe = &self.fe;
+        let modal = fe.viewer.is_some() || fe.show_keys || fe.multi_rename.is_some() || fe.dialog.is_some();
+        if !modal && self.path_edit.iter().any(Option::is_some) {
+            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, egui::Key::Escape)) {
+                self.path_edit = [None, None];
+                ctx.memory_mut(|m| m.stop_text_input());
             }
-        }
-        let ops = self.cmd_raw("operation.list", json!({})).ok().and_then(|v| v["operations"].as_array().cloned()).unwrap_or_default();
-        let ops_changed = ops != self.operations;
-        self.operations = ops;
-        let viewer_changed = self.poll_viewer();
-        for side in 0..2 {
-            let tab = self.tab(side);
-            if tab.cursor.is_none() && tab.pending.is_none() && !tab.entries.is_empty() {
-                self.run("cursor.move", json!({"target": target(side), "to": "first"}));
-            }
-        }
-        !events.is_empty() || ops_changed || viewer_changed
-    }
-
-    /// True while something runs in the background (copy, viewer load).
-    pub fn busy(&self) -> bool {
-        self.operations.iter().any(|o| !matches!(o["state"].as_str(), Some("completed" | "failed" | "cancelled" | "partial")))
-            || self.viewer.as_ref().is_some_and(|v| v.rx.is_some())
-    }
-
-    fn active(&self) -> usize {
-        self.engine.session().active.index()
-    }
-
-    fn tab(&self, side: usize) -> &filecraft_engine::Tab {
-        let p = &self.engine.session().panels[side];
-        &p.tabs[p.active_tab]
-    }
-
-    fn cursor_entry(&self) -> Option<Entry> {
-        let tab = self.tab(self.active());
-        let c = tab.cursor.as_ref()?;
-        if is_parent_row(c) {
-            return tab.rows(self.engine.parent_row()).into_iter().next().filter(|e| is_parent_row(&e.name));
-        }
-        tab.entries.iter().find(|e| &e.name == c).cloned()
-    }
-
-    fn named(&self, name: &RawPath, extra: Value) -> Value {
-        let mut m = match extra {
-            Value::Object(m) => m,
-            _ => Map::new(),
-        };
-        put_raw_field(&mut m, "name", name);
-        m.insert("target".into(), target(self.active()));
-        Value::Object(m)
-    }
-
-    // --- actions (each is one engine command, keyboard and mouse share them) ---------------
-
-    fn move_cursor(&mut self, by: i64) {
-        let t = target(self.active());
-        self.run("cursor.move", json!({"target": t, "by": by}));
-        self.scroll_to_cursor = true;
-    }
-
-    fn cursor_to(&mut self, to: &str) {
-        let t = target(self.active());
-        self.run("cursor.move", json!({"target": t, "to": to}));
-        self.scroll_to_cursor = true;
-    }
-
-    fn toggle_selection_at_cursor(&mut self, advance: bool) {
-        if let Some(e) = self.cursor_entry() {
-            let p = self.named(&e.name, json!({}));
-            self.run("selection.toggle", p);
-        }
-        if advance {
-            self.move_cursor(1);
-        }
-    }
-
-    fn set_cursor(&mut self, side: usize, name: &RawPath) {
-        let mut m = Map::new();
-        put_raw_field(&mut m, "name", name);
-        m.insert("target".into(), target(side));
-        self.run("cursor.set", Value::Object(m));
-    }
-
-    fn focus(&mut self, side: usize) {
-        if side != self.active() {
-            self.run("panel.focus", json!({"panel": side_name(side)}));
-        }
-    }
-
-    fn enter(&mut self) {
-        let t = target(self.active());
-        match self.cursor_entry() {
-            Some(e) if matches!(e.kind, EntryKind::Dir | EntryKind::Symlink) || (e.kind == EntryKind::File && is_archive(&e.name)) => {
-                self.run("nav.enter", json!({"target": t}));
-                self.scroll_to_cursor = true;
-            }
-            Some(_) => self.open_viewer(),
-            None => {}
-        }
-    }
-
-    fn sort_by(&mut self, key: &str) {
-        let side = self.active();
-        let cur = self.tab(side).sort;
-        let descending = cur.key.as_str() == key && !cur.descending;
-        self.run("view.sort_set", json!({"target": target(side), "key": key, "descending": descending}));
-    }
-
-    fn other_location(&self) -> Option<Location> {
-        self.tab(1 - self.active()).location.clone()
-    }
-
-    fn selection_label(&self) -> Option<String> {
-        let tab = self.tab(self.active());
-        match tab.selection.len() {
-            0 => tab.cursor.as_ref().filter(|c| !is_parent_row(c)).map(|c| format!("\"{}\"", c.display_lossy())),
-            1 => tab.selection.iter().next().map(|c| format!("\"{}\"", c.display_lossy())),
-            n => Some(format!("{n} items")),
-        }
-    }
-
-    pub fn start_transfer(&mut self, moving: bool) {
-        if self.selection_label().is_none() {
             return;
         }
-        let dest = self.other_location().map(|l| self.engine.display_location(&l)).unwrap_or_default();
-        self.dialog = Some(Dialog::Transfer { moving, dest, background: false });
+        self.fe.handle_input(&mut EguiInput(ctx));
     }
 
-    fn start_remove(&mut self, permanent: bool) {
-        if let Some(what) = self.selection_label() {
-            self.dialog = Some(Dialog::Remove { permanent, what });
-        }
-    }
-
-    fn start_pack(&mut self) {
-        let tab = self.tab(self.active());
-        let base = match tab.selection.len() {
-            0 => tab.cursor.as_ref().filter(|c| !is_parent_row(c)).map(RawPath::display_lossy),
-            1 => tab.selection.iter().next().map(RawPath::display_lossy),
-            _ => tab.location.as_ref().map(|l| self.engine.display_location(l).rsplit('/').find(|s| !s.is_empty()).unwrap_or("archive").to_owned()),
-        };
-        if let Some(base) = base {
-            self.dialog = Some(Dialog::Pack { name: format!("{base}.zip"), zip: true });
-        }
-    }
-
-    fn start_unpack(&mut self) {
-        if self.cursor_entry().is_some_and(|e| e.kind == EntryKind::File && is_archive(&e.name)) {
-            let dest = self.other_location().map(|l| self.engine.display_location(&l)).unwrap_or_default();
-            self.dialog = Some(Dialog::Unpack { dest, subdir: false });
-        }
-    }
-
-    /// Opens the access policy detail (restricted sessions only); one snapshot of the engine's
-    /// policy, never the launcher's argv.
-    pub fn open_access_policy(&mut self) {
-        if let Some(p) = self.engine.access_policy() {
-            self.access_rows = Some(AccessRows::from_snapshot(&p.to_json(false)));
-            self.dialog = Some(Dialog::AccessPolicy);
-        }
-    }
-
-    /// The open access policy detail, if any (for tests and the TUI contract).
-    pub fn access_rows(&self) -> Option<&AccessRows> {
-        self.access_rows.as_ref().filter(|_| self.dialog == Some(Dialog::AccessPolicy))
-    }
-
-    /// Opens Ctrl+M for the selection (or the entry under the cursor).
-    pub fn start_multi_rename(&mut self) {
-        let tab = self.tab(self.active());
-        let names: Vec<RawPath> = if tab.selection.is_empty() {
-            tab.cursor.iter().filter(|c| !is_parent_row(c)).cloned().collect()
-        } else {
-            tab.view().into_iter().filter(|e| tab.selection.contains(&e.name)).map(|e| e.name).collect()
-        };
-        if names.is_empty() {
-            return;
-        }
-        self.multi_rename = Some(MultiRename {
-            name_mask: "[N]".into(),
-            ext_mask: "[E]".into(),
-            search: String::new(),
-            replace: String::new(),
-            regex: false,
-            case_sensitive: false,
-            case: "unchanged",
-            counter_start: 1,
-            counter_step: 1,
-            counter_digits: 1,
-            names,
-            before: None,
-            rows: Vec::new(),
-            token: None,
-            previewed: None,
-            status: "Press Start! to rename.".into(),
-            results: Vec::new(),
-            show_results: false,
-        });
-    }
-
-    /// Previews again when a field changed since the last preview.
-    fn refresh_rename_preview(&mut self) {
-        let Some(m) = self.multi_rename.as_ref() else { return };
-        let spec = m.spec();
-        if m.previewed.as_ref() == Some(&spec) {
-            return;
-        }
-        let names: Vec<Value> = m.names.iter().map(|n| json!(n.display_lossy())).collect();
-        let t = target(self.active());
-        let r = self.cmd_raw("rename.preview", json!({"target": t, "names": names, "spec": spec}));
-        let Some(m) = self.multi_rename.as_mut() else { return };
-        m.previewed = Some(spec);
-        match r {
-            Ok(v) => {
-                m.rows = v["rows"].as_array().cloned().unwrap_or_default();
-                m.token = v["token"].as_str().map(str::to_owned);
-                let bad = m.rows.iter().filter(|r| !r["error"].is_null()).count();
-                m.status = if bad == 0 { "Press Start! to rename.".into() } else { format!("{bad} name(s) cannot be used; they are skipped") };
-            }
-            Err(e) => {
-                m.rows.clear();
-                m.token = None;
-                m.status = e.message;
-            }
-        }
-    }
-
-    /// Start!: applies the current preview.
-    pub fn rename_start(&mut self) {
-        self.refresh_rename_preview();
-        let Some(token) = self.multi_rename.as_ref().and_then(|m| m.token.clone()) else { return };
-        let changes: Vec<String> = self
-            .multi_rename
-            .as_ref()
-            .map(|m| {
-                m.rows
-                    .iter()
-                    .filter(|r| r["changed"] == true)
-                    .map(|r| format!("{} → {}", r["old"].as_str().unwrap_or(""), r["new"].as_str().unwrap_or("")))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let renamed: Vec<RawPath> = self
-            .multi_rename
-            .as_ref()
-            .map(|m| {
-                m.names
-                    .iter()
-                    .zip(&m.rows)
-                    .map(|(n, r)| r["new"].as_str().map_or_else(|| n.clone(), |s| RawPath::from_bytes(s.as_bytes().to_vec())))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let r = self.cmd_raw("rename.apply", json!({"token": token}));
-        let Some(m) = self.multi_rename.as_mut() else { return };
-        match r {
-            Ok(_) => {
-                m.status = format!("{} renamed.", changes.len());
-                m.results = changes;
-                m.before = Some(std::mem::replace(&mut m.names, renamed));
-                m.previewed = None;
-            }
-            Err(e) => m.status = e.message,
-        }
-    }
-
-    /// Undo: renames the last batch back.
-    pub fn rename_undo(&mut self) {
-        let r = self.cmd_raw("rename.apply", json!({"undo": true}));
-        if let Some(m) = self.multi_rename.as_mut() {
-            m.status = match r {
-                Ok(_) => {
-                    if let Some(before) = m.before.take() {
-                        m.names = before;
-                    }
-                    "The last renaming was undone.".into()
-                }
-                Err(e) => e.message,
-            };
-            m.previewed = None;
-        }
+    /// A menu item or button: the same action as its key, then bring the cursor into view.
+    fn menu_action(&mut self, a: Action) {
+        self.fe.act(a);
+        self.fe.scroll_to_cursor = true;
     }
 
     fn multi_rename_window(&mut self, ctx: &egui::Context) {
         if self.multi_rename.is_none() {
             return;
         }
-        // The names on disk change after Start/Undo; the preview follows the panel's listing.
-        if self.operations.iter().all(|o| matches!(o["state"].as_str(), Some("completed" | "failed" | "cancelled" | "partial"))) {
-            self.refresh_rename_preview();
-        }
         let p = self.palette;
         let tab_entries: Vec<Entry> = self.tab(self.active()).entries.clone();
         let location = self.tab(self.active()).location.as_ref().map(Location::display).unwrap_or_default();
-        let undo = self.engine.rename_undo_available();
-        let Some(m) = self.multi_rename.as_mut() else { return };
+        let undo = self.engine().rename_undo_available();
+        let Some(m) = self.fe.multi_rename.as_mut() else { return };
         let mut action: Option<&str> = None;
         // Buttons with a visible frame, like the dialog they imitate.
         let tool = |label: &str| egui::Button::new(label).fill(p.sunken).stroke(egui::Stroke::new(1.0, p.border)).min_size(egui::vec2(110.0, 24.0));
@@ -781,381 +314,6 @@ impl App {
         }
     }
 
-    pub fn bookmarks(&mut self) -> Vec<Value> {
-        self.cmd_raw("bookmark.list", json!({})).ok().and_then(|v| v["bookmarks"].as_array().cloned()).unwrap_or_default()
-    }
-
-    fn open_bookmark(&mut self, i: usize) {
-        if let Some(id) = self.bookmarks().get(i).and_then(|b| b["id"].as_str().map(str::to_owned)) {
-            let t = target(self.active());
-            self.run("bookmark.open", json!({"target": t, "id": id}));
-            self.dialog = None;
-            self.scroll_to_cursor = true;
-        }
-    }
-
-    /// Adds the active panel's directory, labelled with its last component.
-    fn add_bookmark(&mut self) {
-        let Some(loc) = self.tab(self.active()).location.clone() else { return };
-        let d = self.engine.display_location(&loc);
-        let label = d.rsplit(['/', ':']).find(|s| !s.is_empty()).unwrap_or("/").to_owned();
-        self.run("bookmark.add", json!({"label": label, "location": loc.to_json()}));
-    }
-
-    /// Whether the active panel shows the inside of an archive.
-    fn in_archive(&self) -> bool {
-        matches!(self.tab(self.active()).location, Some(Location::Archive { .. }))
-    }
-
-    fn start_rename(&mut self) {
-        if let Some(e) = self.cursor_entry().filter(|e| !is_parent_row(&e.name)) {
-            self.dialog = Some(Dialog::Rename { name: e.name.display_lossy(), from: e.name });
-        }
-    }
-
-    /// Confirms the open dialog (Enter or the OK button).
-    pub fn confirm_dialog(&mut self) {
-        let Some(d) = self.dialog.take() else { return };
-        let t = target(self.active());
-        let r = match d {
-            Dialog::Transfer { moving, dest, background } => {
-                // The other panel may be inside an archive: its display form is not a path.
-                let dest = match self.other_location() {
-                    Some(l) if self.engine.display_location(&l) == dest => Ok(l),
-                    _ => self.engine.user_location(&dest),
-                };
-                let mode = if background { "background" } else { "foreground" };
-                dest.and_then(|dest| {
-                    self.cmd_raw(if moving { "file.move" } else { "file.copy" }, json!({"target": t, "dest": dest.to_json(), "mode": mode}))
-                })
-            }
-            Dialog::Mkdir { name } if !name.is_empty() => self.cmd_raw("file.mkdir", json!({"target": t, "name": name})),
-            Dialog::Mkdir { .. } => Ok(json!({})),
-            Dialog::Rename { from, name } => {
-                let mut m = Map::new();
-                put_raw_field(&mut m, "name", &from);
-                m.insert("target".into(), t);
-                m.insert("new_name".into(), json!(name));
-                // `file.rename` takes `source`; give it as a location inside the current dir.
-                let here = self.tab(self.active()).location.clone();
-                match here {
-                    Some(Location::Local(dir)) => {
-                        let mut p = dir.into_bytes();
-                        if p.last() != Some(&b'/') {
-                            p.push(b'/');
-                        }
-                        p.extend_from_slice(from.as_bytes());
-                        m.insert("source".into(), Location::Local(RawPath::from_bytes(p)).to_json());
-                        self.cmd_raw("file.rename", Value::Object(m))
-                    }
-                    _ => Ok(json!({})),
-                }
-            }
-            Dialog::Pack { name, zip } => {
-                let mut name = name.trim().to_owned();
-                let ext = if zip { ".zip" } else { ".tar.gz" };
-                if !name.to_ascii_lowercase().ends_with(ext) {
-                    if let Some(stem) = name.strip_suffix(".zip").or_else(|| name.strip_suffix(".tar.gz")) {
-                        name = stem.to_owned();
-                    }
-                    name.push_str(ext);
-                }
-                self.cmd_raw("archive.pack", json!({"target": t, "name": name, "format": if zip { "zip" } else { "tar.gz" }}))
-            }
-            Dialog::Unpack { dest, subdir } => self
-                .engine
-                .user_location(dest.trim())
-                .and_then(|dest| self.cmd_raw("archive.unpack", json!({"target": t, "dest": dest.to_json(), "subdir": subdir}))),
-            Dialog::ZipWrite => {
-                self.engine.set_zip_write(true);
-                Ok(json!({}))
-            }
-            Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
-            Dialog::Remove { permanent, .. } => {
-                if permanent {
-                    self.cmd_raw("file.delete", json!({"target": t, "confirm": true}))
-                } else {
-                    self.cmd_raw("file.trash", json!({"target": t}))
-                }
-            }
-        };
-        self.report(r);
-        // Clear the selection after an accepted batch, like TC does.
-        let t = target(self.active());
-        let _ = self.cmd_raw("selection.clear", json!({"target": t}));
-    }
-
-    pub fn open_viewer(&mut self) {
-        let Some(e) = self.cursor_entry() else { return };
-        if e.kind != EntryKind::File {
-            return;
-        }
-        let Some(dir) = self.tab(self.active()).location.clone() else { return };
-        let loc = match self.engine.child_location(&dir, &e.name) {
-            Ok(l) => l,
-            Err(err) => {
-                self.status = Some(err.message);
-                return;
-            }
-        };
-        // Local files and archive entries alike, read off the UI thread (FC-VFS-01).
-        let task = self.engine.read_task(loc, VIEWER_LIMIT);
-        let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(task().map_err(|e| e.message));
-        });
-        self.viewer = Some(Viewer { title: e.name.display_lossy(), lines: Vec::new(), truncated: false, error: None, rx: Some(rx) });
-    }
-
-    /// Waits (bounded) for the viewer's loader; for tests and the host's first frame.
-    pub fn wait_viewer(&mut self, timeout: std::time::Duration) {
-        let deadline = std::time::Instant::now() + timeout;
-        while self.viewer.as_ref().is_some_and(|v| v.rx.is_some()) && std::time::Instant::now() < deadline {
-            self.poll_viewer();
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
-    }
-
-    fn poll_viewer(&mut self) -> bool {
-        let Some(v) = self.viewer.as_mut() else { return false };
-        let Some(rx) = &v.rx else { return false };
-        match rx.try_recv() {
-            Ok(Ok((bytes, truncated))) => {
-                v.lines = String::from_utf8_lossy(&bytes).lines().map(|l| l.replace('\t', "    ")).collect();
-                v.truncated = truncated;
-                v.rx = None;
-                true
-            }
-            Ok(Err(e)) => {
-                v.error = Some(e);
-                v.rx = None;
-                true
-            }
-            Err(mpsc::TryRecvError::Empty) => false,
-            Err(mpsc::TryRecvError::Disconnected) => {
-                v.rx = None;
-                true
-            }
-        }
-    }
-
-    // --- keyboard ------------------------------------------------------------------------
-
-    fn key(ctx: &egui::Context, m: Modifiers, k: Key) -> bool {
-        ctx.input_mut(|i| i.consume_key(m, k))
-    }
-
-    fn handle_keys(&mut self, ctx: &egui::Context) {
-        if self.viewer.is_some() {
-            if Self::key(ctx, Modifiers::NONE, Key::Escape) || Self::key(ctx, Modifiers::NONE, Key::F3) || Self::key(ctx, Modifiers::NONE, Key::F10) {
-                self.viewer = None;
-            }
-            return;
-        }
-        if self.show_keys {
-            return;
-        }
-        if self.multi_rename.is_some() {
-            if Self::key(ctx, Modifiers::NONE, Key::Escape) {
-                self.multi_rename = None;
-            }
-            return;
-        }
-        if self.dialog.is_none() && self.path_edit.iter().any(Option::is_some) {
-            if Self::key(ctx, Modifiers::NONE, Key::Escape) {
-                self.path_edit = [None, None];
-                ctx.memory_mut(|m| m.stop_text_input());
-            }
-            return;
-        }
-        if self.dialog == Some(Dialog::Hotlist) {
-            let digits = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
-            if let Some(i) = digits.iter().position(|k| Self::key(ctx, Modifiers::NONE, *k)) {
-                self.open_bookmark(i);
-            } else if Self::key(ctx, Modifiers::NONE, Key::A) {
-                self.add_bookmark();
-            } else if Self::key(ctx, Modifiers::NONE, Key::Escape) || Self::key(ctx, Modifiers::COMMAND, Key::D) {
-                self.dialog = None;
-            }
-            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(_))));
-            return;
-        }
-        if self.dialog.is_some() {
-            if Self::key(ctx, Modifiers::NONE, Key::Escape) {
-                self.dialog = None;
-            } else if Self::key(ctx, Modifiers::NONE, Key::Enter) {
-                self.confirm_dialog();
-            }
-            return;
-        }
-        if let Some(op) = self.pending_decision() {
-            // The collision dialog owns the keyboard: 1-9 pick an option, A toggles "apply to all".
-            let digits = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
-            if Self::key(ctx, Modifiers::NONE, Key::A) {
-                self.apply_to_rest = !self.apply_to_rest;
-            }
-            if let Some(i) = digits.iter().position(|k| Self::key(ctx, Modifiers::NONE, *k))
-                && let Some(option) = op["decision"]["options"].get(i).and_then(|o| o["id"].as_str())
-            {
-                let option = option.to_owned();
-                self.resolve(&op, &option);
-            }
-            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(_))));
-            return;
-        }
-        const N: Modifiers = Modifiers::NONE;
-        const C: Modifiers = Modifiers::COMMAND;
-        const S: Modifiers = Modifiers::SHIFT;
-        const A: Modifiers = Modifiers::ALT;
-        if let Some(q) = self.quick.as_mut() {
-            if Self::key(ctx, N, Key::Escape) || Self::key(ctx, N, Key::Enter) {
-                self.quick = None;
-                return;
-            }
-            if Self::key(ctx, N, Key::Backspace) {
-                q.pop();
-                let q = q.clone();
-                self.quick_jump(&q);
-                return;
-            }
-        }
-        // Printable text starts or extends quick search (TC "letters only").
-        let typed: String = ctx.input_mut(|i| {
-            let mut s = String::new();
-            if i.modifiers.ctrl || i.modifiers.alt || i.modifiers.command {
-                return s;
-            }
-            i.events.retain(|e| match e {
-                egui::Event::Text(t) if self.quick.is_some() || !t.starts_with([' ', '+', '-', '*']) => {
-                    s.push_str(t);
-                    false
-                }
-                _ => true,
-            });
-            s
-        });
-        if !typed.is_empty() {
-            let q = self.quick.get_or_insert_with(String::new);
-            q.push_str(&typed);
-            let q = q.clone();
-            self.quick_jump(&q);
-            return;
-        }
-        let side = self.active();
-        let t = target(side);
-        let page = 20;
-        if Self::key(ctx, N, Key::ArrowUp) {
-            self.move_cursor(-1);
-        } else if Self::key(ctx, N, Key::ArrowDown) {
-            self.move_cursor(1);
-        } else if Self::key(ctx, N, Key::PageUp) {
-            self.move_cursor(-page);
-        } else if Self::key(ctx, N, Key::PageDown) {
-            self.move_cursor(page);
-        } else if Self::key(ctx, N, Key::Home) {
-            self.cursor_to("first");
-        } else if Self::key(ctx, N, Key::End) {
-            self.cursor_to("last");
-        } else if Self::key(ctx, N, Key::Enter) {
-            self.enter();
-        } else if Self::key(ctx, N, Key::Backspace) {
-            self.run("nav.parent", json!({"target": t}));
-            self.scroll_to_cursor = true;
-        } else if Self::key(ctx, A, Key::ArrowLeft) {
-            self.run("nav.back", json!({"target": t}));
-        } else if Self::key(ctx, A, Key::ArrowRight) {
-            self.run("nav.forward", json!({"target": t}));
-        } else if Self::key(ctx, N, Key::Tab) {
-            self.focus(1 - side);
-        } else if Self::key(ctx, N, Key::Insert) {
-            self.toggle_selection_at_cursor(true);
-        } else if Self::key(ctx, N, Key::Space) {
-            self.toggle_selection_at_cursor(false);
-        } else if Self::key(ctx, C, Key::A) || Self::key(ctx, N, Key::Plus) {
-            self.run("selection.all", json!({"target": t}));
-        } else if Self::key(ctx, N, Key::Minus) {
-            self.run("selection.clear", json!({"target": t}));
-        } else if Self::key(ctx, N, Key::NumpadMultiply) {
-            self.run("selection.invert", json!({"target": t}));
-        } else if Self::key(ctx, C, Key::T) {
-            let loc = self.tab(side).location.as_ref().map(Location::to_json);
-            let mut p = json!({"target": t});
-            if let Some(l) = loc {
-                p["location"] = l;
-            }
-            self.run("tab.open", p);
-        } else if Self::key(ctx, C, Key::W) {
-            if self.engine.session().panels[side].tabs.len() > 1 {
-                let index = self.engine.session().panels[side].active_tab;
-                self.run("tab.close", json!({"target": t, "index": index}));
-            }
-        } else if Self::key(ctx, C | S, Key::Tab) || Self::key(ctx, C, Key::Tab) {
-            // Shift is checked first: consume_key matches modifiers exactly.
-            let shift = ctx.input(|i| i.modifiers.shift);
-            let p = &self.engine.session().panels[side];
-            let n = p.tabs.len();
-            let next = if shift { (p.active_tab + n - 1) % n } else { (p.active_tab + 1) % n };
-            self.run("tab.activate", json!({"target": t, "index": next}));
-        } else if Self::key(ctx, C, Key::U) {
-            self.run("panel.swap", json!({}));
-            self.view_mode.swap(0, 1);
-        } else if Self::key(ctx, C, Key::R) {
-            self.run("nav.refresh", json!({"target": t}));
-        } else if Self::key(ctx, C, Key::I) {
-            self.open_access_policy();
-        } else if Self::key(ctx, C, Key::M) {
-            self.start_multi_rename();
-        } else if Self::key(ctx, C, Key::D) {
-            self.dialog = Some(Dialog::Hotlist);
-        } else if Self::key(ctx, C, Key::H) {
-            let show = !self.tab(side).show_hidden;
-            self.run("view.hidden_set", json!({"target": t, "show": show}));
-        } else if Self::key(ctx, C, Key::F1) {
-            self.view_mode[side] = ViewMode::Brief;
-        } else if Self::key(ctx, C, Key::F2) {
-            self.view_mode[side] = ViewMode::Full;
-        } else if Self::key(ctx, C, Key::F3) {
-            self.sort_by("name");
-        } else if Self::key(ctx, C, Key::F4) {
-            self.sort_by("extension");
-        } else if Self::key(ctx, C, Key::F5) {
-            self.sort_by("modified");
-        } else if Self::key(ctx, C, Key::F6) {
-            self.sort_by("size");
-        } else if Self::key(ctx, N, Key::F3) {
-            self.open_viewer();
-        } else if Self::key(ctx, A, Key::F5) {
-            self.start_pack();
-        } else if Self::key(ctx, A, Key::F9) {
-            self.start_unpack();
-        } else if Self::key(ctx, N, Key::F5) {
-            self.start_transfer(false);
-        } else if Self::key(ctx, S, Key::F6) {
-            self.start_rename();
-        } else if Self::key(ctx, N, Key::F6) {
-            self.start_transfer(true);
-        } else if Self::key(ctx, N, Key::F7) {
-            self.dialog = Some(Dialog::Mkdir { name: String::new() });
-        } else if Self::key(ctx, S, Key::F8) || Self::key(ctx, S, Key::Delete) {
-            self.start_remove(true);
-        } else if Self::key(ctx, N, Key::F8) || Self::key(ctx, N, Key::Delete) {
-            self.start_remove(false);
-        } else if Self::key(ctx, N, Key::F10) || Self::key(ctx, A, Key::F4) {
-            self.quit_requested = true;
-        }
-    }
-
-    /// Moves the cursor to the first visible entry starting with `q` (case-insensitive).
-    fn quick_jump(&mut self, q: &str) {
-        let side = self.active();
-        let needle = q.to_lowercase();
-        let hit = self.tab(side).view().into_iter().find(|e| e.name.display_lossy().to_lowercase().starts_with(&needle)).map(|e| e.name);
-        if let Some(name) = hit {
-            self.set_cursor(side, &name);
-            self.scroll_to_cursor = true;
-        }
-    }
-
     // --- look ----------------------------------------------------------------------------
 
     /// Resolves the palette for the chosen theme and mode, and applies it when it changes.
@@ -1181,12 +339,12 @@ impl App {
 
     /// Appearance and theme from the settings (FC-SET-02).
     pub fn load_look_settings(&mut self) {
-        match self.engine.setting("appearance").and_then(|v| v.as_str().map(str::to_owned)).as_deref() {
+        match self.engine().setting("appearance").and_then(|v| v.as_str().map(str::to_owned)).as_deref() {
             Some("dark") => self.mode = ModePref::Dark,
             Some("light") => self.mode = ModePref::Light,
             _ => self.mode = ModePref::System,
         }
-        if let Some(t) = self.engine.setting("theme").and_then(|v| v.as_str().map(str::to_owned))
+        if let Some(t) = self.engine().setting("theme").and_then(|v| v.as_str().map(str::to_owned))
             && self.themes.iter().any(|x| x.id == t)
         {
             self.theme_id = t;
@@ -1201,13 +359,8 @@ impl App {
             ModePref::Light => "light",
         };
         let theme = self.theme_id.clone();
-        let _ = self.cmd_raw("settings.set", json!({"key": "appearance", "value": mode}));
-        let _ = self.cmd_raw("settings.set", json!({"key": "theme", "value": theme}));
-    }
-
-    /// Called once when the window closes: the session is saved for the next start.
-    pub fn before_exit(&mut self) {
-        let _ = self.cmd_raw("session.save", json!({}));
+        let _ = self.fe.cmd("settings.set", json!({"key": "appearance", "value": mode}));
+        let _ = self.fe.cmd("settings.set", json!({"key": "theme", "value": theme}));
     }
 
     pub fn set_theme(&mut self, id: &str) {
@@ -1216,14 +369,6 @@ impl App {
 
     pub fn set_mode(&mut self, mode: ModePref) {
         self.mode = mode;
-    }
-
-    pub fn set_time_zone(&mut self, tz: TimeZone) {
-        self.time_zone = tz;
-    }
-
-    pub fn time_zone(&self) -> &TimeZone {
-        &self.time_zone
     }
 
     pub fn palette(&self) -> &Palette {
@@ -1237,6 +382,7 @@ impl App {
         let ctx = ui.ctx().clone();
         self.update_look(&ctx);
         self.handle_keys(&ctx);
+        self.fe.tick();
         let p = self.palette;
         let chrome = egui::Frame::new().fill(p.chrome).inner_margin(egui::Margin::symmetric(10, 6));
         egui::Panel::top("fc-menu").frame(chrome).show_separator_line(false).show(ui, |ui| self.menu_bar(ui));
@@ -1276,44 +422,45 @@ impl App {
     }
 
     fn menu_bar(&mut self, ui: &mut Ui) {
-        let mut act: Option<&str> = None;
+        let mut act: Option<Action> = None;
         let mut save_look = false;
         egui::MenuBar::new().ui(ui, |ui| {
-            let mut item = |ui: &mut Ui, label: &str, keys: &str, id: &'static str| {
-                if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
-                    act = Some(id);
+            // Shortcut texts come from the shared keymap (D-32 P8).
+            let mut item = |ui: &mut Ui, label: &str, action: Action| {
+                if ui.add(egui::Button::new(label).shortcut_text(shortcut(action))).clicked() {
+                    act = Some(action);
                 }
             };
             ui.menu_button("File", |ui| {
-                item(ui, "New tab", "Ctrl+T", "tab_new");
-                item(ui, "Close tab", "Ctrl+W", "tab_close");
+                item(ui, "New tab", Action::TabNew);
+                item(ui, "Close tab", Action::TabClose);
                 ui.separator();
-                item(ui, "View", "F3", "view");
-                item(ui, "Copy…", "F5", "copy");
-                item(ui, "Move…", "F6", "move");
-                item(ui, "Rename…", "Shift+F6", "rename");
-                item(ui, "New directory…", "F7", "mkdir");
-                item(ui, "Pack…", "Alt+F5", "pack");
-                item(ui, "Unpack…", "Alt+F9", "unpack");
-                item(ui, "Move to trash…", "F8", "trash");
-                item(ui, "Delete permanently…", "Shift+F8", "delete");
+                item(ui, "View", Action::View);
+                item(ui, "Copy…", Action::Copy);
+                item(ui, "Move…", Action::Move);
+                item(ui, "Rename…", Action::Rename);
+                item(ui, "New directory…", Action::Mkdir);
+                item(ui, "Pack…", Action::Pack);
+                item(ui, "Unpack…", Action::Unpack);
+                item(ui, "Move to trash…", Action::Trash);
+                item(ui, "Delete permanently…", Action::Delete);
                 ui.separator();
-                item(ui, "Quit", "F10", "quit");
+                item(ui, "Quit", Action::Quit);
             });
             ui.menu_button("Edit", |ui| {
-                item(ui, "Select all", "+", "sel_all");
-                item(ui, "Select none", "-", "sel_none");
-                item(ui, "Invert selection", "Num *", "sel_invert");
+                item(ui, "Select all", Action::SelectAll);
+                item(ui, "Select none", Action::SelectNone);
+                item(ui, "Invert selection", Action::SelectInvert);
             });
             ui.menu_button("View", |ui| {
-                item(ui, "Brief", "Ctrl+F1", "brief");
-                item(ui, "Full", "Ctrl+F2", "full");
-                item(ui, "Show hidden files", "Ctrl+H", "hidden");
+                item(ui, "Brief", Action::ViewBrief);
+                item(ui, "Full", Action::ViewFull);
+                item(ui, "Show hidden files", Action::ToggleHidden);
                 ui.separator();
-                item(ui, "Sort by name", "Ctrl+F3", "sort_name");
-                item(ui, "Sort by extension", "Ctrl+F4", "sort_ext");
-                item(ui, "Sort by date", "Ctrl+F5", "sort_date");
-                item(ui, "Sort by size", "Ctrl+F6", "sort_size");
+                item(ui, "Sort by name", Action::SortName);
+                item(ui, "Sort by extension", Action::SortExtension);
+                item(ui, "Sort by date", Action::SortDate);
+                item(ui, "Sort by size", Action::SortSize);
                 ui.separator();
                 ui.menu_button("Appearance", |ui| {
                     for (mode, label) in [(ModePref::System, "Follow system"), (ModePref::Dark, "Dark"), (ModePref::Light, "Light")] {
@@ -1335,38 +482,38 @@ impl App {
                 });
             });
             ui.menu_button("Go", |ui| {
-                item(ui, "Back", "Alt+Left", "back");
-                item(ui, "Forward", "Alt+Right", "forward");
-                item(ui, "Up", "Backspace", "up");
-                item(ui, "Home", "", "home");
-                item(ui, "Refresh", "Ctrl+R", "refresh");
+                item(ui, "Back", Action::Back);
+                item(ui, "Forward", Action::Forward);
+                item(ui, "Up", Action::Parent);
+                item(ui, "Home", Action::Home);
+                item(ui, "Refresh", Action::Refresh);
                 ui.separator();
-                item(ui, "Other panel", "Tab", "other");
-                item(ui, "Swap panels", "Ctrl+U", "swap");
+                item(ui, "Other panel", Action::OtherPanel);
+                item(ui, "Swap panels", Action::SwapPanels);
             });
             ui.menu_button("Bookmarks", |ui| {
-                item(ui, "Directory hotlist…", "Ctrl+D", "hotlist");
-                item(ui, "Home", "", "home");
+                item(ui, "Directory hotlist…", Action::Hotlist);
+                item(ui, "Home", Action::Home);
             });
             ui.menu_button("Tools", |ui| {
-                item(ui, "Swap panels", "Ctrl+U", "swap");
-                item(ui, "Multi-Rename…", "Ctrl+M", "multi_rename");
-                item(ui, "Recover interrupted operations", "", "recover");
-                let on = self.engine.zip_write();
-                item(ui, if on { "✓ Writing into ZIP archives" } else { "Allow writing into ZIP archives…" }, "", "zip_write");
+                item(ui, "Swap panels", Action::SwapPanels);
+                item(ui, "Multi-Rename…", Action::MultiRename);
+                item(ui, "Recover interrupted operations", Action::Recover);
+                let on = self.engine().zip_write();
+                item(ui, if on { "✓ Writing into ZIP archives" } else { "Allow writing into ZIP archives…" }, Action::ZipWrite);
             });
             ui.menu_button("Help", |ui| {
-                item(ui, "Keyboard", "", "keys");
+                item(ui, "Keyboard", Action::KeysHelp);
                 ui.label(format!("FileCraft {}", env!("CARGO_PKG_VERSION")));
             });
             // FC-AP-06: one compact, permanent, clickable indicator in every restricted session
             // (also with restrictive_root=false). Detail with Ctrl+I.
-            if self.engine.access_policy().is_some() {
+            if self.engine().access_policy().is_some() {
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     let text = RichText::new("RESTRICTED SESSION ▾").font(theme::strong_font(12.0)).color(self.palette.warn);
                     let b = ui.add(egui::Button::new(text).stroke(egui::Stroke::new(1.0, self.palette.warn))).on_hover_text("Access policy (Ctrl+I)");
                     if b.clicked() {
-                        act = Some("access_policy");
+                        act = Some(Action::AccessPolicy);
                     }
                 });
             }
@@ -1379,95 +526,12 @@ impl App {
         }
     }
 
-    fn menu_action(&mut self, a: &str) {
-        let side = self.active();
-        let t = target(side);
-        match a {
-            "tab_new" => {
-                let mut p = json!({"target": t});
-                if let Some(l) = self.tab(side).location.as_ref().map(Location::to_json) {
-                    p["location"] = l;
-                }
-                self.run("tab.open", p);
-            }
-            "tab_close" if self.engine.session().panels[side].tabs.len() > 1 => {
-                let index = self.engine.session().panels[side].active_tab;
-                self.run("tab.close", json!({"target": t, "index": index}));
-            }
-            "view" => self.open_viewer(),
-            "access_policy" => self.open_access_policy(),
-            "copy" => self.start_transfer(false),
-            "move" => self.start_transfer(true),
-            "rename" => self.start_rename(),
-            "mkdir" => self.dialog = Some(Dialog::Mkdir { name: String::new() }),
-            "trash" => self.start_remove(false),
-            "delete" => self.start_remove(true),
-            "quit" => self.quit_requested = true,
-            "sel_all" => self.run("selection.all", json!({"target": t})),
-            "sel_none" => self.run("selection.clear", json!({"target": t})),
-            "sel_invert" => self.run("selection.invert", json!({"target": t})),
-            "brief" => self.view_mode[side] = ViewMode::Brief,
-            "full" => self.view_mode[side] = ViewMode::Full,
-            "hidden" => {
-                let show = !self.tab(side).show_hidden;
-                self.run("view.hidden_set", json!({"target": t, "show": show}));
-            }
-            "sort_name" => self.sort_by("name"),
-            "sort_ext" => self.sort_by("extension"),
-            "sort_date" => self.sort_by("modified"),
-            "sort_size" => self.sort_by("size"),
-            "back" => self.run("nav.back", json!({"target": t})),
-            "forward" => self.run("nav.forward", json!({"target": t})),
-            "up" => self.run("nav.parent", json!({"target": t})),
-            "refresh" => self.run("nav.refresh", json!({"target": t})),
-            "home" => {
-                // In a restricted session "home" is the virtual root (the real home lies outside).
-                let home = if self.engine.access_policy().is_some() {
-                    self.engine.user_location("/").ok()
-                } else {
-                    std::env::var_os("HOME").map(|h| Location::Local(filecraft_platform::path_to_raw(Path::new(&h))))
-                };
-                if let Some(loc) = home {
-                    self.run("nav.goto", json!({"target": t, "location": loc.to_json()}));
-                }
-            }
-            "other" => self.focus(1 - side),
-            "swap" => {
-                self.run("panel.swap", json!({}));
-                self.view_mode.swap(0, 1);
-            }
-            "recover" => {
-                let r = self.cmd_raw("operation.recover", json!({}));
-                match r {
-                    Ok(v) => self.status = Some(format!("{} journal(s) recovered", v["reports"].as_array().map_or(0, Vec::len))),
-                    Err(e) => self.status = Some(e.message),
-                }
-            }
-            "keys" => self.show_keys = true,
-            "pack" => self.start_pack(),
-            "hotlist" => self.dialog = Some(Dialog::Hotlist),
-            "multi_rename" => self.start_multi_rename(),
-            "unpack" => self.start_unpack(),
-            "zip_write" => {
-                if self.engine.zip_write() {
-                    self.engine.set_zip_write(false);
-                } else {
-                    self.dialog = Some(Dialog::ZipWrite);
-                }
-            }
-            _ => {}
-        }
-        self.scroll_to_cursor = true;
-    }
-
     fn key_bar(&mut self, ui: &mut Ui) {
         let p = self.palette;
         let mut clicked = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            for (k, label) in
-                [("F3", "View"), ("F5", "Copy"), ("F6", "Move"), ("F7", "MkDir"), ("F8", "Trash"), ("Shift+F8", "Delete"), ("F10", "Quit")]
-            {
+            for &(k, label, action) in KEY_BAR {
                 let font = egui::TextStyle::Button.resolve(ui.style());
                 let key_font = theme::strong_font(13.0);
                 let kw = ui.painter().layout_no_wrap(k.to_owned(), key_font.clone(), p.text).size().x + 14.0;
@@ -1480,19 +544,12 @@ impl App {
                 ui.painter().text(badge.center(), egui::Align2::CENTER_CENTER, k, key_font, p.text);
                 ui.painter().text(egui::pos2(badge.right() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, label, font, p.text);
                 if resp.clicked() {
-                    clicked = Some(k);
+                    clicked = Some(action);
                 }
             }
         });
-        match clicked {
-            Some("F3") => self.open_viewer(),
-            Some("F5") => self.start_transfer(false),
-            Some("F6") => self.start_transfer(true),
-            Some("F7") => self.dialog = Some(Dialog::Mkdir { name: String::new() }),
-            Some("F8") => self.start_remove(false),
-            Some("Shift+F8") => self.start_remove(true),
-            Some(_) => self.quit_requested = true,
-            None => {}
+        if let Some(action) = clicked {
+            self.menu_action(action);
         }
     }
 
@@ -1558,12 +615,12 @@ impl App {
         // Toolbar: back, forward, up, path, refresh, view mode.
         let (can_back, can_fwd, history, path, rights) = {
             let tab = self.tab(side);
-            let path = tab.location.as_ref().map(|l| self.engine.display_location(l)).unwrap_or_default();
-            let rights = tab.location.as_ref().and_then(|l| self.engine.access_label(l));
+            let path = tab.location.as_ref().map(|l| self.engine().display_location(l)).unwrap_or_default();
+            let rights = tab.location.as_ref().and_then(|l| self.engine().access_label(l));
             (
                 tab.history_index > 0,
                 tab.history_index + 1 < tab.history.len(),
-                tab.history.iter().rev().map(|l| self.engine.display_location(l)).collect::<Vec<_>>(),
+                tab.history.iter().rev().map(|l| self.engine().display_location(l)).collect::<Vec<_>>(),
                 path,
                 rights,
             )
@@ -1613,7 +670,7 @@ impl App {
                             focus = true;
                         }
                         if resp.lost_focus() {
-                            if ui.input(|i| i.key_pressed(Key::Enter)) {
+                            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                                 nav = Some(("nav.goto", json!({"target": target(side), "typed": text.trim()})));
                             }
                             self.path_edit[side] = None;
@@ -1644,13 +701,13 @@ impl App {
         // Tabs, only when there is more than one.
         let mut clicked_tab = None;
         {
-            let panel = &self.engine.session().panels[side];
+            let panel = &self.engine().session().panels[side];
             if panel.tabs.len() > 1 {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     for (i, tab) in panel.tabs.iter().enumerate() {
                         let name = tab.location.as_ref().map(|l| {
-                            let d = self.engine.display_location(l);
+                            let d = self.engine().display_location(l);
                             d.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_owned()
                         });
                         if ui.add(egui::Button::selectable(i == panel.active_tab, name.unwrap_or_else(|| "…".into()))).clicked() {
@@ -1662,10 +719,10 @@ impl App {
         }
         ui.add_space(6.0);
         let tab = {
-            let panel = &self.engine.session().panels[side];
+            let panel = &self.engine().session().panels[side];
             &panel.tabs[panel.active_tab]
         };
-        let view = tab.rows(self.engine.parent_row());
+        let view = tab.rows(self.engine().parent_row());
         let cursor = tab.cursor.clone();
         let selection = tab.selection.clone();
         let sort = tab.sort;
@@ -1767,7 +824,7 @@ impl App {
                         _ => e.size.known().map(format_size).unwrap_or_default(),
                     };
                     painter.text(egui::pos2(x - 12.0, y), egui::Align2::RIGHT_CENTER, size, font.clone(), color);
-                    let date = e.modified_ns.known().map(|ns| format_time_in(ns, &self.time_zone)).unwrap_or_default();
+                    let date = e.modified_ns.known().map(|ns| format_time_in(ns, self.time_zone())).unwrap_or_default();
                     painter.text(egui::pos2(x + 4.0, y), egui::Align2::LEFT_CENTER, date, font.clone(), color);
                     if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
                         let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
@@ -1831,10 +888,7 @@ impl App {
         if let Some((c, params)) = nav {
             // Typed paths (address bar, history) go through the engine: virtual when restricted.
             match params.get("typed").and_then(Value::as_str).map(str::to_owned) {
-                Some(typed) => match self.engine.user_location(&typed) {
-                    Ok(loc) => self.run(c, json!({"target": params["target"].clone(), "location": loc.to_json()})),
-                    Err(e) => self.report(Err(e)),
-                },
+                Some(typed) => self.fe.goto_typed(side, &typed),
                 None => self.run(c, params),
             }
             self.scroll_to_cursor = true;
@@ -1873,7 +927,8 @@ impl App {
                 close = true;
             }
         });
-        if close || ctx.input(|i| i.key_pressed(Key::Escape)) {
+        // Esc is the shared frontend's (it owns the keyboard while the help is open).
+        if close {
             self.show_keys = false;
         }
     }
@@ -1897,7 +952,7 @@ impl App {
                     let shown = format!(
                         "{}   {}",
                         b["label"].as_str().unwrap_or("?"),
-                        Location::from_json(&b["location"]).map(|l| self.engine.display_location(&l)).unwrap_or_default()
+                        Location::from_json(&b["location"]).map(|l| self.engine().display_location(&l)).unwrap_or_default()
                     );
                     if ui.button(shown).clicked() {
                         open = Some(i);
@@ -1916,7 +971,7 @@ impl App {
         if let Some(i) = open {
             self.open_bookmark(i);
         } else if let Some(id) = remove {
-            self.run("bookmark.remove", json!({"id": id}));
+            self.remove_bookmark(&id);
         } else if add {
             self.add_bookmark();
         } else if close {
@@ -1997,7 +1052,7 @@ impl App {
         if ok {
             self.confirm_dialog();
         } else if cancel {
-            self.dialog = None;
+            self.close_dialog();
         }
     }
 
@@ -2005,8 +1060,8 @@ impl App {
     /// visible rows are laid out (thousands of grants stay cheap), long paths scroll sideways.
     fn access_policy_window(&mut self, ctx: &egui::Context) {
         let p = self.palette;
-        let Some(rows) = &self.access_rows else {
-            self.dialog = None;
+        let Some(rows) = self.fe.access_rows() else {
+            self.fe.close_dialog();
             return;
         };
         let mut close = false;
@@ -2052,10 +1107,7 @@ impl App {
             close = ui.button("Close (Esc)").clicked();
         });
         if close {
-            self.dialog = None;
-        }
-        if self.dialog.is_none() {
-            self.access_rows = None;
+            self.fe.close_dialog();
         }
     }
 
@@ -2102,7 +1154,7 @@ impl App {
         let Some(op) = self.pending_decision() else { return };
         let d = &op["decision"];
         // The place comes as a structured subject (review P2), shown as the session shows paths.
-        let subject = filecraft_model::Location::from_json(&d["subject"]).ok().map(|l| self.engine.display_location(&l));
+        let subject = filecraft_model::Location::from_json(&d["subject"]).ok().map(|l| self.engine().display_location(&l));
         let mut answer: Option<String> = None;
         let mut apply = self.apply_to_rest;
         egui::Modal::new(egui::Id::unique("fc-collision")).show(ctx, |ui| {
@@ -2130,25 +1182,6 @@ impl App {
         }
     }
 
-    /// The first operation waiting for an answer that has not been given yet.
-    pub fn pending_decision(&self) -> Option<Value> {
-        self.operations
-            .iter()
-            .find(|o| {
-                let d = &o["decision"];
-                !d.is_null() && self.answered != Some((o["id"].as_u64().unwrap_or(0), d["id"].as_u64().unwrap_or(0)))
-            })
-            .cloned()
-    }
-
-    fn resolve(&mut self, op: &Value, option: &str) {
-        let d = &op["decision"];
-        self.answered = Some((op["id"].as_u64().unwrap_or(0), d["id"].as_u64().unwrap_or(0)));
-        let apply = self.apply_to_rest && d["apply_to_rest"].as_bool().unwrap_or(false);
-        self.run("operation.resolve_collision", json!({"id": op["id"], "request_id": d["id"], "option": option, "apply_to_rest": apply}));
-        self.apply_to_rest = false;
-    }
-
     fn viewer_window(&mut self, ctx: &egui::Context) {
         let Some(v) = self.viewer.as_ref() else { return };
         let mut close = false;
@@ -2167,7 +1200,7 @@ impl App {
             });
             if let Some(e) = &v.error {
                 ui.label(RichText::new(e).color(ui.visuals().error_fg_color));
-            } else if v.rx.is_some() {
+            } else if v.loading() {
                 ui.spinner();
             } else {
                 let row_h = ui.text_style_height(&egui::TextStyle::Monospace);

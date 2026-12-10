@@ -114,23 +114,65 @@ pub struct Binding {
     pub action: Action,
 }
 
-#[allow(dead_code)]
 const fn b(mods: Mods, key: Key, action: Action) -> Binding {
     Binding { mods, key, action }
 }
 
-#[allow(dead_code)]
 const N: Mods = Mods::NONE;
-#[allow(dead_code)]
 const C: Mods = Mods::CTRL;
-#[allow(dead_code)]
 const S: Mods = Mods::SHIFT;
-#[allow(dead_code)]
 const A: Mods = Mods::ALT;
 
 /// The panel keymap, most specific first (Alt+F5 before F5, Ctrl+Shift+Tab before Ctrl+Tab).
 /// The first binding whose key is pressed with logically matching modifiers wins.
-pub const KEYMAP: &[Binding] = &[]; // RED: the panel keymap still lives in ui-egui/src/app.rs
+pub const KEYMAP: &[Binding] = &[
+    b(N, Key::Up, Action::CursorUp),
+    b(N, Key::Down, Action::CursorDown),
+    b(N, Key::PageUp, Action::PageUp),
+    b(N, Key::PageDown, Action::PageDown),
+    b(N, Key::Home, Action::CursorFirst),
+    b(N, Key::End, Action::CursorLast),
+    b(N, Key::Enter, Action::Enter),
+    b(N, Key::Backspace, Action::Parent),
+    b(A, Key::Left, Action::Back),
+    b(A, Key::Right, Action::Forward),
+    b(N, Key::Tab, Action::OtherPanel),
+    b(N, Key::Insert, Action::SelectAdvance),
+    b(N, Key::Space, Action::SelectToggle),
+    b(C, Key::Char('a'), Action::SelectAll),
+    b(N, Key::Plus, Action::SelectAll),
+    b(N, Key::Minus, Action::SelectNone),
+    b(N, Key::NumpadMultiply, Action::SelectInvert),
+    b(C, Key::Char('t'), Action::TabNew),
+    b(C, Key::Char('w'), Action::TabClose),
+    b(Mods::CTRL_SHIFT, Key::Tab, Action::TabPrev),
+    b(C, Key::Tab, Action::TabNext),
+    b(C, Key::Char('u'), Action::SwapPanels),
+    b(C, Key::Char('r'), Action::Refresh),
+    b(C, Key::Char('i'), Action::AccessPolicy),
+    b(C, Key::Char('m'), Action::MultiRename),
+    b(C, Key::Char('d'), Action::Hotlist),
+    b(C, Key::Char('h'), Action::ToggleHidden),
+    b(C, Key::F(1), Action::ViewBrief),
+    b(C, Key::F(2), Action::ViewFull),
+    b(C, Key::F(3), Action::SortName),
+    b(C, Key::F(4), Action::SortExtension),
+    b(C, Key::F(5), Action::SortDate),
+    b(C, Key::F(6), Action::SortSize),
+    b(N, Key::F(3), Action::View),
+    b(A, Key::F(5), Action::Pack),
+    b(A, Key::F(9), Action::Unpack),
+    b(N, Key::F(5), Action::Copy),
+    b(S, Key::F(6), Action::Rename),
+    b(N, Key::F(6), Action::Move),
+    b(N, Key::F(7), Action::Mkdir),
+    b(S, Key::F(8), Action::Delete),
+    b(S, Key::Delete, Action::Delete),
+    b(N, Key::F(8), Action::Trash),
+    b(N, Key::Delete, Action::Trash),
+    b(N, Key::F(10), Action::Quit),
+    b(A, Key::F(4), Action::Quit),
+];
 
 /// The action a key pressed with `mods` triggers in the panels.
 pub fn lookup(mods: Mods, key: Key) -> Option<Action> {

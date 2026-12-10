@@ -319,7 +319,16 @@ impl Shown {
 
 /// The engine session (`session.inspect`, paths as `<root>/…`), what the frontend shows, and
 /// the files under `root`. Two frontends that played the same steps must give equal snapshots.
-pub fn snapshot(session: Value, shown: Shown, root: &Path) -> Value {
+pub fn snapshot(mut session: Value, shown: Shown, root: &Path) -> Value {
+    // `generation` counts re-listings; how many inotify events coalesce into one depends on
+    // timing, not on the frontend, so it is left out of the comparison.
+    for panel in session["panels"].as_array_mut().into_iter().flatten() {
+        for tab in panel["tabs"].as_array_mut().into_iter().flatten() {
+            if let Some(t) = tab.as_object_mut() {
+                t.remove("generation");
+            }
+        }
+    }
     let mut files = Vec::new();
     list(root, root, &mut files);
     let v = json!({

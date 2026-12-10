@@ -513,3 +513,27 @@ Výstupy: `docs/tdd/REV3-schema-boundary-RED.txt`, `docs/tdd/REV3-schema-boundar
 **Brány:** `cargo fmt -- --check` PASS, clippy `-D warnings` PASS, `cargo test --workspace --locked` debug **301 passed / 0 failed / 7 ignored**, release **301 / 0 / 7** (součty řádků `test result` včetně dětských procesů), `cargo xtask layers` PASS, `cargo xtask fs-audit` PASS, `scripts/verify-vendor.sh` PASS, `scripts/gui-smoke.sh` (release) **6/6 PASS**. GUI testy a `async_listing` 10× bez chyby (pád `async_listing` z kroku 2 se nezopakoval; zůstává sledovaný).
 
 **Změny chování:** dosud tiše ignorované nadbytečné parametry jsou chybou — žádný frontend ani test kromě uvedeného je neposílal.
+
+## Revize kódu — krok 4: neutrální frontend vrstva (2026-12-10, D-32 P8)
+
+Prostředí: Linux x86_64, 2 CPU, rustc **1.97.0** (pinovaný 1.95.0 nejde stáhnout, MSRV NOT RUN), offline, `--locked`.
+
+| Testy | RED (commit `cb2593a`) | GREEN |
+|---|---|---|
+| harness `frontend_keys` (2): sdílené scénáře headless, keymapa jako jediná jednoznačná tabulka | 2 FAILED: kostra `filecraft-frontend` (prázdná keymapa, `handle_input`/`act` nedělají nic), všech 12 scénářů selhalo | 2/2 |
+| ui-egui `parity` (2 v RED, 3 v GREEN): stejné scénáře jako skutečné egui snímky + headless, srovnání snímků; každá ze 46 vazeb keymapy v GUI i headless; překlad kláves GUI (přidán v GREEN) | 2 FAILED: headless nic nedělá; **v GUI selhalo Shift+F6 přejmenování** (viz níže) | 3/3, 12× za sebou bez chyby |
+
+Výstupy: `docs/tdd/REV4-frontend-RED.txt`, `docs/tdd/REV4-frontend-GREEN.txt`. Stávající GUI testy (`gui`, `access_indicator`, `look`) beze změny a zelené.
+
+**Hotovo**
+- Nový crate **`filecraft-frontend`** (bez GUI a terminálových závislostí, zařazený do `cargo xtask layers` i `fs-audit`): `Key`/`Mods` (sémantika `consume_key` z egui: Ctrl přesně, Shift/Alt navíc tolerované, vazby od nejspecifičtější), `Action`, `KEYMAP` (46 vazeb), `KEYS` (nápověda), `KEY_BAR`, trait `Input` (zdroj vstupu jednoho snímku) a `ScriptInput` pro testy a přehrávání; `Frontend` vlastní engine a celý prezentační stav: dialogy (`Dialog::field_mut` pro frontend bez textových widgetů), rychlé hledání, kolize (odpověď, „použít na vše“), Multi-Rename, prohlížeč, hotlist, detail access policy, stav pohledu Brief/Full; `handle_input` (modální pořadí jako dosud v GUI), `act(Action)` (klávesa, menu i tlačítko jdou stejnou cestou), `tick()` (náhled Multi-Rename za snímek).
+- `filecraft-ui-egui::App` jen kreslí a překládá egui vstup (`EguiInput`, `egui_key`, `egui_mods`); `Deref<Target = Frontend>` zachovává dosavadní API (`app.dialog`, `app.pump()` …). `app.rs` 2185 → 1216 řádků. Vlastní stav GUI zůstal: téma a paleta, fonty, editace pole cesty.
+- `tests/harness/src/scenarios.rs`: 13 sdílených scénářů (fixture, kroky, kontrola nad snímkem) a snímek stavu (`session.inspect` s cestami `<root>/…`, dialog, rychlé hledání, pohled, status, prohlížeč, soubory na disku). TUI (FC.06b) se do srovnání přidá stejnými scénáři.
+
+**Nalezená chyba (opraveno):** Shift+F6 (přejmenování v GUI) posílal `file.rename` navíc parametr `name`, který od kroku 3 (P3) jádro odmítá jako `invalid_params` — **přejmenování z GUI od kroku 3 nefungovalo** a žádný GUI test ho nepokrýval. Opraveno v `Frontend::confirm_dialog`, pokryto scénářem „F7 mkdir and Shift+F6 rename“. **Oprava tvrzení z kroku 3:** „žádný frontend … nadbytečné parametry neposílal“ neplatilo.
+
+**Rozhodnutí v testu:** ve snímku pro srovnání GUI ↔ headless se vynechává `generation` tabu (počet přenačtení výpisu). Kolik událostí inotify se sloučí do jednoho přenačtení, záleží na časování, ne na frontendu; 2 z 5 běhů se lišily jen v tomto čísle (po přesunu do koše). Vše ostatní ve snímku zůstává.
+
+**Změny chování:** zkratky v menu se berou z keymapy (`shortcut(Action)`), takže „Select all“ ukazuje `Ctrl+A` místo `+` (obě klávesy fungují dál). Esc v nápovědě kláves obsluhuje sdílená vrstva místo kreslení okna. Jinak beze změny; parita všech 46 vazeb se starým GUI byla ověřena ještě před přepojením (RED běh s plnou logikou crate, viz commit RED).
+
+**Brány:** `cargo fmt -- --check` PASS, clippy `-D warnings` PASS, `cargo test --workspace --locked` debug **306 passed / 0 failed / 7 ignored**, release **306 / 0 / 7**, `cargo xtask layers` PASS (10 core balíčků), `cargo xtask fs-audit` PASS, `scripts/verify-vendor.sh` PASS, `scripts/gui-smoke.sh` (release) **6/6 PASS**.

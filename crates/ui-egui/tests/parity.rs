@@ -196,3 +196,15 @@ fn every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless() {
     }
     assert!(failed.is_empty(), "{} binding(s) differ:\n{}", failed.len(), failed.join("\n"));
 }
+
+#[test]
+fn the_gui_reports_every_key_of_the_shared_keymap() {
+    // The GUI's own translation (neutral → egui) must hit a real key for every binding and for
+    // the digits and letters the dialogs use; this test's table is an independent second copy.
+    let mut keys: Vec<Key> = KEYMAP.iter().map(|b| b.key).collect();
+    keys.extend(('1'..='9').chain(['a']).map(Key::Char));
+    for k in keys {
+        assert_eq!(filecraft_ui_egui::app::egui_key(k), egui_key(k), "{k:?}");
+    }
+    assert_eq!(filecraft_ui_egui::app::egui_mods(Mods::CTRL_SHIFT), Modifiers::COMMAND | Modifiers::SHIFT);
+}

@@ -6,8 +6,6 @@
 //! the [`KEYMAP`]; menus and buttons send [`Action`]s. Everything that changes files or panels
 //! goes through engine commands, exactly as CLI/MCP would send them (FC-ARC-10).
 
-#![allow(dead_code, unused_imports)] // RED skeleton: the logic moves here in GREEN.
-
 use std::path::Path;
 use std::sync::mpsc;
 
@@ -398,8 +396,83 @@ impl Frontend {
     /// help, Multi-Rename, hotlist, dialog, collision, quick search, then the panel [`KEYMAP`].
     /// Keys a mode does not handle stay in `input` (text fields of the frontend get them).
     pub fn handle_input(&mut self, input: &mut dyn Input) {
-        // RED: the modal key handling still lives in ui-egui/src/app.rs.
-        let _ = input;
+        const N: Mods = Mods::NONE;
+        if self.viewer.is_some() {
+            if input.consume(N, Key::Escape) || input.consume(N, Key::F(3)) || input.consume(N, Key::F(10)) {
+                self.viewer = None;
+            }
+            return;
+        }
+        if self.show_keys {
+            if input.consume(N, Key::Escape) {
+                self.show_keys = false;
+            }
+            return;
+        }
+        if self.multi_rename.is_some() {
+            if input.consume(N, Key::Escape) {
+                self.multi_rename = None;
+            }
+            return;
+        }
+        if self.dialog == Some(Dialog::Hotlist) {
+            if let Some(i) = (1..=9).position(|d| input.consume(N, Key::Char(char::from(b'0' + d)))) {
+                self.open_bookmark(i);
+            } else if input.consume(N, Key::Char('a')) {
+                self.add_bookmark();
+            } else if input.consume(N, Key::Escape) || input.consume(Mods::CTRL, Key::Char('d')) {
+                self.dialog = None;
+            }
+            input.discard_text();
+            return;
+        }
+        if self.dialog.is_some() {
+            if input.consume(N, Key::Escape) {
+                self.close_dialog();
+            } else if input.consume(N, Key::Enter) {
+                self.confirm_dialog();
+            }
+            return;
+        }
+        if let Some(op) = self.pending_decision() {
+            // The collision dialog owns the keyboard: 1-9 pick an option, A toggles "apply to all".
+            if input.consume(N, Key::Char('a')) {
+                self.apply_to_rest = !self.apply_to_rest;
+            }
+            if let Some(i) = (1..=9).position(|d| input.consume(N, Key::Char(char::from(b'0' + d))))
+                && let Some(option) = op["decision"]["options"].get(i).and_then(|o| o["id"].as_str())
+            {
+                let option = option.to_owned();
+                self.resolve(&op, &option);
+            }
+            input.discard_text();
+            return;
+        }
+        if let Some(q) = self.quick.as_mut() {
+            if input.consume(N, Key::Escape) || input.consume(N, Key::Enter) {
+                self.quick = None;
+                return;
+            }
+            if input.consume(N, Key::Backspace) {
+                q.pop();
+                let q = q.clone();
+                self.quick_jump(&q);
+                return;
+            }
+        }
+        // Printable text starts or extends quick search (TC "letters only").
+        let searching = self.quick.is_some();
+        let typed = input.take_text(&mut |t| searching || !t.starts_with([' ', '+', '-', '*']));
+        if !typed.is_empty() {
+            let q = self.quick.get_or_insert_with(String::new);
+            q.push_str(&typed);
+            let q = q.clone();
+            self.quick_jump(&q);
+            return;
+        }
+        if let Some(action) = KEYMAP.iter().find(|b| input.consume(b.mods, b.key)).map(|b| b.action) {
+            self.act(action);
+        }
     }
 
     /// Moves the cursor to the first visible entry starting with `q` (case-insensitive).
@@ -417,8 +490,100 @@ impl Frontend {
 
     /// Carries out one action for the active panel.
     pub fn act(&mut self, action: Action) {
-        // RED: the actions still live in ui-egui/src/app.rs.
-        let _ = action;
+        let side = self.active();
+        let t = target(side);
+        match action {
+            Action::CursorUp => self.move_cursor(-1),
+            Action::CursorDown => self.move_cursor(1),
+            Action::PageUp => self.move_cursor(-PAGE),
+            Action::PageDown => self.move_cursor(PAGE),
+            Action::CursorFirst => self.cursor_to("first"),
+            Action::CursorLast => self.cursor_to("last"),
+            Action::Enter => self.enter(),
+            Action::Parent => {
+                self.run("nav.parent", json!({"target": t}));
+                self.scroll_to_cursor = true;
+            }
+            Action::Back => self.run("nav.back", json!({"target": t})),
+            Action::Forward => self.run("nav.forward", json!({"target": t})),
+            Action::Refresh => self.run("nav.refresh", json!({"target": t})),
+            Action::Home => {
+                // In a restricted session "home" is the virtual root (the real home lies outside).
+                let home = if self.engine.access_policy().is_some() {
+                    self.engine.user_location("/").ok()
+                } else {
+                    std::env::var_os("HOME").map(|h| Location::Local(filecraft_platform::path_to_raw(Path::new(&h))))
+                };
+                if let Some(loc) = home {
+                    self.run("nav.goto", json!({"target": t, "location": loc.to_json()}));
+                }
+                self.scroll_to_cursor = true;
+            }
+            Action::OtherPanel => self.focus(1 - side),
+            Action::SwapPanels => {
+                self.run("panel.swap", json!({}));
+                self.view_mode.swap(0, 1);
+            }
+            Action::SelectAdvance => self.toggle_selection_at_cursor(true),
+            Action::SelectToggle => self.toggle_selection_at_cursor(false),
+            Action::SelectAll => self.run("selection.all", json!({"target": t})),
+            Action::SelectNone => self.run("selection.clear", json!({"target": t})),
+            Action::SelectInvert => self.run("selection.invert", json!({"target": t})),
+            Action::TabNew => {
+                let mut p = json!({"target": t});
+                if let Some(l) = self.tab(side).location.as_ref().map(Location::to_json) {
+                    p["location"] = l;
+                }
+                self.run("tab.open", p);
+            }
+            Action::TabClose => {
+                if self.engine.session().panels[side].tabs.len() > 1 {
+                    let index = self.engine.session().panels[side].active_tab;
+                    self.run("tab.close", json!({"target": t, "index": index}));
+                }
+            }
+            Action::TabNext | Action::TabPrev => {
+                let p = &self.engine.session().panels[side];
+                let n = p.tabs.len();
+                let next = if action == Action::TabPrev { (p.active_tab + n - 1) % n } else { (p.active_tab + 1) % n };
+                self.run("tab.activate", json!({"target": t, "index": next}));
+            }
+            Action::ToggleHidden => {
+                let show = !self.tab(side).show_hidden;
+                self.run("view.hidden_set", json!({"target": t, "show": show}));
+            }
+            Action::ViewBrief => self.view_mode[side] = ViewMode::Brief,
+            Action::ViewFull => self.view_mode[side] = ViewMode::Full,
+            Action::SortName => self.sort_by("name"),
+            Action::SortExtension => self.sort_by("extension"),
+            Action::SortDate => self.sort_by("modified"),
+            Action::SortSize => self.sort_by("size"),
+            Action::View => self.open_viewer(),
+            Action::Copy => self.start_transfer(false),
+            Action::Move => self.start_transfer(true),
+            Action::Rename => self.start_rename(),
+            Action::Mkdir => self.dialog = Some(Dialog::Mkdir { name: String::new() }),
+            Action::Trash => self.start_remove(false),
+            Action::Delete => self.start_remove(true),
+            Action::Pack => self.start_pack(),
+            Action::Unpack => self.start_unpack(),
+            Action::MultiRename => self.start_multi_rename(),
+            Action::Hotlist => self.dialog = Some(Dialog::Hotlist),
+            Action::AccessPolicy => self.open_access_policy(),
+            Action::Recover => match self.cmd("operation.recover", json!({})) {
+                Ok(v) => self.status = Some(format!("{} journal(s) recovered", v["reports"].as_array().map_or(0, Vec::len))),
+                Err(e) => self.status = Some(e.message),
+            },
+            Action::ZipWrite => {
+                if self.engine.zip_write() {
+                    self.engine.set_zip_write(false);
+                } else {
+                    self.dialog = Some(Dialog::ZipWrite);
+                }
+            }
+            Action::KeysHelp => self.show_keys = true,
+            Action::Quit => self.quit_requested = true,
+        }
     }
 
     fn move_cursor(&mut self, by: i64) {
@@ -583,8 +748,8 @@ impl Frontend {
             Dialog::Mkdir { name } if !name.is_empty() => self.cmd("file.mkdir", json!({"target": t, "name": name})),
             Dialog::Mkdir { .. } => Ok(json!({})),
             Dialog::Rename { from, name } => {
+                // `file.rename` takes `source` and `new_name` only (unknown parameters are refused, D-32 P3).
                 let mut m = Map::new();
-                put_raw_field(&mut m, "name", &from);
                 m.insert("target".into(), t);
                 m.insert("new_name".into(), json!(name));
                 // `file.rename` takes `source`; give it as a location inside the current dir.
