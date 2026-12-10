@@ -20,42 +20,25 @@ skutečným adresářem a uživatel pak změny zkontroluje ve dvou panelech a s�
 | [DEPENDENCIES.md](DEPENDENCIES.md) | evidence veškerého cizího kódu a balíků |
 | `docs/tdd/` | záznamy RED → GREEN |
 
-## Získání kódu z git bundlu
+## Získání kódu
 
-**Git bundle** (`*.bundle`) je celý git repozitář (všechny commity, větve a historie) zabalený do
-jednoho souboru. Git s ním pracuje jako se vzdáleným repozitářem, jen místo serveru čte soubor.
-Hodí se tam, kde zatím není společný server (GitHub apod.): soubor se pošle, uloží a z něj se klonuje.
-
-### Poprvé: vytvořit repozitář z bundlu
+Repozitář: <https://github.com/fish23/filecraft> (vývojová větev `fc-00`).
 
 ```bash
-git bundle verify FileCraft-fc-00.bundle          # kontrola: soubor je celý a platný
-git clone FileCraft-fc-00.bundle -b fc-00 FileCraft
+git clone -b fc-00 https://github.com/fish23/filecraft.git FileCraft
 cd FileCraft
-git log --oneline | head                          # historie je kompletní
+git pull                                 # později: stáhne nové commity
 ```
 
-Výsledek je normální git repozitář. Bundle se v něm zapamatuje jako vzdálený repozitář `origin`.
+### Záložní cesta: git bundle
 
-### Příště: stáhnout novou verzi
-
-Nový bundle uložte na stejné místo, jako byl první (nebo upravte cestu), a v repozitáři spusťte:
-
-```bash
-git pull                                          # když leží na stejné cestě jako původní
-git pull ~/Downloads/FileCraft-fc-00.bundle fc-00 # nebo s explicitní cestou
-```
-
-Stáhnou se jen nové commity. Pokud jste ve větvi `fc-00` sami něco měnili, git změny sloučí jako
-při běžném `pull`.
-
-### Přesun na vlastní server (volitelné)
-
-Bundly lze kdykoliv opustit: vytvořte prázdný repozitář (např. na GitHubu) a pošlete do něj historii.
+**Git bundle** (`*.bundle`) je celý git repozitář (commity, větve, historie) v jednom souboru;
+git s ním pracuje jako se vzdáleným repozitářem. Hodí se, když není dostupný server.
 
 ```bash
-git remote set-url origin git@github.com:<uživatel>/filecraft.git
-git push -u origin fc-00
+git bundle verify FileCraft-fc-00.bundle          # kontrola, že soubor je celý a platný
+git clone FileCraft-fc-00.bundle -b fc-00 FileCraft
+git pull ~/Downloads/FileCraft-fc-00.bundle fc-00 # aktualizace z novějšího bundlu
 ```
 
 ## Sestavení a testy
