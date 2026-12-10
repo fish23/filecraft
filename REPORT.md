@@ -537,3 +537,11 @@ Výstupy: `docs/tdd/REV4-frontend-RED.txt`, `docs/tdd/REV4-frontend-GREEN.txt`. 
 **Změny chování:** zkratky v menu se berou z keymapy (`shortcut(Action)`), takže „Select all“ ukazuje `Ctrl+A` místo `+` (obě klávesy fungují dál). Esc v nápovědě kláves obsluhuje sdílená vrstva místo kreslení okna. Jinak beze změny; parita všech 46 vazeb se starým GUI byla ověřena ještě před přepojením (RED běh s plnou logikou crate, viz commit RED).
 
 **Brány:** `cargo fmt -- --check` PASS, clippy `-D warnings` PASS, `cargo test --workspace --locked` debug **306 passed / 0 failed / 7 ignored**, release **306 / 0 / 7**, `cargo xtask layers` PASS (10 core balíčků), `cargo xtask fs-audit` PASS, `scripts/verify-vendor.sh` PASS, `scripts/gui-smoke.sh` (release) **6/6 PASS**.
+
+## FC.06b — audit a vendor ratatui/crossterm (2026-12-10, D-28)
+
+- `ratatui` 0.30.2 (MIT, MSRV 1.88 ≤ pin 1.95), `default-features = false`, jen `crossterm` → `crossterm` 0.29.0 (MIT), používaný jen přes `ratatui::crossterm`, takže je v grafu jednou. Vypnuté jsou kalendář, makra a layout cache.
+- Na Linuxu se nově sestavuje 38 balíků. `rustix` 1.1.6 je sdílený (přibyly features `stdio`, `termios`). Jediná nová duplicita je `itertools` 0.14 vedle 0.15 (egui). `errno` 0.3.15 přestal být stub (`signal-hook-registry`).
+- Cargo.lock: +56 balíků, žádná existující verze se nezměnila. Lock je nezávislý na platformě: závislosti Windows/wasm a vypnutých features (16 nových) jsou ve vendoru jen stuby (Cargo.toml + licence).
+- Vendor 109.7 → 118.6 MiB. Licence MIT / MIT OR Apache-2.0 / Apache-2.0 OR BSL-1.0, žádná MPL-only. Zkušební binárka s jedním oknem ratatui má 0.8 MB (0.63 MB po strip).
+- Brány: `verify-vendor` PASS, offline build `--locked` PASS, `cargo xtask layers` PASS (ratatui/crossterm dál zakázané v 10 core balíčcích). `filecraft-tui` je zatím kostra.

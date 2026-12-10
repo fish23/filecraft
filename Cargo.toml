@@ -22,6 +22,7 @@ filecraft-engine = { path = "crates/engine" }
 filecraft-frontend = { path = "crates/frontend" }
 filecraft-mcp-adapter = { path = "crates/mcp" }
 filecraft-ui-egui = { path = "crates/ui-egui" }
+filecraft-tui = { path = "crates/tui" }
 filecraft-testkit = { path = "crates/testkit" }
 
 # Harvested (third_party/, see DEPENDENCIES.md)
@@ -51,6 +52,9 @@ glutin = { version = "0.32.3", default-features = false, features = ["egl", "glx
 glutin-winit = { version = "0.5.0", default-features = false, features = ["egl", "glx", "x11", "wayland"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 raw-window-handle = "0.6.2"
+# TUI (D-28, approved 2026-12-10): ratatui with its crossterm backend only; crossterm is used
+# through `ratatui::crossterm`, so there is one copy. No widgets-calendar, macros, layout cache.
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 # Linux syscalls (openat2, statat, getdents) without unsafe in FileCraft code; already in the graph.
 rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "event", "pipe", "process"] }
 

@@ -1,0 +1,14 @@
+[package]
+name = "filecraft-tui"
+description = "Terminal frontend (FC.06b, D-28): two panels in the Norton/Midnight Commander style over the shared frontend layer and the engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ratatui.workspace = true
+
+[lints]
+workspace = true
