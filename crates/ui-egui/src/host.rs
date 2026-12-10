@@ -265,6 +265,7 @@ pub fn run(app: App, opts: HostOptions) -> Result<HostReport, String> {
         let _ = engine_proxy.send_event(Wake::Engine);
     }));
     event_loop.run_app(&mut host).map_err(|e| format!("event loop: {e}"))?;
+    host.app.before_exit();
     match host.error {
         Some(e) => Err(e),
         None => Ok(host.report),

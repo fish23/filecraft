@@ -34,6 +34,8 @@ pub struct Engine {
     queued: Vec<Value>,
     /// Background file operations (desktop, FC-FS-10).
     operations: Operations,
+    /// Settings and bookmarks (FC-SET-01/02).
+    settings: crate::settings::Settings,
 }
 
 /// The frontend of a synchronous run (CLI/MCP): no questions (the policy must decide), no
@@ -114,6 +116,14 @@ impl Engine {
             (None, None, None)
         };
         let operations = Operations::new(waker.clone(), ctx.journal_dir.clone(), vfs.clone());
+        let (settings, settings_notice) = crate::settings::Settings::load(ctx.config_dir.as_deref());
+        if settings.get("archives.zip_write").ok().and_then(|v| v.as_bool()) == Some(true) {
+            ctx.zip_write = true;
+        }
+        if let Some(d) = settings.get("archives.max_depth").ok().and_then(|v| v.as_u64()) {
+            vfs.set_max_depth(usize::try_from(d).unwrap_or(5));
+        }
+        let queued = settings_notice.map(|m| notice_json(NoticeLevel::Warning, None, m)).into_iter().collect();
         Engine {
             ctx,
             vfs,
@@ -123,8 +133,9 @@ impl Engine {
             listing,
             watcher,
             watch_events,
-            queued: Vec::new(),
+            queued,
             operations,
+            settings,
         }
     }
 
@@ -448,6 +459,52 @@ impl Engine {
             }
             "file.mkdir" => self.mkdir(p),
             "archive.pack" => self.pack(p),
+            "settings.get" => match p.get("key").and_then(Value::as_str) {
+                Some(k) => Ok(json!({"key": k, "value": self.settings.get(k)?})),
+                None => Ok(json!({"settings": self.settings.all()})),
+            },
+            "settings.set" => {
+                let key = p.get("key").and_then(Value::as_str).ok_or_else(|| invalid("key required"))?;
+                let value = p.get("value").cloned().ok_or_else(|| invalid("value required"))?;
+                self.settings.set(key, value)?;
+                self.apply_setting(key);
+                Ok(json!({}))
+            }
+            "settings.reset" => {
+                let key = p.get("key").and_then(Value::as_str);
+                self.settings.reset(key)?;
+                for k in crate::settings::KEYS {
+                    self.apply_setting(k);
+                }
+                Ok(json!({}))
+            }
+            "bookmark.list" => Ok(json!({"bookmarks": self.settings.bookmarks()})),
+            "bookmark.add" => {
+                let label = p.get("label").and_then(Value::as_str).ok_or_else(|| invalid("label required"))?;
+                let location = match p.get("location") {
+                    Some(v) => Location::from_json(v)?,
+                    None => self.current(p)?,
+                };
+                Ok(json!({"id": self.settings.bookmark_add(label, &location)?}))
+            }
+            "bookmark.edit" => {
+                let id = p.get("id").and_then(Value::as_str).ok_or_else(|| invalid("id required"))?;
+                let location = p.get("location").map(Location::from_json).transpose()?;
+                self.settings.bookmark_edit(id, p.get("label").and_then(Value::as_str), location.as_ref())?;
+                Ok(json!({}))
+            }
+            "bookmark.remove" => {
+                let id = p.get("id").and_then(Value::as_str).ok_or_else(|| invalid("id required"))?;
+                self.settings.bookmark_remove(id)?;
+                Ok(json!({}))
+            }
+            "bookmark.open" => {
+                let id = p.get("id").and_then(Value::as_str).ok_or_else(|| invalid("id required"))?;
+                let loc = Location::from_json(&self.settings.bookmark(id)?["location"])?;
+                self.navigate(p, loc, None, true)
+            }
+            "session.save" => self.session_save(),
+            "session.restore" => self.session_restore(),
             "archive.unpack" => self.unpack(p),
             "file.copy" => self.transfer(p, false),
             "file.move" => self.transfer(p, true),
@@ -626,14 +683,131 @@ impl Engine {
         }))
     }
 
+    /// Applies a changed setting that the engine itself uses.
+    fn apply_setting(&mut self, key: &str) {
+        match key {
+            "archives.zip_write" => self.ctx.zip_write = self.settings.get(key).ok().and_then(|v| v.as_bool()).unwrap_or(false),
+            "archives.max_depth" => {
+                let d = self.settings.get(key).ok().and_then(|v| v.as_u64()).unwrap_or(5);
+                self.vfs.set_max_depth(usize::try_from(d).unwrap_or(5));
+            }
+            _ => {}
+        }
+    }
+
+    /// A setting's value (for frontends: appearance, theme, terminal choice).
+    pub fn setting(&self, key: &str) -> Option<Value> {
+        self.settings.get(key).ok()
+    }
+
+    fn session_path(&self) -> Result<std::path::PathBuf, FcError> {
+        self.ctx
+            .state_dir
+            .as_ref()
+            .map(|d| d.join("session.json"))
+            .ok_or_else(|| FcError::new(ErrorCode::UnsupportedContext, "no session storage in this context"))
+    }
+
+    /// Panels, tabs, locations and view settings to `session.json` (atomic save, FC-SET-02).
+    fn session_save(&mut self) -> Result<Value, FcError> {
+        let path = self.session_path()?;
+        let panels: Vec<Value> = self
+            .session
+            .panels
+            .iter()
+            .map(|panel| {
+                json!({
+                    "active_tab": panel.active_tab,
+                    "tabs": panel.tabs.iter().filter_map(|t| t.location.as_ref().map(|l| json!({
+                        "location": l.to_json(),
+                        "sort": {"key": t.sort.key.as_str(), "descending": t.sort.descending, "dirs_first": t.sort.dirs_first},
+                        "show_hidden": t.show_hidden,
+                    }))).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        let doc = json!({"schema": 1, "active_panel": self.session.active.as_str(), "panels": panels});
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| filecraft_platform::io_error(&e, "create state directory"))?;
+        }
+        let bytes = serde_json::to_vec_pretty(&doc).map_err(|e| invalid(e.to_string()))?;
+        fc_atomic::atomic_write(&path, &bytes).map_err(|e| filecraft_platform::io_error(&e, "save session"))?;
+        Ok(json!({}))
+    }
+
+    /// Restores panels and tabs; a missing directory falls back to its nearest existing parent.
+    /// Only navigation happens: no operation and no program is started (FC-SET-02).
+    fn session_restore(&mut self) -> Result<Value, FcError> {
+        let path = self.session_path()?;
+        let doc: Value = match std::fs::read(&path) {
+            Ok(b) => serde_json::from_slice(&b).map_err(|_| invalid("the saved session is damaged"))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!({"restored_tabs": 0})),
+            Err(e) => return Err(filecraft_platform::io_error(&e, "read session")),
+        };
+        let mut restored = 0;
+        for (pi, side) in [Side::Left, Side::Right].into_iter().enumerate() {
+            let Some(tabs) = doc["panels"][pi]["tabs"].as_array().filter(|t| !t.is_empty()) else { continue };
+            let mut new_tabs = Vec::new();
+            for t in tabs {
+                let Ok(loc) = Location::from_json(&t["location"]) else { continue };
+                let mut tab = Tab::default();
+                if let Some(k) = t["sort"]["key"].as_str().and_then(SortKey::parse) {
+                    tab.sort.key = k;
+                }
+                tab.sort.descending = t["sort"]["descending"].as_bool().unwrap_or(false);
+                tab.sort.dirs_first = t["sort"]["dirs_first"].as_bool().unwrap_or(true);
+                tab.show_hidden = t["show_hidden"].as_bool().unwrap_or(false);
+                new_tabs.push((tab, loc));
+            }
+            if new_tabs.is_empty() {
+                continue;
+            }
+            let active = usize::try_from(doc["panels"][pi]["active_tab"].as_u64().unwrap_or(0)).unwrap_or(0).min(new_tabs.len() - 1);
+            let old = std::mem::take(&mut self.session.panels[side.index()].tabs);
+            for t in old {
+                if let (Some(w), Some(id)) = (&self.watcher, t.watch) {
+                    w.unwatch(id);
+                }
+            }
+            for (i, (tab, loc)) in new_tabs.into_iter().enumerate() {
+                let mut candidates = vec![loc.clone()];
+                let mut cur = loc;
+                while let Some((parent, _)) = self.vfs.parent(&cur) {
+                    candidates.push(parent.clone());
+                    cur = parent;
+                }
+                self.session.panels[side.index()].tabs.push(tab);
+                if self.listing.is_some() {
+                    self.start_listing(side, i, candidates, Pending::navigation(None, true));
+                } else {
+                    let found = candidates.into_iter().find_map(|c| self.vfs.list(&c).ok().map(|e| (c, e)));
+                    if let Some((c, entries)) = found {
+                        let tab = &mut self.session.panels[side.index()].tabs[i];
+                        tab.push_history(c.clone());
+                        tab.set_listing(c, entries, false);
+                    }
+                }
+                restored += 1;
+            }
+            self.session.panels[side.index()].active_tab = active;
+        }
+        if doc["active_panel"] == "right" {
+            self.session.active = Side::Right;
+        } else if doc["active_panel"] == "left" {
+            self.session.active = Side::Left;
+        }
+        Ok(json!({"restored_tabs": restored}))
+    }
+
     /// Whether local ZIP archives may be changed (D-27).
     pub fn zip_write(&self) -> bool {
         self.ctx.zip_write
     }
 
-    /// Turns changing local ZIPs on or off (Tools menu until settings arrive in FC.06).
+    /// Turns changing local ZIPs on or off, and saves it as a setting (D-27, D-30).
     pub fn set_zip_write(&mut self, on: bool) {
         self.ctx.zip_write = on;
+        let _ = self.settings.set("archives.zip_write", json!(on));
     }
 
     /// The ZIP file and the directory inside it for a write into archive location `loc`, or why

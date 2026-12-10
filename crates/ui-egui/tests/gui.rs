@@ -500,3 +500,21 @@ fn alt_f5_packs_alt_f9_unpacks_and_zip_writing_needs_the_warning() {
     let names: Vec<String> = g.tab(1).entries.iter().map(|e| e.name.display_lossy()).collect();
     assert!(names.contains(&"alpha.txt".to_owned()), "copied into the ZIP: {names:?}");
 }
+
+#[test]
+fn ctrl_d_hotlist_adds_and_opens_saved_directories() {
+    let mut g = Gui::new();
+    g.key_with(Modifiers::COMMAND, Key::D);
+    assert_eq!(g.app.dialog, Some(Dialog::Hotlist));
+    g.key(Key::A);
+    assert_eq!(g.app.bookmarks().len(), 1, "A adds the current directory");
+    g.key(Key::Escape);
+    assert!(g.app.dialog.is_none());
+    g.goto_cursor("sub");
+    g.key(Key::Enter);
+    assert_eq!(g.location(0), g.p("a/sub"));
+    g.key_with(Modifiers::COMMAND, Key::D);
+    g.key(Key::Num1);
+    assert!(g.app.dialog.is_none(), "opening closes the hotlist");
+    assert_eq!(g.location(0), g.p("a"));
+}

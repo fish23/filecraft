@@ -507,6 +507,7 @@ dependencies = [
 name = "filecraft-engine"
 version = "0.0.0"
 dependencies = [
+ "fc-atomic",
  "fc-zip",
  "filecraft-model",
  "filecraft-ops",

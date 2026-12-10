@@ -1,0 +1,2 @@
+      1 error: could not compile `filecraft-engine` (test "settings") due to 2 previous errors
+      2 error[E0599]: no method named `with_config_dir` found for struct `filecraft_engine::Context` in the current scope

@@ -8,6 +8,7 @@ mod extract;
 mod listing;
 mod queue;
 mod session;
+mod settings;
 mod view;
 
 pub use catalog::{CommandSpec, Scope, catalog};

@@ -12,6 +12,7 @@ filecraft-model.workspace = true
 filecraft-platform.workspace = true
 filecraft-vfs.workspace = true
 filecraft-ops.workspace = true
+fc-atomic.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

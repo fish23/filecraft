@@ -88,6 +88,14 @@ fn state_dir() -> Option<PathBuf> {
         .map(|p| p.join("filecraft"))
 }
 
+fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .map(|p| p.join("filecraft"))
+}
+
 fn main() -> ExitCode {
     let args = match parse(std::env::args_os().skip(1)) {
         Ok(a) => a,
@@ -108,8 +116,21 @@ fn main() -> ExitCode {
             ctx = ctx.with_journal_dir(dir);
         }
     }
+    // Safe mode (FC-UX-07): user settings and the saved session are neither read nor written.
+    let safe = args.opts.safe_mode;
+    if !safe {
+        if let Some(dir) = config_dir() {
+            ctx = ctx.with_config_dir(dir);
+        }
+        if let Some(dir) = state_dir() {
+            ctx = ctx.with_state_dir(dir);
+        }
+    }
     let mut app = App::new(Engine::new(ctx));
-    app.set_mode(args.mode);
+    app.load_look_settings();
+    if args.mode != filecraft_ui_egui::ModePref::System {
+        app.set_mode(args.mode);
+    }
     if let Some(id) = &args.theme {
         // Craft themes are `craft.<name>`; the short name is accepted too.
         let themes = filecraft_ui_egui::theme::themes();
@@ -132,9 +153,13 @@ fn main() -> ExitCode {
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
     let abs = |p: &PathBuf| if p.is_absolute() { p.clone() } else { cwd.join(p) };
-    let left = args.dirs.first().map(abs).unwrap_or_else(|| cwd.clone());
-    let right = args.dirs.get(1).map(abs).unwrap_or_else(|| left.clone());
-    app.open(&left, &right);
+    let restore = !safe && args.dirs.is_empty() && app.engine().setting("session.restore").and_then(|v| v.as_bool()).unwrap_or(true);
+    let restored = restore && app.cmd("session.restore", serde_json::json!({})).ok().and_then(|r| r["restored_tabs"].as_u64()).unwrap_or(0) > 0;
+    if !restored {
+        let left = args.dirs.first().map(abs).unwrap_or_else(|| cwd.clone());
+        let right = args.dirs.get(1).map(abs).unwrap_or_else(|| left.clone());
+        app.open(&left, &right);
+    }
     match filecraft_ui_egui::run(app, args.opts) {
         Ok(report) => {
             if std::env::var_os("FILECRAFT_REPORT").is_some() {

@@ -31,6 +31,10 @@ pub struct Context {
     pub(crate) spool_dir: Option<PathBuf>,
     /// Local ZIPs may be changed (D-27): off by default; a setting from FC.06.
     pub(crate) zip_write: bool,
+    /// Settings and bookmarks (`$XDG_CONFIG_HOME/filecraft`); `None`: in memory only.
+    pub(crate) config_dir: Option<PathBuf>,
+    /// Session file (`$XDG_STATE_HOME/filecraft`); `None`: no session persistence.
+    pub(crate) state_dir: Option<PathBuf>,
 }
 
 impl Context {
@@ -54,6 +58,16 @@ impl Context {
     /// Allows changing local ZIP archives (D-27); TAR, TAR.GZ and nested archives stay read-only.
     pub fn with_zip_write(mut self, on: bool) -> Context {
         self.zip_write = on;
+        self
+    }
+
+    pub fn with_config_dir(mut self, dir: PathBuf) -> Context {
+        self.config_dir = Some(dir);
+        self
+    }
+
+    pub fn with_state_dir(mut self, dir: PathBuf) -> Context {
+        self.state_dir = Some(dir);
         self
     }
 
@@ -94,6 +108,8 @@ impl Context {
             archive_limits: filecraft_vfs::ArchiveLimits::default(),
             spool_dir: None,
             zip_write: false,
+            config_dir: None,
+            state_dir: None,
         }
     }
 
@@ -113,6 +129,8 @@ impl Context {
             archive_limits: filecraft_vfs::ArchiveLimits::default(),
             spool_dir: None,
             zip_write: false,
+            config_dir: None,
+            state_dir: None,
         }
     }
 
@@ -136,6 +154,8 @@ impl Context {
             archive_limits: filecraft_vfs::ArchiveLimits::default(),
             spool_dir: None,
             zip_write: false,
+            config_dir: None,
+            state_dir: None,
         })
     }
 
@@ -155,6 +175,8 @@ impl Context {
             archive_limits: filecraft_vfs::ArchiveLimits::default(),
             spool_dir: None,
             zip_write: false,
+            config_dir: None,
+            state_dir: None,
         }
     }
 

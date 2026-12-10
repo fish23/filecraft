@@ -75,6 +75,8 @@ pub enum Dialog {
     },
     /// Confirms switching on writing into ZIP archives (D-27).
     ZipWrite,
+    /// Ctrl+D: saved directories (FC-SET-01); 1-9 open, the field adds the current one.
+    Hotlist,
 }
 
 /// Viewer loader result: the bytes and whether the file was longer than [`VIEWER_LIMIT`].
@@ -404,6 +406,27 @@ impl App {
         }
     }
 
+    pub fn bookmarks(&mut self) -> Vec<Value> {
+        self.cmd_raw("bookmark.list", json!({})).ok().and_then(|v| v["bookmarks"].as_array().cloned()).unwrap_or_default()
+    }
+
+    fn open_bookmark(&mut self, i: usize) {
+        if let Some(id) = self.bookmarks().get(i).and_then(|b| b["id"].as_str().map(str::to_owned)) {
+            let t = target(self.active());
+            self.run("bookmark.open", json!({"target": t, "id": id}));
+            self.dialog = None;
+            self.scroll_to_cursor = true;
+        }
+    }
+
+    /// Adds the active panel's directory, labelled with its last component.
+    fn add_bookmark(&mut self) {
+        let Some(loc) = self.tab(self.active()).location.clone() else { return };
+        let d = loc.display();
+        let label = d.rsplit(['/', ':']).find(|s| !s.is_empty()).unwrap_or("/").to_owned();
+        self.run("bookmark.add", json!({"label": label, "location": loc.to_json()}));
+    }
+
     /// Whether the active panel shows the inside of an archive.
     fn in_archive(&self) -> bool {
         matches!(self.tab(self.active()).location, Some(Location::Archive { .. }))
@@ -470,6 +493,7 @@ impl App {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
             }
+            Dialog::Hotlist => Ok(json!({})),
             Dialog::Remove { permanent, .. } => {
                 if permanent {
                     self.cmd_raw("file.delete", json!({"target": t, "confirm": true}))
@@ -559,6 +583,18 @@ impl App {
                 self.path_edit = [None, None];
                 ctx.memory_mut(|m| m.stop_text_input());
             }
+            return;
+        }
+        if self.dialog == Some(Dialog::Hotlist) {
+            let digits = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+            if let Some(i) = digits.iter().position(|k| Self::key(ctx, Modifiers::NONE, *k)) {
+                self.open_bookmark(i);
+            } else if Self::key(ctx, Modifiers::NONE, Key::A) {
+                self.add_bookmark();
+            } else if Self::key(ctx, Modifiers::NONE, Key::Escape) || Self::key(ctx, Modifiers::COMMAND, Key::D) {
+                self.dialog = None;
+            }
+            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(_))));
             return;
         }
         if self.dialog.is_some() {
@@ -682,6 +718,8 @@ impl App {
             self.view_mode.swap(0, 1);
         } else if Self::key(ctx, C, Key::R) {
             self.run("nav.refresh", json!({"target": t}));
+        } else if Self::key(ctx, C, Key::D) {
+            self.dialog = Some(Dialog::Hotlist);
         } else if Self::key(ctx, C, Key::H) {
             let show = !self.tab(side).show_hidden;
             self.run("view.hidden_set", json!({"target": t, "show": show}));
@@ -754,6 +792,37 @@ impl App {
         self.applied = Some(key);
     }
 
+    /// Appearance and theme from the settings (FC-SET-02).
+    pub fn load_look_settings(&mut self) {
+        match self.engine.setting("appearance").and_then(|v| v.as_str().map(str::to_owned)).as_deref() {
+            Some("dark") => self.mode = ModePref::Dark,
+            Some("light") => self.mode = ModePref::Light,
+            _ => self.mode = ModePref::System,
+        }
+        if let Some(t) = self.engine.setting("theme").and_then(|v| v.as_str().map(str::to_owned))
+            && self.themes.iter().any(|x| x.id == t)
+        {
+            self.theme_id = t;
+        }
+    }
+
+    /// Saves the current appearance and theme as settings.
+    fn save_look(&mut self) {
+        let mode = match self.mode {
+            ModePref::System => "system",
+            ModePref::Dark => "dark",
+            ModePref::Light => "light",
+        };
+        let theme = self.theme_id.clone();
+        let _ = self.cmd_raw("settings.set", json!({"key": "appearance", "value": mode}));
+        let _ = self.cmd_raw("settings.set", json!({"key": "theme", "value": theme}));
+    }
+
+    /// Called once when the window closes: the session is saved for the next start.
+    pub fn before_exit(&mut self) {
+        let _ = self.cmd_raw("session.save", json!({}));
+    }
+
     pub fn set_theme(&mut self, id: &str) {
         self.theme_id = id.to_owned();
     }
@@ -820,6 +889,7 @@ impl App {
 
     fn menu_bar(&mut self, ui: &mut Ui) {
         let mut act: Option<&str> = None;
+        let mut save_look = false;
         egui::MenuBar::new().ui(ui, |ui| {
             let mut item = |ui: &mut Ui, label: &str, keys: &str, id: &'static str| {
                 if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
@@ -861,6 +931,7 @@ impl App {
                     for (mode, label) in [(ModePref::System, "Follow system"), (ModePref::Dark, "Dark"), (ModePref::Light, "Light")] {
                         if ui.radio(self.mode == mode, label).clicked() {
                             self.mode = mode;
+                            save_look = true;
                         }
                     }
                 });
@@ -870,6 +941,7 @@ impl App {
                         let label = if t.has(dark) { t.name.clone() } else { format!("{} ({} only)", t.name, if dark { "light" } else { "dark" }) };
                         if ui.add_enabled(t.has(dark), egui::Button::selectable(t.id == self.theme_id, label)).clicked() {
                             self.theme_id = t.id.clone();
+                            save_look = true;
                         }
                     }
                 });
@@ -885,8 +957,8 @@ impl App {
                 item(ui, "Swap panels", "Ctrl+U", "swap");
             });
             ui.menu_button("Bookmarks", |ui| {
+                item(ui, "Directory hotlist…", "Ctrl+D", "hotlist");
                 item(ui, "Home", "", "home");
-                ui.add_enabled(false, egui::Button::new("Saved bookmarks arrive with settings (FC.06)"));
             });
             ui.menu_button("Tools", |ui| {
                 item(ui, "Swap panels", "Ctrl+U", "swap");
@@ -901,6 +973,9 @@ impl App {
         });
         if let Some(a) = act {
             self.menu_action(a);
+        }
+        if save_look {
+            self.save_look();
         }
     }
 
@@ -964,6 +1039,7 @@ impl App {
             }
             "keys" => self.show_keys = true,
             "pack" => self.start_pack(),
+            "hotlist" => self.dialog = Some(Dialog::Hotlist),
             "unpack" => self.start_unpack(),
             "zip_write" => {
                 if self.engine.zip_write() {
@@ -1382,7 +1458,57 @@ impl App {
         }
     }
 
+    fn hotlist(&mut self, ctx: &egui::Context) {
+        let list = self.bookmarks();
+        let mut open = None;
+        let mut remove = None;
+        let mut add = false;
+        let mut close = false;
+        egui::Modal::new(egui::Id::unique("fc-hotlist")).show(ctx, |ui| {
+            ui.set_min_width(460.0);
+            ui.heading("Directory hotlist");
+            if list.is_empty() {
+                ui.label(RichText::new("No saved directories yet.").color(self.palette.faint));
+            }
+            egui::Grid::new("hotlist").num_columns(3).spacing([12.0, 4.0]).show(ui, |ui| {
+                for (i, b) in list.iter().enumerate() {
+                    let key = if i < 9 { format!("{}", i + 1) } else { String::new() };
+                    ui.label(RichText::new(key).font(theme::strong_font(13.0)));
+                    let shown = format!(
+                        "{}   {}",
+                        b["label"].as_str().unwrap_or("?"),
+                        Location::from_json(&b["location"]).map(|l| l.display()).unwrap_or_default()
+                    );
+                    if ui.button(shown).clicked() {
+                        open = Some(i);
+                    }
+                    if ui.small_button("Remove").clicked() {
+                        remove = b["id"].as_str().map(str::to_owned);
+                    }
+                    ui.end_row();
+                }
+            });
+            ui.horizontal(|ui| {
+                add = ui.button("Add current directory (A)").clicked();
+                close = ui.button("Close (Esc)").clicked();
+            });
+        });
+        if let Some(i) = open {
+            self.open_bookmark(i);
+        } else if let Some(id) = remove {
+            self.run("bookmark.remove", json!({"id": id}));
+        } else if add {
+            self.add_bookmark();
+        } else if close {
+            self.dialog = None;
+        }
+    }
+
     fn dialogs(&mut self, ctx: &egui::Context) {
+        if self.dialog == Some(Dialog::Hotlist) {
+            self.hotlist(ctx);
+            return;
+        }
         let what = self.selection_label().unwrap_or_default();
         let in_archive = self.in_archive();
         let Some(dialog) = self.dialog.as_mut() else { return };
@@ -1428,6 +1554,9 @@ impl App {
                     ui.label(format!("{what} to:"));
                     ui.add(egui::TextEdit::singleline(dest).desired_width(f32::INFINITY)).request_focus();
                     ui.checkbox(subdir, "Into a subdirectory named after the archive");
+                }
+                Dialog::Hotlist => {
+                    ui.heading("Directory hotlist");
                 }
                 Dialog::ZipWrite => {
                     ui.heading("Allow writing into ZIP archives?");

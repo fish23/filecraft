@@ -1,0 +1,169 @@
+//! Settings and bookmarks (FC-SET-01/02, D-30): `$XDG_CONFIG_HOME/filecraft/settings.json`.
+//!
+//! Known keys are validated; keys this version does not know (from a newer one) are kept on save.
+//! Saves are atomic (fc-atomic: stage, fsync, rename, fsync dir). A file that does not parse is
+//! moved aside as `settings.json.corrupt-<time>` for diagnosis and never overwritten in place.
+
+use std::path::{Path, PathBuf};
+
+use filecraft_model::{ErrorCode, FcError, Location};
+use serde_json::{Map, Value, json};
+
+pub const SCHEMA: u64 = 1;
+
+fn invalid(msg: impl Into<String>) -> FcError {
+    FcError::new(ErrorCode::InvalidParams, msg)
+}
+
+/// A setting's default and its validation.
+type Spec = (Value, fn(&Value) -> bool);
+
+/// Known keys.
+fn known(key: &str) -> Option<Spec> {
+    let is_bool: fn(&Value) -> bool = Value::is_boolean;
+    Some(match key {
+        "appearance" => (json!("system"), |v| matches!(v.as_str(), Some("system" | "dark" | "light"))),
+        "theme" => (json!("filecraft"), |v| v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 64)),
+        "archives.zip_write" => (json!(false), is_bool),
+        "archives.max_depth" => (json!(5), |v| v.as_u64().is_some_and(|d| (1..=10).contains(&d))),
+        "terminal.always_tui" => (json!(false), is_bool),
+        "session.restore" => (json!(true), is_bool),
+        _ => return None,
+    })
+}
+
+pub const KEYS: &[&str] = &["appearance", "theme", "archives.zip_write", "archives.max_depth", "terminal.always_tui", "session.restore"];
+
+pub struct Settings {
+    path: Option<PathBuf>,
+    data: Map<String, Value>,
+}
+
+impl Settings {
+    /// Loads from `dir` (none: in memory only). The string is a notice for the user.
+    pub fn load(dir: Option<&Path>) -> (Settings, Option<String>) {
+        let Some(dir) = dir else { return (Settings { path: None, data: Map::new() }, None) };
+        let path = dir.join("settings.json");
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Settings { path: Some(path), data: Map::new() }, None),
+            Err(e) => {
+                return (Settings { path: None, data: Map::new() }, Some(format!("settings unreadable ({e}); using defaults, nothing will be saved")));
+            }
+        };
+        match serde_json::from_slice::<Value>(&bytes) {
+            Ok(Value::Object(data)) => (Settings { path: Some(path), data }, None),
+            _ => {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let aside = dir.join(format!("settings.json.corrupt-{now}"));
+                match std::fs::rename(&path, &aside) {
+                    Ok(()) => (
+                        Settings { path: Some(path), data: Map::new() },
+                        Some(format!("settings were corrupt; kept as {} and defaults are used", aside.display())),
+                    ),
+                    // Cannot move it: keep it untouched and do not save over it.
+                    Err(_) => {
+                        (Settings { path: None, data: Map::new() }, Some("settings were corrupt; defaults are used and nothing will be saved".into()))
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn get(&self, key: &str) -> Result<Value, FcError> {
+        let (default, valid) = known(key).ok_or_else(|| invalid(format!("unknown setting {key}")))?;
+        Ok(self.data.get(key).filter(|v| valid(v)).cloned().unwrap_or(default))
+    }
+
+    pub fn all(&self) -> Value {
+        Value::Object(KEYS.iter().filter_map(|k| self.get(k).ok().map(|v| ((*k).to_owned(), v))).collect())
+    }
+
+    pub fn set(&mut self, key: &str, value: Value) -> Result<(), FcError> {
+        let (_, valid) = known(key).ok_or_else(|| invalid(format!("unknown setting {key}")))?;
+        if !valid(&value) {
+            return Err(invalid(format!("invalid value for {key}")));
+        }
+        self.data.insert(key.to_owned(), value);
+        self.save()
+    }
+
+    pub fn reset(&mut self, key: Option<&str>) -> Result<(), FcError> {
+        match key {
+            Some(k) => {
+                known(k).ok_or_else(|| invalid(format!("unknown setting {k}")))?;
+                self.data.remove(k);
+            }
+            None => {
+                for k in KEYS {
+                    self.data.remove(*k);
+                }
+            }
+        }
+        self.save()
+    }
+
+    fn save(&mut self) -> Result<(), FcError> {
+        let Some(path) = &self.path else { return Ok(()) };
+        self.data.insert("schema".into(), json!(SCHEMA));
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| filecraft_platform::io_error(&e, "create config directory"))?;
+        }
+        let bytes = serde_json::to_vec_pretty(&Value::Object(self.data.clone())).map_err(|e| invalid(e.to_string()))?;
+        fc_atomic::atomic_write(path, &bytes).map_err(|e| filecraft_platform::io_error(&e, "save settings"))
+    }
+
+    // --- bookmarks (FC-SET-01) ------------------------------------------------------------
+
+    fn with_bookmarks(&mut self, f: impl FnOnce(&mut Vec<Value>)) {
+        let mut list = match self.data.remove("bookmarks") {
+            Some(Value::Array(a)) => a,
+            _ => Vec::new(),
+        };
+        f(&mut list);
+        self.data.insert("bookmarks".into(), Value::Array(list));
+    }
+
+    pub fn bookmarks(&self) -> Vec<Value> {
+        self.data
+            .get("bookmarks")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter(|b| b["id"].is_string() && Location::from_json(&b["location"]).is_ok()).cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub fn bookmark_add(&mut self, label: &str, location: &Location) -> Result<String, FcError> {
+        let n = self.bookmarks().iter().filter_map(|b| b["id"].as_str()?.strip_prefix('b')?.parse::<u64>().ok()).max().unwrap_or(0) + 1;
+        let id = format!("b{n}");
+        let entry = json!({"id": id, "label": label, "location": location.to_json()});
+        self.with_bookmarks(|list| list.push(entry));
+        self.save()?;
+        Ok(id)
+    }
+
+    pub fn bookmark(&self, id: &str) -> Result<Value, FcError> {
+        self.bookmarks().into_iter().find(|b| b["id"] == id).ok_or_else(|| FcError::new(ErrorCode::NotFound, format!("no bookmark {id}")))
+    }
+
+    pub fn bookmark_edit(&mut self, id: &str, label: Option<&str>, location: Option<&Location>) -> Result<(), FcError> {
+        self.bookmark(id)?;
+        let location = location.map(Location::to_json);
+        self.with_bookmarks(|list| {
+            for b in list.iter_mut().filter(|b| b["id"] == id) {
+                if let Some(l) = label {
+                    b["label"] = json!(l);
+                }
+                if let Some(loc) = &location {
+                    b["location"] = loc.clone();
+                }
+            }
+        });
+        self.save()
+    }
+
+    pub fn bookmark_remove(&mut self, id: &str) -> Result<(), FcError> {
+        self.bookmark(id)?;
+        self.with_bookmarks(|list| list.retain(|b| b["id"] != id));
+        self.save()
+    }
+}

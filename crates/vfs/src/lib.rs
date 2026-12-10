@@ -59,6 +59,8 @@ pub struct Vfs {
     /// `None`: interactive, unrestricted. `Some`: reads only beneath these roots (FC-SEC-01).
     read_roots: Option<Vec<Root>>,
     limits: ArchiveLimits,
+    /// The nesting depth can change at run time (a setting, D-30).
+    max_depth: std::sync::atomic::AtomicUsize,
     spool_dir: Option<PathBuf>,
     cache: Mutex<Cache>,
 }
@@ -71,7 +73,13 @@ fn unsupported_kind() -> FcError {
 
 impl Vfs {
     pub fn unrestricted() -> Vfs {
-        Vfs { read_roots: None, limits: ArchiveLimits::default(), spool_dir: None, cache: Mutex::default() }
+        Vfs {
+            read_roots: None,
+            limits: ArchiveLimits::default(),
+            max_depth: std::sync::atomic::AtomicUsize::new(ArchiveLimits::default().max_depth),
+            spool_dir: None,
+            cache: Mutex::default(),
+        }
     }
 
     pub fn rooted(roots: Vec<Root>) -> Vfs {
@@ -80,7 +88,13 @@ impl Vfs {
 
     pub fn with_archive_limits(mut self, limits: ArchiveLimits) -> Vfs {
         self.limits = limits;
+        self.max_depth = std::sync::atomic::AtomicUsize::new(limits.max_depth);
         self
+    }
+
+    /// Changes the archive nesting depth (clamped to 1..=10).
+    pub fn set_max_depth(&self, depth: usize) {
+        self.max_depth.store(depth.clamp(1, ArchiveLimits::MAX_DEPTH_SETTING), Ordering::Relaxed);
     }
 
     /// Where nested archives are spooled (default `$XDG_CACHE_HOME/filecraft/spool`).
@@ -282,8 +296,9 @@ impl Vfs {
     /// The (cached) index of the archive file at `container`.
     fn index(&self, container: &Location) -> Result<(Arc<File>, Key, Arc<Index>), FcError> {
         let depth = container.archive_depth() + 1;
-        if depth > self.limits.max_depth {
-            return Err(FcError::new(ErrorCode::LimitExceeded, format!("archives nested deeper than {} levels", self.limits.max_depth)));
+        let max = self.max_depth.load(Ordering::Relaxed);
+        if depth > max {
+            return Err(FcError::new(ErrorCode::LimitExceeded, format!("archives nested deeper than {max} levels")));
         }
         let (file, key) = self.container_file(container)?;
         {
