@@ -454,3 +454,49 @@ fn enter_opens_a_zip_f3_views_inside_f5_copies_out_and_writes_are_refused() {
     assert_eq!(g.location(0), g.p("a"));
     assert_eq!(g.cursor(), "pack.zip", "leaving the archive puts the cursor on it");
 }
+
+#[test]
+fn alt_f5_packs_alt_f9_unpacks_and_zip_writing_needs_the_warning() {
+    let mut g = Gui::new();
+    g.goto_cursor("sub");
+    g.key_with(Modifiers::ALT, Key::F5);
+    match &g.app.dialog {
+        Some(Dialog::Pack { name, zip: true }) => assert_eq!(name, "sub.zip"),
+        other => panic!("expected the pack dialog, got {other:?}"),
+    }
+    g.key(Key::Enter);
+    assert!(g.p("b/sub.zip").is_file(), "packed into the other panel");
+    // Unpack it from the right panel back into the left one, into a subdirectory.
+    g.key(Key::Tab);
+    g.key_with(Modifiers::COMMAND, Key::R);
+    g.goto_cursor("sub.zip");
+    g.key_with(Modifiers::ALT, Key::F9);
+    let here = g.p("b").to_string_lossy().into_owned();
+    let other = g.p("a");
+    match g.app.dialog.as_mut() {
+        Some(Dialog::Unpack { subdir, dest }) => {
+            assert_eq!(Path::new(dest.as_str()), other, "the other panel is offered");
+            *dest = here;
+            *subdir = true;
+        }
+        other => panic!("expected the unpack dialog, got {other:?}"),
+    }
+    g.key(Key::Enter);
+    assert_eq!(read(&g.p("b/sub/sub/inner.txt")), "x", "into `sub/` named after the archive");
+    // Writing into the ZIP: refused until switched on, after a warning.
+    g.key(Key::Enter); // into sub.zip
+    assert_eq!(g.cursor(), "..");
+    g.key(Key::Tab);
+    g.goto_cursor("alpha.txt");
+    g.key(Key::F5);
+    g.key(Key::Enter);
+    assert!(g.app.status.as_deref().is_some_and(|s| s.contains("switched off")), "{:?}", g.app.status);
+    assert!(!g.app.engine().zip_write());
+    g.app.dialog = Some(Dialog::ZipWrite);
+    g.key(Key::Enter);
+    assert!(g.app.engine().zip_write(), "confirmed in the warning dialog");
+    g.key(Key::F5);
+    g.key(Key::Enter);
+    let names: Vec<String> = g.tab(1).entries.iter().map(|e| e.name.display_lossy()).collect();
+    assert!(names.contains(&"alpha.txt".to_owned()), "copied into the ZIP: {names:?}");
+}

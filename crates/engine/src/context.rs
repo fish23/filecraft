@@ -29,6 +29,8 @@ pub struct Context {
     pub(crate) archive_limits: filecraft_vfs::ArchiveLimits,
     /// Spool for nested archives; default `$XDG_CACHE_HOME/filecraft/spool`.
     pub(crate) spool_dir: Option<PathBuf>,
+    /// Local ZIPs may be changed (D-27): off by default; a setting from FC.06.
+    pub(crate) zip_write: bool,
 }
 
 impl Context {
@@ -46,6 +48,12 @@ impl Context {
 
     pub fn with_archive_limits(mut self, limits: filecraft_vfs::ArchiveLimits) -> Context {
         self.archive_limits = limits;
+        self
+    }
+
+    /// Allows changing local ZIP archives (D-27); TAR, TAR.GZ and nested archives stay read-only.
+    pub fn with_zip_write(mut self, on: bool) -> Context {
+        self.zip_write = on;
         self
     }
 
@@ -85,6 +93,7 @@ impl Context {
             parent_row: false,
             archive_limits: filecraft_vfs::ArchiveLimits::default(),
             spool_dir: None,
+            zip_write: false,
         }
     }
 
@@ -103,6 +112,7 @@ impl Context {
             parent_row: false,
             archive_limits: filecraft_vfs::ArchiveLimits::default(),
             spool_dir: None,
+            zip_write: false,
         }
     }
 
@@ -125,6 +135,7 @@ impl Context {
             parent_row: false,
             archive_limits: filecraft_vfs::ArchiveLimits::default(),
             spool_dir: None,
+            zip_write: false,
         })
     }
 
@@ -143,6 +154,7 @@ impl Context {
             parent_row: true,
             archive_limits: filecraft_vfs::ArchiveLimits::default(),
             spool_dir: None,
+            zip_write: false,
         }
     }
 

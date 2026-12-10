@@ -283,3 +283,29 @@ Prostředí: Linux x86_64, 2 CPU, rustc 1.97.0 (pinovaný 1.95.0 nejde stáhnout
 - Pack/unpack (Alt+F5/Alt+F9), volitelný zápis do ZIPu (D-27), F4 v archivu.
 - Seznam TAR.GZ se při Ctrl+R nebo změně souboru čte znovu celý (sekvenční formát); zrušení výpisu archivu se projeví až po dočtení indexu.
 - Časy v ZIPu (DOS, bez zóny) se čtou jako místní čas.
+
+## FC.05 — druhý řez: pack/unpack a zápis do ZIPu (2026-12-10, D-27)
+
+| Sada | RED | GREEN |
+|---|---|---|
+| vfs `archive_write` (6 testů) | chyba kompilace (`pack`, `zip_edit`, `ZipEdit`, `Choice`, `PackFormat` neexistují) | 6/6 napoprvé |
+| engine `archives` (+3 testy) | — (psáno nad hotovým API v jednom kroku; RED nezaznamenán) | 8/9 v 1. iteraci — chybné očekávání testu (rozbalení do podadresáře `proj` vedle existujícího `proj` je správně kolize); opraven test |
+| GUI (+1 test) | — | ok po opravě testu (stejná kolize) |
+
+**Hotovo**
+- **Pack** (Alt+F5, `archive.pack`): ZIP nebo TAR.GZ do druhého panelu; zachová časy, práva a symlinky; nikdy nepřepíše existující soubor; nejdřív projde zdroje, pak píše do skrytého `.<jméno>.filecraft-pack-…` vedle cíle, fsync, `renameat2(NOREPLACE)`. Zrušení nic nezanechá. Archiv uvnitř balených adresářů nezabalí sám sebe.
+- **Unpack** (Alt+F9, `archive.unpack`): celý archiv (i vnořený) do zvoleného adresáře, volitelně do podadresáře podle jména archivu; kolize podle D-20 (desktop se ptá).
+- **Zápis do ZIPu** (D-27): vypnuto ve výchozím stavu; Tools → „Allow writing into ZIP archives…“ s upozorněním (do FC.06, pak nastavení), `Context::with_zip_write` pro CLI/MCP. F5/F6 dovnitř, F7, Shift+F6, F8/Shift+F8 (smazání z archivu), F6 ven (kopie ven, pak smazání z archivu). Kolize při vkládání: přepsat / přeskočit / zrušit (s „pro všechny“). Jen v popředí (`operation.set_mode` na pozadí → `unsupported`).
+- **Bezpečnost přepisu ZIPu**: nový archiv vedle originálu (nezměněné položky se kopírují bez rozbalení), fsync, kontrolní otevření, ověření, že se originál mezitím nezměnil (dev, inode, velikost, mtime; jinak `stale_generation` a nic se nenahradí), zachování práv, atomické `rename`. Bez journalu (D-27).
+- TAR, TAR.GZ a vnořené archivy zůstávají jen pro čtení i se zapnutým zápisem (`unsupported` s vysvětlením).
+- Nová závislost žádná: `zip` (už ve vendoru) přímo ve `filecraft-vfs`.
+
+**Ověření**
+- Kontroly: fmt PASS, clippy -D warnings PASS, `cargo test --workspace` debug i release **189 passed / 0 failed / 4 ignored**, layers PASS, verify-vendor PASS, `gui-smoke.sh` (release) 6/6 PASS; GUI testy a engine `archives` 10× za sebou bez chyby.
+- Změna dřívějšího testu: harness `headless_frontend` používal `archive.pack` jako příklad neimplementovaného příkazu; teď je implementovaný, příklad je `file.find` (pořád `unimplemented`). Očekávání se nezměnilo.
+
+**Omezení / zbývá**
+- F4 v archivu: externí editor zatím neexistuje (FC.07); přesouvá se tam (D-27 „minimálně“).
+- Po pádu během přepisu ZIPu zůstane skrytý `.…filecraft-zip-…` soubor vedle archivu (originál je celý); úklid ručně nebo v FC.06 při startu.
+- Přesun do ZIPu smaže lokální zdroje jen tehdy, když prošlo všechno (nic přeskočeno ani selhané).
+- Automatizace: zápisy (včetně pack/unpack a ZIPu) dál `policy_denied` až do FC.09 (release blocker beze změny); pak stejná práva jako člověk.

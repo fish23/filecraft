@@ -30,7 +30,15 @@ impl ExtractCtl for Ctl<'_> {
 static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Extracts `sources` (archive locations) and moves the results into `dest`.
-pub fn copy_out(vfs: &Vfs, sources: &[Location], dest: &Path, opts: &CopyOptions, ui: &mut dyn OpUi) -> Result<Report, FcError> {
+/// With `into`, everything lands in a new directory of that name (unpack into a subdirectory).
+pub fn copy_out(
+    vfs: &Vfs,
+    sources: &[Location],
+    dest: &Path,
+    opts: &CopyOptions,
+    ui: &mut dyn OpUi,
+    into: Option<&std::ffi::OsStr>,
+) -> Result<Report, FcError> {
     if !dest.is_dir() {
         return Err(FcError::new(ErrorCode::NotADirectory, "the target is not a directory"));
     }
@@ -40,16 +48,30 @@ pub fn copy_out(vfs: &Vfs, sources: &[Location], dest: &Path, opts: &CopyOptions
         use std::os::unix::fs::DirBuilderExt;
         std::fs::DirBuilder::new().mode(0o700).create(&staging).map_err(|e| filecraft_platform::io_error(&e, "create staging directory"))?;
     }
-    let result = run(vfs, sources, &staging, dest, opts, ui);
+    let result = match into {
+        Some(name) => std::fs::create_dir(staging.join(name))
+            .map_err(|e| filecraft_platform::io_error(&e, "create directory"))
+            .and_then(|()| run(vfs, sources, &staging, &staging.join(name), dest, opts, ui)),
+        None => run(vfs, sources, &staging, &staging, dest, opts, ui),
+    };
     let _ = std::fs::remove_dir_all(&staging);
     result
 }
 
-fn run(vfs: &Vfs, sources: &[Location], staging: &Path, dest: &Path, opts: &CopyOptions, ui: &mut dyn OpUi) -> Result<Report, FcError> {
+/// Extracts into `target` (inside `staging`), then moves what `staging` holds into `dest`.
+fn run(
+    vfs: &Vfs,
+    sources: &[Location],
+    staging: &Path,
+    target: &Path,
+    dest: &Path,
+    opts: &CopyOptions,
+    ui: &mut dyn OpUi,
+) -> Result<Report, FcError> {
     let mut failed: Vec<(PathBuf, FcError)> = Vec::new();
     let mut ctl = Ctl { ui, before: 0, last: 0 };
     for src in sources {
-        match vfs.extract(src, staging, &mut ctl) {
+        match vfs.extract(src, target, &mut ctl) {
             Ok(r) => {
                 failed.extend(r.failed.into_iter().map(|(p, e)| (PathBuf::from(format!("{}::/{}", container_display(src), p.display_lossy())), e)));
                 if r.cancelled {

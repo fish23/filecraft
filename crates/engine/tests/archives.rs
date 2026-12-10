@@ -186,3 +186,123 @@ fn the_viewer_task_reads_archive_entries() {
     let (bytes, truncated) = e.read_task(entry, 2)().unwrap();
     assert_eq!((bytes.as_slice(), truncated), (&b"be"[..], true));
 }
+
+#[test]
+fn pack_and_unpack_through_commands() {
+    let (t, mut e) = fixture(Context::headless_cli());
+    t.file("a/proj/x.txt", b"x");
+    t.file("a/proj/d/y.txt", b"y");
+    ok(&mut e, "nav.refresh", json!({}));
+    ok(&mut e, "cursor.set", json!({"name": "proj"}));
+    let r = ok(&mut e, "archive.pack", json!({"name": "proj.tar.gz"}));
+    assert_eq!(r["state"], "completed", "{r}");
+    assert!(t.path().join("b/proj.tar.gz").is_file(), "packed into the other panel");
+    assert_eq!(code(&run(&mut e, "archive.pack", json!({"name": "proj.tar.gz"}))), "already_exists");
+    assert_eq!(code(&run(&mut e, "archive.pack", json!({"name": "proj.rar"}))), "invalid_params");
+    // Unpack from the right panel back into the left one, into a subdirectory.
+    std::fs::remove_dir_all(t.path().join("a/proj")).unwrap();
+    ok(&mut e, "panel.focus", json!({"panel": "right"}));
+    ok(&mut e, "cursor.set", json!({"target": {"panel": "right"}, "name": "proj.tar.gz"}));
+    let r = ok(&mut e, "archive.unpack", json!({"target": {"panel": "right"}, "subdir": true}));
+    assert_eq!(r["state"], "completed", "{r}");
+    assert_eq!(std::fs::read(t.path().join("a/proj/proj/d/y.txt")).unwrap_or_default(), b"y", "into `proj/` named after the archive");
+    let r = ok(&mut e, "archive.unpack", json!({"target": {"panel": "right"}, "on_collision": "skip"}));
+    assert_eq!(r["skipped"], 1, "the existing `proj` directory is a collision: {r}");
+}
+
+#[test]
+fn zip_writing_is_off_by_default_and_on_works_like_a_directory() {
+    let (t, mut e) = fixture(Context::headless_cli());
+    t.file("a/new.txt", b"new");
+    ok(&mut e, "nav.refresh", json!({}));
+    let zip = t.path().join("a/s.zip");
+    let root = json!({"kind": "archive", "container": loc(&zip), "entry": "/"});
+    let dir = json!({"kind": "archive", "container": loc(&zip), "entry": "/dir"});
+    ok(&mut e, "cursor.set", json!({"name": "new.txt"}));
+    let v = run(&mut e, "file.copy", json!({"dest": root}));
+    assert_eq!(code(&v), "unsupported", "off by default: {v}");
+    assert!(v["error"]["message"].as_str().unwrap().contains("switched off"));
+    e.set_zip_write(true);
+    let r = ok(&mut e, "file.copy", json!({"dest": dir}));
+    assert_eq!(r["state"], "completed", "{r}");
+    ok(&mut e, "nav.goto", json!({"location": dir}));
+    let mut n = names(&mut e, "left");
+    n.sort();
+    assert_eq!(n, ["b.txt", "c.txt", "new.txt"]);
+    ok(&mut e, "file.mkdir", json!({"name": "sub"}));
+    ok(&mut e, "cursor.set", json!({"name": "b.txt"}));
+    ok(&mut e, "file.rename", json!({"new_name": "bb.txt"}));
+    ok(&mut e, "cursor.set", json!({"name": "c.txt"}));
+    ok(&mut e, "file.delete", json!({"confirm": true}));
+    let mut n = names(&mut e, "left");
+    n.sort();
+    assert_eq!(n, ["bb.txt", "new.txt", "sub"]);
+    // F6 out of the ZIP: copied out, then gone from the archive.
+    ok(&mut e, "cursor.set", json!({"name": "bb.txt"}));
+    let r = ok(&mut e, "file.move", json!({}));
+    assert_eq!(r["state"], "completed", "{r}");
+    assert_eq!(std::fs::read(t.path().join("b/bb.txt")).unwrap(), b"beta");
+    assert!(!names(&mut e, "left").contains(&"bb.txt".to_owned()));
+    // F6 into the ZIP removes the local file.
+    t.file("b/mv.txt", b"mv");
+    ok(&mut e, "nav.refresh", json!({"target": {"panel": "right"}}));
+    ok(&mut e, "cursor.set", json!({"target": {"panel": "right"}, "name": "mv.txt"}));
+    ok(&mut e, "file.move", json!({"target": {"panel": "right"}, "dest": dir, "on_collision": "fail"}));
+    assert!(!t.path().join("b/mv.txt").exists());
+    assert!(names(&mut e, "left").contains(&"mv.txt".to_owned()));
+    // Nested archives and TAR stay read-only even with ZIP writing on.
+    let nested = json!({"kind": "archive", "container": {"kind": "archive", "container": loc(&zip), "entry": "/in.zip"}, "entry": "/"});
+    assert_eq!(
+        code(&run(&mut e, "file.copy", json!({"target": {"panel": "right"}, "dest": nested, "sources": [loc(&t.path().join("b/bb.txt"))]}))),
+        "unsupported"
+    );
+}
+
+#[test]
+fn zip_changes_on_the_desktop_are_foreground_jobs_that_ask() {
+    let (t, mut e) = fixture(Context::desktop().with_zip_write(true));
+    let start = Instant::now();
+    let idle = |e: &mut Engine| ok(e, "session.inspect", json!({}))["panels"].as_array().unwrap().iter().all(|p| p["tabs"][0]["loading"] == false);
+    while !idle(&mut e) {
+        e.pump();
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    t.file("a/top.txt", b"NEW TOP");
+    ok(&mut e, "nav.refresh", json!({}));
+    while !idle(&mut e) {
+        e.pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    ok(&mut e, "cursor.set", json!({"name": "top.txt"}));
+    let root = json!({"kind": "archive", "container": loc(&t.path().join("a/s.zip")), "entry": "/"});
+    let id = ok(&mut e, "file.copy", json!({"dest": root}))["operation_id"].as_u64().unwrap();
+    assert_eq!(
+        code(&run(&mut e, "operation.set_mode", json!({"id": id, "mode": "background"}))),
+        "unsupported",
+        "ZIP changes stay in the foreground"
+    );
+    let mut decision = Value::Null;
+    while decision.is_null() {
+        e.pump();
+        decision = ok(&mut e, "operation.status", json!({"id": id}))["decision"].clone();
+        assert!(start.elapsed() < Duration::from_secs(10), "no question asked");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    ok(&mut e, "operation.resolve_collision", json!({"id": id, "request_id": decision["id"], "option": "overwrite"}));
+    while ok(&mut e, "operation.status", json!({"id": id}))["state"] != "completed" {
+        e.pump();
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let v = filecraft_vfs_read(&e, &t.path().join("a/s.zip"), "/top.txt");
+    assert_eq!(v, b"NEW TOP");
+}
+
+fn filecraft_vfs_read(e: &Engine, zip: &std::path::Path, entry: &str) -> Vec<u8> {
+    let loc = filecraft_model::Location::Archive {
+        container: Box::new(filecraft_model::Location::Local(filecraft_platform::path_to_raw(zip))),
+        entry: filecraft_model::RawPath::from_bytes(entry.as_bytes().to_vec()),
+    };
+    e.read_task(loc, 1 << 20)().unwrap().0
+}

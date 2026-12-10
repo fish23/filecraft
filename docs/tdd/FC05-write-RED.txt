@@ -1,0 +1,2 @@
+      1 error: could not compile `filecraft-vfs` (test "archive_write") due to 1 previous error
+      1 error[E0432]: unresolved imports `filecraft_vfs::Choice`, `filecraft_vfs::PackFormat`, `filecraft_vfs::ZipEdit`, `filecraft_vfs::pack`, `filecraft_vfs::zip_edit`

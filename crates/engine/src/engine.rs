@@ -406,7 +406,10 @@ impl Engine {
                 }
                 Ok(json!({}))
             }
-            "file.mkdir" | "file.copy" | "file.move" | "file.rename" | "file.trash" | "file.delete" | "operation.recover" if self.ctx.automation => {
+            "file.mkdir" | "file.copy" | "file.move" | "file.rename" | "file.trash" | "file.delete" | "operation.recover" | "archive.pack"
+            | "archive.unpack"
+                if self.ctx.automation =>
+            {
                 Err(FcError::new(
                     ErrorCode::PolicyDenied,
                     "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
@@ -444,6 +447,8 @@ impl Engine {
                 self.operations.resolve(id, response).map(|()| json!({}))
             }
             "file.mkdir" => self.mkdir(p),
+            "archive.pack" => self.pack(p),
+            "archive.unpack" => self.unpack(p),
             "file.copy" => self.transfer(p, false),
             "file.move" => self.transfer(p, true),
             "file.rename" => self.rename(p),
@@ -479,6 +484,11 @@ impl Engine {
         };
         let name = raw_field(p, "name")?;
         let target = self.vfs.child(&parent, &name)?;
+        if let Location::Archive { entry, .. } = &target {
+            let (zip, _) = self.zip_target(&parent)?;
+            let inner = filecraft_vfs::archive::dir_path(entry.as_bytes())?;
+            return self.run_zip_edit(p, zip, filecraft_vfs::ZipEdit::Mkdir(inner), filecraft_ops::CollisionPolicy::Fail, Vec::new());
+        }
         filecraft_ops::mkdir(&Self::local_path(&target)?)?;
         self.refresh_all();
         Ok(json!({"location": target.to_json()}))
@@ -511,7 +521,21 @@ impl Engine {
         if permanent && opt_bool(p, "confirm")? != Some(true) {
             return Err(invalid("permanent delete needs confirm=true"));
         }
-        let paths = self.copy_sources(p)?.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
+        let sources = self.copy_sources(p)?;
+        if let Some(Location::Archive { container, .. }) = sources.first() {
+            // In a writable ZIP, F8 and Shift+F8 both remove the entries from the archive.
+            let parent = Location::Archive { container: container.clone(), entry: RawPath::from_bytes(b"/".to_vec()) };
+            let (zip, _) = self.zip_target(&parent)?;
+            let mut paths = Vec::new();
+            for s in &sources {
+                match s {
+                    Location::Archive { container: c, entry } if c == container => paths.push(filecraft_vfs::archive::dir_path(entry.as_bytes())?),
+                    _ => return Err(invalid("remove entries of one archive at a time")),
+                }
+            }
+            return self.run_zip_edit(p, zip, filecraft_vfs::ZipEdit::Delete(paths), filecraft_ops::CollisionPolicy::Fail, Vec::new());
+        }
+        let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
         let trash = self.ctx.home_trash().ok_or_else(|| FcError::new(ErrorCode::TrashUnavailable, "no home directory for the trash"))?;
         if self.listing.is_some() {
             let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
@@ -544,8 +568,19 @@ impl Engine {
         policy: filecraft_ops::CollisionPolicy,
         moving: bool,
     ) -> Result<Value, FcError> {
+        let mut remove_after: Option<(std::path::PathBuf, Vec<Vec<u8>>)> = None;
         if moving {
-            return Err(FcError::new(ErrorCode::Unsupported, "archives are read-only: entries can be copied out (F5), not moved (FC-VFS-04)"));
+            let Some(Location::Archive { container, .. }) = sources.first() else { return Err(invalid("no sources")) };
+            let root = Location::Archive { container: container.clone(), entry: RawPath::from_bytes(b"/".to_vec()) };
+            let (zip, _) = self.zip_target(&root)?;
+            let mut paths = Vec::new();
+            for s in &sources {
+                match s {
+                    Location::Archive { container: c, entry } if c == container => paths.push(filecraft_vfs::archive::dir_path(entry.as_bytes())?),
+                    _ => return Err(invalid("move entries of one archive at a time")),
+                }
+            }
+            remove_after = Some((zip, paths));
         }
         if !sources.iter().all(|s| matches!(s, Location::Archive { .. })) {
             return Err(invalid("copy archive entries and local files in separate operations"));
@@ -558,12 +593,27 @@ impl Engine {
                 "queue" => Lane::Queue,
                 other => return Err(invalid(format!("unknown start {other}"))),
             };
-            let containers = sources.iter().filter_map(innermost_local).collect();
+            let containers: Vec<std::path::PathBuf> = sources.iter().filter_map(innermost_local).collect();
+            if let Some((zip, paths)) = remove_after {
+                let (vfs, journal, max) = (self.vfs.clone(), self.ctx.journal_dir.clone(), self.vfs.archive_limits().max_entries);
+                let job: crate::queue::JobFn = Box::new(move |ui| {
+                    let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, ..filecraft_ops::CopyOptions::default() };
+                    move_out_of_zip(&vfs, &sources, &dest_path, &opts, ui, &zip, paths, max)
+                });
+                let id = self.operations.submit_job("move", containers, self.ctx.journal_dir.clone().unwrap_or_default(), job);
+                let _ = (mode, lane);
+                return Ok(json!({"accepted": true, "operation_id": id}));
+            }
             let id = self.operations.submit_extract(sources, containers, dest_path, policy, mode, lane);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
         let opts = filecraft_ops::CopyOptions { policy, journal_dir: self.ctx.journal_dir.clone(), ..filecraft_ops::CopyOptions::default() };
-        let report = crate::extract::copy_out(&self.vfs, &sources, &dest_path, &opts, &mut NonInteractive)?;
+        let report = match remove_after {
+            Some((zip, paths)) => {
+                move_out_of_zip(&self.vfs, &sources, &dest_path, &opts, &mut NonInteractive, &zip, paths, self.vfs.archive_limits().max_entries)?
+            }
+            None => crate::extract::copy_out(&self.vfs, &sources, &dest_path, &opts, &mut NonInteractive, None)?,
+        };
         self.refresh_all();
         Ok(json!({
             "state": report.state.as_str(),
@@ -574,6 +624,169 @@ impl Engine {
                 "error": e.to_json(),
             })).collect::<Vec<_>>(),
         }))
+    }
+
+    /// Whether local ZIP archives may be changed (D-27).
+    pub fn zip_write(&self) -> bool {
+        self.ctx.zip_write
+    }
+
+    /// Turns changing local ZIPs on or off (Tools menu until settings arrive in FC.06).
+    pub fn set_zip_write(&mut self, on: bool) {
+        self.ctx.zip_write = on;
+    }
+
+    /// The ZIP file and the directory inside it for a write into archive location `loc`, or why
+    /// it is read-only (D-27): nested archives and TAR/TAR.GZ always, ZIP unless switched on.
+    fn zip_target(&self, loc: &Location) -> Result<(std::path::PathBuf, Vec<u8>), FcError> {
+        let Location::Archive { container, entry } = loc else { return Err(invalid("not an archive location")) };
+        let Location::Local(path) = container.as_ref() else {
+            return Err(FcError::new(ErrorCode::Unsupported, "nested archives are read-only (D-27)"));
+        };
+        if filecraft_vfs::archive_format(path.as_bytes()) != Some(filecraft_vfs::ArchiveFormat::Zip) {
+            return Err(FcError::new(ErrorCode::Unsupported, "TAR and TAR.GZ archives are read-only; copy entries out with F5 (D-27)"));
+        }
+        if !self.ctx.zip_write {
+            return Err(FcError::new(
+                ErrorCode::Unsupported,
+                "the archive is read-only: writing into ZIP archives is switched off (Tools menu, D-27)",
+            ));
+        }
+        if self.ctx.automation {
+            return Err(FcError::new(
+                ErrorCode::PolicyDenied,
+                "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
+            ));
+        }
+        Ok((filecraft_platform::raw_to_path(path), filecraft_vfs::archive::dir_path(entry.as_bytes())?))
+    }
+
+    /// Runs a ZIP change: in the foreground on a worker (desktop) or right away (CLI).
+    fn run_zip_edit(
+        &mut self,
+        p: &Map<String, Value>,
+        zip: std::path::PathBuf,
+        edit: filecraft_vfs::ZipEdit,
+        policy: filecraft_ops::CollisionPolicy,
+        delete_after: Vec<std::path::PathBuf>,
+    ) -> Result<Value, FcError> {
+        let _ = p;
+        let max = self.vfs.archive_limits().max_entries;
+        if self.listing.is_some() {
+            let mut paths = delete_after.clone();
+            paths.push(zip.clone());
+            let dest = zip.clone();
+            let job: crate::queue::JobFn = Box::new(move |ui| zip_job(&zip, &edit, policy, &delete_after, max, ui));
+            let id = self.operations.submit_job("zip", paths, dest, job);
+            return Ok(json!({"accepted": true, "operation_id": id}));
+        }
+        if policy == filecraft_ops::CollisionPolicy::Ask {
+            return Err(invalid("on_collision=ask needs an interactive frontend"));
+        }
+        let report = zip_job(&zip, &edit, policy, &delete_after, max, &mut NonInteractive)?;
+        self.refresh_all();
+        Ok(report_json(&report))
+    }
+
+    /// Alt+F5: packs the selection (or `sources`) into a new ZIP or TAR.GZ `name` in `dest`
+    /// (default: the other panel).
+    fn pack(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let sources = self.copy_sources(p)?.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
+        let dest = self.dest_dir(p)?;
+        let name = raw_field(p, "name")?;
+        if name.as_bytes().contains(&b'/') || name.as_bytes() == b"." || name.as_bytes() == b".." {
+            return Err(invalid("name must be a single file name"));
+        }
+        let format = match p.get("format").and_then(Value::as_str) {
+            Some(f) => filecraft_vfs::PackFormat::parse(f).ok_or_else(|| invalid(format!("unknown format {f} (zip, tar.gz)")))?,
+            None => filecraft_vfs::PackFormat::for_name(name.as_bytes())
+                .ok_or_else(|| invalid("give format, or a name ending in .zip, .tar.gz or .tgz"))?,
+        };
+        let out = Self::local_path(&dest)?.join(filecraft_platform::raw_to_path(&name));
+        if self.listing.is_some() {
+            let mut paths = sources.clone();
+            paths.push(out.clone());
+            let target = out.clone();
+            let job: crate::queue::JobFn = Box::new(move |ui| {
+                let mut ctl = UiCtl { ui };
+                filecraft_vfs::pack(&sources, &out, format, &mut ctl).map(write_report)
+            });
+            let id = self.operations.submit_job("pack", paths, target, job);
+            return Ok(json!({"accepted": true, "operation_id": id}));
+        }
+        let report = filecraft_vfs::pack(&sources, &out, format, &mut UiCtl { ui: &mut NonInteractive }).map(write_report)?;
+        self.refresh_all();
+        let mut v = report_json(&report);
+        v["location"] = Location::Local(filecraft_platform::path_to_raw(&out)).to_json();
+        Ok(v)
+    }
+
+    /// Alt+F9: unpacks an archive (`source`, else the cursor entry) into `dest` (default: the
+    /// other panel), optionally into a new subdirectory named after the archive (`subdir`).
+    fn unpack(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let source = match p.get("source") {
+            Some(v) => Location::from_json(v)?,
+            None => {
+                let name = self.tab(p)?.cursor.clone().filter(|c| !is_parent_row(c)).ok_or_else(|| invalid("no archive under the cursor"))?;
+                self.vfs.child(&self.current(p)?, &name)?
+            }
+        };
+        let name = match &source {
+            Location::Local(path) => filecraft_platform::split_parent(path).map(|(_, n)| n),
+            Location::Archive { entry, .. } => entry.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec())),
+            Location::Sandbox { .. } => None,
+        }
+        .ok_or_else(|| invalid("not an archive"))?;
+        let format = filecraft_vfs::archive_format(name.as_bytes()).ok_or_else(|| invalid("not a ZIP, TAR or TAR.GZ archive"))?;
+        let root = Location::Archive { container: Box::new(source), entry: RawPath::from_bytes(b"/".to_vec()) };
+        let dest = Self::local_path(&self.dest_dir(p)?)?;
+        let into = if opt_bool(p, "subdir")?.unwrap_or(false) {
+            let n = name.as_bytes();
+            let cut = match format {
+                filecraft_vfs::ArchiveFormat::TarGz if n.to_ascii_lowercase().ends_with(b".tar.gz") => 7,
+                _ => n.len() - n.iter().rposition(|&b| b == b'.').unwrap_or(n.len()),
+            };
+            Some(std::ffi::OsString::from(filecraft_platform::raw_to_path(&RawPath::from_bytes(n[..n.len() - cut].to_vec()))))
+        } else {
+            None
+        };
+        let interactive = self.listing.is_some();
+        let policy = match p.get("on_collision").and_then(Value::as_str).unwrap_or(if interactive { "ask" } else { "fail" }) {
+            "ask" if !interactive => return Err(invalid("on_collision=ask needs an interactive frontend")),
+            s => filecraft_ops::CollisionPolicy::parse(s).ok_or_else(|| invalid(format!("unknown on_collision {s}")))?,
+        };
+        let journal = self.ctx.journal_dir.clone();
+        if interactive {
+            let vfs = self.vfs.clone();
+            let paths: Vec<std::path::PathBuf> = innermost_local(&root).into_iter().chain(std::iter::once(dest.clone())).collect();
+            let target = dest.clone();
+            let job: crate::queue::JobFn = Box::new(move |ui| {
+                let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, ..filecraft_ops::CopyOptions::default() };
+                crate::extract::copy_out(&vfs, &[root], &dest, &opts, ui, into.as_deref())
+            });
+            let id = self.operations.submit_job("unpack", paths, target, job);
+            return Ok(json!({"accepted": true, "operation_id": id}));
+        }
+        let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, ..filecraft_ops::CopyOptions::default() };
+        let report = crate::extract::copy_out(&self.vfs, &[root], &dest, &opts, &mut NonInteractive, into.as_deref())?;
+        self.refresh_all();
+        Ok(report_json(&report))
+    }
+
+    /// `dest` from the parameters, else the other panel's location.
+    fn dest_dir(&self, p: &Map<String, Value>) -> Result<Location, FcError> {
+        match p.get("dest") {
+            Some(v) => Location::from_json(v),
+            None => {
+                let (side, _) = self.target_tab(p)?;
+                let other = match side {
+                    Side::Left => Side::Right,
+                    Side::Right => Side::Left,
+                };
+                let panel = &self.session.panels[other.index()];
+                panel.tabs[panel.active_tab].location.clone().ok_or_else(|| invalid("the other panel has no location"))
+            }
+        }
     }
 
     /// The location of entry `name` inside directory location `dir` (local or archive).
@@ -605,6 +818,18 @@ impl Engine {
             }
         };
         let new_name = raw_field(p, "new_name")?;
+        if let Location::Archive { container, entry } = &source {
+            let (parent, _) = self.vfs.parent(&source).ok_or_else(|| invalid("no parent"))?;
+            let (zip, _) = self.zip_target(&parent)?;
+            let from = filecraft_vfs::archive::dir_path(entry.as_bytes())?;
+            let to_loc = self.vfs.child(&parent, &new_name)?;
+            let to = match &to_loc {
+                Location::Archive { entry, .. } => filecraft_vfs::archive::dir_path(entry.as_bytes())?,
+                _ => return Err(invalid("rename stays inside the archive")),
+            };
+            let _ = container;
+            return self.run_zip_edit(p, zip, filecraft_vfs::ZipEdit::Rename { from, to }, filecraft_ops::CollisionPolicy::Fail, Vec::new());
+        }
         let new_path = filecraft_ops::rename_entry(&Self::local_path(&source)?, &new_name)?;
         let new_loc = Location::Local(filecraft_platform::path_to_raw(&new_path));
         self.refresh_all();
@@ -640,6 +865,12 @@ impl Engine {
         };
         if sources.iter().any(|s| matches!(s, Location::Archive { .. })) {
             return self.transfer_out_of_archives(p, sources, &dest, policy, moving);
+        }
+        if matches!(dest, Location::Archive { .. }) {
+            let (zip, inner) = self.zip_target(&dest)?;
+            let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
+            let delete_after = if moving { paths.clone() } else { Vec::new() };
+            return self.run_zip_edit(p, zip, filecraft_vfs::ZipEdit::Add { dest: inner, sources: paths }, policy, delete_after);
         }
         let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
         // FC-FS-09: only by an explicit human choice; automation never gets here (writes refused).
@@ -946,4 +1177,135 @@ fn innermost_local(loc: &Location) -> Option<std::path::PathBuf> {
         Location::Archive { container, .. } => innermost_local(container),
         Location::Sandbox { .. } => None,
     }
+}
+
+/// Progress and cancellation of the VFS writers, through an operation's UI.
+struct UiCtl<'a> {
+    ui: &'a mut dyn filecraft_ops::OpUi,
+}
+
+impl filecraft_vfs::ExtractCtl for UiCtl<'_> {
+    fn cancelled(&self) -> bool {
+        self.ui.cancelled()
+    }
+    fn progress(&mut self, bytes: u64) {
+        let ev = filecraft_model::ProgressEvent { operation_id: 0, done_bytes: bytes, total_bytes: None, done_items: 0, total_items: None };
+        self.ui.progress(&ev);
+    }
+}
+
+fn write_report(r: filecraft_vfs::WriteReport) -> filecraft_ops::Report {
+    let state = if r.cancelled {
+        filecraft_model::OpState::Cancelled
+    } else if r.failed.is_empty() {
+        filecraft_model::OpState::Completed
+    } else if r.files > 0 {
+        filecraft_model::OpState::Partial
+    } else {
+        filecraft_model::OpState::Failed
+    };
+    filecraft_ops::Report { state, copied: r.files, skipped: r.skipped, failed: r.failed }
+}
+
+fn report_json(r: &filecraft_ops::Report) -> Value {
+    json!({
+        "state": r.state.as_str(),
+        "copied": r.copied,
+        "skipped": r.skipped,
+        "failed": r.failed.iter().map(|(path, e)| json!({"source": path.to_string_lossy(), "error": e.to_json()})).collect::<Vec<_>>(),
+    })
+}
+
+/// Shares one operation UI between progress (during writing) and collision questions (during
+/// planning); the two never run at the same time.
+struct CellCtl<'a, 'b>(&'a std::cell::RefCell<&'b mut dyn filecraft_ops::OpUi>);
+
+impl filecraft_vfs::ExtractCtl for CellCtl<'_, '_> {
+    fn cancelled(&self) -> bool {
+        self.0.borrow().cancelled()
+    }
+    fn progress(&mut self, bytes: u64) {
+        let ev = filecraft_model::ProgressEvent { operation_id: 0, done_bytes: bytes, total_bytes: None, done_items: 0, total_items: None };
+        self.0.borrow_mut().progress(&ev);
+    }
+}
+
+/// A ZIP change with collisions decided by `policy` (asking through `ui` for `ask`), then the
+/// local sources of a move removed when everything went in.
+fn zip_job(
+    zip: &std::path::Path,
+    edit: &filecraft_vfs::ZipEdit,
+    policy: filecraft_ops::CollisionPolicy,
+    delete_after: &[std::path::PathBuf],
+    max_entries: u64,
+    ui: &mut dyn filecraft_ops::OpUi,
+) -> Result<filecraft_ops::Report, FcError> {
+    use filecraft_ops::CollisionPolicy as P;
+    use filecraft_vfs::Choice;
+    let mut rule: Option<Choice> = match policy {
+        P::Overwrite => Some(Choice::Overwrite),
+        P::Skip => Some(Choice::Skip),
+        P::Ask => None,
+        _ => Some(Choice::Cancel),
+    };
+    let cell = std::cell::RefCell::new(ui);
+    let mut asked = 0u64;
+    let mut decide = |name: &[u8]| -> Choice {
+        if let Some(c) = rule {
+            return c;
+        }
+        asked += 1;
+        let req = filecraft_model::DecisionRequest {
+            id: asked,
+            operation_id: None,
+            kind: "collision".into(),
+            message: format!("{} already exists in the archive.", String::from_utf8_lossy(name)),
+            subject: None,
+            options: [("overwrite", "Overwrite"), ("skip", "Skip"), ("cancel", "Cancel")]
+                .iter()
+                .map(|(i, l)| filecraft_model::DecisionOption::new(i, l))
+                .collect(),
+            apply_to_rest: true,
+        };
+        let a = cell.borrow_mut().decide(&req);
+        let c = match a.option.as_str() {
+            "overwrite" => Choice::Overwrite,
+            "skip" => Choice::Skip,
+            _ => Choice::Cancel,
+        };
+        if a.apply_to_rest {
+            rule = Some(c);
+        }
+        c
+    };
+    let r = filecraft_vfs::zip_edit(zip, edit, max_entries, &mut CellCtl(&cell), &mut decide)?;
+    let clean = !r.cancelled && r.failed.is_empty() && r.skipped == 0;
+    let mut report = write_report(r);
+    if clean && !delete_after.is_empty() {
+        let removed = filecraft_ops::delete_permanently(delete_after);
+        report.failed.extend(removed.failed);
+    }
+    Ok(report)
+}
+
+/// F6 out of a writable ZIP: copy out, then remove the entries if everything arrived.
+#[allow(clippy::too_many_arguments)]
+fn move_out_of_zip(
+    vfs: &filecraft_vfs::Vfs,
+    sources: &[Location],
+    dest: &std::path::Path,
+    opts: &filecraft_ops::CopyOptions,
+    ui: &mut dyn filecraft_ops::OpUi,
+    zip: &std::path::Path,
+    paths: Vec<Vec<u8>>,
+    max_entries: u64,
+) -> Result<filecraft_ops::Report, FcError> {
+    let mut report = crate::extract::copy_out(vfs, sources, dest, opts, ui, None)?;
+    if report.state == filecraft_model::OpState::Completed && report.failed.is_empty() && report.skipped == 0 {
+        let r = filecraft_vfs::zip_edit(zip, &filecraft_vfs::ZipEdit::Delete(paths), max_entries, &mut UiCtl { ui }, &mut |_| {
+            filecraft_vfs::Choice::Cancel
+        })?;
+        report.failed.extend(r.failed);
+    }
+    Ok(report)
 }

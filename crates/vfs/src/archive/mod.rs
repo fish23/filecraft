@@ -11,6 +11,7 @@
 //!   later of duplicate names wins (as tar extracts). Limits fail closed (`limit_exceeded`).
 
 pub mod tar;
+pub mod write;
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -278,7 +279,7 @@ pub(crate) fn normalize(raw: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The directory form of a location's entry: `""` for the archive root.
-pub(crate) fn dir_path(raw: &[u8]) -> Result<Vec<u8>, FcError> {
+pub fn dir_path(raw: &[u8]) -> Result<Vec<u8>, FcError> {
     if raw.split(|&b| b == b'/').all(|c| c.is_empty() || c == b".") {
         return Ok(Vec::new());
     }

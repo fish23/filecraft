@@ -28,7 +28,12 @@ pub enum Kind {
     Move,
     Trash,
     Delete,
+    /// A one-off job (pack, unpack, ZIP change) named for `operation.list`.
+    Job(&'static str),
 }
+
+/// Work for a [`Kind::Job`] operation, run on its worker thread.
+pub type JobFn = Box<dyn FnOnce(&mut dyn OpUi) -> Result<filecraft_ops::Report, FcError> + Send>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lane {
@@ -166,6 +171,9 @@ pub struct OpEntry {
     sources: Vec<PathBuf>,
     /// Copy out of archives: the entries to extract (`sources` then holds their containers).
     extract: Option<Vec<Location>>,
+    job: Option<JobFn>,
+    /// ZIP changes stay in the foreground (D-27).
+    foreground_only: bool,
     dest: PathBuf,
     policy: CollisionPolicy,
     direct: bool,
@@ -199,7 +207,7 @@ impl OpEntry {
         let path = |p: &PathBuf| Location::Local(filecraft_platform::path_to_raw(p)).to_json();
         json!({
             "id": self.id,
-            "kind": match self.kind { Kind::Copy => "copy", Kind::Move => "move", Kind::Trash => "trash", Kind::Delete => "delete" },
+            "kind": match self.kind { Kind::Copy => "copy", Kind::Move => "move", Kind::Trash => "trash", Kind::Delete => "delete", Kind::Job(name) => name },
             "state": s.state.as_str(),
             "mode": self.mode.as_str(),
             "lane": match self.lane { Lane::Queue => "queue", Lane::Now => "now" },
@@ -244,6 +252,49 @@ impl Operations {
         self.push(Kind::Copy, containers, Some(entries), dest, policy, false, mode, lane)
     }
 
+    /// A one-off job; `paths` are what it touches (for conflict checks). Foreground only.
+    pub fn submit_job(&mut self, name: &'static str, paths: Vec<PathBuf>, dest: PathBuf, job: JobFn) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        let shared = self.new_shared(id);
+        self.entries.push(OpEntry {
+            id,
+            kind: Kind::Job(name),
+            sources: paths,
+            extract: None,
+            job: Some(job),
+            foreground_only: true,
+            dest,
+            policy: CollisionPolicy::Fail,
+            direct: false,
+            mode: Mode::Foreground,
+            lane: Lane::Now,
+            shared,
+            started: false,
+            reported_version: 0,
+            thread: None,
+        });
+        self.schedule();
+        id
+    }
+
+    fn new_shared(&self, id: u64) -> Arc<Shared> {
+        Arc::new(Shared {
+            status: Mutex::new(Status {
+                state: OpState::Queued,
+                progress: ProgressEvent { operation_id: id, done_bytes: 0, total_bytes: None, done_items: 0, total_items: None },
+                decision: None,
+                answer: None,
+                report: None,
+                version: 1,
+            }),
+            cond: Condvar::new(),
+            cancel: AtomicBool::new(false),
+            pause: AtomicBool::new(false),
+            waker: self.waker.clone(),
+        })
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn submit(&mut self, kind: Kind, sources: Vec<PathBuf>, dest: PathBuf, policy: CollisionPolicy, direct: bool, mode: Mode, lane: Lane) -> u64 {
         self.push(kind, sources, None, dest, policy, direct, mode, lane)
@@ -263,25 +314,14 @@ impl Operations {
     ) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
-        let shared = Arc::new(Shared {
-            status: Mutex::new(Status {
-                state: OpState::Queued,
-                progress: ProgressEvent { operation_id: id, done_bytes: 0, total_bytes: None, done_items: 0, total_items: None },
-                decision: None,
-                answer: None,
-                report: None,
-                version: 1,
-            }),
-            cond: Condvar::new(),
-            cancel: AtomicBool::new(false),
-            pause: AtomicBool::new(false),
-            waker: self.waker.clone(),
-        });
+        let shared = self.new_shared(id);
         self.entries.push(OpEntry {
             id,
             kind,
             sources,
             extract,
+            job: None,
+            foreground_only: false,
             dest,
             policy,
             direct,
@@ -339,13 +379,20 @@ impl Operations {
         e.shared.update(|s| s.state = OpState::Running);
         let (kind, sources, dest, policy, direct, shared) = (e.kind, e.sources.clone(), e.dest.clone(), e.policy, e.direct, e.shared.clone());
         let extract = e.extract.clone();
+        let job = e.job.take();
         let vfs = self.vfs.clone();
         let journal = self.journal_dir.clone();
         let spawned = std::thread::Builder::new().name(format!("filecraft-op-{}", e.id)).spawn(move || {
             let mut ui = ThreadUi { shared: shared.clone(), last_wake: Instant::now() };
             let opts = CopyOptions { policy, journal_dir: journal.clone(), direct, ..CopyOptions::default() };
             let result = match kind {
-                Kind::Copy if extract.is_some() => crate::extract::copy_out(&vfs, extract.as_deref().unwrap_or_default(), &dest, &opts, &mut ui),
+                Kind::Job(_) => match job {
+                    Some(job) => job(&mut ui),
+                    None => Err(FcError::new(ErrorCode::InvalidTransition, "job already ran")),
+                },
+                Kind::Copy if extract.is_some() => {
+                    crate::extract::copy_out(&vfs, extract.as_deref().unwrap_or_default(), &dest, &opts, &mut ui, None)
+                }
                 Kind::Copy => filecraft_ops::plan_copy(&sources, &dest).map(|plan| filecraft_ops::run_copy(&plan, &opts, &mut ui)),
                 Kind::Move => filecraft_ops::run_move(&sources, &dest, &opts, &mut ui),
                 Kind::Trash => Ok(filecraft_ops::trash(&sources, &dest, journal.as_deref())),
@@ -422,6 +469,9 @@ impl Operations {
 
     pub fn set_mode(&mut self, id: u64, mode: Mode) -> Result<(), FcError> {
         let e = self.get_mut(id)?;
+        if e.foreground_only && mode == Mode::Background {
+            return Err(FcError::new(ErrorCode::Unsupported, "this operation runs in the foreground only (D-27)"));
+        }
         e.mode = mode;
         e.shared.update(|_| {});
         Ok(())

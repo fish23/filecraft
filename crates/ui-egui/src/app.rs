@@ -31,6 +31,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("F5 / F6 / Shift+F6", "copy / move / rename"),
     ("F7", "new directory"),
     ("F8 / Shift+F8", "trash / delete permanently"),
+    ("Alt+F5 / Alt+F9", "pack / unpack"),
     ("1-9, A", "collision dialog: option, apply to all"),
     ("F10", "quit"),
 ];
@@ -46,10 +47,34 @@ pub enum ViewMode {
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Dialog {
-    Transfer { moving: bool, dest: String, background: bool },
-    Mkdir { name: String },
-    Rename { from: RawPath, name: String },
-    Remove { permanent: bool, what: String },
+    Transfer {
+        moving: bool,
+        dest: String,
+        background: bool,
+    },
+    Mkdir {
+        name: String,
+    },
+    Rename {
+        from: RawPath,
+        name: String,
+    },
+    Remove {
+        permanent: bool,
+        what: String,
+    },
+    /// Alt+F5: archive name and format (ZIP or TAR.GZ) in the other panel.
+    Pack {
+        name: String,
+        zip: bool,
+    },
+    /// Alt+F9: target directory, optionally a subdirectory named after the archive.
+    Unpack {
+        dest: String,
+        subdir: bool,
+    },
+    /// Confirms switching on writing into ZIP archives (D-27).
+    ZipWrite,
 }
 
 /// Viewer loader result: the bytes and whether the file was longer than [`VIEWER_LIMIT`].
@@ -360,6 +385,30 @@ impl App {
         }
     }
 
+    fn start_pack(&mut self) {
+        let tab = self.tab(self.active());
+        let base = match tab.selection.len() {
+            0 => tab.cursor.as_ref().filter(|c| !is_parent_row(c)).map(RawPath::display_lossy),
+            1 => tab.selection.iter().next().map(RawPath::display_lossy),
+            _ => tab.location.as_ref().map(|l| l.display().rsplit('/').find(|s| !s.is_empty()).unwrap_or("archive").to_owned()),
+        };
+        if let Some(base) = base {
+            self.dialog = Some(Dialog::Pack { name: format!("{base}.zip"), zip: true });
+        }
+    }
+
+    fn start_unpack(&mut self) {
+        if self.cursor_entry().is_some_and(|e| e.kind == EntryKind::File && is_archive(&e.name)) {
+            let dest = self.other_location().map(|l| l.display()).unwrap_or_default();
+            self.dialog = Some(Dialog::Unpack { dest, subdir: false });
+        }
+    }
+
+    /// Whether the active panel shows the inside of an archive.
+    fn in_archive(&self) -> bool {
+        matches!(self.tab(self.active()).location, Some(Location::Archive { .. }))
+    }
+
     fn start_rename(&mut self) {
         if let Some(e) = self.cursor_entry().filter(|e| !is_parent_row(&e.name)) {
             self.dialog = Some(Dialog::Rename { name: e.name.display_lossy(), from: e.name });
@@ -372,7 +421,11 @@ impl App {
         let t = target(self.active());
         let r = match d {
             Dialog::Transfer { moving, dest, background } => {
-                let dest = Location::Local(filecraft_platform::path_to_raw(Path::new(&dest)));
+                // The other panel may be inside an archive: its display form is not a path.
+                let dest = match self.other_location() {
+                    Some(l) if l.display() == dest => l,
+                    _ => Location::Local(filecraft_platform::path_to_raw(Path::new(&dest))),
+                };
                 let mode = if background { "background" } else { "foreground" };
                 self.cmd_raw(if moving { "file.move" } else { "file.copy" }, json!({"target": t, "dest": dest.to_json(), "mode": mode}))
             }
@@ -397,6 +450,25 @@ impl App {
                     }
                     _ => Ok(json!({})),
                 }
+            }
+            Dialog::Pack { name, zip } => {
+                let mut name = name.trim().to_owned();
+                let ext = if zip { ".zip" } else { ".tar.gz" };
+                if !name.to_ascii_lowercase().ends_with(ext) {
+                    if let Some(stem) = name.strip_suffix(".zip").or_else(|| name.strip_suffix(".tar.gz")) {
+                        name = stem.to_owned();
+                    }
+                    name.push_str(ext);
+                }
+                self.cmd_raw("archive.pack", json!({"target": t, "name": name, "format": if zip { "zip" } else { "tar.gz" }}))
+            }
+            Dialog::Unpack { dest, subdir } => {
+                let dest = Location::Local(filecraft_platform::path_to_raw(Path::new(dest.trim())));
+                self.cmd_raw("archive.unpack", json!({"target": t, "dest": dest.to_json(), "subdir": subdir}))
+            }
+            Dialog::ZipWrite => {
+                self.engine.set_zip_write(true);
+                Ok(json!({}))
             }
             Dialog::Remove { permanent, .. } => {
                 if permanent {
@@ -627,6 +699,10 @@ impl App {
             self.sort_by("size");
         } else if Self::key(ctx, N, Key::F3) {
             self.open_viewer();
+        } else if Self::key(ctx, A, Key::F5) {
+            self.start_pack();
+        } else if Self::key(ctx, A, Key::F9) {
+            self.start_unpack();
         } else if Self::key(ctx, N, Key::F5) {
             self.start_transfer(false);
         } else if Self::key(ctx, S, Key::F6) {
@@ -759,6 +835,8 @@ impl App {
                 item(ui, "Move…", "F6", "move");
                 item(ui, "Rename…", "Shift+F6", "rename");
                 item(ui, "New directory…", "F7", "mkdir");
+                item(ui, "Pack…", "Alt+F5", "pack");
+                item(ui, "Unpack…", "Alt+F9", "unpack");
                 item(ui, "Move to trash…", "F8", "trash");
                 item(ui, "Delete permanently…", "Shift+F8", "delete");
                 ui.separator();
@@ -813,6 +891,8 @@ impl App {
             ui.menu_button("Tools", |ui| {
                 item(ui, "Swap panels", "Ctrl+U", "swap");
                 item(ui, "Recover interrupted operations", "", "recover");
+                let on = self.engine.zip_write();
+                item(ui, if on { "✓ Writing into ZIP archives" } else { "Allow writing into ZIP archives…" }, "", "zip_write");
             });
             ui.menu_button("Help", |ui| {
                 item(ui, "Keyboard", "", "keys");
@@ -883,6 +963,15 @@ impl App {
                 }
             }
             "keys" => self.show_keys = true,
+            "pack" => self.start_pack(),
+            "unpack" => self.start_unpack(),
+            "zip_write" => {
+                if self.engine.zip_write() {
+                    self.engine.set_zip_write(false);
+                } else {
+                    self.dialog = Some(Dialog::ZipWrite);
+                }
+            }
             _ => {}
         }
         self.scroll_to_cursor = true;
@@ -1295,6 +1384,7 @@ impl App {
 
     fn dialogs(&mut self, ctx: &egui::Context) {
         let what = self.selection_label().unwrap_or_default();
+        let in_archive = self.in_archive();
         let Some(dialog) = self.dialog.as_mut() else { return };
         let mut ok = false;
         let mut cancel = false;
@@ -1315,9 +1405,37 @@ impl App {
                     ui.heading("Rename");
                     ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY)).request_focus();
                 }
+                Dialog::Remove { permanent, what } if in_archive => {
+                    let _ = permanent;
+                    ui.heading("Delete from archive");
+                    ui.label(format!("Delete {what} from the ZIP archive? This cannot be undone."));
+                }
                 Dialog::Remove { permanent, what } => {
                     ui.heading(if *permanent { "Delete permanently" } else { "Move to trash" });
                     ui.label(if *permanent { format!("Delete {what}? This cannot be undone.") } else { format!("Move {what} to the trash?") });
+                }
+                Dialog::Pack { name, zip } => {
+                    ui.heading("Pack");
+                    ui.label(format!("{what} into a new archive in the other panel:"));
+                    ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY)).request_focus();
+                    ui.horizontal(|ui| {
+                        ui.radio_value(zip, true, "ZIP");
+                        ui.radio_value(zip, false, "TAR.GZ");
+                    });
+                }
+                Dialog::Unpack { dest, subdir } => {
+                    ui.heading("Unpack");
+                    ui.label(format!("{what} to:"));
+                    ui.add(egui::TextEdit::singleline(dest).desired_width(f32::INFINITY)).request_focus();
+                    ui.checkbox(subdir, "Into a subdirectory named after the archive");
+                }
+                Dialog::ZipWrite => {
+                    ui.heading("Allow writing into ZIP archives?");
+                    ui.label(
+                        "Every change rewrites the whole archive next to the original and then replaces it. \
+                         Large archives take time and need free space for a full copy. TAR, TAR.GZ and \
+                         archives inside archives stay read-only.",
+                    );
                 }
             }
             ui.horizontal(|ui| {

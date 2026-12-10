@@ -13,7 +13,7 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 | FC.03 | Fronta, F5 copy, F6 move/rename, F7 mkdir, F8 trash, Shift+F8 delete, kolize, journal/recovery | crash/fault tests, no data loss | první řez: F5 copy, F7 mkdir, kolize D-20 hotové; zbývá move/trash/delete, fronta, journal |
 | FC.04 ✅ | **M1 – první použitelné GUI:** egui host (glow + CPU fallback, `--gui/--hw/--soft/--safe-mode`), dva panely, taby, klávesnice, Full/Brief, řazení, quick search, F3 interní text viewer, kolizní dialogy, progress/cancel | reálné UI interakce, renderer fallback | — |
 | FC.04c ✅ | Zbytky FC.04 (D-26): řádek `..`, místní čas v panelech a koši, `inotify_add_watch` ve workeru | GUI + engine testy, fault injection | hotovo (REPORT.md) |
-| FC.05 | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack | hostile & memory budgets | spool schválen (D-25); read-only a F4 čekají na rozhodnutí |
+| FC.05 ✅ | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack, volitelný zápis do ZIPu (D-27) | hostile & memory budgets | hotovo (REPORT.md); F4 v archivu přesunuto do FC.07 |
 | FC.06 | Multi-Rename, settings/bookmarks, session, obsahové API `file.read/write/stat/find` | cycle/recovery/atomic tests | — |
 | FC.06b | **TUI** `filecraft-tui` (D-28): dvoupanelový terminálový frontend nad stejným enginem; `--tui`, automatické spuštění v terminálu bez grafické relace; od FC.07 každá funkce do GUI i TUI současně | TUI interakční testy (headless terminál), parita s GUI pro FC.01–FC.06 | — |
 | FC.07 | Smart Open, asociace, plný viewer (hex, velké soubory) | security/streaming tests | — |

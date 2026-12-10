@@ -6,7 +6,7 @@ GUI, CLI i MCP server používají stejné jádro a stejný katalog příkazů. 
 Klíčová funkce: **SandboxFS**, kde agent (MCP) nebo člověk pracuje v izolované vrstvě nad
 skutečným adresářem a uživatel pak změny zkontroluje ve dvou panelech a sám rozhodne o commitu.
 
-> Stav: vývoj. Hotové FC.01–FC.04 (milník M1: použitelné GUI) a zbytky FC.04 (FC.04c); další je FC.05 (archivy).
+> Stav: vývoj. Hotové FC.01–FC.05: milník M1 (použitelné GUI) a archivy ZIP/TAR/TAR.GZ. Další je FC.06 (hromadné přejmenování, nastavení), pak TUI (FC.06b).
 > Podrobnosti v [ROADMAP.md](ROADMAP.md) a [REPORT.md](REPORT.md).
 
 ## Dokumenty
@@ -74,7 +74,8 @@ cargo run --release -p filecraft -- [--gui | --hw | --soft | --safe-mode] [LEVÝ
 - Vzhled: `--appearance=system|dark|light` (výchozí podle systému) a `--theme=ID` (`filecraft` výchozí, nebo Craft témata `pro`, `adwaita`, `breeze`, `nord`, `tokyo-night`, `one-dark`, …). Obojí jde přepnout i v menu View.
 - `--tui`: textové rozhraní v terminálu ve stylu Midnight Commanderu — plánováno ve v1.0 jako etapa FC.06b (D-28), zatím jen hlásí, že ještě není.
 - `--gui` (výchozí): OpenGL, při selhání automaticky CPU renderer. `--hw`: jen OpenGL. `--soft`: jen CPU. `--safe-mode`: CPU, GPU se vůbec nedotkne.
-- Klávesy (Total Commander): šipky/PgUp/PgDn/Home/End, Enter vstup (na řádku `..` nahoru), Backspace nahoru, Alt+←/→ historie, Tab druhý panel, Insert/mezerník výběr, `+`/`-`/Num`*` vybrat vše/nic/invertovat, psaní písmen = rychlé hledání, Ctrl+T/W/Tab taby, Ctrl+U prohodit panely, Ctrl+R obnovit, Ctrl+H skryté soubory, Ctrl+F1/F2 Brief/Full, Ctrl+F3–F6 řazení (jméno, přípona, čas, velikost), F3 prohlížeč, F5 kopírovat, F6 přesunout, Shift+F6 přejmenovat, F7 nový adresář, F8/Delete koš, Shift+F8 trvalé smazání, F10 konec. V kolizním dialogu volí klávesy 1–9, A = „pro všechny“.
+- Klávesy (Total Commander): šipky/PgUp/PgDn/Home/End, Enter vstup (na řádku `..` nahoru), Backspace nahoru, Alt+←/→ historie, Tab druhý panel, Insert/mezerník výběr, `+`/`-`/Num`*` vybrat vše/nic/invertovat, psaní písmen = rychlé hledání, Ctrl+T/W/Tab taby, Ctrl+U prohodit panely, Ctrl+R obnovit, Ctrl+H skryté soubory, Ctrl+F1/F2 Brief/Full, Ctrl+F3–F6 řazení (jméno, přípona, čas, velikost), F3 prohlížeč, F5 kopírovat, F6 přesunout, Shift+F6 přejmenovat, F7 nový adresář, F8/Delete koš, Shift+F8 trvalé smazání, Alt+F5 zabalit, Alt+F9 rozbalit, F10 konec. V kolizním dialogu volí klávesy 1–9, A = „pro všechny“.
+- Archivy: Enter na `.zip`, `.tar`, `.tar.gz`/`.tgz` vstoupí dovnitř (i vnořené, do hloubky 5), F3 prohlíží, F5 kopíruje ven. TAR a TAR.GZ jsou jen pro čtení; zápis do ZIPu jde zapnout v Tools (s upozorněním, celý archiv se přepíše).
 - Data v panelech jsou v místním čase (`TZ`, jinak `/etc/localtime`).
 - Journal kopírování leží v `$XDG_STATE_HOME/filecraft/journal`; po pádu se při startu dokončí nebo vrátí.
 - Smoke test rendererů na X11: `scripts/gui-smoke.sh` (potřebuje Xvfb a Mesa).

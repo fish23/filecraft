@@ -121,8 +121,8 @@ const CATALOG: &[CommandSpec] = &[
     c("operation.reorder", Session, true),
     c("operation.resolve_collision", Write, true),
     c("operation.recover", Write, true),
-    c("archive.pack", Write, false),
-    c("archive.unpack", Write, false),
+    c("archive.pack", Write, true),
+    c("archive.unpack", Write, true),
     c("rename.preview", Read, false),
     c("rename.apply", Write, false),
     // content API (FC-FILE)
