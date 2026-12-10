@@ -337,3 +337,20 @@ Prostředí: Linux x86_64, 2 CPU, rustc 1.97.0 (pinovaný 1.95.0 nejde stáhnout
 - Skryté pracovní soubory po pádu (`.…filecraft-zip-…`, `-pack-`, `-write-`) se zatím automaticky neuklízejí (originály jsou celé); úklid při startu vyžaduje jejich evidenci v journalu — k doplnění.
 - Zápis přes automatizaci (`file.write`, `rename.apply` …) dál `policy_denied` až do FC.09.
 - Zápis do položky ZIPu přes `file.write` → `unsupported` (zápis do ZIPu jde přes F5/F6/F7/Shift+F6/F8).
+
+## ADDON Access Policy — výtky a otevřené body (2026-12-10, D-31)
+
+Kontrola skutečného stavu checkoutu (commit `1f4ab2e`): FC.01–FC.06 hotové. Samostatné CLI a MCP launchery jsou dosud kostry (`fn main() {}`); přepínače `--automation-read-root/--automation-write-root` existují jen v SPEC a v `Context::automation` pro testy. Migrace CLI není potřeba. Zjištěná mezera dnešního stavu: `Context::automation` nepřidává write roots do čtení (chybí W ⇒ R); ADDON to opravuje.
+
+**Výtky (k rozhodnutí před implementací)**
+1. **Virtuální cesty vs. dnešní `Location`.** Celý engine, journal, relace, záložky, fronta i odpovědi pracují s hostitelskými absolutními cestami. FC-AP-02 chce v příkazech virtuální cesty (`/src`) a MCP nesmí vidět hostitelské cesty. Návrh: interně dál hostitelské cesty pod handles; překlad host ↔ virtuální jen na hranici (GUI adresní řádek a titulky, CLI/MCP vstup i výstup, inspect). Je to největší položka ADDONu.
+2. **Koš v omezené relaci.** `filecraft --gui --root ~/Pictures`: XDG koš leží mimo root (`~/.local/share/Trash` nebo `$topdir/.Trash-UID`). Doslovně podle FC-AP-04 by F8 skončilo odmítnutím. Návrh: koš je interní služba s pevným umístěním (ADDON to v §4 připouští), smí se použít v lidské i automatizační relaci; obnova z koše jen do cesty, kterou aktuální politika dovoluje zapsat.
+3. **Hardlinky.** „Odmítnout mutace víceodkazových souborů“ by v omezené relaci zablokovalo i mazání a přejmenování v zálohách se sdílenými inode (rsnapshot, Time Machine styl). FileCraft obsah nikdy nepřepisuje na místě (vždy staging + rename), práva ani vlastníka nemění. Návrh: unlink a rename povolit, odmítnout jen změnu obsahu nebo metadat na místě (dnes žádná operace takovou nemá).
+4. **Symlinky uvnitř rootu.** Zákaz následování i uvnitř rootu znamená, že „Táta s `--root ~/Pictures`“ neotevře odkaz na album uvnitř Pictures. Pro první řez přijatelné; jen ať je to vědomé rozhodnutí a v UI srozumitelná hláška.
+5. **Relace a záložky ze sdílených nastavení.** Nastavení i relace jsou společné pro neomezené a omezené spuštění. V omezené relaci: obnovu relace přeskočit (nebo obnovit jen místa uvnitř rootu, přeložená do virtuálních cest) a záložky mimo root nezobrazovat; nic se nemaže. Ukládat relaci z omezeného běhu? Návrh: neukládat, aby nepřepsala běžnou.
+6. **Poziční adresáře GUI s `--root`.** `filecraft --gui --root X A B`: A a B jako virtuální cesty uvnitř X (relativní k X), mimo X = startovní chyba. Potvrdit.
+7. **Testy, které tu nepůjdou.** Bind mount, výměna mountu, neprivilegované testovací účty (AT-FC-AP-04A/04B) potřebují práva, která sandbox nemá → BLOCKED/NOT RUN, ne PASS. SandboxFS (AT-FC-AP-05B) až s FC.08, CLI/MCP parity (AT-FC-AP-06C) až s launchery ve FC.09.
+8. **Kdy materializovat pending grant.** FC-AP-03 bod 4: navrhuji až při první zapisující operaci do grantu (ne při startu), aby se nic nevytvářelo jen spuštěním.
+9. **TUI.** ADDON počítá s TUI po v1.0, ale D-28 ho přesunulo do v1.0 (FC.06b). Pokud FC.06a půjde před TUI, TUI dostane indikátor a stejnou sémantiku rovnou.
+10. **Rozsah.** Odhadem srovnatelné s FC.05 + FC.06 dohromady (hlavně bod 1 a AT-FC-AP-04B). Návrh rozstřižení: FC.06a = AP.A + AP.B + AP.C (lokální disk a archivy) + AP.D (GUI); zbytek AP.C do FC.08/FC.09, AP.E do FC.11.
+11. Drobnost: launcher dnes u `--tui` hlásí „planned after v1.0“ — po D-28 neplatí; opraví se s FC.06a nebo FC.06b.

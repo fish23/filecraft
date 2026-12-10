@@ -15,15 +15,17 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 | FC.04c ✅ | Zbytky FC.04 (D-26): řádek `..`, místní čas v panelech a koši, `inotify_add_watch` ve workeru | GUI + engine testy, fault injection | hotovo (REPORT.md) |
 | FC.05 ✅ | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack, volitelný zápis do ZIPu (D-27) | hostile & memory budgets | hotovo (REPORT.md); F4 v archivu přesunuto do FC.07 |
 | FC.06 ✅ | Multi-Rename, settings/bookmarks, session, obsahové API `file.read/write/stat/find` | cycle/recovery/atomic tests | hotovo (REPORT.md); zbývá: předvolby Multi-Rename, logy FC-SET-03, úklid pracovních souborů po pádu |
+| FC.06a | **Access Policy (ADDON, D-31) — navrženo, čeká na rozhodnutí:** AP.A parser `--root/--read-root/--write-root/--restrictive-root` + jediný neměnný Context + startup gate; AP.B virtuální kořen, handles, pending granty, oprávnění pro frontu a workery; AP.C pro lokální disk a archivy; AP.D indikátor `RESTRICTED SESSION` v GUI | AT-FC-AP-01A–04C, 05A, 06A/B, REG | — |
 | FC.06b | **TUI** `filecraft-tui` (D-28): dvoupanelový terminálový frontend nad stejným enginem; `--tui`, automatické spuštění v terminálu bez grafické relace; od FC.07 každá funkce do GUI i TUI současně | TUI interakční testy (headless terminál), parita s GUI pro FC.01–FC.06 | — |
 | FC.07 | Smart Open, asociace, plný viewer (hex, velké soubory) | security/streaming tests | — |
-| FC.08 | SandboxFS (§5a) | SB-T02–T07, SB-T09/T10 (Linux) | — |
-| FC.09 | CLI, MCP, automation adaptéry včetně sandboxu, archivů a hromadného přejmenování | parity, protocol, permissions, SB-T01, SB-T08 | — |
+| FC.08 | SandboxFS (§5a); Access Policy AP.C pro sandbox (AT-FC-AP-05B) | SB-T02–T07, SB-T09/T10 (Linux) | — |
+| FC.09 | CLI, MCP, automation adaptéry včetně sandboxu, archivů a hromadného přejmenování; Access Policy AP.C pro CLI/MCP, inspect parity (AT-FC-AP-06C) | parity, protocol, permissions, SB-T01, SB-T08 | — |
 | FC.10 | Zbylé view modes, theme editor, thumbnails, Quick View, toolbar, Change Review (§5a) | GUI regrese X11/Wayland, SB-CR-T01–T09 | — |
-| FC.11 | ECO benchmarky (N4020, GL i CPU renderer, sandbox), traceability, release readiness | všechny gates | — |
+| FC.11 | ECO benchmarky (N4020, GL i CPU renderer, sandbox), traceability, release readiness; Access Policy AP.E (end-to-end, hostile, ECO velkých seznamů grantů) | všechny gates | — |
 
 **Podmínky vydání v1.0 (release blockers):**
-- Zápisy v automatizaci (CLI/MCP s `--automation-write-root`, sandbox) vynucené jádrem přes handle kořene (`openat2` RESOLVE_BENEATH) místo dnešního odmítnutí `policy_denied` (FC.09, FC-SEC-01/02).
+- Zápisy v automatizaci (CLI/MCP s `--write-root`, sandbox) vynucené jádrem přes handle kořene (`openat2` RESOLVE_BENEATH) místo dnešního odmítnutí `policy_denied` (FC.06a/FC.09, ADDON Access Policy, FC-SEC-02).
+- ADDON Access Policy (D-31) celý: virtuální kořen, read/write roots, startup gate, indikátor.
 
 Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokálního disku. Kopírování a mazání se do GUI dostanou až s otestovaným journalem a recovery (FC.03). Pořadí schváleno uživatelem 2026-12-10; etapy lze slučovat, kde to dává smysl.
 
