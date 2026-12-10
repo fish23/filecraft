@@ -1,21 +1,21 @@
 # ADDON Access Policy — co je třeba rozstřihnout
 
-Stav k 2026-12-10, větev `draft`. ADDON: `docs/addons/ACCESS_POLICY_ADDON.md`, SPEC D-31, ROADMAP FC.06a. Výtky v plném znění: REPORT.md, oddíl „ADDON Access Policy — výtky a otevřené body“.
+Stav k 2026-12-10, větev `draft` (rozhodnuty body 1, 2, 4, 9). ADDON: `docs/addons/ACCESS_POLICY_ADDON.md`, SPEC D-31, ROADMAP FC.06a. Výtky v plném znění: REPORT.md, oddíl „ADDON Access Policy — výtky a otevřené body“.
 
 ## Rozhodnuto
 
 | Bod | Rozhodnutí |
 |---|---|
+| 1 | Uvnitř dál skutečné cesty pod ukotvenými handles; překlad skutečná ↔ virtuální jen na hranici (GUI adresní řádek, historie, taby, záložky; CLI/MCP vstup a výstup; inspect; události, průběh, kolizní otázky, chybové hlášky). **Zpřísnění:** (a) oddělené typy `HostPath` / `VirtualPath`; do odpovědí, událostí, průběhu a chyb smí jen `VirtualPath`, únik hlídá překladač; (b) chyby nesou strukturované místo, text se skládá až na hranici (žádný `io::Error` s cestou ven); (c) test s kanárkem: root s unikátním jménem, test prohledá všechny výstupy (odpovědi, události, průběh, chyby, inspect, logy). Rešerše níže. |
+| 2 | Koš (F8) v omezené relaci jen tehdy, když cílový koš (`~/.local/share/Trash` nebo `$topdir/.Trash-UID`) leží uvnitř write rootu; jinak F8 hlásí „Koš není v této relaci dostupný“ a **nikdy** potichu nepřejde na trvalé smazání (Shift+F8 dál s potvrzením). Kdo koš chce, povolí ho výslovně, např. `--write-root ~/.local/share/Trash`. Žádná interní služba se zápisem mimo povolené kořeny. Obnova z koše jen do cesty, kam politika smí zapisovat. |
+| 4 | Symlinky v omezené relaci nenásledovat ani uvnitř rootu; v UI srozumitelná hláška. Otevírání přes `openat2` s `RESOLVE_BENEATH \| RESOLVE_NO_SYMLINKS \| RESOLVE_NO_MAGICLINKS` (ne `RESOLVE_IN_ROOT`, který absolutní odkazy tiše přesměrovává dovnitř). |
 | 9 | ADDON zapracovat do dosavadního kódu všude, kde to už teď dává smysl, a do dalších etap průběžně. FC.06a jde **před** TUI (FC.06b), takže TUI dostane stejnou sémantiku a indikátor rovnou. |
 
 ## Otevřené
 
 | Bod | Otázka | Návrh |
 |---|---|---|
-| 1 | Virtuální cesty (`/src`) v příkazech a výstupech vs. dnešní `Location` se skutečnými cestami | Uvnitř dál skutečné cesty pod ukotvenými handles; překlad skutečná ↔ virtuální jen na hranici (GUI adresní řádek, historie, taby, záložky; CLI/MCP vstup a výstup; inspect; události, průběh, kolizní otázky, chybové hlášky). Důvody níže. |
-| 2 | Koš v omezené relaci (XDG koš leží mimo root) | Koš = interní služba s pevným umístěním (ADDON §4 to připouští), použitelná v lidské i automatizační relaci; obnova jen do cesty, kam aktuální politika smí zapisovat. Nikdy ne náhrada trvalým smazáním. |
 | 3 | Hardlinky (víc odkazů na jeden inode) | Unlink a rename povolit; odmítnout jen změnu obsahu nebo metadat na místě (FileCraft dnes žádnou takovou operaci nemá — vždy staging + rename). |
-| 4 | Symlinky uvnitř rootu | První řez: v omezené relaci nenásledovat ani uvnitř rootu; v UI srozumitelná hláška. Vědomé omezení (např. odkaz na album uvnitř `Pictures` se neotevře). |
 | 5 | Relace a záložky jsou společné pro běžné i omezené spuštění | Omezená relace relaci neobnovuje ani neukládá; záložky mimo root nezobrazuje (nic se nemaže). |
 | 6 | `filecraft --gui --root X A B` | A a B jsou virtuální cesty uvnitř X (relativní k X); mimo X = startovní chyba (exit 2). |
 | 7 | Kdy vytvořit chybějící zápisový kořen (`restrictive_root=false`) | Až při první zapisující operaci do něj, ne při startu. |
@@ -23,7 +23,7 @@ Stav k 2026-12-10, větev `draft`. ADDON: `docs/addons/ACCESS_POLICY_ADDON.md`, 
 | 10 | Rozsah a rozstřižení | FC.06a = AP.A (parser, Context, startup gate) + AP.B (virtuální kořen, handles, pending granty, oprávnění ve frontě a workerech) + AP.C pro lokální disk a archivy + AP.D (indikátor v GUI). Zbytek AP.C do FC.08/FC.09, AP.E do FC.11. Odhad: srovnatelné s FC.05 + FC.06. |
 | 11 | Launcher u `--tui` hlásí „planned after v1.0“ | Neplatí po D-28; opravit s FC.06a nebo FC.06b. |
 
-## Proč u bodu 1 skutečné cesty uvnitř
+## Proč u bodu 1 skutečné cesty uvnitř (rozhodnuto)
 
 1. **Jádro zná jen skutečné cesty a otevřené adresáře.** Ochrana stojí na tom, že se každý soubor otevírá relativně k ukotvenému kořeni (`openat2` s `RESOLVE_BENEATH`). Virtuální `/src` je jen jiný popisek téhož místa; bezpečnost na něm nezávisí.
 2. **Některá data skutečné cesty potřebují.** `.trashinfo` v koši nese podle XDG původní cestu; journal musí po pádu najít skutečné soubory i v příští relaci (s jiným kořenem nebo bez něj); inotify a spool vnořených archivů pracují se skutečnými cestami.
@@ -32,4 +32,13 @@ Stav k 2026-12-10, větev `draft`. ADDON: `docs/addons/ACCESS_POLICY_ADDON.md`, 
 
 Pracná část je dohledat všechny výstupy, kudy cesty odcházejí (včetně chybových hlášek vzniklých hluboko v operacích), ne samotný překlad.
 
-**Alternativa:** virtuální cesty i uvnitř — konzistentnější na papíře, ale přepis většiny hotového kódu, a koš, journal a obnova by stejně potřebovaly skutečné cesty.
+**Zamítnutá alternativa:** virtuální cesty i uvnitř — konzistentnější na papíře, ale přepis většiny hotového kódu, a koš, journal a obnova by stejně potřebovaly skutečné cesty.
+
+### Rešerše (2026-12-10): jak to řeší jinde
+
+- **WASI (wasmtime, Node `node:wasi`, wasi-virt):** program vidí jen virtuální jméno předotevřeného adresáře (`/data`), hostitel drží skutečný adresář jako handle; wasi-libc převádí `open("/sandbox/x")` na `path_open(dirfd, "x")`, hostitel absolutní cestu od programu nedostane.
+- **SFTP servery s jailem:** MySecureShell drží u cesty dvojici `realPath` + `exposedPath`; puressh (Rust) má volbu skrýt jail v `realpath` a lexikální jail označuje jen za doplňkovou obranu, ne náhradu chrootu.
+- **sandlock-core (Rust):** otevírá přes `openat2(RESOLVE_IN_ROOT)` (symlinky, `..` a úniky řeší jádro bez TOCTOU) a vrací dvojici `(host_path, virtual_path)`.
+- **MCP roots:** od protokolu 2026-07-28 zastaralé; výslovně jen informativní vodítko, ne řízení přístupu — vynucení musí být na straně serveru (FileCraft).
+
+Společný vzor: uvnitř skutečné místo pod otevřeným handle, ven jen virtuální jméno, překlad na jednom místě na hranici. Odtud zpřísnění (a)–(c) v tabulce.
