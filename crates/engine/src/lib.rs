@@ -4,6 +4,7 @@
 mod catalog;
 mod context;
 mod engine;
+mod listing;
 mod session;
 mod view;
 

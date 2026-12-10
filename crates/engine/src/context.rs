@@ -13,6 +13,8 @@ pub struct Context {
     pub(crate) allow_write: bool,
     pub(crate) allow_launch: bool,
     pub(crate) owner: bool,
+    /// Listing runs in background workers and completes through [`crate::Engine::pump`].
+    pub(crate) asynchronous: bool,
     /// Automation (CLI/MCP with roots): no configuration changes, paths confined.
     pub(crate) automation: bool,
     /// `None`: interactive user, unrestricted paths. `Some`: automation roots.
@@ -22,12 +24,20 @@ pub struct Context {
 impl Context {
     /// Non-interactive CLI run by the user: no UI, no launching (FC-OPEN-05), writes allowed.
     pub fn headless_cli() -> Context {
-        Context { headless: true, allow_write: true, allow_launch: false, owner: true, automation: false, read_roots: None }
+        Context { headless: true, allow_write: true, allow_launch: false, owner: true, asynchronous: false, automation: false, read_roots: None }
     }
 
     /// Automation without any root: reads nothing, writes nothing.
     pub fn read_only_automation() -> Context {
-        Context { headless: true, allow_write: false, allow_launch: false, owner: false, automation: true, read_roots: Some(Vec::new()) }
+        Context {
+            headless: true,
+            allow_write: false,
+            allow_launch: false,
+            owner: false,
+            asynchronous: false,
+            automation: true,
+            read_roots: Some(Vec::new()),
+        }
     }
 
     /// Automation confined to explicit roots (FC-SEC-01): both lists empty is refused.
@@ -36,12 +46,20 @@ impl Context {
             return Err(FcError::new(ErrorCode::PolicyDenied, "automation needs explicit read/write roots"));
         }
         let roots = read.iter().map(|p| Root::open(&path_to_raw(p))).collect::<Result<Vec<_>, _>>()?;
-        Ok(Context { headless: true, allow_write: !write.is_empty(), allow_launch: false, owner: false, automation: true, read_roots: Some(roots) })
+        Ok(Context {
+            headless: true,
+            allow_write: !write.is_empty(),
+            allow_launch: false,
+            owner: false,
+            asynchronous: false,
+            automation: true,
+            read_roots: Some(roots),
+        })
     }
 
     /// Interactive desktop session (FC.04 host).
     pub fn desktop() -> Context {
-        Context { headless: false, allow_write: true, allow_launch: false, owner: true, automation: false, read_roots: None }
+        Context { headless: false, allow_write: true, allow_launch: false, owner: true, asynchronous: true, automation: false, read_roots: None }
     }
 
     /// Whether a command may run here; the order makes the most specific reason win.

@@ -105,3 +105,16 @@ Ignorovaný test `unreadable_directory_is_permission_denied` (root obchází opr
 - `nav.mounts`, `selection.mask`, `view.quick_search`, `view.filter_set`.
 - Plné typované schéma parametrů každého příkazu a traceability validátor (FC-QA-01).
 - Výkonové testy listingu 100k/1M položek (FC-ECO-02).
+
+## FC.02 — výpis na pozadí a sledování změn (2026-12-10)
+
+| Sada | RED | GREEN |
+|---|---|---|
+| engine `async_listing` (7 testů) | 6 FAILED na `todo!("RED")`; `headless_cli_stays_synchronous` ok už v RED (popisuje existující chování) | 7/7 ok; opakování 30× paralelně + 10× sériově bez selhání |
+
+- Desktop režim: `nav.goto/refresh/back/forward`, `tab.open` vrací `pending` a výsledky doručuje `Engine::pump()`; workery (2) listují po dávkách 1000 položek; zastaralé generace se zahazují, předchozí úloha se ruší; host se budí callbackem (`set_waker`), nic se nedotazuje v cyklu.
+- inotify watcher (vlákno blokované v `poll`, ukončení přes pipe): změna adresáře → automatická obnova se zachováním kurzoru/výběru; smazaný aktuální adresář → tab na nejbližšího existujícího předka + upozornění; přetečení fronty → obnova všech tabů.
+- CLI/MCP/testy zůstávají synchronní.
+- Známé omezení: `inotify_add_watch` běží na vlákně enginu (syscall nad cestou); u zaseklého síťového FS by mohl blokovat — přesun do workeru zvážit v FC.04.
+
+Brány po této změně: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release 66 passed / 0 failed / 1 ignored, `xtask layers` PASS, `verify-vendor` PASS.

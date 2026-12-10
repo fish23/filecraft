@@ -9,7 +9,7 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 | FC.00 | Audit forků a knihoven, piny, rozhodnutí D-01–D-18, SPEC 0.3 (SandboxFS, launcher) | schválení SPEC | SPEC 0.3 schváleno 2026-12-10 (D-01–D-18) |
 | FC.00b | Vyzobání `third_party/` + `dormant/`, `vendor/`, `DEPENDENCIES.md`, `ORIGIN.md`, LICENSE/NOTICE, skripty, prázdná kostra workspace | offline build v izolované síti, `verify-vendor.sh`, report velikostí, STOP | hotovo; vendor ořezán variantou (c), 105 MiB (REPORT.md) |
 | FC.01 | Test harness, model, schémata příkazů, katalog s politikou, stavové automaty, `DecisionRequest`/`ProgressEvent`, natural sort, headless testovací frontend (FC-ARC-10) — **slučováno s FC.02** | headless, raw path & schema tests | první řez hotový (REPORT.md); zbývá schéma parametrů, traceability |
-| FC.02 | Platform capability rozhraní + Linux backend, fd policy, local VFS, listing/watch, `nav.*` přes engine | hostile root/path/TOCTOU tests | první řez hotový; zbývá async listing, inotify, mounts |
+| FC.02 | Platform capability rozhraní + Linux backend, fd policy, local VFS, listing/watch, `nav.*` přes engine | hostile root/path/TOCTOU tests | async listing + inotify hotové; zbývá `nav.mounts` |
 | FC.03 | Fronta, F5 copy, F6 move/rename, F7 mkdir, F8 trash, Shift+F8 delete, kolize, journal/recovery | crash/fault tests, no data loss | — |
 | FC.04 | **M1 – první použitelné GUI:** egui host (glow + CPU fallback, `--gui/--hw/--soft/--safe-mode`), dva panely, taby, klávesnice, Full/Brief, řazení, quick search, F3 interní text viewer, kolizní dialogy, progress/cancel | reálné UI interakce, renderer fallback | — |
 | FC.05 | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack | hostile & memory budgets | — |

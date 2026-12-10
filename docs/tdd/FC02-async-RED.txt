@@ -1,0 +1,8 @@
+test desktop_navigation_returns_immediately_and_completes_through_events ... FAILED
+test deleted_current_directory_moves_the_tab_to_the_nearest_existing_parent ... FAILED
+test headless_cli_stays_synchronous ... ok
+test failed_async_navigation_reports_a_notice_and_keeps_the_tab ... FAILED
+test rapid_navigation_keeps_only_the_latest_target ... FAILED
+test watched_directory_refreshes_by_itself ... FAILED
+test large_directories_arrive_in_batches ... FAILED
+test result: FAILED. 1 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s

@@ -38,6 +38,14 @@ impl Vfs {
         }
     }
 
+    /// Lists in batches (progressive listing, FC-PNL-05); `sink` returns `false` to cancel.
+    pub fn list_batches(&self, loc: &Location, batch: usize, sink: impl FnMut(Vec<Entry>) -> bool) -> Result<(), FcError> {
+        match loc {
+            Location::Local(path) => self.open_dir(path)?.list_batches(batch, sink),
+            _ => self.list(loc).map(|_| ()),
+        }
+    }
+
     /// The child location for an entry name of a directory location.
     pub fn child(&self, loc: &Location, name: &RawPath) -> Result<Location, FcError> {
         match loc {

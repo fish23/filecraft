@@ -1,22 +1,41 @@
 //! Command dispatch: parse → catalog → policy → handler (FC-CMD-01, FC-ARC-02). Every adapter
 //! (GUI, CLI, MCP, tests) goes through [`Engine::execute`].
 
-use filecraft_model::{CommandEnvelope, EntryKind, ErrorCode, FcError, Limits, Location, RawPath, ResponseEnvelope, raw_field};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Receiver, channel};
+
+use filecraft_model::{CommandEnvelope, EntryKind, ErrorCode, FcError, Limits, Location, Notice, NoticeLevel, RawPath, ResponseEnvelope, raw_field};
+use filecraft_platform::{WatchEvent, Watcher};
 use filecraft_vfs::Vfs;
 use serde_json::{Map, Value, json};
 
 use crate::catalog;
 use crate::context::Context;
-use crate::session::{Session, Side, Tab};
+use crate::listing::{Job, JobResult, ListingService, Waker, WakerSlot};
+use crate::session::{Pending, Session, Side, Tab};
 use crate::view::SortKey;
 
 const MAX_PAGE: u64 = 10_000;
 
 pub struct Engine {
     ctx: Context,
-    vfs: Vfs,
+    vfs: Arc<Vfs>,
     session: Session,
     limits: Limits,
+    waker: WakerSlot,
+    /// Background listing (desktop); `None` = synchronous (CLI, MCP, tests).
+    listing: Option<ListingService>,
+    watcher: Option<Watcher>,
+    watch_events: Option<Receiver<WatchEvent>>,
+    /// Events produced while handling commands, delivered by the next `pump`.
+    queued: Vec<Value>,
+}
+
+fn notice_json(level: NoticeLevel, code: Option<ErrorCode>, message: String) -> Value {
+    let mut v = Notice { level, code, message }.to_json();
+    v["event"] = json!("notice");
+    v
 }
 
 fn invalid(msg: impl Into<String>) -> FcError {
@@ -52,11 +71,180 @@ fn opt_bool(p: &Map<String, Value>, key: &str) -> Result<Option<bool>, FcError> 
 
 impl Engine {
     pub fn new(mut ctx: Context) -> Engine {
-        let vfs = match ctx.read_roots.take() {
+        let vfs = Arc::new(match ctx.read_roots.take() {
             None => Vfs::unrestricted(),
             Some(roots) => Vfs::rooted(roots),
+        });
+        let waker = WakerSlot::default();
+        let (listing, watcher, watch_events) = if ctx.asynchronous {
+            let (tx, rx) = channel();
+            let w = waker.clone();
+            // Without inotify (limits, seccomp) the app still works; refresh stays manual.
+            let watcher = Watcher::new(move |ev| {
+                let _ = tx.send(ev);
+                w.wake();
+            })
+            .ok();
+            (Some(ListingService::new(vfs.clone(), waker.clone())), watcher, Some(rx))
+        } else {
+            (None, None, None)
         };
-        Engine { ctx, vfs, session: Session::default(), limits: Limits::default() }
+        Engine { ctx, vfs, session: Session::default(), limits: Limits::default(), waker, listing, watcher, watch_events, queued: Vec::new() }
+    }
+
+    /// The host's wake-up callback (e.g. a winit event-loop proxy): called from worker threads
+    /// whenever [`Engine::pump`] has something to deliver. Nothing polls (FC-ECO-01).
+    pub fn set_waker(&mut self, waker: Waker) {
+        self.waker.set(waker);
+    }
+
+    /// Applies finished background work and returns events for the frontend: `listing`
+    /// (progress of a tab's listing) and `notice`. Never blocks.
+    pub fn pump(&mut self) -> Vec<Value> {
+        let mut events = std::mem::take(&mut self.queued);
+        let mut refresh: Vec<u64> = Vec::new();
+        if let Some(rx) = &self.watch_events {
+            while let Ok(ev) = rx.try_recv() {
+                for panel in &self.session.panels {
+                    for tab in &panel.tabs {
+                        let hit = match ev {
+                            WatchEvent::Overflow => tab.location.is_some(),
+                            WatchEvent::Changed(id) => tab.watch == Some(id),
+                        };
+                        if hit && !refresh.contains(&tab.id) {
+                            refresh.push(tab.id);
+                        }
+                    }
+                }
+            }
+        }
+        for id in refresh {
+            if let Some((side, i)) = self.find_tab(id) {
+                let tab = &self.session.panels[side.index()].tabs[i];
+                if tab.pending.is_none()
+                    && let Some(loc) = tab.location.clone()
+                {
+                    self.start_listing(side, i, vec![loc], Pending::refresh());
+                }
+            }
+        }
+        let results: Vec<JobResult> = match &self.listing {
+            Some(l) => l.results.try_iter().collect(),
+            None => Vec::new(),
+        };
+        for r in results {
+            self.apply_result(r, &mut events);
+        }
+        events
+    }
+
+    fn find_tab(&self, id: u64) -> Option<(Side, usize)> {
+        [Side::Left, Side::Right]
+            .into_iter()
+            .find_map(|side| self.session.panels[side.index()].tabs.iter().position(|t| t.id == id).map(|i| (side, i)))
+    }
+
+    /// Starts a background listing for a tab; any listing still running for it is cancelled.
+    fn start_listing(&mut self, side: Side, i: usize, candidates: Vec<Location>, mut pending: Pending) -> u64 {
+        let tab = &mut self.session.panels[side.index()].tabs[i];
+        if let Some(old) = &tab.pending {
+            old.cancel.store(true, Ordering::Relaxed);
+        }
+        tab.generation += 1;
+        pending.generation = tab.generation;
+        pending.requested = candidates[0].clone();
+        let job = Job { tab_id: tab.id, generation: tab.generation, candidates, cancel: pending.cancel.clone() };
+        tab.pending = Some(pending);
+        if let Some(l) = &self.listing {
+            l.submit(job);
+        }
+        tab.generation
+    }
+
+    fn apply_result(&mut self, r: JobResult, events: &mut Vec<Value>) {
+        let (tab_id, generation) = match &r {
+            JobResult::Batch { tab_id, generation, .. } | JobResult::Failed { tab_id, generation, .. } => (*tab_id, *generation),
+        };
+        let Some((side, i)) = self.find_tab(tab_id) else { return };
+        let tab = &mut self.session.panels[side.index()].tabs[i];
+        if tab.pending.as_ref().is_none_or(|p| p.generation != generation) {
+            return; // superseded: late results are dropped (FC-PNL-05)
+        }
+        match r {
+            JobResult::Failed { error, .. } => {
+                let Some(pending) = tab.pending.take() else { return };
+                events.push(notice_json(NoticeLevel::Error, Some(error.code), error.message.clone()));
+                if pending.keep_state && matches!(error.code, ErrorCode::NotFound | ErrorCode::NotADirectory) {
+                    self.relocate(side, i, &pending.requested);
+                }
+            }
+            JobResult::Batch { location, entries, first, last, .. } => {
+                let Some(pending) = tab.pending.as_mut() else { return };
+                if pending.keep_state {
+                    pending.buffer.extend(entries);
+                } else if first {
+                    let record = pending.record;
+                    if record {
+                        tab.push_history(location.clone());
+                    }
+                    let generation = tab.generation;
+                    tab.set_listing(location.clone(), entries, false);
+                    tab.generation = generation;
+                } else {
+                    tab.entries.extend(entries);
+                }
+                if last && let Some(pending) = tab.pending.take() {
+                    if pending.keep_state {
+                        let generation = tab.generation;
+                        tab.set_listing(location, pending.buffer, true);
+                        tab.generation = generation;
+                    } else {
+                        tab.cursor = pending.cursor.filter(|c| tab.entries.iter().any(|e| &e.name == c));
+                    }
+                    if let Some(h) = pending.history_index {
+                        tab.history_index = h;
+                    }
+                    if let Some(msg) = pending.relocation_notice {
+                        events.push(notice_json(NoticeLevel::Warning, Some(ErrorCode::NotFound), msg));
+                    }
+                }
+                events.push(json!({
+                    "event": "listing", "panel": side.as_str(), "tab": i, "generation": tab.generation,
+                    "complete": last, "total": tab.entries.len(),
+                }));
+                if last {
+                    self.update_watch(side, i);
+                }
+            }
+        }
+    }
+
+    /// The directory shown went away: list its nearest existing ancestor instead.
+    fn relocate(&mut self, side: Side, i: usize, gone: &Location) {
+        let mut ancestors = Vec::new();
+        let mut cur = gone.clone();
+        while let Some((parent, _)) = self.vfs.parent(&cur) {
+            ancestors.push(parent.clone());
+            cur = parent;
+        }
+        if !ancestors.is_empty() {
+            let mut p = Pending::navigation(None, true);
+            p.relocation_notice = Some(format!("{} no longer exists", gone.display()));
+            self.start_listing(side, i, ancestors, p);
+        }
+    }
+
+    fn update_watch(&mut self, side: Side, i: usize) {
+        let Some(watcher) = &self.watcher else { return };
+        let tab = &mut self.session.panels[side.index()].tabs[i];
+        let new = match &tab.location {
+            Some(Location::Local(path)) => watcher.watch(path).ok(),
+            _ => None,
+        };
+        if let Some(old) = tab.watch.take() {
+            watcher.unwatch(old);
+        }
+        tab.watch = new;
     }
 
     pub fn session(&self) -> &Session {
@@ -222,6 +410,11 @@ impl Engine {
 
     /// Lists `loc` first; only a successful listing changes the tab (FC-PNL-01).
     fn navigate(&mut self, p: &Map<String, Value>, loc: Location, cursor: Option<RawPath>, record: bool) -> Result<Value, FcError> {
+        if self.listing.is_some() {
+            let (side, i) = self.target_tab(p)?;
+            let generation = self.start_listing(side, i, vec![loc], Pending::navigation(cursor, record));
+            return Ok(json!({"pending": true, "generation": generation}));
+        }
         let entries = self.vfs.list(&loc)?;
         let tab = self.tab_mut(p)?;
         if record {
@@ -260,6 +453,13 @@ impl Engine {
         let target = tab.history_index.checked_add_signed(delta).filter(|&i| i < tab.history.len());
         let target = target.ok_or_else(|| invalid("no history in that direction"))?;
         let loc = tab.history[target].clone();
+        if self.listing.is_some() {
+            let (side, i) = self.target_tab(p)?;
+            let mut pending = Pending::navigation(None, false);
+            pending.history_index = Some(target);
+            let generation = self.start_listing(side, i, vec![loc], pending);
+            return Ok(json!({"pending": true, "generation": generation}));
+        }
         self.navigate(p, loc, None, false)?;
         let tab = self.tab_mut(p)?;
         tab.history_index = target;
@@ -268,6 +468,11 @@ impl Engine {
 
     fn refresh(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let loc = self.current(p)?;
+        if self.listing.is_some() {
+            let (side, i) = self.target_tab(p)?;
+            let generation = self.start_listing(side, i, vec![loc], Pending::refresh());
+            return Ok(json!({"pending": true, "generation": generation}));
+        }
         let entries = self.vfs.list(&loc)?;
         let tab = self.tab_mut(p)?;
         tab.set_listing(loc, entries, true);
@@ -331,6 +536,14 @@ impl Engine {
             Some(v) => Location::from_json(v)?,
             None => self.current(p)?,
         };
+        if self.listing.is_some() {
+            let panel = &mut self.session.panels[side.index()];
+            panel.tabs.push(Tab::default());
+            panel.active_tab = panel.tabs.len() - 1;
+            let i = panel.active_tab;
+            let generation = self.start_listing(side, i, vec![loc], Pending::navigation(None, true));
+            return Ok(json!({"index": i, "pending": true, "generation": generation}));
+        }
         let entries = self.vfs.list(&loc)?;
         let mut tab = Tab::default();
         tab.push_history(loc.clone());
@@ -348,7 +561,14 @@ impl Engine {
         if panel.tabs.len() == 1 {
             return Err(invalid("a panel keeps at least one tab"));
         }
-        panel.tabs.remove(i);
+        let closed = panel.tabs.remove(i);
+        if let Some(p) = &closed.pending {
+            p.cancel.store(true, Ordering::Relaxed);
+        }
+        if let (Some(w), Some(id)) = (&self.watcher, closed.watch) {
+            w.unwatch(id);
+        }
+        let panel = &mut self.session.panels[side.index()];
         if panel.active_tab >= panel.tabs.len() || panel.active_tab > i {
             panel.active_tab = panel.active_tab.saturating_sub(1).min(panel.tabs.len() - 1);
         }

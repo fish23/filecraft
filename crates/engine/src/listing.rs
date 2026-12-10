@@ -1,0 +1,146 @@
+//! Background listing (FC-PNL-05, FC-ARC-03): bounded workers list directories off the UI
+//! thread and stream batches back; superseded jobs are cancelled and their late results dropped
+//! by generation. The host is woken through a callback instead of polling (FC-ECO-01).
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
+
+use filecraft_model::{Entry, ErrorCode, FcError, Location};
+use filecraft_vfs::Vfs;
+
+pub type Waker = Arc<dyn Fn() + Send + Sync>;
+
+/// Shared, replaceable wake-up callback.
+#[derive(Clone, Default)]
+pub struct WakerSlot(Arc<Mutex<Option<Waker>>>);
+
+impl WakerSlot {
+    pub fn set(&self, w: Waker) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(w);
+    }
+
+    pub fn wake(&self) {
+        let w = self.0.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if let Some(w) = w {
+            w();
+        }
+    }
+}
+
+pub struct Job {
+    pub tab_id: u64,
+    pub generation: u64,
+    /// Tried in order; the first that lists wins (one entry for navigation, the ancestors of a
+    /// vanished directory for relocation).
+    pub candidates: Vec<Location>,
+    pub cancel: Arc<AtomicBool>,
+}
+
+pub enum JobResult {
+    Batch { tab_id: u64, generation: u64, location: Location, entries: Vec<Entry>, first: bool, last: bool },
+    Failed { tab_id: u64, generation: u64, error: FcError },
+}
+
+pub const BATCH: usize = 1000;
+const WORKERS: usize = 2;
+
+pub struct ListingService {
+    jobs: Option<Sender<Job>>,
+    pub results: Receiver<JobResult>,
+    workers: Vec<JoinHandle<()>>,
+}
+
+impl ListingService {
+    pub fn new(vfs: Arc<Vfs>, waker: WakerSlot) -> ListingService {
+        let (job_tx, job_rx) = channel::<Job>();
+        let job_rx = Arc::new(Mutex::new(job_rx));
+        let (res_tx, results) = channel();
+        let workers = (0..WORKERS)
+            .filter_map(|i| {
+                let (vfs, job_rx, res_tx, waker) = (vfs.clone(), job_rx.clone(), res_tx.clone(), waker.clone());
+                std::thread::Builder::new().name(format!("filecraft-list-{i}")).spawn(move || worker(&vfs, &job_rx, &res_tx, &waker)).ok()
+            })
+            .collect();
+        ListingService { jobs: Some(job_tx), results, workers }
+    }
+
+    pub fn submit(&self, job: Job) {
+        if let Some(tx) = &self.jobs {
+            let _ = tx.send(job);
+        }
+    }
+}
+
+impl Drop for ListingService {
+    fn drop(&mut self) {
+        drop(self.jobs.take());
+        for w in self.workers.drain(..) {
+            let _ = w.join();
+        }
+    }
+}
+
+fn worker(vfs: &Vfs, jobs: &Mutex<Receiver<Job>>, results: &Sender<JobResult>, waker: &WakerSlot) {
+    loop {
+        let job = match jobs.lock().unwrap_or_else(PoisonError::into_inner).recv() {
+            Ok(job) => job,
+            Err(_) => return,
+        };
+        run_job(vfs, &job, results, waker);
+    }
+}
+
+fn run_job(vfs: &Vfs, job: &Job, results: &Sender<JobResult>, waker: &WakerSlot) {
+    let mut first_error = None;
+    for location in &job.candidates {
+        if job.cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        let mut first = true;
+        let mut sent_any = false;
+        let outcome = vfs.list_batches(location, BATCH, |entries| {
+            if job.cancel.load(Ordering::Relaxed) {
+                return false;
+            }
+            sent_any = true;
+            let msg = JobResult::Batch { tab_id: job.tab_id, generation: job.generation, location: location.clone(), entries, first, last: false };
+            first = false;
+            let delivered = results.send(msg).is_ok();
+            waker.wake();
+            delivered
+        });
+        match outcome {
+            Ok(()) => {
+                if !job.cancel.load(Ordering::Relaxed) {
+                    let _ = results.send(JobResult::Batch {
+                        tab_id: job.tab_id,
+                        generation: job.generation,
+                        location: location.clone(),
+                        entries: Vec::new(),
+                        first: !sent_any,
+                        last: true,
+                    });
+                    waker.wake();
+                }
+                return;
+            }
+            Err(e) if sent_any => {
+                let _ = results.send(JobResult::Failed { tab_id: job.tab_id, generation: job.generation, error: e });
+                waker.wake();
+                return;
+            }
+            Err(e) => {
+                let retry = matches!(e.code, ErrorCode::NotFound | ErrorCode::NotADirectory);
+                first_error.get_or_insert(e);
+                if !retry {
+                    break;
+                }
+            }
+        }
+    }
+    let error = first_error.unwrap_or_else(|| FcError::new(ErrorCode::NotFound, "nothing to list"));
+    let _ = results.send(JobResult::Failed { tab_id: job.tab_id, generation: job.generation, error });
+    waker.wake();
+}

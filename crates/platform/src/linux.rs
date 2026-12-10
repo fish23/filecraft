@@ -115,9 +115,19 @@ impl DirHandle {
     }
 
     /// Lists entries with `lstat` semantics: symbolic links are reported, never followed.
-    /// An entry that disappears between reading the directory and `lstat` is left out; any
-    /// other metadata failure is reported per field.
     pub fn list(&self) -> Result<Vec<Entry>, FcError> {
+        let mut all = Vec::new();
+        self.list_batches(usize::MAX, |batch| {
+            all.extend(batch);
+            true
+        })?;
+        Ok(all)
+    }
+
+    /// Lists in batches of at most `batch` entries; `sink` returns `false` to stop early
+    /// (cancellation). An entry that disappears between reading the directory and `lstat` is left
+    /// out; any other metadata failure is reported per field.
+    pub fn list_batches(&self, batch: usize, mut sink: impl FnMut(Vec<Entry>) -> bool) -> Result<(), FcError> {
         let dir = Dir::read_from(&self.fd).map_err(|e| errno_error(e, "read directory"))?;
         let mut entries = Vec::new();
         for item in dir {
@@ -149,8 +159,12 @@ impl DirHandle {
                     });
                 }
             }
+            if entries.len() >= batch && !sink(std::mem::take(&mut entries)) {
+                return Ok(());
+            }
         }
-        Ok(entries)
+        sink(entries);
+        Ok(())
     }
 }
 

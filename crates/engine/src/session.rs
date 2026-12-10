@@ -2,8 +2,11 @@
 //! selection. Frontends hold only presentation state.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use filecraft_model::{Entry, Location, RawPath, put_raw_field};
+use filecraft_platform::WatchId;
 use serde_json::{Map, Value, json};
 
 use crate::view::{SortSpec, sort_entries};
@@ -30,8 +33,52 @@ impl Side {
     }
 }
 
-#[derive(Clone, Default)]
+/// A listing requested in the background and not yet complete.
+#[derive(Clone)]
+pub struct Pending {
+    pub generation: u64,
+    pub requested: Location,
+    pub cursor: Option<RawPath>,
+    pub record: bool,
+    pub keep_state: bool,
+    pub history_index: Option<usize>,
+    pub cancel: Arc<AtomicBool>,
+    pub got_first: bool,
+    /// Entries of a refresh, applied at once when complete (keeps cursor/selection stable).
+    pub buffer: Vec<Entry>,
+    /// Shown when the result lands somewhere else than requested (relocation).
+    pub relocation_notice: Option<String>,
+}
+
+impl Pending {
+    pub fn navigation(cursor: Option<RawPath>, record: bool) -> Pending {
+        Pending {
+            generation: 0,
+            requested: Location::Local(RawPath::from_bytes(b"/".to_vec())),
+            cursor,
+            record,
+            keep_state: false,
+            history_index: None,
+            cancel: Arc::new(AtomicBool::new(false)),
+            got_first: false,
+            buffer: Vec::new(),
+            relocation_notice: None,
+        }
+    }
+
+    pub fn refresh() -> Pending {
+        Pending { keep_state: true, ..Pending::navigation(None, false) }
+    }
+}
+
+static NEXT_TAB_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone)]
 pub struct Tab {
+    /// Stable identity for background results (tabs can be reordered or closed meanwhile).
+    pub id: u64,
+    pub pending: Option<Pending>,
+    pub watch: Option<WatchId>,
     pub location: Option<Location>,
     pub history: Vec<Location>,
     pub history_index: usize,
@@ -44,6 +91,25 @@ pub struct Tab {
     pub selection: BTreeSet<RawPath>,
     pub sort: SortSpec,
     pub show_hidden: bool,
+}
+
+impl Default for Tab {
+    fn default() -> Self {
+        Tab {
+            id: NEXT_TAB_ID.fetch_add(1, Ordering::Relaxed),
+            pending: None,
+            watch: None,
+            location: None,
+            history: Vec::new(),
+            history_index: 0,
+            entries: Vec::new(),
+            generation: 0,
+            cursor: None,
+            selection: BTreeSet::new(),
+            sort: SortSpec::default(),
+            show_hidden: false,
+        }
+    }
 }
 
 impl Tab {
@@ -97,6 +163,7 @@ impl Tab {
         obj.insert("cursor".into(), cursor);
         obj.insert("selection_count".into(), json!(self.selection.len()));
         obj.insert("generation".into(), json!(self.generation));
+        obj.insert("loading".into(), json!(self.pending.is_some()));
         obj.insert("history_len".into(), json!(self.history.len()));
         obj.insert("history_index".into(), json!(self.history_index));
         obj.insert("sort".into(), json!({"key": self.sort.key.as_str(), "descending": self.sort.descending, "dirs_first": self.sort.dirs_first}));
