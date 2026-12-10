@@ -213,6 +213,7 @@ pub struct Operations {
     entries: Vec<OpEntry>,
     next_id: u64,
     waker: WakerSlot,
+    journal_dir: Option<PathBuf>,
 }
 
 fn not_found(id: u64) -> FcError {
@@ -220,8 +221,8 @@ fn not_found(id: u64) -> FcError {
 }
 
 impl Operations {
-    pub fn new(waker: WakerSlot) -> Operations {
-        Operations { entries: Vec::new(), next_id: 1, waker }
+    pub fn new(waker: WakerSlot, journal_dir: Option<PathBuf>) -> Operations {
+        Operations { entries: Vec::new(), next_id: 1, waker, journal_dir }
     }
 
     pub fn submit(&mut self, kind: Kind, sources: Vec<PathBuf>, dest: PathBuf, policy: CollisionPolicy, mode: Mode, lane: Lane) -> u64 {
@@ -288,13 +289,14 @@ impl Operations {
         e.started = true;
         e.shared.update(|s| s.state = OpState::Running);
         let (kind, sources, dest, policy, shared) = (e.kind, e.sources.clone(), e.dest.clone(), e.policy, e.shared.clone());
+        let journal = self.journal_dir.clone();
         let spawned = std::thread::Builder::new().name(format!("filecraft-op-{}", e.id)).spawn(move || {
             let mut ui = ThreadUi { shared: shared.clone(), last_wake: Instant::now() };
-            let opts = CopyOptions { policy, ..CopyOptions::default() };
+            let opts = CopyOptions { policy, journal_dir: journal.clone(), ..CopyOptions::default() };
             let result = match kind {
                 Kind::Copy => filecraft_ops::plan_copy(&sources, &dest).map(|plan| filecraft_ops::run_copy(&plan, &opts, &mut ui)),
                 Kind::Move => filecraft_ops::run_move(&sources, &dest, &opts, &mut ui),
-                Kind::Trash => Ok(filecraft_ops::trash(&sources, &dest)),
+                Kind::Trash => Ok(filecraft_ops::trash(&sources, &dest, journal.as_deref())),
                 Kind::Delete => Ok(filecraft_ops::delete_permanently(&sources)),
             };
             shared.update(|s| match result {

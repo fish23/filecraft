@@ -106,7 +106,7 @@ impl Engine {
         } else {
             (None, None, None)
         };
-        let operations = Operations::new(waker.clone());
+        let operations = Operations::new(waker.clone(), ctx.journal_dir.clone());
         Engine {
             ctx,
             vfs,
@@ -376,11 +376,22 @@ impl Engine {
                 }
                 Ok(json!({}))
             }
-            "file.mkdir" | "file.copy" | "file.move" | "file.rename" | "file.trash" | "file.delete" if self.ctx.automation => Err(FcError::new(
-                ErrorCode::PolicyDenied,
-                "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
-            )),
+            "file.mkdir" | "file.copy" | "file.move" | "file.rename" | "file.trash" | "file.delete" | "operation.recover" if self.ctx.automation => {
+                Err(FcError::new(
+                    ErrorCode::PolicyDenied,
+                    "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
+                ))
+            }
             "operation.list" => Ok(self.operations.list()),
+            "operation.recover" => {
+                let reports = self.ctx.journal_dir.as_deref().map(filecraft_ops::recover).unwrap_or_default();
+                self.refresh_all();
+                Ok(json!({"reports": reports.iter().map(|r| json!({
+                    "journal": Location::Local(filecraft_platform::path_to_raw(&r.journal)).to_json(),
+                    "actions": r.actions,
+                    "unresolved": r.unresolved,
+                })).collect::<Vec<_>>()}))
+            }
             "operation.status" => self.operations.status(Self::op_id(p)?),
             "operation.cancel" => self.operations.cancel(Self::op_id(p)?).map(|()| json!({})),
             "operation.pause" => self.operations.set_paused(Self::op_id(p)?, true).map(|()| json!({})),
@@ -474,7 +485,8 @@ impl Engine {
             let id = self.operations.submit(kind, paths, trash, filecraft_ops::CollisionPolicy::Fail, mode, Lane::Now);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
-        let report = if permanent { filecraft_ops::delete_permanently(&paths) } else { filecraft_ops::trash(&paths, &trash) };
+        let report =
+            if permanent { filecraft_ops::delete_permanently(&paths) } else { filecraft_ops::trash(&paths, &trash, self.ctx.journal_dir.as_deref()) };
         for tab in self.session.panels.iter_mut().flat_map(|panel| panel.tabs.iter_mut()) {
             tab.selection.clear();
         }
@@ -544,7 +556,7 @@ impl Engine {
             let id = self.operations.submit(kind, paths, Self::local_path(&dest)?, policy, mode, lane);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
-        let opts = filecraft_ops::CopyOptions { policy, ..filecraft_ops::CopyOptions::default() };
+        let opts = filecraft_ops::CopyOptions { policy, journal_dir: self.ctx.journal_dir.clone(), ..filecraft_ops::CopyOptions::default() };
         let dest_path = Self::local_path(&dest)?;
         let report = if moving {
             filecraft_ops::run_move(&paths, &dest_path, &opts, &mut NonInteractive)?

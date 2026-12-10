@@ -12,6 +12,10 @@ use std::path::{Path, PathBuf};
 use filecraft_model::{DecisionOption, DecisionRequest, DecisionResponse, ErrorCode, FcError, Location, OpState, ProgressEvent};
 use filecraft_platform::{FileStamp, io_error, lstat_stamp, open_file_nofollow, path_to_raw, raw_to_path, rename_noreplace, rename_replace};
 
+mod journal;
+use journal::{Journal, journal_error};
+pub use journal::{RecoveryReport, fault, recover};
+
 const CHUNK: usize = 4 << 20;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -54,11 +58,13 @@ pub struct CopyOptions {
     pub policy: CollisionPolicy,
     /// Modification times closer than this count as equal (FAT and network filesystems).
     pub mtime_tolerance_ns: i128,
+    /// Where the crash journal goes (FC-FS-07); `None` = no journal.
+    pub journal_dir: Option<PathBuf>,
 }
 
 impl Default for CopyOptions {
     fn default() -> Self {
-        CopyOptions { policy: CollisionPolicy::Ask, mtime_tolerance_ns: 2_000_000_000 }
+        CopyOptions { policy: CollisionPolicy::Ask, mtime_tolerance_ns: 2_000_000_000, journal_dir: None }
     }
 }
 
@@ -288,6 +294,8 @@ struct Runner<'a> {
     total_bytes: u64,
     total_items: u64,
     report: Report,
+    journal: Option<Journal>,
+    staged_dirs: std::collections::BTreeSet<PathBuf>,
 }
 
 enum ItemOutcome {
@@ -300,6 +308,22 @@ impl Runner<'_> {
     fn go(&mut self, to: OpState) {
         // The automaton is part of the contract; an illegal edge here is a bug.
         self.state = self.state.transition(to).unwrap_or_else(|e| panic!("operation automaton: {e}"));
+    }
+
+    /// Writes a journal record before an irreversible step; no journal, no step.
+    fn jrec(&mut self, f: impl FnOnce(&mut Journal) -> Result<(), FcError>) -> Result<(), FcError> {
+        match &mut self.journal {
+            Some(j) => f(j).map_err(journal_error),
+            None => Ok(()),
+        }
+    }
+
+    fn note_staging(&mut self, target: &Path) -> Result<(), FcError> {
+        let dir = target.parent().unwrap_or(Path::new(".")).to_path_buf();
+        if self.journal.is_some() && self.staged_dirs.insert(dir.clone()) {
+            self.jrec(|j| j.staging_dir(&dir))?;
+        }
+        Ok(())
     }
 
     /// A safe checkpoint: honours a pause request (Running → Paused → Running) and reports
@@ -390,6 +414,7 @@ impl Runner<'_> {
     }
 
     fn copy_file(&mut self, src: &Path, dst: &Path, overwrite: bool) -> Result<ItemOutcome, FcError> {
+        self.note_staging(dst)?;
         let (mut file, stamp) = open_file_nofollow(src)?;
         let meta = file.metadata().map_err(|e| io_error(&e, "source"))?;
         let mut cancelled = false;
@@ -408,6 +433,7 @@ impl Runner<'_> {
                 self.done_bytes += n as u64;
                 self.progress();
             }
+            fault("copy.staged");
             out.set_permissions(meta.permissions())?;
             out.set_modified(meta.modified()?)?;
             Ok(())
@@ -433,6 +459,15 @@ impl Runner<'_> {
     }
 
     fn copy_item(&mut self, item: &Item, dst: &Path) -> Result<ItemOutcome, FcError> {
+        let mut aside_of: Option<PathBuf> = None;
+        let outcome = self.copy_item_inner(item, dst, &mut aside_of);
+        if let (Ok(ItemOutcome::Done), Some(orig)) = (&outcome, &aside_of) {
+            self.jrec(|j| j.aside_done(orig))?;
+        }
+        outcome
+    }
+
+    fn copy_item_inner(&mut self, item: &Item, dst: &Path, aside_of: &mut Option<PathBuf>) -> Result<ItemOutcome, FcError> {
         let mut target = dst.to_path_buf();
         let mut overwrite = false;
         if let Ok(existing) = std::fs::symlink_metadata(dst) {
@@ -450,7 +485,11 @@ impl Runner<'_> {
                 Action::Undecided => return Err(FcError::new(ErrorCode::AlreadyExists, format!("{} exists", dst.display()))),
                 Action::Rename => target = free_name(dst, false),
                 Action::RenameExisting => {
-                    std::fs::rename(dst, free_name(dst, true)).map_err(|e| io_error(&e, "rename existing"))?;
+                    let aside = free_name(dst, true);
+                    self.jrec(|j| j.aside(dst, &aside))?;
+                    std::fs::rename(dst, &aside).map_err(|e| io_error(&e, "rename existing"))?;
+                    fault("copy.renamed_existing");
+                    *aside_of = Some(dst.to_path_buf());
                 }
                 Action::Overwrite => {
                     if item.kind != ItemKind::File || !existing.is_file() {
@@ -476,6 +515,13 @@ impl Runner<'_> {
 /// operation automaton (SPEC §6.1).
 pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
     let mut r = new_runner(opts, ui, plan);
+    if let Err(e) = open_journal(&mut r, "copy") {
+        r.report.failed.push((plan.dest_dir.clone(), e));
+        r.go(OpState::Planning);
+        r.go(OpState::Failed);
+        r.report.state = r.state;
+        return r.report;
+    }
     r.go(OpState::Planning);
     r.go(OpState::Ready);
     let mut cancelled = r.ui.cancelled();
@@ -551,10 +597,23 @@ fn new_runner<'a>(opts: &'a CopyOptions, ui: &'a mut dyn OpUi, plan: &Plan) -> R
         total_bytes: plan.total_bytes,
         total_items: plan.items.len() as u64,
         report: Report { state: OpState::Queued, copied: 0, skipped: 0, failed: Vec::new() },
+        journal: None,
+        staged_dirs: std::collections::BTreeSet::new(),
     }
 }
 
+/// Opens the crash journal when configured; `Err` means the operation must not start.
+fn open_journal(r: &mut Runner<'_>, kind: &str) -> Result<(), FcError> {
+    if let Some(dir) = &r.opts.journal_dir {
+        r.journal = Some(Journal::begin(dir, kind).map_err(journal_error)?);
+    }
+    Ok(())
+}
+
 fn finish(mut r: Runner<'_>, cancelled: bool) -> Report {
+    if let Some(j) = r.journal.take() {
+        j.finish();
+    }
     let copied = r.report.copied > 0;
     if cancelled {
         r.go(OpState::Cancelling);
@@ -576,6 +635,7 @@ fn finish(mut r: Runner<'_>, cancelled: bool) -> Report {
 pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &mut dyn OpUi) -> Result<Report, FcError> {
     let plan = plan_copy(sources, dest_dir)?; // validates: not into itself, not onto itself
     let mut r = new_runner(opts, ui, &plan);
+    open_journal(&mut r, "move")?;
     r.go(OpState::Planning);
     r.go(OpState::Ready);
     let mut cancelled = r.ui.cancelled();
@@ -646,15 +706,27 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                     continue;
                 }
                 let policy = if replace { CollisionPolicy::Overwrite } else { CollisionPolicy::Fail };
-                let sub_opts = CopyOptions { policy, mtime_tolerance_ns: opts.mtime_tolerance_ns };
+                let sub_opts = CopyOptions { policy, mtime_tolerance_ns: opts.mtime_tolerance_ns, journal_dir: opts.journal_dir.clone() };
+                if let Err(e) = r.jrec(|j| j.xdev("xdev", src, &target)) {
+                    r.report.failed.push((src.clone(), e));
+                    continue;
+                }
                 let sub_report = run_copy(&sub, &sub_opts, &mut *r.ui);
                 r.report.copied += sub_report.copied;
                 r.report.skipped += sub_report.skipped;
                 match sub_report.state {
                     OpState::Completed => {
+                        if let Err(e) = r.jrec(|j| j.xdev("xdev_copied", src, &target)) {
+                            r.report.failed.push((src.clone(), e));
+                            continue;
+                        }
+                        fault("move.xdev_copied");
                         let removed = if meta.is_dir() { std::fs::remove_dir_all(src) } else { std::fs::remove_file(src) };
-                        if let Err(e) = removed {
-                            r.report.failed.push((src.clone(), io_error(&e, "remove source after copy")));
+                        match removed {
+                            Ok(()) => {
+                                let _ = r.jrec(|j| j.xdev("xdev_removed", src, &target));
+                            }
+                            Err(e) => r.report.failed.push((src.clone(), io_error(&e, "remove source after copy"))),
                         }
                     }
                     OpState::Cancelled | OpState::Cancelling => {
@@ -810,8 +882,12 @@ fn deletion_date() -> String {
 /// F8: moves each source into the trash. Reserves the name by creating `info/<name>.trashinfo`
 /// exclusively, then renames without replacing; an unavailable trash is an error, never a
 /// silent permanent delete (FC-FS-06).
-pub fn trash(sources: &[PathBuf], home_trash: &Path) -> Report {
-    run_simple(sources, |src| {
+pub fn trash(sources: &[PathBuf], home_trash: &Path, journal_dir: Option<&Path>) -> Report {
+    let mut journal = match journal_dir.map(|d| Journal::begin(d, "trash")).transpose() {
+        Ok(j) => j,
+        Err(e) => return run_simple(sources, |_| Err(journal_error(e.clone()))),
+    };
+    let report = run_simple(sources, |src| {
         let (trash, top) = trash_for(src, home_trash)?;
         let name = src.file_name().ok_or_else(|| invalid("no name"))?.to_string_lossy().into_owned();
         let (stem, ext) = match name.char_indices().skip(1).find(|&(_, c)| c == '.') {
@@ -829,10 +905,15 @@ pub fn trash(sources: &[PathBuf], home_trash: &Path) -> Report {
         for n in 1u32..10_000 {
             let candidate = if n == 1 { name.clone() } else { format!("{stem}.{n}{ext}") };
             let info = trash.join("info").join(format!("{candidate}.trashinfo"));
+            let file = trash.join("files").join(&candidate);
+            if let Some(j) = &mut journal {
+                j.trash(src, &info, &file).map_err(journal_error)?;
+            }
             match std::fs::OpenOptions::new().write(true).create_new(true).open(&info) {
                 Ok(mut f) => {
                     f.write_all(body.as_bytes()).and_then(|()| f.sync_all()).map_err(|e| io_error(&e, "trashinfo"))?;
-                    return match rename_noreplace(src, &trash.join("files").join(&candidate)) {
+                    fault("trash.info_written");
+                    return match rename_noreplace(src, &file) {
                         Ok(()) => Ok(()),
                         Err(e) => {
                             let _ = std::fs::remove_file(&info);
@@ -845,5 +926,9 @@ pub fn trash(sources: &[PathBuf], home_trash: &Path) -> Report {
             }
         }
         Err(trash_unavailable("no free name in the trash"))
-    })
+    });
+    if let Some(j) = journal {
+        j.finish();
+    }
+    report
 }

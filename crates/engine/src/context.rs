@@ -21,12 +21,20 @@ pub struct Context {
     pub(crate) read_roots: Option<Vec<Root>>,
     /// The home trash (XDG); overridable for tests and portable setups.
     pub(crate) trash_dir: Option<PathBuf>,
+    /// Crash journal directory (FC-FS-07); the apps set `$XDG_STATE_HOME/filecraft/journal`.
+    pub(crate) journal_dir: Option<PathBuf>,
 }
 
 impl Context {
     /// Uses `dir` as the home trash instead of `$XDG_DATA_HOME/Trash`.
     pub fn with_trash_dir(mut self, dir: PathBuf) -> Context {
         self.trash_dir = Some(dir);
+        self
+    }
+
+    /// Keeps a crash journal for multi-step operations in `dir`.
+    pub fn with_journal_dir(mut self, dir: PathBuf) -> Context {
+        self.journal_dir = Some(dir);
         self
     }
 
@@ -51,6 +59,7 @@ impl Context {
             automation: false,
             read_roots: None,
             trash_dir: None,
+            journal_dir: None,
         }
     }
 
@@ -65,6 +74,7 @@ impl Context {
             automation: true,
             read_roots: Some(Vec::new()),
             trash_dir: None,
+            journal_dir: None,
         }
     }
 
@@ -83,6 +93,7 @@ impl Context {
             automation: true,
             read_roots: Some(roots),
             trash_dir: None,
+            journal_dir: None,
         })
     }
 
@@ -97,6 +108,7 @@ impl Context {
             automation: false,
             read_roots: None,
             trash_dir: None,
+            journal_dir: None,
         }
     }
 

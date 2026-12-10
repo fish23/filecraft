@@ -18,7 +18,7 @@ fn trash_moves_into_the_home_trash_with_trashinfo() {
     let home_trash = t.path().join("data/Trash");
     let f = t.file("work/a b%.txt", b"A");
     t.file("work/dir/inner", b"I");
-    let r = trash(&[f.clone(), t.path().join("work/dir")], &home_trash);
+    let r = trash(&[f.clone(), t.path().join("work/dir")], &home_trash, None);
     assert_eq!(r.state, OpState::Completed, "{:?}", r.failed);
     assert!(!f.exists());
     assert_eq!(std::fs::read(home_trash.join("files/a b%.txt")).unwrap(), b"A");
@@ -35,7 +35,7 @@ fn equal_names_in_the_trash_get_a_suffix() {
     let home_trash = t.path().join("Trash");
     for _ in 0..2 {
         let f = t.file("w/x.txt", b"x");
-        assert_eq!(trash(&[f], &home_trash).state, OpState::Completed);
+        assert_eq!(trash(&[f], &home_trash, None).state, OpState::Completed);
     }
     assert!(home_trash.join("files/x.txt").exists() && home_trash.join("files/x.2.txt").exists());
     assert!(home_trash.join("info/x.2.txt.trashinfo").exists());
@@ -46,7 +46,7 @@ fn another_filesystem_uses_its_own_topdir_trash() {
     let other = TempDir::new_in(Path::new("/dev/shm"), "xtrash");
     let t = TempDir::new("hometrash");
     let f = other.file("x.bin", b"X");
-    let r = trash(std::slice::from_ref(&f), &t.path().join("Trash"));
+    let r = trash(std::slice::from_ref(&f), &t.path().join("Trash"), None);
     assert_eq!(r.state, OpState::Completed, "{:?}", r.failed);
     let uid = rustix_uid();
     let topdir_trash = Path::new("/dev/shm").join(format!(".Trash-{uid}"));
@@ -66,7 +66,7 @@ fn unavailable_trash_never_falls_back_to_deleting() {
     let t = TempDir::new("notrash");
     let blocker = t.file("Trash", b"a file where the trash directory should be");
     let f = t.file("keep.txt", b"K");
-    let r = trash(std::slice::from_ref(&f), &blocker);
+    let r = trash(std::slice::from_ref(&f), &blocker, None);
     assert_eq!(r.state, OpState::Failed);
     assert_eq!(r.failed[0].1.code, ErrorCode::TrashUnavailable);
     assert_eq!(std::fs::read(&f).unwrap(), b"K");

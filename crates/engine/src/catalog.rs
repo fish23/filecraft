@@ -120,7 +120,7 @@ const CATALOG: &[CommandSpec] = &[
     c("operation.set_mode", Session, true),
     c("operation.reorder", Session, true),
     c("operation.resolve_collision", Write, true),
-    c("operation.recover", Write, false),
+    c("operation.recover", Write, true),
     c("archive.pack", Write, false),
     c("archive.unpack", Write, false),
     c("rename.preview", Read, false),

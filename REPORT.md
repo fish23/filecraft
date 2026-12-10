@@ -169,3 +169,12 @@ Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **100 
 - Koš dle XDG Trash spec: domácí koš na stejném FS, jinak `$topdir/.Trash/$uid` (sticky) nebo `$topdir/.Trash-$uid` na FS zdroje — nikdy kopie přes disky; jméno rezervuje `.trashinfo` přes `O_EXCL`, pak přesun bez přepsání; kolize jmen `x.2.txt`; nedostupný koš = chyba `trash_unavailable`, nikdy tiché trvalé smazání. Trvalé mazání nenásleduje symlinky; engine vyžaduje `confirm: true`. V desktopu obojí přes frontu.
 - Odchylka: `DeletionDate` v UTC (spec uvádí místní čas) — bez databáze časových pásem; k úpravě s nastavením/GUI.
 - Brány: fmt, clippy, `cargo test` debug i release **107 passed / 0 failed / 1 ignored**, layers, verify-vendor — PASS.
+
+## FC.03 — crash journal a obnova po pádu (2026-12-10, FC-FS-07)
+
+- ops `recovery` (6 testů + dětský proces): RED 6 FAILED (děti neumíraly, journal neexistoval) → GREEN 6/6. Kill testy jsou skutečné: testovací binárka spustí sama sebe jako dítě s `FILECRAFT_CRASH_AT=<checkpoint>` a to zavolá `abort()` (feature `fault-injection`, jen pro testy).
+- Journal: JSON řádky s `fsync` před každým nevratným krokem; úspěšný konec journal smaže; nedočtený poslední řádek se ignoruje.
+- Obnova (konzervativní, idempotentní): úklid dočasných souborů v zaznamenaných adresářích; vrácení „staré verze“ na původní jméno; dokončení přesunu mezi disky jen při shodě seznamu souborů a velikostí (jinak oba ponechány a nahlášeno); odstranění osiřelého `.trashinfo`. Journal s nevyřešenou položkou zůstává a nahlásí se znovu.
+- Engine: `Context::with_journal_dir`, `operation.recover` (v automatizaci zakázáno), journal i pro frontu. Aplikace nastaví `$XDG_STATE_HOME/filecraft/journal` (FC.04).
+- Zbývá: přímý zápis (FC-FS-09), ENOSPC fault injection a výkon kopie.
+- Brány: fmt, clippy, `cargo test` debug i release **114 passed / 0 failed / 2 ignored** (oprávnění jako root; dětský proces kill testů), layers, verify-vendor — PASS.

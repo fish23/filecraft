@@ -12,9 +12,15 @@ filecraft-model.workspace = true
 filecraft-platform.workspace = true
 filecraft-vfs.workspace = true
 fc-atomic.workspace = true
+serde_json.workspace = true
+
+[features]
+# Test-only crash points (FILECRAFT_CRASH_AT); never enabled in shipped builds.
+fault-injection = []
 
 [dev-dependencies]
 filecraft-testkit.workspace = true
+filecraft-ops = { path = ".", features = ["fault-injection"] }
 
 [lints]
 workspace = true

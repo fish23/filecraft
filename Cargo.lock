@@ -522,9 +522,11 @@ version = "0.0.0"
 dependencies = [
  "fc-atomic",
  "filecraft-model",
+ "filecraft-ops",
  "filecraft-platform",
  "filecraft-testkit",
  "filecraft-vfs",
+ "serde_json",
 ]
 
 [[package]]

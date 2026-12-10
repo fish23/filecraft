@@ -168,3 +168,18 @@ fn desktop_trash_runs_in_the_queue() {
     }
     assert!(t.path().join("Trash/files/x").exists());
 }
+
+#[test]
+fn operation_recover_cleans_up_after_a_crash() {
+    let t = TempDir::new("erecover");
+    let journal = t.dir("journal");
+    let dst = t.dir("dst");
+    std::fs::write(dst.join(".x.1-0.craft_tmp"), b"half").unwrap();
+    let dir = json!({"kind": "local", "path": dst.to_str().unwrap()});
+    std::fs::write(journal.join("1-1-0.jsonl"), format!("{{\"t\":\"begin\",\"kind\":\"copy\"}}\n{{\"t\":\"staging_dir\",\"dir\":{dir}}}\n")).unwrap();
+    let mut e = Engine::new(Context::headless_cli().with_journal_dir(journal.clone()));
+    let r = ok(&mut e, "operation.recover", json!({}));
+    assert_eq!(r["reports"].as_array().unwrap().len(), 1);
+    assert!(!dst.join(".x.1-0.craft_tmp").exists());
+    assert!(std::fs::read_dir(&journal).unwrap().next().is_none());
+}

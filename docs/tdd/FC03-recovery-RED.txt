@@ -1,0 +1,11 @@
+test crash_child ... 
+test crash_child ... ok
+test a_cross_device_copy_that_differs_keeps_both_and_reports ... FAILED
+test crash_after_moving_the_old_version_aside_restores_it ... FAILED
+test crash_child ... test crash_child ... ok
+test crash_between_cross_device_copy_and_source_removal_is_finished_safely ... FAILED
+test crash_child ... ignored, child process of the crash tests
+test crash_after_writing_trashinfo_removes_the_orphan ... FAILED
+test finished_operations_leave_no_journal ... FAILED
+test crash_child ... ok
+test crash_while_staging_leaves_no_debris_after_recovery ... FAILED
