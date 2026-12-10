@@ -1,0 +1,15 @@
+# Manifest sections of the upstream crate needed to re-activate this code.
+
+[target."cfg(any(target_os = \"ios\", target_os = \"macos\"))".dependencies]
+block2 = "0.5.1"
+core-foundation = "0.9.3"
+objc2 = { version = "0.5.2", features = ["relax-sign-encoding"] }
+
+[target."cfg(target_os = \"macos\")".dependencies]
+core-graphics = "0.23.1"
+objc2-foundation = { version = "0.2.2", features = ["block2", "dispatch", "NSArray", "NSAttributedString", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSKeyValueObserving", "NSNotification", "NSObjCRuntime", "NSPathUtilities", "NSProcessInfo", "NSRunLoop", "NSString", "NSThread", "NSValue"] }
+objc2-app-kit = { version = "0.2.2", features = ["NSAppearance", "NSApplication", "NSBitmapImageRep", "NSButton", "NSColor", "NSControl", "NSCursor", "NSDragging", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSOpenGLView", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSScreen", "NSTextInputClient", "NSTextInputContext", "NSView", "NSWindow", "NSWindowScripting", "NSWindowTabGroup"] }
+
+[target."cfg(target_os = \"windows\")".dependencies]
+unicode-segmentation = "1.7.1"
+windows-sys = { version = "0.52.0", features = ["Win32_Devices_HumanInterfaceDevice", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Media", "Win32_System_Com_StructuredStorage", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_Security", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input_Ime", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Pointer", "Win32_UI_Input_Touch", "Win32_UI_Shell", "Win32_UI_TextServices", "Win32_UI_WindowsAndMessaging"] }

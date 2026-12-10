@@ -1,0 +1,9 @@
+# Manifest sections of the upstream crate needed to re-activate this code.
+
+[target."cfg(target_os = \"macos\")".dependencies]
+block2 = { workspace = true }
+objc2 = { workspace = true }
+objc2-app-kit = { workspace = true, default-features = false, features = ["std", "block2", "NSEvent", "NSResponder"] }
+
+[target."cfg(target_os = \"windows\")".dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

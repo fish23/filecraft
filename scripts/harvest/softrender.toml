@@ -1,0 +1,26 @@
+# SPEC D-13, FC-UX-06: CPU rasterizer for the fallback renderer.
+# Origin chain: egui_software_backend 0.0.3 (DGriffin91, MIT OR Apache-2.0)
+#   -> hdrshot-egui-backend 0.2.0 (port to egui 0.37, MIT OR Apache-2.0) -> FileCraft.
+[upstream]
+kind = "crate"
+url = "https://crates.io/crates/hdrshot-egui-backend (repo https://github.com/snaketech-tu/hdrshot; original https://github.com/DGriffin91/egui_software_backend)"
+package = "hdrshot-egui-backend 0.2.0"
+crate_file = "~/.cargo/registry/cache/*/hdrshot-egui-backend-0.2.0.crate"
+sha256 = "088cf499827bfe1ffd6d6c860d1e3c31f52543a7fcc0f1f1734e8d92e79b9319"
+license = "MIT OR Apache-2.0"
+
+[external_paths]
+egui = "../egui"
+
+[[crate]]
+name = "hdrshot-egui-backend"
+package_name = "fc-softrender"
+description = "CPU rasterizer for egui output (FileCraft fallback renderer, FC-UX-06)."
+src = ""
+into = "third_party"
+dest = "softrender"
+include = ["src/*", "LICENSE-MIT", "LICENSE-APACHE", "README.md"]
+notes = [
+  "unsafe is limited to SIMD colour paths (SSE4.1/AVX2/NEON, runtime-detected) and render.rs; audited exception, SPEC §1.4.1.",
+  "N4020 has SSE4.1/4.2 but no AVX2: the SSE4.1 path is the one benchmarked (FC-ECO).",
+]

@@ -1,0 +1,10 @@
+# Offline, reproducible builds from the versioned vendor/ tree (SPEC §1.4.2).
+# Regenerate only through scripts/update-vendor.sh.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+
+[net]
+offline = true

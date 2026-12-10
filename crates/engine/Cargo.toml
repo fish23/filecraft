@@ -1,0 +1,17 @@
+[package]
+name = "filecraft-engine"
+description = "Frontend-neutral engine: session state, command catalog, decisions, progress (SPEC §11, FC-ARC-10)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+filecraft-model.workspace = true
+filecraft-platform.workspace = true
+filecraft-vfs.workspace = true
+filecraft-ops.workspace = true
+
+[lints]
+workspace = true

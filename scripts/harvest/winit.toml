@@ -1,0 +1,33 @@
+# SPEC §1.2.2, D-02/D-03. Pin egui and winit together (§1.2.1).
+[upstream]
+url = "https://github.com/storytold/winit"
+rev = "3fd7ae64762f82a73b78bd24f453f82c4291067d"
+branch = "craft/0.30.13"
+license = "Apache-2.0"
+
+[[crate]]
+name = "winit"
+src = ""
+into = "third_party"
+dest = "winit"
+include = ["src/*", "build.rs", "LICENSE", "PATCHES.md", "FEATURES.md"]
+exclude = [
+  "src/platform_impl/windows/*", "src/platform_impl/macos/*", "src/platform_impl/ios/*",
+  "src/platform_impl/android/*", "src/platform_impl/web/*", "src/platform_impl/orbital/*",
+  "src/platform/windows.rs", "src/platform/macos.rs", "src/platform/ios.rs",
+  "src/platform/android.rs", "src/platform/web.rs", "src/platform/orbital.rs",
+]
+remove_deps = ["serde", "rwh_04", "rwh_05", "wayland-protocols-plasma"]
+remove_features = ["android-native-activity", "android-game-activity", "wayland-kde-blur", "wayland-csd-adwaita-crossfont", "serde", "mint", "rwh_04", "rwh_05"]
+keep_targets = ['cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_os = "ios", target_os = "macos"))))']
+notes = [
+  "Active backends: X11 and Wayland only. Windows and macOS backends are in dormant/winit-platforms (D-03).",
+  "Upstream tests (patch guards, macOS termination) not taken; FileCraft tests its own use of winit.",
+]
+
+[[dormant]]
+src = ""
+dest = "winit-platforms"
+include = ["src/platform_impl/windows/*", "src/platform_impl/macos/*", "src/platform/windows.rs", "src/platform/macos.rs"]
+targets = ['cfg(any(target_os = "ios", target_os = "macos"))', 'cfg(target_os = "macos")', 'cfg(target_os = "windows")']
+notes = ["Re-activation: copy the sources back into third_party/winit/src and merge Cargo.fragment.toml into its manifest (same process as an update, SPEC §1.4.6)."]

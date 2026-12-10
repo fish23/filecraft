@@ -1,0 +1,86 @@
+# SPEC §1.2.2, D-02/D-04/D-05/D-06. Pin egui and winit together (§1.2.1).
+[upstream]
+url = "https://github.com/storytold/egui"
+rev = "c4550042e06a4bb43b2c453464b21e247e295dff"
+branch = "next"
+license = "MIT OR Apache-2.0"
+
+# Sibling harvests referenced by path instead of crates.io.
+[external_paths]
+winit = "../winit"
+
+[[crate]]
+name = "emath"
+src = "crates/emath"
+into = "third_party"
+dest = "emath"
+remove_deps = ["document-features", "mint", "serde"]
+
+[[crate]]
+name = "ecolor"
+src = "crates/ecolor"
+into = "third_party"
+dest = "ecolor"
+remove_deps = ["cint", "color-hex", "document-features", "serde"]
+
+[[crate]]
+name = "epaint_default_fonts"
+src = "crates/epaint_default_fonts"
+into = "third_party"
+dest = "epaint_default_fonts"
+include = ["src/*", "fonts/Hack-Regular.ttf", "fonts/Hack-Regular.txt", "fonts/Ubuntu-Light.ttf", "fonts/UFL.txt", "fonts/OFL.txt", "fonts/egui-icons.ttf", "fonts/egui-icons.txt", "fonts/emoji-icon-font-mit-license.txt"]
+remove_deps = ["brotli", "brotli-decompressor"]
+remove_features = ["monochrome_emoji_fonts"]
+notes = [
+  "Emoji fonts (NotoEmoji-Regular, emoji-icon-font) not taken (D-06).",
+  "build.rs not taken: it only brotli-packs fonts for wasm builds; the compressed module is limited to wasm32 by patch.",
+  "Hack-Regular kept: monospace face for the internal viewer and hex mode (FC-VWR-01).",
+]
+
+[[crate]]
+name = "epaint"
+src = "crates/epaint"
+into = "third_party"
+dest = "epaint"
+remove_deps = ["document-features", "rayon", "serde"]
+remove_features = ["color_fonts", "monochrome_emoji_fonts", "cint", "color-hex", "mint", "rayon"]
+
+[[crate]]
+name = "egui"
+src = "crates/egui"
+into = "third_party"
+dest = "egui"
+remove_deps = ["backtrace", "document-features", "ron", "serde", "web-sys"]
+remove_features = ["web_file", "monochrome_emoji_fonts", "cint", "color-hex", "mint", "rayon"]
+notes = ["accesskit (types only) stays: egui 0.37 requires it; the platform adapter accesskit_winit is not taken."]
+
+[[crate]]
+name = "egui-winit"
+src = "crates/egui-winit"
+into = "third_party"
+dest = "egui-winit"
+remove_deps = ["accesskit_winit", "document-features", "serde", "webbrowser", "image", "block2", "objc2", "objc2-app-kit", "objc2-foundation", "objc2-ui-kit", "windows-sys"]
+remove_features = ["android-game-activity", "android-native-activity", "links", "clipboard-image"]
+keep_targets = [
+  'cfg(any(target_os="linux", target_os="dragonfly", target_os="freebsd", target_os="netbsd", target_os="openbsd"))',
+  'cfg(not(target_os = "android"))',
+]
+dep_feature_strip = { arboard = ["image-data"] }
+notes = ["Clipboard (text) kept for FC-UX-02; clipboard images, links and AccessKit adapter dropped.", "Patch 0001 gates the arboard image paths behind the removed clipboard-image feature, so arboard builds without image-data (no image crate)."]
+
+[[crate]]
+name = "egui_glow"
+src = "crates/egui_glow"
+into = "third_party"
+dest = "egui_glow"
+remove_deps = ["document-features"]
+remove_features = ["links"]
+
+# egui-winit code for macOS/Windows stays in its sources behind cfg; the manifest
+# sections it needs when those platforms are activated are kept here.
+[[dormant]]
+src = "crates/egui-winit"
+dest = "egui-winit-platforms"
+include = []
+targets = ['cfg(target_os = "macos")', 'cfg(target_os = "windows")']
+notes = ["Only Cargo.fragment.toml: the macOS/Windows sources of egui-winit are in third_party/egui-winit/src behind cfg."]

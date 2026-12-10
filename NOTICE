@@ -1,0 +1,41 @@
+FileCraft
+Copyright (c) 2026 The FileCraft contributors.
+Licensed under the MIT License or the Apache License, Version 2.0, at your option
+(LICENSE-MIT, LICENSE-APACHE).
+
+This product includes code taken from other projects ("harvested", SPEC §1.2). Each harvested
+crate keeps its upstream copyright and licence; ORIGIN.md in its folder lists the upstream
+commit, every file taken and every local modification. DEPENDENCIES.md lists all packages.
+
+Harvested code (third_party/, dormant/)
+
+- egui, epaint, emath, ecolor, egui-winit, egui_glow, epaint_default_fonts
+  Copyright (c) 2018-2021 Emil Ernerfeldt and the egui contributors.
+  MIT OR Apache-2.0. Source: https://github.com/storytold/egui (fork of https://github.com/emilk/egui).
+- winit
+  Copyright (c) The winit contributors, Pierre Krieger.
+  Apache-2.0 (third_party/winit/LICENSE). Source: https://github.com/storytold/winit
+  (fork of https://github.com/rust-windowing/winit). Local patches of the fork: third_party/winit/PATCHES.md.
+- fc-atomic, fc-zip, fc-tar, fc-sniff (from craft-atomic, craft-zip, craft-tar, craft-sniff)
+  Copyright (c) 2026 ArtCraft Team and the craft-libs contributors.
+  MIT OR Apache-2.0. Source: https://github.com/zbyso23/craft-libs.
+  craft-libs ATTRIBUTION: the old GNU sparse-extension traversal, GNU CRC-symlink compatibility and
+  PAX-size precedence fixes in craft-tar are ported from RRFZ's Craft Anything PRs #1973, #1984 and
+  #2007 (MIT OR Apache-2.0); RRFZ remains the primary Git author of each port.
+- fc-softrender (from hdrshot-egui-backend 0.2.0, itself from egui_software_backend 0.0.3)
+  Copyright (c) DGriffin91 and the egui_software_backend contributors; port by the hdrshot authors.
+  MIT OR Apache-2.0 (third_party/softrender/LICENSE-MIT, LICENSE-APACHE).
+
+Fonts (third_party/epaint_default_fonts/fonts)
+
+- Hack Regular: Copyright 2018 Source Foundry Authors, MIT License; includes Bitstream Vera
+  Sans Mono, Copyright 2003 Bitstream Inc., Bitstream Vera License (Hack-Regular.txt).
+- Ubuntu Light: Copyright 2010-2011 Canonical Ltd., Ubuntu Font Licence 1.0 (UFL.txt).
+- egui-icons: a subset of emoji-icon-font by John Slegers, MIT License
+  (emoji-icon-font-mit-license.txt, egui-icons.txt).
+
+crates.io packages (vendor/)
+
+Each vendored package carries its own licence files in vendor/<package>/. Licences are checked by
+scripts/verify-vendor.sh. Packages licensed only under MPL-2.0 are used unmodified as separate
+crates; none at the time of writing (see DEPENDENCIES.md).

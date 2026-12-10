@@ -1,0 +1,19 @@
+[package]
+name = "filecraft-vfs"
+description = "Local and archive VFS: ZIP, streamed TAR/TAR.GZ (SPEC §5, D-07)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+filecraft-model.workspace = true
+filecraft-platform.workspace = true
+fc-zip.workspace = true
+fc-tar.workspace = true
+fc-sniff.workspace = true
+flate2.workspace = true
+
+[lints]
+workspace = true

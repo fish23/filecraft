@@ -1,0 +1,11 @@
+--- a/src/lib.rs	2026-12-10 10:51:44.278190295 +0100
++++ b/src/lib.rs	2026-12-10 10:51:44.279660628 +0100
+@@ -66,7 +66,7 @@
+ /// See `fonts/egui-icons.txt` for how to regenerate it.
+ pub const EGUI_ICONS: &[u8] = include_bytes!("../fonts/egui-icons.ttf");
+ 
+-#[cfg(any(test, target_arch = "wasm32"))]
++#[cfg(target_arch = "wasm32")]
+ mod compressed;
+ 
+ // Preserve the existing byte constants for consumers. The default font definitions use these

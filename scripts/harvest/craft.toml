@@ -1,0 +1,60 @@
+# SPEC §1.2.3, D-01: minimal pieces of craft-libs, renamed fc-* (FileCraft-owned copies).
+# Function-level trimming of unused code happens in the stage that first uses each crate (TDD).
+[upstream]
+url = "https://github.com/zbyso23/craft-libs"
+rev = "cf9e16e0f7b067f48f786d9a4ef4077021d15534"
+branch = "main"
+license = "MIT OR Apache-2.0"
+
+[[crate]]
+name = "craft-atomic"
+package_name = "fc-atomic"
+src = "crates/atomic"
+into = "third_party/craft-bits"
+dest = "atomic"
+include = ["src/acl.rs", "src/anchored.rs", "src/lib.rs"]
+keep_targets = ['cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))']
+lints_rust = { unsafe_code = "forbid" }
+notes = ["Crash-safe file publish (FC-FS-03, FC-SET-01). Unit and integration tests not taken."]
+
+[[crate]]
+name = "craft-zip"
+package_name = "fc-zip"
+src = "crates/zip"
+into = "third_party/craft-bits"
+dest = "zip"
+include = ["src/*"]
+exclude = ["src/lenient/*", "src/lenient.rs"]
+remove_deps = ["miniz_oxide", "bzip2-rs", "lzma-rs", "ruzstd", "serde"]
+remove_features = ["lenient", "lenient-bzip2", "lenient-lzma", "lenient-zstd", "serde", "test-support"]
+lints_rust = { unsafe_code = "forbid" }
+notes = ["Seekable bounded reader, preflight, writer (FC-VFS, FC-PACK). The lenient raw-bytes reader (bzip2/lzma/zstd) is not taken."]
+
+[[crate]]
+name = "craft-tar"
+package_name = "fc-tar"
+src = "crates/tar"
+into = "third_party/craft-bits"
+dest = "tar"
+include = ["src/lib.rs"]
+remove_deps = ["serde", "craft-testkit"]
+remove_features = ["serde"]
+lints_rust = { unsafe_code = "forbid" }
+notes = ["Header parser for the streaming TAR reader (D-07); adaptation from &[u8] to Read happens in FC.04 under TDD."]
+
+[[crate]]
+name = "craft-sniff"
+package_name = "fc-sniff"
+src = "crates/sniff"
+into = "third_party/craft-bits"
+dest = "sniff"
+include = ["src/detect.rs", "src/kind.rs", "src/lib.rs"]
+lints_rust = { unsafe_code = "forbid" }
+notes = ["Type detection from the file head (FC-OPEN-01)."]
+
+[[dormant]]
+src = "crates/atomic"
+dest = "fc-atomic-platforms"
+include = []
+targets = ['cfg(target_vendor = "apple")', 'cfg(windows)']
+notes = ["Only Cargo.fragment.toml: macOS/Windows code of fc-atomic stays in its sources behind cfg."]

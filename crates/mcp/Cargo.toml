@@ -1,0 +1,16 @@
+[package]
+name = "filecraft-mcp-adapter"
+description = "Stdio MCP adapter over the engine's command catalog (SPEC §11, FC-MCP-01)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+filecraft-model.workspace = true
+filecraft-engine.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

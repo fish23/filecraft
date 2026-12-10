@@ -1,0 +1,152 @@
+# ORIGIN — winit
+
+- Upstream: https://github.com/storytold/winit
+- Commit: `3fd7ae64762f82a73b78bd24f453f82c4291067d`
+- Branch at harvest: `craft/0.30.13`
+- Source path: `.`
+- License: Apache-2.0
+- Harvest config: `scripts/harvest/winit.toml`
+
+## Local modifications
+
+- `Cargo.toml` regenerated: workspace inheritance resolved, dev-dependencies/examples/benches/tests dropped, `publish = false`.
+- dependency removed: `serde`
+- dependency removed: `rwh_04`
+- dependency removed: `rwh_05`
+- dependency removed: `wayland-protocols-plasma`
+- feature removed: `android-native-activity`
+- feature removed: `android-game-activity`
+- feature removed: `wayland-kde-blur`
+- feature removed: `wayland-csd-adwaita-crossfont`
+- feature removed: `serde`
+- feature removed: `mint`
+- feature removed: `rwh_04`
+- feature removed: `rwh_05`
+- target section removed: `cfg(not(any(target_os = "android", target_os = "ios")))`
+- target section removed: `cfg(target_os = "android")`
+- target section removed: `cfg(any(target_os = "ios", target_os = "macos"))`
+- target section removed: `cfg(target_os = "macos")`
+- target section removed: `cfg(target_os = "ios")`
+- target section removed: `cfg(target_os = "windows")`
+- target section removed: `cfg(target_os = "redox")`
+- target section removed: `cfg(target_family = "wasm")`
+- target section removed: `cfg(all(target_family = "wasm", target_feature = "atomics"))`
+- Active backends: X11 and Wayland only. Windows and macOS backends are in dormant/winit-platforms (D-03).
+- Upstream tests (patch guards, macOS termination) not taken; FileCraft tests its own use of winit.
+
+## Files (SHA-256 upstream → SHA-256 in FileCraft)
+
+- `FEATURES.md` `e17018945fce674bd9f33fd843527ff8bc27ea4ed72f062904ec0c1c3342ca57` → `e17018945fce674bd9f33fd843527ff8bc27ea4ed72f062904ec0c1c3342ca57`
+- `LICENSE` `6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a` → `6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a`
+- `PATCHES.md` `b027f1371b87e4db02d2feba2f92b36bdcc20ecfa5020baeb7fd212e75dcf537` → `b027f1371b87e4db02d2feba2f92b36bdcc20ecfa5020baeb7fd212e75dcf537`
+- `build.rs` `eda62c3ebf765708bf1608b51ccf77501b4aa0253214c419f813c6d08d640b1a` → `eda62c3ebf765708bf1608b51ccf77501b4aa0253214c419f813c6d08d640b1a`
+- `src/application.rs` `993ddc2bbffca969224b2045dfd6cefd6cadd923df83f8ba24da8da8e5ab3fb4` → `993ddc2bbffca969224b2045dfd6cefd6cadd923df83f8ba24da8da8e5ab3fb4`
+- `src/cursor.rs` `479eb73a7a23a58b718ce7255345f3f65ed2cf46d2e4e7d1716deb469dd9099b` → `479eb73a7a23a58b718ce7255345f3f65ed2cf46d2e4e7d1716deb469dd9099b`
+- `src/error.rs` `549f95a2afff4435eed400c580b7d512229c7958df19258c0ce2ac30474f121d` → `549f95a2afff4435eed400c580b7d512229c7958df19258c0ce2ac30474f121d`
+- `src/event.rs` `1debd05f8cd353bb106f323a3ed7130c47aa8ede81cc2e553ced250f02f01bfa` → `1debd05f8cd353bb106f323a3ed7130c47aa8ede81cc2e553ced250f02f01bfa`
+- `src/event_loop.rs` `f84209476849188122139926697f1fe97e17409a41ef0e8dfadf9bd4718108c7` → `f84209476849188122139926697f1fe97e17409a41ef0e8dfadf9bd4718108c7`
+- `src/icon.rs` `42780fcdb3dfe001fa24c51e21d326df2961e4232e0b09b0e8d9c3518161e73b` → `42780fcdb3dfe001fa24c51e21d326df2961e4232e0b09b0e8d9c3518161e73b`
+- `src/keyboard.rs` `8148a248fd15f4e725c6ef3c1a3bad283897fec599625f39a4be396c4d1f92c6` → `8148a248fd15f4e725c6ef3c1a3bad283897fec599625f39a4be396c4d1f92c6`
+- `src/lib.rs` `924aead3c0bd3e446e8ee51193c636916f8b0b9d2cbb964e81e160db0f07a2ec` → `924aead3c0bd3e446e8ee51193c636916f8b0b9d2cbb964e81e160db0f07a2ec`
+- `src/monitor.rs` `60d8887910f1d3836544f12d000146d95790f8af54476d7288f73f822377083b` → `60d8887910f1d3836544f12d000146d95790f8af54476d7288f73f822377083b`
+- `src/utils.rs` `a6b2a21ab09102d288d9c9bfdd4c9173ae24cd50b18f3b11c6d9842c69ea3fc9` → `a6b2a21ab09102d288d9c9bfdd4c9173ae24cd50b18f3b11c6d9842c69ea3fc9`
+- `src/window.rs` `f348f13a5614b12ce587bdb1741f24f65cd96ae2396437e0cd2b1c99fb6d46f4` → `f348f13a5614b12ce587bdb1741f24f65cd96ae2396437e0cd2b1c99fb6d46f4`
+- `src/changelog/mod.rs` `55a97a82a15c4006dca76e46bbd7ade72e103f54bbcc111bc55341207dff5140` → `55a97a82a15c4006dca76e46bbd7ade72e103f54bbcc111bc55341207dff5140`
+- `src/changelog/unreleased.md` `640feb4314792da2d58c44d491e914ccd757a0b3df67aed5fcd1c80d5da3fc45` → `640feb4314792da2d58c44d491e914ccd757a0b3df67aed5fcd1c80d5da3fc45`
+- `src/changelog/v0.10.md` `3ed4a49e068409208aa2d1640693bcf835b5b0a5367fc19a03f458edb366a7cb` → `3ed4a49e068409208aa2d1640693bcf835b5b0a5367fc19a03f458edb366a7cb`
+- `src/changelog/v0.11.md` `81110653eea2a68ff69b19cd540c1461cff1d9a4353fec08dc3a4e26ff44db07` → `81110653eea2a68ff69b19cd540c1461cff1d9a4353fec08dc3a4e26ff44db07`
+- `src/changelog/v0.12.md` `41250756388ef71a6889f076a4ee87f63c6c70bf75597ce3dc5bd812d36d2f82` → `41250756388ef71a6889f076a4ee87f63c6c70bf75597ce3dc5bd812d36d2f82`
+- `src/changelog/v0.13.md` `021eb96e41f10de60fc33c0463df68194571ecd6169e17cc8c5c938f7f64e5ce` → `021eb96e41f10de60fc33c0463df68194571ecd6169e17cc8c5c938f7f64e5ce`
+- `src/changelog/v0.14.md` `8ed872d3e8abdd2c18ae1d65976734442ab41194195b31888c155b2bcba21c98` → `8ed872d3e8abdd2c18ae1d65976734442ab41194195b31888c155b2bcba21c98`
+- `src/changelog/v0.15.md` `3c96f73e28f85926440b9db7b445a1786f30bb7ec2844c3f3f57e7849db32b07` → `3c96f73e28f85926440b9db7b445a1786f30bb7ec2844c3f3f57e7849db32b07`
+- `src/changelog/v0.16.md` `5c8333b5bf024a2f39d91f93846ffe469d141c7b11e5ce501daa720ba64a9196` → `5c8333b5bf024a2f39d91f93846ffe469d141c7b11e5ce501daa720ba64a9196`
+- `src/changelog/v0.17.md` `2598e37dbb7e495bec60cafe693041fa5d58335a1a38b37a0779edae24e6942a` → `2598e37dbb7e495bec60cafe693041fa5d58335a1a38b37a0779edae24e6942a`
+- `src/changelog/v0.18.md` `f61eab5f6eace3ff07f66d4340c21926172332c748ba3e3fc4b7e07bdfa92ecf` → `f61eab5f6eace3ff07f66d4340c21926172332c748ba3e3fc4b7e07bdfa92ecf`
+- `src/changelog/v0.19.md` `ea5ca936d53274e8a4f8bd385ba59fff5df866d889a4a69ca329791a664a3aee` → `ea5ca936d53274e8a4f8bd385ba59fff5df866d889a4a69ca329791a664a3aee`
+- `src/changelog/v0.20.md` `b04bf3e79ee11fd5f9646ccdc076a50c5a7e9749dc872adcc1f392fa1f1b1723` → `b04bf3e79ee11fd5f9646ccdc076a50c5a7e9749dc872adcc1f392fa1f1b1723`
+- `src/changelog/v0.21.md` `ebc856323df17decd003fba57fc5e3f5b8c7ae8eaa763048b4d6dbef8ae09b01` → `ebc856323df17decd003fba57fc5e3f5b8c7ae8eaa763048b4d6dbef8ae09b01`
+- `src/changelog/v0.22.md` `bd56cb152ac452ee4b354ace3976d3abda73d7db3a81afafee25c84cfdf08705` → `bd56cb152ac452ee4b354ace3976d3abda73d7db3a81afafee25c84cfdf08705`
+- `src/changelog/v0.23.md` `6570ab734b9201360f5ca592343114bb3de9a608051333a4601c087dff234d5c` → `6570ab734b9201360f5ca592343114bb3de9a608051333a4601c087dff234d5c`
+- `src/changelog/v0.24.md` `a7bea6cd9d087c0a6ecddbbe5472dd3fa87735f088614c052db808c5742b57a8` → `a7bea6cd9d087c0a6ecddbbe5472dd3fa87735f088614c052db808c5742b57a8`
+- `src/changelog/v0.25.md` `38d2cd8e8b067779b4c86c0b1d7d81a3b5f4101b2868eb316f41bd55e8bff71e` → `38d2cd8e8b067779b4c86c0b1d7d81a3b5f4101b2868eb316f41bd55e8bff71e`
+- `src/changelog/v0.26.md` `b7a52b06cdddeff78c1c3e845ab42f5d41a268ef409c5237ddf3e15c1bbb7772` → `b7a52b06cdddeff78c1c3e845ab42f5d41a268ef409c5237ddf3e15c1bbb7772`
+- `src/changelog/v0.27.md` `51765d0114217504dc17c65894194ceb6928601eade2949fa72fcb6c00051528` → `51765d0114217504dc17c65894194ceb6928601eade2949fa72fcb6c00051528`
+- `src/changelog/v0.28.md` `12829235afb1ae4481cc74bfff80997d404c987fda69c81bb657d7b709ead394` → `12829235afb1ae4481cc74bfff80997d404c987fda69c81bb657d7b709ead394`
+- `src/changelog/v0.29.md` `04f9f09219695380622359e3ef74ebda5a89549cf8175b7aa965743a9e6d48b0` → `04f9f09219695380622359e3ef74ebda5a89549cf8175b7aa965743a9e6d48b0`
+- `src/changelog/v0.30.md` `5e436376fe1234cf94b08c4cb1dcd6d2e6e7684e4a33b71e17217a8fd0c18721` → `5e436376fe1234cf94b08c4cb1dcd6d2e6e7684e4a33b71e17217a8fd0c18721`
+- `src/changelog/v0.8.md` `c936e8b8ef369180ab9cf8fc24891d398dca5f238cb39467fe79a2f0b19539a1` → `c936e8b8ef369180ab9cf8fc24891d398dca5f238cb39467fe79a2f0b19539a1`
+- `src/changelog/v0.9.md` `fe9f9f731d585e83c2d35d7c2c560fa892c424d3e7ea1d13050ffdb467d50383` → `fe9f9f731d585e83c2d35d7c2c560fa892c424d3e7ea1d13050ffdb467d50383`
+- `src/platform/latin_layout.rs` `e7221b08d65685ebb4919a336df9e1cd17d411bd9e500b01a583a6ca5f241227` → `e7221b08d65685ebb4919a336df9e1cd17d411bd9e500b01a583a6ca5f241227`
+- `src/platform/mod.rs` `202ec07f28e9ac5a9c70614821ad12e3a22d59155e83b6c9043a0b8a1f8a2808` → `202ec07f28e9ac5a9c70614821ad12e3a22d59155e83b6c9043a0b8a1f8a2808`
+- `src/platform/modifier_supplement.rs` `e23c4a667aec84232ce072b7066a2aa2c912a1a7d5c0b7d9b5b648f877fb642d` → `e23c4a667aec84232ce072b7066a2aa2c912a1a7d5c0b7d9b5b648f877fb642d`
+- `src/platform/pump_events.rs` `bbdc0f490758f91609f1b46998976e071775bf9f17a7c4a3a12bd6781b0c6b3c` → `bbdc0f490758f91609f1b46998976e071775bf9f17a7c4a3a12bd6781b0c6b3c`
+- `src/platform/run_on_demand.rs` `007047afc1e916f1bc01c5ee1bc959dd865049f17be97dc517abb7bacda66262` → `007047afc1e916f1bc01c5ee1bc959dd865049f17be97dc517abb7bacda66262`
+- `src/platform/scancode.rs` `2ce520012ee3ab6b5884d2f74e84380811b6e50c7139eee176fb233d75b25df2` → `2ce520012ee3ab6b5884d2f74e84380811b6e50c7139eee176fb233d75b25df2`
+- `src/platform/startup_notify.rs` `8497f3ed3f4eee3faede82b1506d767b1ff689998cdaed00439607908fa97a9e` → `8497f3ed3f4eee3faede82b1506d767b1ff689998cdaed00439607908fa97a9e`
+- `src/platform/wayland.rs` `02ddd24b12bdef240280d39a9c85e33faf73ebf4294c8c908dc3e13a91834d26` → `02ddd24b12bdef240280d39a9c85e33faf73ebf4294c8c908dc3e13a91834d26`
+- `src/platform/x11.rs` `a64f13d1e3e77c4cb3b21faafe87d74e8063bd901e5cb38af98738dbdd0fa911` → `a64f13d1e3e77c4cb3b21faafe87d74e8063bd901e5cb38af98738dbdd0fa911`
+- `src/platform_impl/mod.rs` `d595eb387808b7c0422a3b9653eb043faeb5bfdc1d6fba8f253cab3d29cbed15` → `d595eb387808b7c0422a3b9653eb043faeb5bfdc1d6fba8f253cab3d29cbed15`
+- `src/platform_impl/linux/mod.rs` `d37fb84d26a5fb54863ae5b0913750c47f8b34e5bf0ce23f4ba020d401bb50e8` → `d37fb84d26a5fb54863ae5b0913750c47f8b34e5bf0ce23f4ba020d401bb50e8`
+- `src/platform_impl/linux/startup_token.rs` `69c8185c431f2416b6513204477ae375230348ad401554e22b19f87f86aa926c` → `69c8185c431f2416b6513204477ae375230348ad401554e22b19f87f86aa926c`
+- `src/platform_impl/linux/common/mod.rs` `697b29a56eeebe70eed5e9549b53d15c474d8c7f54a7476f992646f8603aeb25` → `697b29a56eeebe70eed5e9549b53d15c474d8c7f54a7476f992646f8603aeb25`
+- `src/platform_impl/linux/common/xkb/compose.rs` `13d647f79c28e3e198d93f3f504d7d96e18c2d975f11b50df1495696af3a048c` → `13d647f79c28e3e198d93f3f504d7d96e18c2d975f11b50df1495696af3a048c`
+- `src/platform_impl/linux/common/xkb/keymap.rs` `ac702dee513431d4084f25d1b09b8caf65ba6cceda38acb576ad77ce3de39760` → `ac702dee513431d4084f25d1b09b8caf65ba6cceda38acb576ad77ce3de39760`
+- `src/platform_impl/linux/common/xkb/mod.rs` `a24893b12f660e4d68f5c6c6018a821aecfe68bd92fa72f2d2a579902bc97fa4` → `a24893b12f660e4d68f5c6c6018a821aecfe68bd92fa72f2d2a579902bc97fa4`
+- `src/platform_impl/linux/common/xkb/state.rs` `c7a940941b2d1c679a2da163b244d6ec131c2d5d24f75e5265921cdb938c3cb5` → `c7a940941b2d1c679a2da163b244d6ec131c2d5d24f75e5265921cdb938c3cb5`
+- `src/platform_impl/linux/wayland/clipboard.rs` `33d2e658d9ca9c4eb4b24a178308dd8eb5835b7721eafd8c84c6006a4d9d0d0b` → `33d2e658d9ca9c4eb4b24a178308dd8eb5835b7721eafd8c84c6006a4d9d0d0b`
+- `src/platform_impl/linux/wayland/mod.rs` `3228bdbe191dbf48bad41d188eff301f3ec681f0a25637be39fcfcf78b5da0bf` → `3228bdbe191dbf48bad41d188eff301f3ec681f0a25637be39fcfcf78b5da0bf`
+- `src/platform_impl/linux/wayland/output.rs` `14982bc1e6ba130eb2c3d0da790905d28075cd1cec215b6f74e560fa449f5421` → `14982bc1e6ba130eb2c3d0da790905d28075cd1cec215b6f74e560fa449f5421`
+- `src/platform_impl/linux/wayland/state.rs` `a417c2b5d599db3aed71ad606eb72616bc17bc4fd542ccf5a731494dee65662e` → `a417c2b5d599db3aed71ad606eb72616bc17bc4fd542ccf5a731494dee65662e`
+- `src/platform_impl/linux/wayland/event_loop/mod.rs` `d33710e22ccc76610dd35361d37b29b30ea120c90a6da2df6fee2b84dff18e10` → `d33710e22ccc76610dd35361d37b29b30ea120c90a6da2df6fee2b84dff18e10`
+- `src/platform_impl/linux/wayland/event_loop/proxy.rs` `090756d810c1cdf56832c8b283044f93965f0149db601f40625bb977a05468de` → `090756d810c1cdf56832c8b283044f93965f0149db601f40625bb977a05468de`
+- `src/platform_impl/linux/wayland/event_loop/sink.rs` `a471711fa6ccb08065dbbd72194caf93c10677e36aa1762bf8572e3fc9ebf8ab` → `a471711fa6ccb08065dbbd72194caf93c10677e36aa1762bf8572e3fc9ebf8ab`
+- `src/platform_impl/linux/wayland/seat/dnd.rs` `3a41bb042203b3bb09a300d362c8d89d80b5fab53e612572b2914d36bd803e54` → `3a41bb042203b3bb09a300d362c8d89d80b5fab53e612572b2914d36bd803e54`
+- `src/platform_impl/linux/wayland/seat/mod.rs` `3a5bae08d1568197e0c0045212d22040fc2b21b8c366db1379c84f7a70652dfe` → `3a5bae08d1568197e0c0045212d22040fc2b21b8c366db1379c84f7a70652dfe`
+- `src/platform_impl/linux/wayland/seat/keyboard/mod.rs` `988fe2d0db4d2242c5519e17aac4d2c94ec6b2f04bdff27dc1b47033e6f4347b` → `988fe2d0db4d2242c5519e17aac4d2c94ec6b2f04bdff27dc1b47033e6f4347b`
+- `src/platform_impl/linux/wayland/seat/pointer/mod.rs` `dd8754cb3fd511ae1769b12653d9b03b770d1dbe1a29fc2a83662fa274cf4d21` → `dd8754cb3fd511ae1769b12653d9b03b770d1dbe1a29fc2a83662fa274cf4d21`
+- `src/platform_impl/linux/wayland/seat/pointer/pinch_state.rs` `8725529c38c3f10459fa4353465b4c4579187c10a332f0c1e86a7d368b7885a5` → `8725529c38c3f10459fa4353465b4c4579187c10a332f0c1e86a7d368b7885a5`
+- `src/platform_impl/linux/wayland/seat/pointer/pointer_gesture.rs` `1e8b4c53cd8bbc5e848c7caf32d2ad1a4ece34046854672534b1747d5e95d7f8` → `1e8b4c53cd8bbc5e848c7caf32d2ad1a4ece34046854672534b1747d5e95d7f8`
+- `src/platform_impl/linux/wayland/seat/pointer/relative_pointer.rs` `c1e9a253d23827036950ec58fb78f4d3b326b2f57cdff7381f0c0cef8015bea9` → `c1e9a253d23827036950ec58fb78f4d3b326b2f57cdff7381f0c0cef8015bea9`
+- `src/platform_impl/linux/wayland/seat/pointer/scroll.rs` `a1564d52c84fd4828155b2ead75197cab0b113066a22b2c1847568eae09bc44e` → `a1564d52c84fd4828155b2ead75197cab0b113066a22b2c1847568eae09bc44e`
+- `src/platform_impl/linux/wayland/seat/text_input/mod.rs` `90e4f368c773f9e2ee31733f925ab71a39b2e13711411a4a0a0537e15cd044dc` → `90e4f368c773f9e2ee31733f925ab71a39b2e13711411a4a0a0537e15cd044dc`
+- `src/platform_impl/linux/wayland/seat/touch/mod.rs` `dd16a75607cab3ba5723ad6b7a2ad6dd09fa2a63fffa57622367f137ea5d3987` → `dd16a75607cab3ba5723ad6b7a2ad6dd09fa2a63fffa57622367f137ea5d3987`
+- `src/platform_impl/linux/wayland/types/cursor.rs` `b513bb85d34e3df1d5bc765e2f88a468e80f43d50464336d5dbaf54332fdf8e7` → `b513bb85d34e3df1d5bc765e2f88a468e80f43d50464336d5dbaf54332fdf8e7`
+- `src/platform_impl/linux/wayland/types/kwin_blur.rs` `6cbb4ce3e2484a01bacfa24a55ea3c1659503b18fc48e8f41f341d437f291ea4` → `6cbb4ce3e2484a01bacfa24a55ea3c1659503b18fc48e8f41f341d437f291ea4`
+- `src/platform_impl/linux/wayland/types/mod.rs` `5d5105752a7bb17a522a88effc943028460629113bc783b9e06c4ae6c1288a0a` → `5d5105752a7bb17a522a88effc943028460629113bc783b9e06c4ae6c1288a0a`
+- `src/platform_impl/linux/wayland/types/wp_fractional_scaling.rs` `c0897ffeee6f631aac024e9a737b90c18b807a775cf898e64b45fcca84ca97c7` → `c0897ffeee6f631aac024e9a737b90c18b807a775cf898e64b45fcca84ca97c7`
+- `src/platform_impl/linux/wayland/types/wp_viewporter.rs` `77b67951f7bdd959555e8b39a8830d4547b28f73a921a4f347a647a9758d156a` → `77b67951f7bdd959555e8b39a8830d4547b28f73a921a4f347a647a9758d156a`
+- `src/platform_impl/linux/wayland/types/xdg_activation.rs` `8d0fd39c97c6eb19b8231df20624777feca1aa45bb38692ab498e37e42aa5bab` → `8d0fd39c97c6eb19b8231df20624777feca1aa45bb38692ab498e37e42aa5bab`
+- `src/platform_impl/linux/wayland/window/mod.rs` `f914025832ce7a57c7bf7d0010da92012b2828b7cecfdc0d966850d840e53d89` → `f914025832ce7a57c7bf7d0010da92012b2828b7cecfdc0d966850d840e53d89`
+- `src/platform_impl/linux/wayland/window/state.rs` `229c46cf2bba44f0bfe504831d6dff765805f005fafcf901d51e21501df2a44e` → `229c46cf2bba44f0bfe504831d6dff765805f005fafcf901d51e21501df2a44e`
+- `src/platform_impl/linux/x11/activation.rs` `e30310151a7277aa8467adb0890b16482913efa6aea1e518a0b1d5ac83e3ec95` → `e30310151a7277aa8467adb0890b16482913efa6aea1e518a0b1d5ac83e3ec95`
+- `src/platform_impl/linux/x11/atoms.rs` `409f77f94faa03e9ae3ab09d62a01e044aaeb5bbde9c9ee5e55ad6994374138b` → `409f77f94faa03e9ae3ab09d62a01e044aaeb5bbde9c9ee5e55ad6994374138b`
+- `src/platform_impl/linux/x11/dnd.rs` `89b186416d72fb36ecfaa350cae884949b1445d7a7b99a926eadba861d550243` → `89b186416d72fb36ecfaa350cae884949b1445d7a7b99a926eadba861d550243`
+- `src/platform_impl/linux/x11/event_processor.rs` `e55463b9ad1765bfb58e6401e1a9a62211c4046ded286af1a1ca9f176945e002` → `e55463b9ad1765bfb58e6401e1a9a62211c4046ded286af1a1ca9f176945e002`
+- `src/platform_impl/linux/x11/ffi.rs` `a311e1e922ce9dab1d1761854bcff0b64ff50d7c34848a869ef70820cbcbdd79` → `a311e1e922ce9dab1d1761854bcff0b64ff50d7c34848a869ef70820cbcbdd79`
+- `src/platform_impl/linux/x11/mod.rs` `8520845a8eae432756f7a1cea6899ed508f0cdf1125fffad647f3cad396ff3fa` → `8520845a8eae432756f7a1cea6899ed508f0cdf1125fffad647f3cad396ff3fa`
+- `src/platform_impl/linux/x11/monitor.rs` `5c49263f0ae5355cf56f379544f28301ebe63f4130e3b5744bfb5e1ae5d16fa0` → `5c49263f0ae5355cf56f379544f28301ebe63f4130e3b5744bfb5e1ae5d16fa0`
+- `src/platform_impl/linux/x11/window.rs` `cebacbc8948fbf15f1d01d1a5a9114d5e083e5ca4cb4e3b26a73d7335e4091c4` → `cebacbc8948fbf15f1d01d1a5a9114d5e083e5ca4cb4e3b26a73d7335e4091c4`
+- `src/platform_impl/linux/x11/xdisplay.rs` `ddfa5f2140c8cded23e14247011a5fdcc6c2a83d2523584f50d2da49b8a094d6` → `ddfa5f2140c8cded23e14247011a5fdcc6c2a83d2523584f50d2da49b8a094d6`
+- `src/platform_impl/linux/x11/xsettings.rs` `3429aea240688c0faaab7f9725b586b6cd2f3332d6f9b19ac8da7689605713b0` → `3429aea240688c0faaab7f9725b586b6cd2f3332d6f9b19ac8da7689605713b0`
+- `src/platform_impl/linux/x11/ime/callbacks.rs` `82fe96afa6d46514b54d3c1a35bc9ea8ef44e91750976c17aada99f521f33325` → `82fe96afa6d46514b54d3c1a35bc9ea8ef44e91750976c17aada99f521f33325`
+- `src/platform_impl/linux/x11/ime/context.rs` `d3b8500e6d0f2d709a3d0daf4be1fbaade57211070d624ac48dda139aaa50827` → `d3b8500e6d0f2d709a3d0daf4be1fbaade57211070d624ac48dda139aaa50827`
+- `src/platform_impl/linux/x11/ime/inner.rs` `0f8e8070b1590cff566db06d8fd4e849ebfd4066817f60a455cb020dff81ba2d` → `0f8e8070b1590cff566db06d8fd4e849ebfd4066817f60a455cb020dff81ba2d`
+- `src/platform_impl/linux/x11/ime/input_method.rs` `dec5faef3f5a96e5a95a3f6b753ced2c2a9e8d4d56e3d89c6386d7e0b0ce889c` → `dec5faef3f5a96e5a95a3f6b753ced2c2a9e8d4d56e3d89c6386d7e0b0ce889c`
+- `src/platform_impl/linux/x11/ime/mod.rs` `f18cb10a5da3b3f371126e70396da5d0b921c011832170401e42a99d361137ce` → `f18cb10a5da3b3f371126e70396da5d0b921c011832170401e42a99d361137ce`
+- `src/platform_impl/linux/x11/tests/xsettings.dat` `26968fe327bd1b9617766cc73128812a582c6254eb9ed1d222bc0d0faea43aac` → `26968fe327bd1b9617766cc73128812a582c6254eb9ed1d222bc0d0faea43aac`
+- `src/platform_impl/linux/x11/util/client_msg.rs` `76c0c08831829fc010be1150e8f9aa9cc366b25dd344dba381ce7f7d3d3373af` → `76c0c08831829fc010be1150e8f9aa9cc366b25dd344dba381ce7f7d3d3373af`
+- `src/platform_impl/linux/x11/util/cookie.rs` `d53987a8d3bb8e0b4462ed3bf670ff35f1f9c8315f622ad199990cd7629adaef` → `d53987a8d3bb8e0b4462ed3bf670ff35f1f9c8315f622ad199990cd7629adaef`
+- `src/platform_impl/linux/x11/util/cursor.rs` `e3d229d3f27ed087c8916ba9b7e9ec6f08af11a5064e659f45aeb364ca703d22` → `e3d229d3f27ed087c8916ba9b7e9ec6f08af11a5064e659f45aeb364ca703d22`
+- `src/platform_impl/linux/x11/util/geometry.rs` `fd2054b2e1c086011cb639830038737654fb9ecbd7fd090f5bcc0cc1567a1803` → `fd2054b2e1c086011cb639830038737654fb9ecbd7fd090f5bcc0cc1567a1803`
+- `src/platform_impl/linux/x11/util/hint.rs` `f5f4744d090bbe6280e09ce2d6ea2da76d0d899d87762059a99d1174b39e47f8` → `f5f4744d090bbe6280e09ce2d6ea2da76d0d899d87762059a99d1174b39e47f8`
+- `src/platform_impl/linux/x11/util/icon.rs` `598a457838fff1e3eccc4274a13bdd140419ce303684347604712b127d57c6d6` → `598a457838fff1e3eccc4274a13bdd140419ce303684347604712b127d57c6d6`
+- `src/platform_impl/linux/x11/util/input.rs` `a1db43e9940a20581cc4308f9be5b749d9912208c5bfd5fa6ce7d2aac71daaef` → `a1db43e9940a20581cc4308f9be5b749d9912208c5bfd5fa6ce7d2aac71daaef`
+- `src/platform_impl/linux/x11/util/keys.rs` `5d6af7d9c91107ad5d9d8451bc3f85922bc5dcb87deb9e215956d03d2a69acba` → `5d6af7d9c91107ad5d9d8451bc3f85922bc5dcb87deb9e215956d03d2a69acba`
+- `src/platform_impl/linux/x11/util/memory.rs` `b88e9bb56f20582c85bf07d176011dce4c6357c1de877c6241f2496ad4d27c42` → `b88e9bb56f20582c85bf07d176011dce4c6357c1de877c6241f2496ad4d27c42`
+- `src/platform_impl/linux/x11/util/mod.rs` `180f12c887da4c10904de7cf2934543784c917338b49d182aba7d098b183a899` → `180f12c887da4c10904de7cf2934543784c917338b49d182aba7d098b183a899`
+- `src/platform_impl/linux/x11/util/modifiers.rs` `1f99aa3c76936f76eccc1eab18d39aa38916b97c4429e40818279650a09df78b` → `1f99aa3c76936f76eccc1eab18d39aa38916b97c4429e40818279650a09df78b`
+- `src/platform_impl/linux/x11/util/mouse.rs` `5eb02a1b1206dc05d056da762c210e4828158758d10f547277e7e08d8cead38b` → `5eb02a1b1206dc05d056da762c210e4828158758d10f547277e7e08d8cead38b`
+- `src/platform_impl/linux/x11/util/randr.rs` `a3cfa02eb4ee907c0f67e071419090f485c104c5cb38b6592a5639490c8823a4` → `a3cfa02eb4ee907c0f67e071419090f485c104c5cb38b6592a5639490c8823a4`
+- `src/platform_impl/linux/x11/util/window_property.rs` `a079a7c6a7ed75e39b35cc76e4f55aff54b1cb6887711d1323fd60bc36ab4e4a` → `a079a7c6a7ed75e39b35cc76e4f55aff54b1cb6887711d1323fd60bc36ab4e4a`
+- `src/platform_impl/linux/x11/util/wm.rs` `09ec80c212ce2110022c8d2d81731e1f7c90438722cff8fae8dbbcc5e92ae220` → `09ec80c212ce2110022c8d2d81731e1f7c90438722cff8fae8dbbcc5e92ae220`
+- `src/platform_impl/linux/x11/util/xmodmap.rs` `1bd99ff1891b79ff59f38773a1ab5ad3fb9a60fc55643a3787dd3c02b6afb48d` → `1bd99ff1891b79ff59f38773a1ab5ad3fb9a60fc55643a3787dd3c02b6afb48d`

@@ -1,0 +1,55 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*", "tests/harness", "xtask"]
+# Harvested code is built as path dependencies but is not a workspace member:
+# FileCraft's fmt/clippy/test gates cover FileCraft's own code (SPEC §1.4.1).
+exclude = ["third_party", "dormant", "vendor"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# FileCraft crates
+filecraft-model = { path = "crates/model" }
+filecraft-platform = { path = "crates/platform" }
+filecraft-vfs = { path = "crates/vfs" }
+filecraft-ops = { path = "crates/ops" }
+filecraft-engine = { path = "crates/engine" }
+filecraft-mcp-adapter = { path = "crates/mcp" }
+filecraft-ui-egui = { path = "crates/ui-egui" }
+
+# Harvested (third_party/, see DEPENDENCIES.md)
+egui = { path = "third_party/egui", default-features = false, features = ["default_fonts"] }
+egui-winit = { path = "third_party/egui-winit", default-features = false, features = ["clipboard", "wayland", "x11"] }
+egui_glow = { path = "third_party/egui_glow", default-features = false, features = ["winit", "clipboard", "wayland", "x11"] }
+winit = { path = "third_party/winit", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
+fc-softrender = { path = "third_party/softrender" }
+fc-atomic = { path = "third_party/craft-bits/atomic" }
+fc-zip = { path = "third_party/craft-bits/zip" }
+fc-tar = { path = "third_party/craft-bits/tar" }
+fc-sniff = { path = "third_party/craft-bits/sniff" }
+
+# crates.io (D-08)
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+glutin = { version = "0.32.3", default-features = false, features = ["egl", "glx", "x11", "wayland"] }
+glutin-winit = { version = "0.5.0", default-features = false, features = ["egl", "glx", "x11", "wayland"] }
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+raw-window-handle = "0.6.2"
+
+# crates.io packages that depend on winit (glutin-winit) must get the harvested copy.
+[patch.crates-io]
+winit = { path = "third_party/winit" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+wildcard_imports = "deny"

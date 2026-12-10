@@ -1,0 +1,15 @@
+[package]
+name = "filecraft-mcp"
+description = "FileCraft MCP stdio server binary (SPEC §11, D-17)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+filecraft-engine.workspace = true
+filecraft-mcp-adapter.workspace = true
+
+[lints]
+workspace = true
