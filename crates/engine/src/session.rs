@@ -151,6 +151,7 @@ impl Tab {
     pub fn has_parent(&self) -> bool {
         match &self.location {
             Some(Location::Local(p)) => filecraft_platform::split_parent(p).is_some(),
+            Some(Location::Archive { .. }) => true,
             _ => false,
         }
     }

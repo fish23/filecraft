@@ -257,3 +257,29 @@ Prostředí: Linux x86_64, 2 CPU, rustc 1.97.0 (pinovaný 1.95.0 nejde stáhnout
 - Zóna se čte jednou při startu (GUI) a jednou za běh procesu (koš); změnu `/etc/localtime` za běhu nezachytí.
 - Wayland, N4020 — NOT RUN (jako FC.04).
 - FC-VFS-04 (archivy jen pro čtení) a FC-VWR-02 (F4 v archivu) zůstávají NÁVRH; rozhodnutí potřeba před FC.05 (D-25).
+
+## FC.05 — první řez: archivy jako adresáře (2026-12-10, D-25, D-27)
+
+| Sada | RED | GREEN |
+|---|---|---|
+| vfs `archive` (12 testů) | 12 FAILED (`todo!("RED")` ve stubech API; dosavadní VFS vracela pro archivy `unimplemented`) | 12/12 napoprvé |
+| engine `archives` (6 testů) | chyba kompilace proti dosavadnímu enginu (`with_spool_dir`, `read_task` neexistují) | 5/6 v 1. iteraci — chyba fixture v testu (soubor vytvořen po výpisu panelu, chyběl refresh); opraven test |
+| GUI (1 test) | mutace (Enter na archivu nevstoupí) FAILED | ok |
+
+**Hotovo**
+- ZIP (seek, central directory přes `fc-zip`), TAR (seek přes data), TAR.GZ (vlastní streamovací TAR čtečka nad `Read`, D-07; hlavičky ověřuje vyzobaný `fc_tar::tar_header_ok`): ustar prefix, GNU long name/link, base-256, pax `path`/`linkpath`/`size`/`mtime`; jména jako surové bajty. Adresáře bez vlastní položky se dopočítají.
+- `Location::Archive` v enginu: Enter na `*.zip|*.tar|*.tar.gz|*.tgz` vstoupí, `..`/Backspace z kořene archivu vrátí do adresáře s kurzorem na archivu; vnořené archivy přes spool (soubor se hned po vytvoření odlinkuje — po pádu nic nezůstane), index v cache podle identity souboru (dev, inode, velikost, mtime).
+- Limity (D-27): hloubka 5 (nastavitelná 1–10 přes `ArchiveLimits::with_depth`, do nastavení FC.06 výchozí), 1M položek, 128 MiB metadat, 1 GiB na položku, 4 GiB na automatický průchod, spool 1 GiB, poměr komprese 1000:1. Překročení = `limit_exceeded`.
+- Nepřátelská jména: `..` zahozeno, absolutní jméno relativní, duplicity — vyhrává pozdější (jako tar). Rozbalování: soubory `O_CREAT|O_EXCL`, symlinky až nakonec, nic se nezapíše pod symlink ani speciální položku archivu; hardlinky a speciální soubory se nerozbalují (hlášeno).
+- F5 z archivu ven: rozbalení do soukromého adresáře vedle cíle a pak běžný přesun s pravidly kolizí (D-20) a journalem; desktop přes frontu, CLI synchronně. F3 čte i položky archivu (mimo vlákno UI). Zápis do archivu (F6, F7, F8, Shift+F6, F5 dovnitř) → nový kód `unsupported`.
+- Automatizace (MCP/CLI s rooty) čte archivy jako člověk; kontejner se otevírá pod handle rootu bez následování symlinku (`DirHandle::open_file`).
+- `fc-zip` záplata `0001-entry-meta.patch` (čas, Unix mode, symlink položky) zapsaná v ORIGIN.md.
+
+**Ověření**
+- Mimo jiné: průchod skutečným výstupem GNU `tar -czf` (pokud je `tar` k dispozici), zkrácení všech tří formátů po 7 bajtech a poškození každého 13. bajtu bez paniky, ZIP/TAR.GZ bomby, poměr komprese, příliš mnoho položek, hloubka 5/6/7, archiv mimo root.
+- Kontroly: fmt PASS, clippy -D warnings PASS, `cargo test --workspace` debug i release **179 passed / 0 failed / 4 ignored**, layers PASS, verify-vendor PASS.
+
+**Omezení / zbývá ve FC.05**
+- Pack/unpack (Alt+F5/Alt+F9), volitelný zápis do ZIPu (D-27), F4 v archivu.
+- Seznam TAR.GZ se při Ctrl+R nebo změně souboru čte znovu celý (sekvenční formát); zrušení výpisu archivu se projeví až po dočtení indexu.
+- Časy v ZIPu (DOS, bez zóny) se čtou jako místní čas.

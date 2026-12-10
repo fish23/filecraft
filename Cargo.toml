@@ -40,6 +40,8 @@ fc-sniff = { path = "third_party/craft-bits/sniff" }
 
 # crates.io (D-08)
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# Already in the graph through fc-zip; used directly to pack and to rewrite ZIPs (D-27).
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 glutin = { version = "0.32.3", default-features = false, features = ["egl", "glx", "x11", "wayland"] }

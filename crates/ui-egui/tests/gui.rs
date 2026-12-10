@@ -417,3 +417,40 @@ fn inter_and_hack_cover_czech_and_the_ui_symbols() {
         });
     }
 }
+
+fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut w = fc_zip::Writer::new();
+    for (n, d) in entries {
+        w.add(n, d, fc_zip::Compression::Deflated).unwrap();
+    }
+    w.finish().unwrap()
+}
+
+#[test]
+fn enter_opens_a_zip_f3_views_inside_f5_copies_out_and_writes_are_refused() {
+    let mut g = Gui::new();
+    std::fs::write(g.p("a/pack.zip"), zip(&[("docs/note.txt", b"from the archive\n"), ("top.txt", b"t")])).unwrap();
+    g.key_with(Modifiers::COMMAND, Key::R);
+    g.goto_cursor("pack.zip");
+    g.key(Key::Enter);
+    assert!(g.app.engine().session().panels[0].tabs[0].location.as_ref().is_some_and(|l| matches!(l, filecraft_model::Location::Archive { .. })));
+    assert_eq!(g.cursor(), "..");
+    g.goto_cursor("docs");
+    g.key(Key::Enter);
+    g.goto_cursor("note.txt");
+    g.key(Key::F3);
+    g.app.wait_viewer(Duration::from_secs(5));
+    g.frame(Vec::new());
+    assert_eq!(g.app.viewer.as_ref().expect("viewer").lines, vec!["from the archive"]);
+    g.key(Key::Escape);
+    g.key(Key::F5);
+    g.key(Key::Enter);
+    assert_eq!(read(&g.p("b/note.txt")), "from the archive\n", "F5 copies out of the archive");
+    g.key(Key::F8);
+    g.key(Key::Enter);
+    assert!(g.app.status.as_deref().is_some_and(|s| s.contains("read-only")), "status: {:?}", g.app.status);
+    g.key(Key::Backspace);
+    g.key(Key::Backspace);
+    assert_eq!(g.location(0), g.p("a"));
+    assert_eq!(g.cursor(), "pack.zip", "leaving the archive puts the cursor on it");
+}

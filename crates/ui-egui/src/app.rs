@@ -1,7 +1,7 @@
 //! The FileCraft egui frontend (FC.04, M1). Presentation state only (FC-ARC-10): everything
 //! that changes files or panels goes through engine commands, exactly as CLI/MCP would send them.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc;
 
 use egui::{Align, Key, Modifiers, RichText, Sense, Ui};
@@ -134,6 +134,10 @@ fn paint_row_icon(painter: &egui::Painter, name: &str, kind: EntryKind, up: bool
     } else {
         icons::paint_file(painter, icons::file_kind(name, kind == EntryKind::Dir), rect, p.dark, p.faint);
     }
+}
+
+fn is_archive(name: &RawPath) -> bool {
+    filecraft_engine::archive_format(name.as_bytes())
 }
 
 fn split_ext(name: &str, kind: EntryKind) -> (&str, &str) {
@@ -313,7 +317,7 @@ impl App {
     fn enter(&mut self) {
         let t = target(self.active());
         match self.cursor_entry() {
-            Some(e) if matches!(e.kind, EntryKind::Dir | EntryKind::Symlink) => {
+            Some(e) if matches!(e.kind, EntryKind::Dir | EntryKind::Symlink) || (e.kind == EntryKind::File && is_archive(&e.name)) => {
                 self.run("nav.enter", json!({"target": t}));
                 self.scroll_to_cursor = true;
             }
@@ -413,19 +417,19 @@ impl App {
         if e.kind != EntryKind::File {
             return;
         }
-        let Some(Location::Local(dir)) = self.tab(self.active()).location.clone() else { return };
-        let path: PathBuf = filecraft_platform::raw_to_path(&dir).join(filecraft_platform::raw_to_path(&e.name));
+        let Some(dir) = self.tab(self.active()).location.clone() else { return };
+        let loc = match self.engine.child_location(&dir, &e.name) {
+            Ok(l) => l,
+            Err(err) => {
+                self.status = Some(err.message);
+                return;
+            }
+        };
+        // Local files and archive entries alike, read off the UI thread (FC-VFS-01).
+        let task = self.engine.read_task(loc, VIEWER_LIMIT);
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            use std::io::Read;
-            let r = std::fs::File::open(&path).and_then(|f| {
-                let mut buf = Vec::new();
-                f.take(VIEWER_LIMIT + 1).read_to_end(&mut buf)?;
-                let truncated = buf.len() as u64 > VIEWER_LIMIT;
-                buf.truncate(usize::try_from(VIEWER_LIMIT).unwrap_or(usize::MAX));
-                Ok((buf, truncated))
-            });
-            let _ = tx.send(r.map_err(|e| e.to_string()));
+            let _ = tx.send(task().map_err(|e| e.message));
         });
         self.viewer = Some(Viewer { title: e.name.display_lossy(), lines: Vec::new(), truncated: false, error: None, rx: Some(rx) });
     }

@@ -9,6 +9,7 @@ use filecraft_model::{CommandEnvelope, EntryKind, ErrorCode, FcError, Limits, Lo
 use filecraft_platform::{WatchEvent, WatchId, Watcher};
 use filecraft_vfs::Vfs;
 use serde_json::{Map, Value, json};
+use std::io::Read as _;
 
 use crate::catalog;
 use crate::context::Context;
@@ -88,10 +89,15 @@ fn opt_bool(p: &Map<String, Value>, key: &str) -> Result<Option<bool>, FcError> 
 
 impl Engine {
     pub fn new(mut ctx: Context) -> Engine {
-        let vfs = Arc::new(match ctx.read_roots.take() {
+        let mut vfs = match ctx.read_roots.take() {
             None => Vfs::unrestricted(),
             Some(roots) => Vfs::rooted(roots),
-        });
+        }
+        .with_archive_limits(ctx.archive_limits);
+        if let Some(d) = &ctx.spool_dir {
+            vfs = vfs.with_spool_dir(d.clone());
+        }
+        let vfs = Arc::new(vfs);
         let waker = WakerSlot::default();
         let (listing, watcher, watch_events) = if ctx.asynchronous {
             let (tx, rx) = channel();
@@ -107,7 +113,7 @@ impl Engine {
         } else {
             (None, None, None)
         };
-        let operations = Operations::new(waker.clone(), ctx.journal_dir.clone());
+        let operations = Operations::new(waker.clone(), ctx.journal_dir.clone(), vfs.clone());
         Engine {
             ctx,
             vfs,
@@ -461,7 +467,8 @@ impl Engine {
     fn local_path(loc: &Location) -> Result<std::path::PathBuf, FcError> {
         match loc {
             Location::Local(p) => Ok(filecraft_platform::raw_to_path(p)),
-            _ => Err(FcError::new(ErrorCode::Unimplemented, "only local locations in this stage")),
+            Location::Archive { .. } => Err(FcError::new(ErrorCode::Unsupported, "archives are read-only; copy entries out with F5 (FC-VFS-04)")),
+            Location::Sandbox { .. } => Err(FcError::new(ErrorCode::Unimplemented, "SandboxFS arrives in FC.08")),
         }
     }
 
@@ -528,6 +535,67 @@ impl Engine {
         }))
     }
 
+    /// F5 with archive entries as sources: extract, then move into place (`extract::copy_out`).
+    fn transfer_out_of_archives(
+        &mut self,
+        p: &Map<String, Value>,
+        sources: Vec<Location>,
+        dest: &Location,
+        policy: filecraft_ops::CollisionPolicy,
+        moving: bool,
+    ) -> Result<Value, FcError> {
+        if moving {
+            return Err(FcError::new(ErrorCode::Unsupported, "archives are read-only: entries can be copied out (F5), not moved (FC-VFS-04)"));
+        }
+        if !sources.iter().all(|s| matches!(s, Location::Archive { .. })) {
+            return Err(invalid("copy archive entries and local files in separate operations"));
+        }
+        let dest_path = Self::local_path(dest)?;
+        if self.listing.is_some() {
+            let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
+            let lane = match p.get("start").and_then(Value::as_str).unwrap_or("now") {
+                "now" => Lane::Now,
+                "queue" => Lane::Queue,
+                other => return Err(invalid(format!("unknown start {other}"))),
+            };
+            let containers = sources.iter().filter_map(innermost_local).collect();
+            let id = self.operations.submit_extract(sources, containers, dest_path, policy, mode, lane);
+            return Ok(json!({"accepted": true, "operation_id": id}));
+        }
+        let opts = filecraft_ops::CopyOptions { policy, journal_dir: self.ctx.journal_dir.clone(), ..filecraft_ops::CopyOptions::default() };
+        let report = crate::extract::copy_out(&self.vfs, &sources, &dest_path, &opts, &mut NonInteractive)?;
+        self.refresh_all();
+        Ok(json!({
+            "state": report.state.as_str(),
+            "copied": report.copied,
+            "skipped": report.skipped,
+            "failed": report.failed.iter().map(|(path, e)| json!({
+                "source": path.to_string_lossy(),
+                "error": e.to_json(),
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// The location of entry `name` inside directory location `dir` (local or archive).
+    pub fn child_location(&self, dir: &Location, name: &RawPath) -> Result<Location, FcError> {
+        self.vfs.child(dir, name)
+    }
+
+    /// Reads up to `max` bytes of a file (local or in an archive) on the calling thread: give
+    /// the returned task to a worker (the F3 viewer does).
+    pub fn read_task(&self, loc: Location, max: u64) -> impl FnOnce() -> Result<(Vec<u8>, bool), FcError> + Send + 'static {
+        let vfs = self.vfs.clone();
+        move || {
+            vfs.with_reader(&loc, u64::MAX, &mut |r| {
+                let mut buf = Vec::new();
+                std::io::Read::take(r, max + 1).read_to_end(&mut buf).map_err(|e| filecraft_vfs::archive::io_to_fc(&e, "read"))?;
+                let truncated = buf.len() as u64 > max;
+                buf.truncate(usize::try_from(max).unwrap_or(usize::MAX));
+                Ok((buf, truncated))
+            })
+        }
+    }
+
     fn rename(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let source = match p.get("source") {
             Some(v) => Location::from_json(v)?,
@@ -570,6 +638,9 @@ impl Engine {
                 panel.tabs[panel.active_tab].location.clone().ok_or_else(|| invalid("the other panel has no location"))?
             }
         };
+        if sources.iter().any(|s| matches!(s, Location::Archive { .. })) {
+            return self.transfer_out_of_archives(p, sources, &dest, policy, moving);
+        }
         let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
         // FC-FS-09: only by an explicit human choice; automation never gets here (writes refused).
         let direct = opt_bool(p, "direct")?.unwrap_or(false);
@@ -724,6 +795,11 @@ impl Engine {
                 let loc = self.vfs.child(&self.current(p)?, &name)?;
                 self.navigate(p, loc, None, true)
             }
+            EntryKind::File if filecraft_vfs::archive_format(name.as_bytes()).is_some() => {
+                let file = self.vfs.child(&self.current(p)?, &name)?;
+                let root = Location::Archive { container: Box::new(file), entry: RawPath::from_bytes(b"/".to_vec()) };
+                self.navigate(p, root, None, true)
+            }
             _ => Err(FcError::new(ErrorCode::Unimplemented, "opening files (Smart Open) arrives in FC.07")),
         }
     }
@@ -860,5 +936,14 @@ impl Engine {
             panel.active_tab = panel.active_tab.saturating_sub(1).min(panel.tabs.len() - 1);
         }
         Ok(json!({}))
+    }
+}
+
+/// The local file an archive location ultimately lives in (for operation conflict checks).
+fn innermost_local(loc: &Location) -> Option<std::path::PathBuf> {
+    match loc {
+        Location::Local(p) => Some(filecraft_platform::raw_to_path(p)),
+        Location::Archive { container, .. } => innermost_local(container),
+        Location::Sandbox { .. } => None,
     }
 }

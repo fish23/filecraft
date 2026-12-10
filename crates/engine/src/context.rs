@@ -25,6 +25,10 @@ pub struct Context {
     pub(crate) journal_dir: Option<PathBuf>,
     /// Panels show a `..` row the cursor can stand on (TC); the desktop has it, CLI/MCP do not.
     pub(crate) parent_row: bool,
+    /// Archive limits (FC-VFS-03, D-27); the depth will come from settings (FC.06).
+    pub(crate) archive_limits: filecraft_vfs::ArchiveLimits,
+    /// Spool for nested archives; default `$XDG_CACHE_HOME/filecraft/spool`.
+    pub(crate) spool_dir: Option<PathBuf>,
 }
 
 impl Context {
@@ -37,6 +41,16 @@ impl Context {
     /// Turns the `..` row of panels on or off.
     pub fn with_parent_row(mut self, on: bool) -> Context {
         self.parent_row = on;
+        self
+    }
+
+    pub fn with_archive_limits(mut self, limits: filecraft_vfs::ArchiveLimits) -> Context {
+        self.archive_limits = limits;
+        self
+    }
+
+    pub fn with_spool_dir(mut self, dir: PathBuf) -> Context {
+        self.spool_dir = Some(dir);
         self
     }
 
@@ -69,6 +83,8 @@ impl Context {
             trash_dir: None,
             journal_dir: None,
             parent_row: false,
+            archive_limits: filecraft_vfs::ArchiveLimits::default(),
+            spool_dir: None,
         }
     }
 
@@ -85,6 +101,8 @@ impl Context {
             trash_dir: None,
             journal_dir: None,
             parent_row: false,
+            archive_limits: filecraft_vfs::ArchiveLimits::default(),
+            spool_dir: None,
         }
     }
 
@@ -105,6 +123,8 @@ impl Context {
             trash_dir: None,
             journal_dir: None,
             parent_row: false,
+            archive_limits: filecraft_vfs::ArchiveLimits::default(),
+            spool_dir: None,
         })
     }
 
@@ -121,6 +141,8 @@ impl Context {
             trash_dir: None,
             journal_dir: None,
             parent_row: true,
+            archive_limits: filecraft_vfs::ArchiveLimits::default(),
+            spool_dir: None,
         }
     }
 

@@ -1,0 +1,13 @@
+test a_changed_archive_is_read_again ... ok
+test automation_roots_cover_the_container ... ok
+test extraction_of_a_subtree_keeps_structure_content_and_times ... ok
+test gnu_tar_output_reads_back_when_tar_is_installed ... ok
+test hostile_names_are_never_listed_or_extracted_outside ... ok
+test limits_fail_closed ... ok
+test long_names_pax_and_raw_bytes_survive ... ok
+test navigation_into_and_out_of_archives ... ok
+test nested_archives_through_the_spool ... ok
+test nesting_depth_is_five_by_default_and_adjustable_to_ten ... ok
+test the_three_formats_list_alike_with_implicit_directories ... ok
+test broken_archives_are_errors_never_panics ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s

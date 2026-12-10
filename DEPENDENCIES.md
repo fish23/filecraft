@@ -262,3 +262,4 @@ SHA-256 stromu `vendor/`: `292bd1184e8c537979a4b2be542ea27a42a92eeddba9b8a9b7d9f
 | Datum | Změna | Ověření |
 |---|---|---|
 | 2026-12-10 | Počáteční snapshot (FC.00b) | offline build v izolované síti, verify-vendor |
+| 2026-12-10 | FC.05: `zip` 9.9.0 (už ve vendoru přes fc-zip) jako přímá závislost `filecraft-vfs` — pack a přepis ZIPu (D-27); `third_party/patches/zip/0001-entry-meta.patch` (`SeekableArchive::entry_meta`). Žádný nový balík, Cargo.lock beze změny verzí. | offline build, verify-vendor |

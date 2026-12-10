@@ -15,6 +15,7 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 | FC.04c ✅ | Zbytky FC.04 (D-26): řádek `..`, místní čas v panelech a koši, `inotify_add_watch` ve workeru | GUI + engine testy, fault injection | hotovo (REPORT.md) |
 | FC.05 | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack | hostile & memory budgets | spool schválen (D-25); read-only a F4 čekají na rozhodnutí |
 | FC.06 | Multi-Rename, settings/bookmarks, session, obsahové API `file.read/write/stat/find` | cycle/recovery/atomic tests | — |
+| FC.06b | **TUI** `filecraft-tui` (D-28): dvoupanelový terminálový frontend nad stejným enginem; `--tui`, automatické spuštění v terminálu bez grafické relace; od FC.07 každá funkce do GUI i TUI současně | TUI interakční testy (headless terminál), parita s GUI pro FC.01–FC.06 | — |
 | FC.07 | Smart Open, asociace, plný viewer (hex, velké soubory) | security/streaming tests | — |
 | FC.08 | SandboxFS (§5a) | SB-T02–T07, SB-T09/T10 (Linux) | — |
 | FC.09 | CLI, MCP, automation adaptéry včetně sandboxu, archivů a hromadného přejmenování | parity, protocol, permissions, SB-T01, SB-T08 | — |
@@ -40,7 +41,7 @@ Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokáln
 
 | Etapa | Obsah | Předpoklady už ve v1.0 |
 |---|---|---|
-| TUI | `filecraft-tui`: plnohodnotný dvoupanelový terminálový frontend ve stylu Norton/Volkov Commanderu nad stejným enginem a katalogem příkazů. Výběr TUI knihoven až v této etapě, se schválením. | FC-ARC-10: frontend-neutrální engine, stav v enginu, strukturované dialogy/progress, headless testovací frontend. Žádné TUI závislosti do v1.0. |
+| ~~TUI~~ | přesunuto do v1.0 jako FC.06b (D-28). Původně: `filecraft-tui`: plnohodnotný dvoupanelový terminálový frontend ve stylu Norton/Volkov Commanderu nad stejným enginem a katalogem příkazů. Výběr TUI knihoven až v této etapě, se schválením. | FC-ARC-10: frontend-neutrální engine, stav v enginu, strukturované dialogy/progress, headless testovací frontend. Žádné TUI závislosti do v1.0. |
 | Windows | Zapojení `dormant/winit-platforms` (Windows), `filecraft-platform` backend, nativní CI a testy x86-64 + ARM64 | FC-ARC-07, capabilities, bezeztrátové cesty |
 | macOS | Zapojení `dormant/winit-platforms` (macOS), backend, nativní CI Intel + Apple Silicon; posoudit dlouhodobé riziko OpenGL na macOS | dtto |
 | Git zápis (v1.2+) | push, PR, nová větev přes SandboxFS → Change Review → autorizace člověkem | v1.1 Git VFS, SandboxFS |

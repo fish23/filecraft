@@ -28,4 +28,5 @@ workspace = true
 
 [dev-dependencies]
 fc-craft-assets.workspace = true
+fc-zip.workspace = true
 filecraft-testkit.workspace = true

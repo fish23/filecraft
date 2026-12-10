@@ -34,6 +34,7 @@ error_codes! {
     PolicyDenied => "policy_denied", false;
     UnsupportedContext => "unsupported_context", false;
     Unimplemented => "unimplemented", false;
+    Unsupported => "unsupported", false;
     LimitExceeded => "limit_exceeded", false;
     InvalidTransition => "invalid_transition", false;
     StaleGeneration => "stale_generation", true;

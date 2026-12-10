@@ -17,6 +17,7 @@ use filecraft_ops::{CollisionPolicy, CopyOptions, OpUi};
 use serde_json::{Value, json};
 
 use crate::listing::WakerSlot;
+use filecraft_vfs::Vfs;
 
 pub const MAX_RUNNING: usize = 2;
 const PROGRESS_WAKE: Duration = Duration::from_millis(50);
@@ -163,6 +164,8 @@ pub struct OpEntry {
     pub id: u64,
     kind: Kind,
     sources: Vec<PathBuf>,
+    /// Copy out of archives: the entries to extract (`sources` then holds their containers).
+    extract: Option<Vec<Location>>,
     dest: PathBuf,
     policy: CollisionPolicy,
     direct: bool,
@@ -215,6 +218,7 @@ pub struct Operations {
     next_id: u64,
     waker: WakerSlot,
     journal_dir: Option<PathBuf>,
+    vfs: Arc<Vfs>,
 }
 
 fn not_found(id: u64) -> FcError {
@@ -222,12 +226,41 @@ fn not_found(id: u64) -> FcError {
 }
 
 impl Operations {
-    pub fn new(waker: WakerSlot, journal_dir: Option<PathBuf>) -> Operations {
-        Operations { entries: Vec::new(), next_id: 1, waker, journal_dir }
+    pub fn new(waker: WakerSlot, journal_dir: Option<PathBuf>, vfs: Arc<Vfs>) -> Operations {
+        Operations { entries: Vec::new(), next_id: 1, waker, journal_dir, vfs }
+    }
+
+    /// F5 out of archives: extract `entries`, then move into `dest` (see `extract::copy_out`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn submit_extract(
+        &mut self,
+        entries: Vec<Location>,
+        containers: Vec<PathBuf>,
+        dest: PathBuf,
+        policy: CollisionPolicy,
+        mode: Mode,
+        lane: Lane,
+    ) -> u64 {
+        self.push(Kind::Copy, containers, Some(entries), dest, policy, false, mode, lane)
     }
 
     #[allow(clippy::too_many_arguments)]
     pub fn submit(&mut self, kind: Kind, sources: Vec<PathBuf>, dest: PathBuf, policy: CollisionPolicy, direct: bool, mode: Mode, lane: Lane) -> u64 {
+        self.push(kind, sources, None, dest, policy, direct, mode, lane)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn push(
+        &mut self,
+        kind: Kind,
+        sources: Vec<PathBuf>,
+        extract: Option<Vec<Location>>,
+        dest: PathBuf,
+        policy: CollisionPolicy,
+        direct: bool,
+        mode: Mode,
+        lane: Lane,
+    ) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
         let shared = Arc::new(Shared {
@@ -244,7 +277,21 @@ impl Operations {
             pause: AtomicBool::new(false),
             waker: self.waker.clone(),
         });
-        self.entries.push(OpEntry { id, kind, sources, dest, policy, direct, mode, lane, shared, started: false, reported_version: 0, thread: None });
+        self.entries.push(OpEntry {
+            id,
+            kind,
+            sources,
+            extract,
+            dest,
+            policy,
+            direct,
+            mode,
+            lane,
+            shared,
+            started: false,
+            reported_version: 0,
+            thread: None,
+        });
         self.schedule();
         id
     }
@@ -291,11 +338,14 @@ impl Operations {
         e.started = true;
         e.shared.update(|s| s.state = OpState::Running);
         let (kind, sources, dest, policy, direct, shared) = (e.kind, e.sources.clone(), e.dest.clone(), e.policy, e.direct, e.shared.clone());
+        let extract = e.extract.clone();
+        let vfs = self.vfs.clone();
         let journal = self.journal_dir.clone();
         let spawned = std::thread::Builder::new().name(format!("filecraft-op-{}", e.id)).spawn(move || {
             let mut ui = ThreadUi { shared: shared.clone(), last_wake: Instant::now() };
             let opts = CopyOptions { policy, journal_dir: journal.clone(), direct, ..CopyOptions::default() };
             let result = match kind {
+                Kind::Copy if extract.is_some() => crate::extract::copy_out(&vfs, extract.as_deref().unwrap_or_default(), &dest, &opts, &mut ui),
                 Kind::Copy => filecraft_ops::plan_copy(&sources, &dest).map(|plan| filecraft_ops::run_copy(&plan, &opts, &mut ui)),
                 Kind::Move => filecraft_ops::run_move(&sources, &dest, &opts, &mut ui),
                 Kind::Trash => Ok(filecraft_ops::trash(&sources, &dest, journal.as_deref())),

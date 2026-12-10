@@ -1,0 +1,92 @@
+//! Copying out of archives (F5 from an archive panel, FC-VFS-01, FC-MCP-03): the chosen entries
+//! are extracted into a private staging directory next to the target (same filesystem), then
+//! moved into place by the ordinary move with its collision rules (D-20) and journal. Whatever
+//! stays in the staging directory (skipped, cancelled) is removed with it.
+
+use std::path::{Path, PathBuf};
+
+use filecraft_model::{ErrorCode, FcError, Location, OpState, ProgressEvent};
+use filecraft_ops::{CopyOptions, OpUi, Report};
+use filecraft_vfs::{ExtractCtl, Vfs};
+
+struct Ctl<'a> {
+    ui: &'a mut dyn OpUi,
+    before: u64,
+    last: u64,
+}
+
+impl ExtractCtl for Ctl<'_> {
+    fn cancelled(&self) -> bool {
+        self.ui.cancelled()
+    }
+
+    fn progress(&mut self, bytes: u64) {
+        self.last = bytes;
+        let ev = ProgressEvent { operation_id: 0, done_bytes: self.before + bytes, total_bytes: None, done_items: 0, total_items: None };
+        self.ui.progress(&ev);
+    }
+}
+
+static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Extracts `sources` (archive locations) and moves the results into `dest`.
+pub fn copy_out(vfs: &Vfs, sources: &[Location], dest: &Path, opts: &CopyOptions, ui: &mut dyn OpUi) -> Result<Report, FcError> {
+    if !dest.is_dir() {
+        return Err(FcError::new(ErrorCode::NotADirectory, "the target is not a directory"));
+    }
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let staging = dest.join(format!(".filecraft-extract-{}-{seq}", std::process::id()));
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new().mode(0o700).create(&staging).map_err(|e| filecraft_platform::io_error(&e, "create staging directory"))?;
+    }
+    let result = run(vfs, sources, &staging, dest, opts, ui);
+    let _ = std::fs::remove_dir_all(&staging);
+    result
+}
+
+fn run(vfs: &Vfs, sources: &[Location], staging: &Path, dest: &Path, opts: &CopyOptions, ui: &mut dyn OpUi) -> Result<Report, FcError> {
+    let mut failed: Vec<(PathBuf, FcError)> = Vec::new();
+    let mut ctl = Ctl { ui, before: 0, last: 0 };
+    for src in sources {
+        match vfs.extract(src, staging, &mut ctl) {
+            Ok(r) => {
+                failed.extend(r.failed.into_iter().map(|(p, e)| (PathBuf::from(format!("{}::/{}", container_display(src), p.display_lossy())), e)));
+                if r.cancelled {
+                    return Ok(Report { state: OpState::Cancelled, copied: 0, skipped: 0, failed });
+                }
+            }
+            Err(e) => failed.push((PathBuf::from(src.display()), e)),
+        }
+        ctl.before += ctl.last;
+        ctl.last = 0;
+    }
+    let ui = ctl.ui;
+    if ui.cancelled() {
+        return Ok(Report { state: OpState::Cancelled, copied: 0, skipped: 0, failed });
+    }
+    let mut items: Vec<PathBuf> =
+        std::fs::read_dir(staging).map_err(|e| filecraft_platform::io_error(&e, "read staging"))?.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    items.sort();
+    if items.is_empty() {
+        let state = if failed.is_empty() { OpState::Completed } else { OpState::Failed };
+        return Ok(Report { state, copied: 0, skipped: 0, failed });
+    }
+    let mut report = filecraft_ops::run_move(&items, dest, opts, ui)?;
+    if !failed.is_empty() {
+        report.state = match report.state {
+            OpState::Completed if report.copied > 0 => OpState::Partial,
+            OpState::Completed => OpState::Failed,
+            s => s,
+        };
+        report.failed.extend(failed);
+    }
+    Ok(report)
+}
+
+fn container_display(loc: &Location) -> String {
+    match loc {
+        Location::Archive { container, .. } => container.display(),
+        other => other.display(),
+    }
+}

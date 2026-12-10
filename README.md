@@ -72,6 +72,7 @@ cargo run --release -p filecraft -- [--gui | --hw | --soft | --safe-mode] [LEVÝ
 ```
 
 - Vzhled: `--appearance=system|dark|light` (výchozí podle systému) a `--theme=ID` (`filecraft` výchozí, nebo Craft témata `pro`, `adwaita`, `breeze`, `nord`, `tokyo-night`, `one-dark`, …). Obojí jde přepnout i v menu View.
+- `--tui`: textové rozhraní v terminálu ve stylu Midnight Commanderu — plánováno ve v1.0 jako etapa FC.06b (D-28), zatím jen hlásí, že ještě není.
 - `--gui` (výchozí): OpenGL, při selhání automaticky CPU renderer. `--hw`: jen OpenGL. `--soft`: jen CPU. `--safe-mode`: CPU, GPU se vůbec nedotkne.
 - Klávesy (Total Commander): šipky/PgUp/PgDn/Home/End, Enter vstup (na řádku `..` nahoru), Backspace nahoru, Alt+←/→ historie, Tab druhý panel, Insert/mezerník výběr, `+`/`-`/Num`*` vybrat vše/nic/invertovat, psaní písmen = rychlé hledání, Ctrl+T/W/Tab taby, Ctrl+U prohodit panely, Ctrl+R obnovit, Ctrl+H skryté soubory, Ctrl+F1/F2 Brief/Full, Ctrl+F3–F6 řazení (jméno, přípona, čas, velikost), F3 prohlížeč, F5 kopírovat, F6 přesunout, Shift+F6 přejmenovat, F7 nový adresář, F8/Delete koš, Shift+F8 trvalé smazání, F10 konec. V kolizním dialogu volí klávesy 1–9, A = „pro všechny“.
 - Data v panelech jsou v místním čase (`TZ`, jinak `/etc/localtime`).

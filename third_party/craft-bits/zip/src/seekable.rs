@@ -49,6 +49,15 @@ pub struct SeekableLimits {
     pub max_total_bytes: u64,
 }
 
+/// Metadata of one entry: the DOS timestamp `(year, month, day, hour, minute, second)` as the
+/// writer stored it (local time of the writer, no zone), and the Unix mode when present.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EntryMeta {
+    pub modified: Option<(u16, u8, u8, u8, u8, u8)>,
+    pub unix_mode: Option<u32>,
+    pub is_symlink: bool,
+}
+
 /// A seekable ZIP archive that indexes only the trailing metadata and streams entry payloads
 /// without buffering the archive or large entries in memory.
 pub struct SeekableArchive<R: Read + Seek> {
@@ -220,6 +229,20 @@ impl<R: Read + Seek> SeekableArchive<R> {
             return Ok(None);
         }
         Ok(Some((file.size(), file.compressed_size())))
+    }
+
+    /// Modification time and Unix metadata of the entry at `index`, without reading its data.
+    /// Names with traversal components give `None`, like [`Self::entry_name`].
+    pub fn entry_meta(&mut self, index: usize) -> Result<Option<EntryMeta>, Error> {
+        if index >= self.zip.len() {
+            return Ok(None);
+        }
+        let file = self.zip.by_index_raw(index).map_err(|e| Error::NotZip(e.to_string()))?;
+        if has_traversal_component_bytes(file.name_raw()) {
+            return Ok(None);
+        }
+        let modified = file.last_modified().map(|t| (t.year(), t.month(), t.day(), t.hour(), t.minute(), t.second()));
+        Ok(Some(EntryMeta { modified, unix_mode: file.unix_mode(), is_symlink: file.is_symlink() }))
     }
 
     /// Do two entries' compressed data ranges overlap?

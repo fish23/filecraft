@@ -1,0 +1,6 @@
+test enter_opens_a_zip_f3_views_inside_f5_copies_out_and_writes_are_refused ... FAILED
+
+thread 'enter_opens_a_zip_f3_views_inside_f5_copies_out_and_writes_are_refused' (6281) panicked at crates/ui-egui/tests/gui.rs:436:5:
+assertion failed: g.app.engine().session().panels[0].tabs[0].location.as_ref().is_some_and(|l|
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.47s
+

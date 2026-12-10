@@ -4,6 +4,7 @@
 mod catalog;
 mod context;
 mod engine;
+mod extract;
 mod listing;
 mod queue;
 mod session;
@@ -14,3 +15,8 @@ pub use context::Context;
 pub use engine::Engine;
 pub use session::{PARENT_ROW, Panel, Session, Side, Tab, is_parent_row};
 pub use view::{SortKey, SortSpec, natural_cmp, sort_entries};
+
+/// Whether Enter opens a file of this name as an archive (ZIP, TAR, TAR.GZ).
+pub fn archive_format(name: &[u8]) -> bool {
+    filecraft_vfs::archive_format(name).is_some()
+}

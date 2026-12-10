@@ -196,6 +196,17 @@ impl DirHandle {
         Ok(DirHandle { fd })
     }
 
+    /// Opens a regular file of this directory for reading; a symlink is never followed.
+    pub fn open_file(&self, name: &RawPath) -> Result<std::fs::File, FcError> {
+        let fd = rustix::fs::openat(&self.fd, name.as_bytes(), OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())
+            .map_err(|e| errno_error(e, "open file"))?;
+        let st = rustix::fs::fstat(&fd).map_err(|e| errno_error(e, "fstat"))?;
+        if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
+            return Err(FcError::new(ErrorCode::InvalidParams, "not a regular file"));
+        }
+        Ok(std::fs::File::from(fd))
+    }
+
     /// Lists entries with `lstat` semantics: symbolic links are reported, never followed.
     pub fn list(&self) -> Result<Vec<Entry>, FcError> {
         let mut all = Vec::new();

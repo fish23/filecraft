@@ -1,0 +1,3 @@
+      1 error: could not compile `filecraft-engine` (test "archives") due to 4 previous errors
+      2 error[E0599]: no method named `read_task` found for struct `Engine` in the current scope
+      2 error[E0599]: no method named `with_spool_dir` found for struct `filecraft_engine::Context` in the current scope

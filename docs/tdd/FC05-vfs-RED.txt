@@ -1,0 +1,329 @@
+   Compiling fc-zip v0.1.0 (/home/claude/filecraft/third_party/craft-bits/zip)
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+warning: unused import: `Read`
+ --> crates/vfs/tests/archive.rs:4:15
+  |
+4 | use std::io::{Read, Write};
+  |               ^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `filecraft-vfs` (test "archive") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.35s
+     Running tests/archive.rs (target/debug/deps/archive-8f03e684e7529a63)
+
+running 12 tests
+test a_changed_archive_is_read_again ... FAILED
+test automation_roots_cover_the_container ... FAILED
+test extraction_of_a_subtree_keeps_structure_content_and_times ... FAILED
+test gnu_tar_output_reads_back_when_tar_is_installed ... FAILED
+test hostile_names_are_never_listed_or_extracted_outside ... FAILED
+test broken_archives_are_errors_never_panics ... FAILED
+test long_names_pax_and_raw_bytes_survive ... FAILED
+test navigation_into_and_out_of_archives ... FAILED
+test nested_archives_through_the_spool ... FAILED
+test nesting_depth_is_five_by_default_and_adjustable_to_ten ... FAILED
+test the_three_formats_list_alike_with_implicit_directories ... FAILED
+test limits_fail_closed ... FAILED
+
+failures:
+
+---- a_changed_archive_is_read_again stdout ----
+
+thread 'a_changed_archive_is_read_again' (1270) panicked at crates/vfs/tests/archive.rs:357:37:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "archive VFS arrives in FC.05", retryable: false, operation_id: None, details: Null }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<alloc::vec::Vec<filecraft_model::entry::Entry>, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: archive::a_changed_archive_is_read_again
+             at ./tests/archive.rs:357:37
+   5: archive::a_changed_archive_is_read_again::{closure#0}
+             at ./tests/archive.rs:352:37
+   6: <archive::a_changed_archive_is_read_again::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- automation_roots_cover_the_container stdout ----
+
+thread 'automation_roots_cover_the_container' (1271) panicked at crates/vfs/tests/archive.rs:369:57:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "archive VFS arrives in FC.05", retryable: false, operation_id: None, details: Null }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<alloc::vec::Vec<filecraft_model::entry::Entry>, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: archive::automation_roots_cover_the_container
+             at ./tests/archive.rs:369:57
+   5: archive::automation_roots_cover_the_container::{closure#0}
+             at ./tests/archive.rs:363:42
+   6: <archive::automation_roots_cover_the_container::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- extraction_of_a_subtree_keeps_structure_content_and_times stdout ----
+
+thread 'extraction_of_a_subtree_keeps_structure_content_and_times' (1273) panicked at crates/vfs/src/lib.rs:108:9:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: <filecraft_vfs::Vfs>::extract
+             at ./src/lib.rs:108:9
+   3: archive::extraction_of_a_subtree_keeps_structure_content_and_times
+             at ./tests/archive.rs:338:15
+   4: archive::extraction_of_a_subtree_keeps_structure_content_and_times::{closure#0}
+             at ./tests/archive.rs:331:63
+   5: <archive::extraction_of_a_subtree_keeps_structure_content_and_times::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- gnu_tar_output_reads_back_when_tar_is_installed stdout ----
+
+thread 'gnu_tar_output_reads_back_when_tar_is_installed' (1274) panicked at crates/vfs/tests/archive.rs:387:37:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "archive VFS arrives in FC.05", retryable: false, operation_id: None, details: Null }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<alloc::vec::Vec<filecraft_model::entry::Entry>, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: archive::gnu_tar_output_reads_back_when_tar_is_installed
+             at ./tests/archive.rs:387:37
+   5: archive::gnu_tar_output_reads_back_when_tar_is_installed::{closure#0}
+             at ./tests/archive.rs:374:53
+   6: <archive::gnu_tar_output_reads_back_when_tar_is_installed::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- hostile_names_are_never_listed_or_extracted_outside stdout ----
+
+thread 'hostile_names_are_never_listed_or_extracted_outside' (1278) panicked at crates/vfs/tests/archive.rs:266:29:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "archive VFS arrives in FC.05", retryable: false, operation_id: None, details: Null }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<alloc::vec::Vec<filecraft_model::entry::Entry>, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: archive::hostile_names_are_never_listed_or_extracted_outside
+             at ./tests/archive.rs:266:29
+   5: archive::hostile_names_are_never_listed_or_extracted_outside::{closure#0}
+             at ./tests/archive.rs:250:57
+   6: <archive::hostile_names_are_never_listed_or_extracted_outside::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- broken_archives_are_errors_never_panics stdout ----
+
+thread 'broken_archives_are_errors_never_panics' (1272) panicked at crates/vfs/tests/archive.rs:327:5:
+assertion `left == right` failed: FcError { code: Unimplemented, message: "archive VFS arrives in FC.05", retryable: false, operation_id: None, details: Null }
+  left: Unimplemented
+ right: InvalidParams
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<filecraft_model::error::ErrorCode, filecraft_model::error::ErrorCode>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: archive::broken_archives_are_errors_never_panics
+             at ./tests/archive.rs:327:5
+   5: archive::broken_archives_are_errors_never_panics::{closure#0}
+             at ./tests/archive.rs:302:45
+   6: <archive::broken_archives_are_errors_never_panics::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- long_names_pax_and_raw_bytes_survive stdout ----
+
+thread 'long_names_pax_and_raw_bytes_survive' (1280) panicked at crates/vfs/tests/archive.rs:179:29:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "archive VFS arrives in FC.05", retryable: false, operation_id: None, details: Null }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<alloc::vec::Vec<filecraft_model::entry::Entry>, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: archive::long_names_pax_and_raw_bytes_survive
+             at ./tests/archive.rs:179:29
+   5: archive::long_names_pax_and_raw_bytes_survive::{closure#0}
+             at ./tests/archive.rs:172:42
+   6: <archive::long_names_pax_and_raw_bytes_survive::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- navigation_into_and_out_of_archives stdout ----
+
+thread 'navigation_into_and_out_of_archives' (1281) panicked at crates/vfs/tests/archive.rs:194:69:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "only local locations in this stage", retryable: false, operation_id: None, details: Null }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_model::location::Location, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: archive::navigation_into_and_out_of_archives
+             at ./tests/archive.rs:194:69
+   5: archive::navigation_into_and_out_of_archives::{closure#0}
+             at ./tests/archive.rs:188:41
+   6: <archive::navigation_into_and_out_of_archives::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- nested_archives_through_the_spool stdout ----
+
+thread 'nested_archives_through_the_spool' (1282) panicked at crates/vfs/tests/archive.rs:216:89:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "only local locations in this stage", retryable: false, operation_id: None, details: Null }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_model::location::Location, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: archive::nested_archives_through_the_spool
+             at ./tests/archive.rs:216:89
+   5: archive::nested_archives_through_the_spool::{closure#0}
+             at ./tests/archive.rs:209:39
+   6: <archive::nested_archives_through_the_spool::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- nesting_depth_is_five_by_default_and_adjustable_to_ten stdout ----
+
+thread 'nesting_depth_is_five_by_default_and_adjustable_to_ten' (1283) panicked at crates/vfs/tests/archive.rs:236:78:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "only local locations in this stage", retryable: false, operation_id: None, details: Null }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_model::location::Location, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: archive::nesting_depth_is_five_by_default_and_adjustable_to_ten::{closure#0}
+             at ./tests/archive.rs:236:78
+   5: archive::nesting_depth_is_five_by_default_and_adjustable_to_ten
+             at ./tests/archive.rs:241:13
+   6: archive::nesting_depth_is_five_by_default_and_adjustable_to_ten::{closure#0}
+             at ./tests/archive.rs:226:60
+   7: <archive::nesting_depth_is_five_by_default_and_adjustable_to_ten::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_three_formats_list_alike_with_implicit_directories stdout ----
+
+thread 'the_three_formats_list_alike_with_implicit_directories' (1284) panicked at crates/vfs/tests/archive.rs:155:52:
+s.tar: FcError { code: Unimplemented, message: "archive VFS arrives in FC.05", retryable: false, operation_id: None, details: Null }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: archive::the_three_formats_list_alike_with_implicit_directories::{closure#0}
+             at ./tests/archive.rs:155:52
+   3: <core::result::Result<alloc::vec::Vec<filecraft_model::entry::Entry>, filecraft_model::error::FcError>>::unwrap_or_else::<archive::the_three_formats_list_alike_with_implicit_directories::{closure#0}>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1622:23
+   4: archive::the_three_formats_list_alike_with_implicit_directories
+             at ./tests/archive.rs:155:33
+   5: archive::the_three_formats_list_alike_with_implicit_directories::{closure#0}
+             at ./tests/archive.rs:146:60
+   6: <archive::the_three_formats_list_alike_with_implicit_directories::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- limits_fail_closed stdout ----
+
+thread 'limits_fail_closed' (1279) panicked at crates/vfs/tests/archive.rs:291:5:
+assertion `left == right` failed: FcError { code: Unimplemented, message: "archive VFS arrives in FC.05", retryable: false, operation_id: None, details: Null }
+  left: Unimplemented
+ right: LimitExceeded
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<filecraft_model::error::ErrorCode, filecraft_model::error::ErrorCode>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: archive::limits_fail_closed
+             at ./tests/archive.rs:291:5
+   5: archive::limits_fail_closed::{closure#0}
+             at ./tests/archive.rs:282:24
+   6: <archive::limits_fail_closed::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_changed_archive_is_read_again
+    automation_roots_cover_the_container
+    broken_archives_are_errors_never_panics
+    extraction_of_a_subtree_keeps_structure_content_and_times
+    gnu_tar_output_reads_back_when_tar_is_installed
+    hostile_names_are_never_listed_or_extracted_outside
+    limits_fail_closed
+    long_names_pax_and_raw_bytes_survive
+    navigation_into_and_out_of_archives
+    nested_archives_through_the_spool
+    nesting_depth_is_five_by_default_and_adjustable_to_ten
+    the_three_formats_list_alike_with_implicit_directories
+
+test result: FAILED. 0 passed; 12 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+error: test failed, to rerun pass `-p filecraft-vfs --test archive`
