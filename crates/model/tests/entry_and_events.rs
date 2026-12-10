@@ -2,8 +2,7 @@
 //! progress and notices.
 
 use filecraft_model::{
-    DecisionOption, DecisionRequest, DecisionResponse, Entry, EntryKind, ErrorCode, Field, Location, Notice, NoticeLevel,
-    ProgressEvent, RawPath,
+    DecisionOption, DecisionRequest, DecisionResponse, Entry, EntryKind, ErrorCode, Field, Location, Notice, NoticeLevel, ProgressEvent, RawPath,
 };
 use serde_json::json;
 
@@ -40,11 +39,7 @@ fn collision_decision_roundtrips_and_validates_the_answer() {
         kind: "collision".into(),
         message: "Target exists".into(),
         subject: Some(Location::Local(RawPath::from_bytes(b"/t/a".to_vec()))),
-        options: vec![
-            DecisionOption::new("overwrite", "Overwrite"),
-            DecisionOption::new("skip", "Skip"),
-            DecisionOption::new("rename", "Rename"),
-        ],
+        options: vec![DecisionOption::new("overwrite", "Overwrite"), DecisionOption::new("skip", "Skip"), DecisionOption::new("rename", "Rename")],
         apply_to_rest: true,
     };
     let v = req.to_json();
@@ -72,10 +67,7 @@ fn apply_to_rest_is_refused_when_the_request_does_not_offer_it() {
 #[test]
 fn progress_and_notice_json() {
     let p = ProgressEvent { operation_id: 3, done_bytes: 10, total_bytes: Some(100), done_items: 1, total_items: None };
-    assert_eq!(
-        p.to_json(),
-        json!({"operation_id": 3, "done_bytes": 10, "total_bytes": 100, "done_items": 1, "total_items": null})
-    );
+    assert_eq!(p.to_json(), json!({"operation_id": 3, "done_bytes": 10, "total_bytes": 100, "done_items": 1, "total_items": null}));
     let n = Notice { level: NoticeLevel::Warning, code: Some(ErrorCode::NotFound), message: "gone".into() };
     assert_eq!(n.to_json(), json!({"level": "warning", "code": "not_found", "message": "gone"}));
 }

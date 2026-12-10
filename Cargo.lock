@@ -486,7 +486,9 @@ dependencies = [
  "filecraft-model",
  "filecraft-ops",
  "filecraft-platform",
+ "filecraft-testkit",
  "filecraft-vfs",
+ "serde_json",
 ]
 
 [[package]]
@@ -542,6 +544,8 @@ name = "filecraft-tests"
 version = "0.0.0"
 dependencies = [
  "filecraft-engine",
+ "filecraft-testkit",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,27 @@
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test catalog_ids_are_unique_and_cover_the_spec ... FAILED
+test list_commands_comes_from_the_catalog_and_marks_availability ... FAILED
+test no_command_fakes_success_when_not_implemented ... FAILED
+test sandbox_owner_commands_are_denied_to_automation ... FAILED
+test unknown_command_and_bad_envelope ... FAILED
+test ui_only_commands_are_unsupported_headless ... FAILED
+test write_and_launch_scopes_are_denied_by_context_not_by_payload ... FAILED
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test case_insensitive_with_deterministic_tie_break ... FAILED
+test huge_digit_runs_do_not_overflow ... FAILED
+test invalid_utf8_is_ordered_and_total ... FAILED
+test numbers_compare_by_value ... FAILED
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test automation_roots_confine_navigation ... FAILED
+test cursor_moves_within_bounds ... FAILED
+test failed_navigation_leaves_the_tab_unchanged ... FAILED
+test enter_parent_restores_the_cursor_and_history_branches ... FAILED
+test goto_lists_naturally_sorted_dirs_first_and_hides_dotfiles ... FAILED
+test list_is_paginated ... FAILED
+test panels_are_independent_and_can_swap ... FAILED
+test refresh_sees_external_changes_and_keeps_cursor_by_name ... FAILED
+test selection_is_separate_from_the_cursor ... FAILED
+test sort_by_name_descending_and_by_size ... FAILED
+test tabs_open_activate_and_close_but_never_the_last_one ... FAILED
+test result: FAILED. 0 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

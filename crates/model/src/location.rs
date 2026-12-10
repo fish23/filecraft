@@ -43,7 +43,8 @@ fn invalid(msg: impl Into<String>) -> FcError {
     FcError::new(ErrorCode::InvalidParams, msg)
 }
 
-fn put_path(obj: &mut Map<String, Value>, field: &str, path: &RawPath) {
+/// Writes `field` (UTF-8) or `field_bytes_hex` (raw bytes) into a JSON object.
+pub fn put_raw_field(obj: &mut Map<String, Value>, field: &str, path: &RawPath) {
     match path.to_str() {
         Some(s) => obj.insert(field.to_owned(), json!(s)),
         None => obj.insert(format!("{field}_bytes_hex"), json!(hex::encode(path.as_bytes()))),
@@ -51,7 +52,7 @@ fn put_path(obj: &mut Map<String, Value>, field: &str, path: &RawPath) {
 }
 
 /// Reads `field` or `field_bytes_hex` (exactly one); rejects empty paths and NUL bytes.
-fn get_path(obj: &Map<String, Value>, field: &str) -> Result<RawPath, FcError> {
+pub fn raw_field(obj: &Map<String, Value>, field: &str) -> Result<RawPath, FcError> {
     let hex_field = format!("{field}_bytes_hex");
     let bytes = match (obj.get(field), obj.get(&hex_field)) {
         (Some(Value::String(s)), None) => s.as_bytes().to_vec(),
@@ -96,17 +97,17 @@ impl Location {
         match self {
             Location::Local(p) => {
                 obj.insert("kind".into(), json!("local"));
-                put_path(&mut obj, "path", p);
+                put_raw_field(&mut obj, "path", p);
             }
             Location::Archive { container, entry } => {
                 obj.insert("kind".into(), json!("archive"));
                 obj.insert("container".into(), container.to_json());
-                put_path(&mut obj, "entry", entry);
+                put_raw_field(&mut obj, "entry", entry);
             }
             Location::Sandbox { id, rel } => {
                 obj.insert("kind".into(), json!("sandbox"));
                 obj.insert("id".into(), json!(id.as_hex()));
-                put_path(&mut obj, "rel", rel);
+                put_raw_field(&mut obj, "rel", rel);
             }
         }
         Value::Object(obj)
@@ -125,12 +126,12 @@ impl Location {
                     if entries.len() == Self::MAX_ARCHIVE_DEPTH {
                         return Err(FcError::new(ErrorCode::LimitExceeded, "archive nesting too deep"));
                     }
-                    entries.push(get_path(obj, "entry")?);
+                    entries.push(raw_field(obj, "entry")?);
                     cur = obj.get("container").ok_or_else(|| invalid("archive: missing container"))?;
                 }
                 Some("local") => {
                     check_keys(obj, &["kind", "path", "path_bytes_hex"])?;
-                    let mut loc = Location::Local(get_path(obj, "path")?);
+                    let mut loc = Location::Local(raw_field(obj, "path")?);
                     for entry in entries.into_iter().rev() {
                         loc = Location::Archive { container: Box::new(loc), entry };
                     }
@@ -138,12 +139,8 @@ impl Location {
                 }
                 Some("sandbox") => {
                     check_keys(obj, &["kind", "id", "rel", "rel_bytes_hex"])?;
-                    let id = obj
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .and_then(SandboxId::parse)
-                        .ok_or_else(|| invalid("sandbox: invalid id"))?;
-                    let mut loc = Location::Sandbox { id, rel: get_path(obj, "rel")? };
+                    let id = obj.get("id").and_then(Value::as_str).and_then(SandboxId::parse).ok_or_else(|| invalid("sandbox: invalid id"))?;
+                    let mut loc = Location::Sandbox { id, rel: raw_field(obj, "rel")? };
                     for entry in entries.into_iter().rev() {
                         loc = Location::Archive { container: Box::new(loc), entry };
                     }

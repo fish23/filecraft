@@ -2,8 +2,8 @@
 //! (SPEC §6.1) is allowed and every other pair is rejected.
 
 use filecraft_model::OpState::{
-    Cancelled, Cancelling, Committing, Completed, Failed, Partial, Planning, Queued, Ready, Recovering,
-    RecoveryRequired, Running, WaitingDecisionPlanning, WaitingDecisionRunning,
+    Cancelled, Cancelling, Committing, Completed, Failed, Partial, Planning, Queued, Ready, Recovering, RecoveryRequired, Running,
+    WaitingDecisionPlanning, WaitingDecisionRunning,
 };
 use filecraft_model::{ErrorCode, OpState};
 

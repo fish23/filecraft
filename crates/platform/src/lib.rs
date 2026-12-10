@@ -8,7 +8,7 @@ pub use caps::Capabilities;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{DirHandle, Root, capabilities, path_to_raw, raw_to_path};
+pub use linux::{DirHandle, Root, capabilities, is_hidden, join, path_to_raw, raw_to_path, split_parent};
 
 #[cfg(not(target_os = "linux"))]
 compile_error!("filecraft-platform: only the Linux backend exists in v1.0; Windows/macOS are TODO (SPEC D-10)");

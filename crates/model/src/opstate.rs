@@ -71,8 +71,8 @@ impl OpState {
 
     fn allowed(self, to: OpState) -> bool {
         use OpState::{
-            Cancelled, Cancelling, Committing, Completed, Failed, Partial, Planning, Queued, Ready, Recovering,
-            RecoveryRequired, Running, WaitingDecisionPlanning, WaitingDecisionRunning,
+            Cancelled, Cancelling, Committing, Completed, Failed, Partial, Planning, Queued, Ready, Recovering, RecoveryRequired, Running,
+            WaitingDecisionPlanning, WaitingDecisionRunning,
         };
         match self {
             Queued => matches!(to, Planning | Cancelling),
@@ -95,10 +95,7 @@ impl OpState {
         if self.allowed(to) {
             Ok(to)
         } else {
-            Err(FcError::new(
-                ErrorCode::InvalidTransition,
-                format!("operation cannot go from {} to {}", self.as_str(), to.as_str()),
-            ))
+            Err(FcError::new(ErrorCode::InvalidTransition, format!("operation cannot go from {} to {}", self.as_str(), to.as_str())))
         }
     }
 }

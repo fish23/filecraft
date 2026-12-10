@@ -31,10 +31,7 @@ fn every_byte_value_roundtrips() {
 
 #[test]
 fn both_or_neither_path_representation_is_rejected() {
-    for v in [
-        json!({"kind": "local"}),
-        json!({"kind": "local", "path": "/a", "path_bytes_hex": "2f61"}),
-    ] {
+    for v in [json!({"kind": "local"}), json!({"kind": "local", "path": "/a", "path_bytes_hex": "2f61"})] {
         assert_eq!(Location::from_json(&v).unwrap_err().code, ErrorCode::InvalidParams, "{v}");
     }
 }
@@ -54,14 +51,8 @@ fn malformed_hex_and_nul_bytes_are_rejected() {
 
 #[test]
 fn nested_archive_is_structural_not_a_string() {
-    let outer = Location::Archive {
-        container: Box::new(local(b"/data/a.zip")),
-        entry: RawPath::from_bytes(b"inner.tar.gz".to_vec()),
-    };
-    let inner = Location::Archive {
-        container: Box::new(outer.clone()),
-        entry: RawPath::from_bytes(b"dir/\xffx".to_vec()),
-    };
+    let outer = Location::Archive { container: Box::new(local(b"/data/a.zip")), entry: RawPath::from_bytes(b"inner.tar.gz".to_vec()) };
+    let inner = Location::Archive { container: Box::new(outer.clone()), entry: RawPath::from_bytes(b"dir/\xffx".to_vec()) };
     let v = inner.to_json();
     assert_eq!(v["kind"], "archive");
     assert_eq!(v["container"]["kind"], "archive");

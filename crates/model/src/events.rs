@@ -41,9 +41,7 @@ impl DecisionRequest {
     /// The answer is for this request, picks an offered option and asks for "apply to rest"
     /// only when the request offers it.
     pub fn accepts(&self, response: &DecisionResponse) -> bool {
-        response.request_id == self.id
-            && self.options.iter().any(|o| o.id == response.option)
-            && (self.apply_to_rest || !response.apply_to_rest)
+        response.request_id == self.id && self.options.iter().any(|o| o.id == response.option) && (self.apply_to_rest || !response.apply_to_rest)
     }
 
     pub fn to_json(&self) -> Value {

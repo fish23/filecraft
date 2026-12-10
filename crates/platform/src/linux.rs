@@ -33,13 +33,7 @@ fn resolve_beneath_supported() -> bool {
 }
 
 pub fn capabilities() -> Capabilities {
-    Capabilities {
-        fd_relative_open: true,
-        resolve_beneath: resolve_beneath_supported(),
-        posix_mode: true,
-        symlinks: true,
-        case_sensitive: true,
-    }
+    Capabilities { fd_relative_open: true, resolve_beneath: resolve_beneath_supported(), posix_mode: true, symlinks: true, case_sensitive: true }
 }
 
 pub fn raw_to_path(raw: &RawPath) -> PathBuf {
@@ -48,6 +42,34 @@ pub fn raw_to_path(raw: &RawPath) -> PathBuf {
 
 pub fn path_to_raw(path: &Path) -> RawPath {
     RawPath::from_bytes(path.as_os_str().as_bytes().to_vec())
+}
+
+/// `base/name` for a single entry name (no separators in `name`).
+pub fn join(base: &RawPath, name: &RawPath) -> Result<RawPath, FcError> {
+    let n = name.as_bytes();
+    if n.is_empty() || n.contains(&b'/') || n.contains(&0) || n == b"." || n == b".." {
+        return Err(FcError::new(ErrorCode::InvalidParams, "not a single entry name"));
+    }
+    let mut v = base.as_bytes().to_vec();
+    if v.last() != Some(&b'/') {
+        v.push(b'/');
+    }
+    v.extend_from_slice(n);
+    Ok(RawPath::from_bytes(v))
+}
+
+/// Parent directory and the last component of an absolute path; `None` at `/`.
+pub fn split_parent(path: &RawPath) -> Option<(RawPath, RawPath)> {
+    let comps = components(path.as_bytes()).ok()?;
+    let (last, rest) = comps.split_last()?;
+    let mut parent = b"/".to_vec();
+    parent.extend_from_slice(&rest.join(&b'/'));
+    Some((RawPath::from_bytes(parent), RawPath::from_bytes(last.to_vec())))
+}
+
+/// Hidden by Linux convention: the name starts with a dot.
+pub fn is_hidden(name: &RawPath) -> bool {
+    name.as_bytes().first() == Some(&b'.')
 }
 
 /// Path components, skipping empty and `.` ones. `Err` on `..` (never resolved lexically).
@@ -64,11 +86,7 @@ fn components(bytes: &[u8]) -> Result<Vec<&[u8]>, FcError> {
 }
 
 fn require_absolute(path: &RawPath) -> Result<(), FcError> {
-    if path.as_bytes().first() == Some(&b'/') {
-        Ok(())
-    } else {
-        Err(FcError::new(ErrorCode::InvalidParams, "an absolute path is required"))
-    }
+    if path.as_bytes().first() == Some(&b'/') { Ok(()) } else { Err(FcError::new(ErrorCode::InvalidParams, "an absolute path is required")) }
 }
 
 fn kind_of(file_type: FileType) -> EntryKind {
@@ -156,8 +174,7 @@ impl Root {
     pub fn relative(&self, path: &RawPath) -> Result<RawPath, FcError> {
         require_absolute(path)?;
         let comps = components(path.as_bytes())?;
-        let inside =
-            comps.len() >= self.components.len() && comps.iter().zip(&self.components).all(|(a, b)| *a == b.as_slice());
+        let inside = comps.len() >= self.components.len() && comps.iter().zip(&self.components).all(|(a, b)| *a == b.as_slice());
         if !inside {
             return Err(FcError::new(ErrorCode::OutsideRoot, "path is outside the automation root"));
         }
@@ -174,14 +191,8 @@ impl Root {
             ));
         }
         let rel = self.relative(path)?;
-        let fd = rustix::fs::openat2(
-            &self.dir.fd,
-            rel.as_bytes(),
-            DIR_FLAGS,
-            Mode::empty(),
-            ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS,
-        )
-        .map_err(|e| errno_error(e, "open directory in root"))?;
+        let fd = rustix::fs::openat2(&self.dir.fd, rel.as_bytes(), DIR_FLAGS, Mode::empty(), ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS)
+            .map_err(|e| errno_error(e, "open directory in root"))?;
         Ok(DirHandle { fd })
     }
 }

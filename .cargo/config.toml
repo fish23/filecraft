@@ -8,3 +8,6 @@ directory = "vendor"
 
 [net]
 offline = true
+
+[alias]
+xtask = "run --locked --offline -q -p xtask --"

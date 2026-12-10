@@ -65,3 +65,43 @@ Síťová izolace ověřena: `curl https://crates.io` v namespace selhal.
 | `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | 0 | 33 s |
 | `cargo fmt -- --check` | 0 | — |
 | `scripts/verify-vendor.sh` | PASS (60 stubů, žádný nepoužitý na Linuxu) | — |
+
+## FC.01 + FC.02 (sloučeno) — první řez (2026-12-10)
+
+Prostředí jako výše (rustc 1.97.0; pinovaný 1.95.0 NOT RUN). Všechny příkazy pod `unshare -rn`, prázdný `CARGO_HOME`.
+
+### TDD evidence (`docs/tdd/`)
+
+| Sada | RED | GREEN |
+|---|---|---|
+| filecraft-model (location, envelope, opstate, entry/events) | 27 FAILED na `todo!("RED")`, 1 ok (číselník chybových kódů byl napsán celý už se stubem) | 28/28 ok |
+| filecraft-platform (Linux) | 8 FAILED na `todo!`, 1 ignored | 8/8 ok, 1 ignored; v 1. GREEN iteraci 1 selhání = chybné očekávání v testu (nesetříděný seznam), opraveno v testu |
+| filecraft-engine (katalog/politika, navigace, natural sort) | 22 FAILED na `todo!` | 22/22 ok napoprvé |
+| filecraft-tests (headless frontend scénář) | — napsán až po implementaci (charakterizační akceptační test), RED neexistuje | 1/1 ok |
+
+Ignorovaný test `unreadable_directory_is_permission_denied` (root obchází oprávnění) spuštěn zvlášť jako uid 65534 přes `setpriv`: **ok**.
+
+### Brány
+
+| Kontrola | Výsledek |
+|---|---|
+| `cargo fmt -- --check` (rustfmt.toml dle WordCraftu: max_width 150) | PASS |
+| `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | PASS |
+| `cargo test --workspace --locked --offline` | PASS: 59 passed, 0 failed, 1 ignored |
+| `cargo test --workspace --release --locked --offline` | PASS: 59 passed, 0 failed, 1 ignored |
+| `cargo xtask layers` | PASS: 9 jaderných balíků bez GUI/renderer/windowing/TUI závislostí |
+| `scripts/verify-vendor.sh` | PASS |
+
+### Co je hotové
+
+- Model: `Location` (Local/Archive/Sandbox) s bezeztrátovou JSON formou (`path`/`path_bytes_hex`, právě jedna), iterativní parsování vnoření s limitem; `Entry` s Unknown/Error poli; strukturované chyby; obálky příkazů s limity velikosti a hloubky (bez rekurze); automat operace (39 povolených hran, všech 157 ostatních párů odmítnuto); rozhodnutí/průběh/notice nezávislé na frontendu.
+- Platforma (Linux): raw cesty, výpis s `lstat` (symlinky se nenásledují), kořeny automatizace mapované po komponentách a otevírané přes `openat2(RESOLVE_BENEATH|NO_MAGICLINKS)`; fail closed bez podpory jádra; handle odolný proti přejmenování (TOCTOU test).
+- Engine: jediný katalog 116 příkazů (shoda se SPEC testem), politika z kontextu (UI-only → `unsupported_context`, write/launch/owner/config → `policy_denied`, neimplementované → `unimplemented`, nikdy falešný úspěch); 22 implementovaných příkazů: `list_commands`, `session.inspect`, `panel.focus/swap`, `tab.open/close/activate`, `nav.goto/enter/parent/back/forward/refresh/list`, `cursor.set/move`, `selection.toggle/all/clear/invert`, `view.sort_set/hidden_set`; natural sort; stav relace vlastní engine.
+- Headless testovací frontend (FC-ARC-10 f) a `cargo xtask layers`.
+
+### Zbývá z FC.01/FC.02 (NOT RUN / neimplementováno)
+
+- Asynchronní listing ve workeru se zahazováním zastaralé generace a sledování změn (inotify) — FC-PNL-05.
+- `nav.mounts`, `selection.mask`, `view.quick_search`, `view.filter_set`.
+- Plné typované schéma parametrů každého příkazu a traceability validátor (FC-QA-01).
+- Výkonové testy listingu 100k/1M položek (FC-ECO-02).

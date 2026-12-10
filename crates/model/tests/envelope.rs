@@ -5,11 +5,8 @@ use serde_json::json;
 
 #[test]
 fn valid_envelope_parses() {
-    let env = CommandEnvelope::parse(
-        r#"{"schema":1,"request_id":"r1","command":"nav.goto","params":{"target":"left"}}"#,
-        &Limits::default(),
-    )
-    .unwrap();
+    let env =
+        CommandEnvelope::parse(r#"{"schema":1,"request_id":"r1","command":"nav.goto","params":{"target":"left"}}"#, &Limits::default()).unwrap();
     assert_eq!(env.request_id, "r1");
     assert_eq!(env.command, "nav.goto");
     assert_eq!(env.params, json!({"target": "left"}));

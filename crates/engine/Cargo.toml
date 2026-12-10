@@ -12,6 +12,10 @@ filecraft-model.workspace = true
 filecraft-platform.workspace = true
 filecraft-vfs.workspace = true
 filecraft-ops.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+filecraft-testkit.workspace = true
 
 [lints]
 workspace = true

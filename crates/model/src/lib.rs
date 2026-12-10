@@ -17,6 +17,6 @@ pub use entry::{Entry, EntryKind, Field, FileIdentity};
 pub use envelope::{CommandEnvelope, Limits, ResponseEnvelope, SCHEMA_VERSION};
 pub use error::{ErrorCode, FcError};
 pub use events::{DecisionOption, DecisionRequest, DecisionResponse, Notice, NoticeLevel, ProgressEvent};
-pub use location::{Location, SandboxId};
+pub use location::{Location, SandboxId, put_raw_field, raw_field};
 pub use opstate::OpState;
 pub use path::RawPath;
