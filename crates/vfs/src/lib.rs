@@ -35,6 +35,28 @@ pub struct ExtractReport {
     pub cancelled: bool,
 }
 
+/// A local directory opened through a [`ReadScope`]: real, or a synthetic ancestor that only
+/// leads to grants (its listing shows just those names, without metadata).
+pub enum ScopedDir {
+    Real(DirHandle),
+    Synthetic(Vec<RawPath>),
+}
+
+/// Read confinement of a restricted session (ADDON Access Policy, D-31), implemented by the
+/// engine: every local directory and file is opened beneath the session root without following
+/// symlinks, and only where the policy allows reading.
+pub trait ReadScope: Send + Sync {
+    fn open_dir(&self, path: &RawPath) -> Result<ScopedDir, FcError>;
+    /// A regular file, readable by the policy, opened without following symlinks.
+    fn open_file(&self, path: &RawPath) -> Result<File, FcError>;
+    /// `lstat` of an entry (synthetic for an ancestor that only leads to grants).
+    fn stat(&self, path: &RawPath) -> Result<Entry, FcError>;
+}
+
+fn synthetic_entry(name: RawPath) -> Entry {
+    Entry { name, kind: EntryKind::Dir, size: Field::Unknown, modified_ns: Field::Unknown, mode: Field::Unknown, identity: None }
+}
+
 /// Identity of an archive's bytes: a local file's (dev, inode, size, mtime), or an entry of one.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 enum Key {
@@ -58,6 +80,8 @@ struct Cache {
 pub struct Vfs {
     /// `None`: interactive, unrestricted. `Some`: reads only beneath these roots (FC-SEC-01).
     read_roots: Option<Vec<Root>>,
+    /// Restricted session (ADDON Access Policy): takes precedence over `read_roots`.
+    scope: Option<Arc<dyn ReadScope>>,
     limits: ArchiveLimits,
     /// The nesting depth can change at run time (a setting, D-30).
     max_depth: std::sync::atomic::AtomicUsize,
@@ -75,6 +99,7 @@ impl Vfs {
     pub fn unrestricted() -> Vfs {
         Vfs {
             read_roots: None,
+            scope: None,
             limits: ArchiveLimits::default(),
             max_depth: std::sync::atomic::AtomicUsize::new(ArchiveLimits::default().max_depth),
             spool_dir: None,
@@ -84,6 +109,11 @@ impl Vfs {
 
     pub fn rooted(roots: Vec<Root>) -> Vfs {
         Vfs { read_roots: Some(roots), ..Vfs::unrestricted() }
+    }
+
+    /// Confines every local read to `scope` (restricted session).
+    pub fn scoped(scope: Arc<dyn ReadScope>) -> Vfs {
+        Vfs { scope: Some(scope), ..Vfs::unrestricted() }
     }
 
     pub fn with_archive_limits(mut self, limits: ArchiveLimits) -> Vfs {
@@ -123,6 +153,12 @@ impl Vfs {
     }
 
     fn open_dir(&self, path: &RawPath) -> Result<DirHandle, FcError> {
+        if let Some(scope) = &self.scope {
+            return match scope.open_dir(path)? {
+                ScopedDir::Real(h) => Ok(h),
+                ScopedDir::Synthetic(_) => Err(FcError::new(ErrorCode::PolicyDenied, "only navigation is allowed here")),
+            };
+        }
         match self.root_for(path)? {
             None => DirHandle::open(path),
             Some(root) => root.open_dir(path),
@@ -132,6 +168,9 @@ impl Vfs {
     /// Opens a local file for reading: within the roots (beneath their handles, no symlink as
     /// the last component) or, interactively, as the user navigates.
     fn open_local_file(&self, path: &RawPath) -> Result<File, FcError> {
+        if let Some(scope) = &self.scope {
+            return scope.open_file(path);
+        }
         match self.root_for(path)? {
             None => {
                 let f = File::open(filecraft_platform::raw_to_path(path)).map_err(|e| filecraft_platform::io_error(&e, "open archive"))?;
@@ -148,7 +187,13 @@ impl Vfs {
     /// Lists a directory location.
     pub fn list(&self, loc: &Location) -> Result<Vec<Entry>, FcError> {
         match loc {
-            Location::Local(path) => self.open_dir(path)?.list(),
+            Location::Local(path) => match &self.scope {
+                Some(scope) => match scope.open_dir(path)? {
+                    ScopedDir::Real(h) => h.list(),
+                    ScopedDir::Synthetic(names) => Ok(names.into_iter().map(synthetic_entry).collect()),
+                },
+                None => self.open_dir(path)?.list(),
+            },
             Location::Archive { container, entry } => {
                 let (_, _, index) = self.index(container)?;
                 let dir = archive::dir_path(entry.as_bytes())?;
@@ -161,7 +206,15 @@ impl Vfs {
     /// Lists in batches (progressive listing, FC-PNL-05); `sink` returns `false` to cancel.
     pub fn list_batches(&self, loc: &Location, batch: usize, mut sink: impl FnMut(Vec<Entry>) -> bool) -> Result<(), FcError> {
         match loc {
-            Location::Local(path) => self.open_dir(path)?.list_batches(batch, sink),
+            Location::Local(path) if self.scope.is_none() => self.open_dir(path)?.list_batches(batch, sink),
+            Location::Local(path) => match self.scope.as_ref().map(|s| s.open_dir(path)).transpose()? {
+                Some(ScopedDir::Real(h)) => h.list_batches(batch, sink),
+                _ => {
+                    let all = self.list(loc)?;
+                    sink(all);
+                    Ok(())
+                }
+            },
             _ => {
                 let all = self.list(loc)?;
                 let mut it = all.into_iter().peekable();
@@ -179,6 +232,9 @@ impl Vfs {
     pub fn stat(&self, loc: &Location) -> Result<Entry, FcError> {
         match loc {
             Location::Local(path) => {
+                if let Some(scope) = &self.scope {
+                    return scope.stat(path);
+                }
                 let (dir, name) =
                     filecraft_platform::split_parent(path).ok_or_else(|| FcError::new(ErrorCode::InvalidParams, "the root has no entry"))?;
                 self.open_dir(&dir)?.entry(&name)

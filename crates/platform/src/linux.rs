@@ -196,6 +196,12 @@ impl DirHandle {
         Ok(DirHandle { fd })
     }
 
+    /// A second handle to the same open directory (`dup`, close-on-exec).
+    pub fn try_clone(&self) -> Result<DirHandle, FcError> {
+        let fd = rustix::io::fcntl_dupfd_cloexec(&self.fd, 0).map_err(|e| errno_error(e, "duplicate handle"))?;
+        Ok(DirHandle { fd })
+    }
+
     /// Device and inode of the open directory (identity pinning, ADDON Access Policy FC-AP-03).
     pub fn identity(&self) -> Result<FileIdentity, FcError> {
         let st = rustix::fs::fstat(&self.fd).map_err(|e| errno_error(e, "fstat"))?;
@@ -214,17 +220,27 @@ impl DirHandle {
             return Err(FcError::new(ErrorCode::UnsupportedContext, "kernel-checked resolution (openat2) is unavailable; refusing (fail closed)"));
         }
         let how = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_MAGICLINKS;
-        match rustix::fs::openat2(&self.fd, n, DIR_FLAGS | OFlags::NOFOLLOW, Mode::empty(), how) {
+        match rustix::fs::openat2(&self.fd, n, DIR_FLAGS, Mode::empty(), how) {
             Ok(fd) => Ok(DirHandle { fd }),
             Err(Errno::LOOP) => Err(FcError::new(ErrorCode::PolicyDenied, "symbolic link is not followed")),
             Err(e) => Err(errno_error(e, "open directory")),
         }
     }
 
+    /// Creates the child directory `name` (one component) and opens it without following
+    /// symlinks; an existing directory of that name is opened instead (pending grants, FC-AP-03).
+    pub fn create_dir_nofollow(&self, name: &RawPath) -> Result<DirHandle, FcError> {
+        match rustix::fs::mkdirat(&self.fd, name.as_bytes(), Mode::from_raw_mode(0o777)) {
+            Ok(()) | Err(Errno::EXIST) => self.open_dir_nofollow(name),
+            Err(e) => Err(errno_error(e, "create directory")),
+        }
+    }
+
     /// Opens a regular file of this directory for reading; a symlink is never followed.
     pub fn open_file(&self, name: &RawPath) -> Result<std::fs::File, FcError> {
-        let fd = rustix::fs::openat(&self.fd, name.as_bytes(), OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())
-            .map_err(|e| errno_error(e, "open file"))?;
+        let fd = rustix::fs::openat(&self.fd, name.as_bytes(), OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).map_err(|e| {
+            if e == Errno::LOOP { FcError::new(ErrorCode::PolicyDenied, "symbolic link is not followed") } else { errno_error(e, "open file") }
+        })?;
         let st = rustix::fs::fstat(&fd).map_err(|e| errno_error(e, "fstat"))?;
         if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
             return Err(FcError::new(ErrorCode::InvalidParams, "not a regular file"));

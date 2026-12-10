@@ -11,6 +11,7 @@ use filecraft_vfs::Vfs;
 use serde_json::{Map, Value, json};
 use std::io::Read as _;
 
+use crate::access::{Access, AccessPolicy, VirtualPath};
 use crate::catalog;
 use crate::context::Context;
 use crate::listing::{Job, JobResult, ListingService, Waker, WakerSlot};
@@ -100,9 +101,10 @@ fn opt_bool(p: &Map<String, Value>, key: &str) -> Result<Option<bool>, FcError> 
 
 impl Engine {
     pub fn new(mut ctx: Context) -> Engine {
-        let mut vfs = match ctx.read_roots.take() {
-            None => Vfs::unrestricted(),
-            Some(roots) => Vfs::rooted(roots),
+        let mut vfs = match (&ctx.access, ctx.read_roots.take()) {
+            (Some(policy), _) => Vfs::scoped(Arc::new(crate::access::Scope(policy.clone()))),
+            (None, None) => Vfs::unrestricted(),
+            (None, Some(roots)) => Vfs::rooted(roots),
         }
         .with_archive_limits(ctx.archive_limits);
         if let Some(d) = &ctx.spool_dir {
@@ -124,7 +126,8 @@ impl Engine {
         } else {
             (None, None, None)
         };
-        let operations = Operations::new(waker.clone(), ctx.journal_dir.clone(), vfs.clone());
+        let mut operations = Operations::new(waker.clone(), ctx.journal_dir.clone(), vfs.clone());
+        operations.no_symlinks = ctx.access.is_some();
         let (settings, settings_notice) = crate::settings::Settings::load(ctx.config_dir.as_deref());
         if settings.get("archives.zip_write").ok().and_then(|v| v.as_bool()) == Some(true) {
             ctx.zip_write = true;
@@ -200,6 +203,9 @@ impl Engine {
             self.refresh_all();
         }
         self.operations.schedule();
+        for ev in &mut events {
+            self.outbound(ev);
+        }
         events
     }
 
@@ -337,14 +343,24 @@ impl Engine {
     }
 
     /// JSON in, JSON out: the wire form used by CLI and MCP.
+    /// JSON in, JSON out. In a restricted session this is the path boundary (decision 1):
+    /// local paths in the request are virtual and are mapped to the root; every local path in
+    /// the response is mapped back and host roots are scrubbed from all text.
     pub fn execute_json(&mut self, request: &str) -> String {
         let response = match CommandEnvelope::parse(request, &self.limits) {
-            Ok(env) => self.execute(&env),
+            Ok(mut env) => match self.inbound(&mut env.params) {
+                Ok(()) => self.execute(&env),
+                Err(e) => ResponseEnvelope::error(&env.request_id, e),
+            },
             Err(e) => ResponseEnvelope::error("", e),
         };
-        response.to_json().to_string()
+        let mut v = response.to_json();
+        self.outbound(&mut v);
+        v.to_string()
     }
 
+    /// In-process frontends (GUI, TUI) work with the engine's own locations; they show paths
+    /// through [`Engine::display_location`]. Error texts are scrubbed of host roots here too.
     pub fn execute(&mut self, env: &CommandEnvelope) -> ResponseEnvelope {
         let result = match catalog::find(&env.command) {
             None => Err(FcError::new(ErrorCode::UnknownCommand, format!("unknown command {}", env.command))),
@@ -352,8 +368,222 @@ impl Engine {
         };
         match result {
             Ok(data) => ResponseEnvelope::ok(&env.request_id, data),
-            Err(e) => ResponseEnvelope::error(&env.request_id, e),
+            Err(mut e) => {
+                e.message = self.scrub(&e.message);
+                ResponseEnvelope::error(&env.request_id, e)
+            }
         }
+    }
+
+    // --- ADDON Access Policy: boundary and guards (AP.B) ------------------------------------
+
+    /// The session's access policy (restricted session), for frontends and the indicator.
+    pub fn access_policy(&self) -> Option<&Arc<AccessPolicy>> {
+        self.ctx.access.as_ref()
+    }
+
+    /// How a frontend shows a location: virtual in a restricted session.
+    pub fn display_location(&self, loc: &Location) -> String {
+        let Some(p) = self.access_policy() else { return loc.display() };
+        match loc {
+            Location::Local(raw) => p.virtual_of(raw).map_or_else(|| "?".to_owned(), |v| v.to_string()),
+            Location::Archive { container, entry } => format!("{}::{}", self.display_location(container), entry.display_lossy()),
+            Location::Sandbox { .. } => loc.display(),
+        }
+    }
+
+    /// A location typed by the user (address bar, dialogs): virtual in a restricted session.
+    pub fn user_location(&self, text: &str) -> Result<Location, FcError> {
+        match self.access_policy() {
+            None => Ok(Location::Local(filecraft_platform::path_to_raw(std::path::Path::new(text)))),
+            Some(p) => Ok(Location::Local(p.host_of(&VirtualPath::parse(text.as_bytes())?))),
+        }
+    }
+
+    fn scrub(&self, text: &str) -> String {
+        let Some(p) = self.access_policy() else { return text.to_owned() };
+        let mut out = text.to_owned();
+        for root in p.root_texts() {
+            out = out.replace(&format!("{root}/"), "/").replace(&root, "/");
+        }
+        out
+    }
+
+    /// Request side of the boundary: every `{"kind":"local", path}` is a virtual path.
+    fn inbound(&self, v: &mut Value) -> Result<(), FcError> {
+        let Some(p) = self.access_policy() else { return Ok(()) };
+        match v {
+            Value::Object(m) => {
+                if m.get("kind").and_then(Value::as_str) == Some("local") && (m.contains_key("path") || m.contains_key("path_bytes_hex")) {
+                    let raw = raw_field(m, "path")?;
+                    let host = p.host_of(&VirtualPath::parse(raw.as_bytes())?);
+                    m.remove("path");
+                    m.remove("path_bytes_hex");
+                    filecraft_model::put_raw_field(m, "path", &host);
+                    return Ok(());
+                }
+                for x in m.values_mut() {
+                    self.inbound(x)?;
+                }
+                Ok(())
+            }
+            Value::Array(a) => a.iter_mut().try_for_each(|x| self.inbound(x)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Response side of the boundary: local locations become virtual (outside the root they are
+    /// redacted), and host roots are scrubbed from every text.
+    fn outbound(&self, v: &mut Value) {
+        let Some(p) = self.access_policy() else { return };
+        match v {
+            Value::Object(m) => {
+                if m.get("kind").and_then(Value::as_str) == Some("local")
+                    && let Ok(raw) = raw_field(m, "path")
+                {
+                    m.remove("path");
+                    m.remove("path_bytes_hex");
+                    match p.virtual_of(&raw) {
+                        Some(vp) => filecraft_model::put_raw_field(m, "path", &RawPath::from_bytes(vp.to_bytes())),
+                        None => {
+                            m.insert("redacted".into(), json!(true));
+                        }
+                    }
+                    for (k, x) in m.iter_mut() {
+                        if k != "path" && k != "path_bytes_hex" {
+                            self.outbound(x);
+                        }
+                    }
+                    return;
+                }
+                for x in m.values_mut() {
+                    self.outbound(x);
+                }
+            }
+            Value::Array(a) => a.iter_mut().for_each(|x| self.outbound(x)),
+            Value::String(s) => *s = self.scrub(s),
+            _ => {}
+        }
+    }
+
+    fn virtual_or_denied(p: &AccessPolicy, raw: &RawPath) -> Result<VirtualPath, FcError> {
+        p.virtual_of(raw).ok_or_else(|| FcError::new(ErrorCode::PolicyDenied, "outside the session root"))
+    }
+
+    fn need(p: &AccessPolicy, access: Access, v: &VirtualPath) -> Result<(), FcError> {
+        if p.allows(access, v) {
+            return Ok(());
+        }
+        let what = if access == Access::Write { "not writable" } else { "not readable" };
+        Err(FcError::new(ErrorCode::PolicyDenied, format!("{v} is {what} in this session")))
+    }
+
+    /// The entry `v` as seen from its parent (opened beneath the root without symlinks).
+    fn lstat_entry(p: &AccessPolicy, v: &VirtualPath, materialize: bool) -> Result<Option<filecraft_model::Entry>, FcError> {
+        let (Some(parent), Some(name)) = (v.parent(), v.components().last()) else { return Ok(None) };
+        let dir = p.open_dir(&parent, materialize)?;
+        match dir.entry(&RawPath::from_bytes(name.clone())) {
+            Ok(e) => Ok(Some(e)),
+            Err(e) if e.code == ErrorCode::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// A source that is only read (copy, pack, unpack): R, reached without symlinks.
+    fn guard_read(&self, loc: &Location) -> Result<(), FcError> {
+        let Some(p) = self.access_policy() else { return Ok(()) };
+        match loc {
+            Location::Local(raw) => {
+                let v = Self::virtual_or_denied(p, raw)?;
+                Self::need(p, Access::Read, &v)?;
+                Self::lstat_entry(p, &v, false).map(|_| ())
+            }
+            Location::Archive { container, .. } => self.guard_read(container),
+            Location::Sandbox { .. } => Ok(()),
+        }
+    }
+
+    /// A directory something is created in (copy/move/unpack destination): W; a pending grant on
+    /// the way is materialised (decision 7).
+    fn guard_dest(&self, loc: &Location) -> Result<(), FcError> {
+        let Some(p) = self.access_policy() else { return Ok(()) };
+        match loc {
+            Location::Local(raw) => {
+                let v = Self::virtual_or_denied(p, raw)?;
+                Self::need(p, Access::Write, &v)?;
+                p.open_dir(&v, true).map(|_| ())
+            }
+            Location::Archive { container, .. } => self.guard_change(container),
+            Location::Sandbox { .. } => Ok(()),
+        }
+    }
+
+    /// A new entry (mkdir, file.write, pack output, rename target): W; never over a symlink.
+    fn guard_new(&self, loc: &Location) -> Result<(), FcError> {
+        let Some(p) = self.access_policy() else { return Ok(()) };
+        match loc {
+            Location::Local(raw) => {
+                let v = Self::virtual_or_denied(p, raw)?;
+                Self::need(p, Access::Write, &v)?;
+                if let Some(e) = Self::lstat_entry(p, &v, true)?
+                    && e.kind == filecraft_model::EntryKind::Symlink
+                {
+                    return Err(FcError::new(ErrorCode::PolicyDenied, format!("{v}: symbolic links are not changed in a restricted session")));
+                }
+                Ok(())
+            }
+            Location::Archive { container, .. } => self.guard_change(container),
+            Location::Sandbox { .. } => Ok(()),
+        }
+    }
+
+    /// An existing entry that is changed, moved or removed: W, not the root or a grant itself
+    /// (ADDON §4.1), and not a symlink (ADDON §4: no mutation of an unverifiable link).
+    fn guard_change(&self, loc: &Location) -> Result<(), FcError> {
+        let Some(p) = self.access_policy() else { return Ok(()) };
+        match loc {
+            Location::Local(raw) => {
+                let v = Self::virtual_or_denied(p, raw)?;
+                Self::need(p, Access::Write, &v)?;
+                if v.is_root() || p.is_grant(&v) {
+                    return Err(FcError::new(ErrorCode::PolicyDenied, format!("{v} is a root of this session and cannot be moved or removed")));
+                }
+                match Self::lstat_entry(p, &v, false)? {
+                    Some(e) if e.kind == filecraft_model::EntryKind::Symlink => {
+                        Err(FcError::new(ErrorCode::PolicyDenied, format!("{v}: symbolic links are not changed in a restricted session")))
+                    }
+                    _ => Ok(()),
+                }
+            }
+            Location::Archive { container, .. } => self.guard_change(container),
+            Location::Sandbox { .. } => Ok(()),
+        }
+    }
+
+    /// F8 in a restricted session (decision 2): only into a trash inside the writable area and on
+    /// the same filesystem as every source (otherwise XDG would pick `$topdir/.Trash-$uid`).
+    fn guard_trash(&self, trash: &std::path::Path, sources: &[std::path::PathBuf]) -> Result<(), FcError> {
+        let Some(p) = self.access_policy() else { return Ok(()) };
+        let unavailable = || {
+            FcError::new(
+                ErrorCode::TrashUnavailable,
+                "the trash is not available in this session (it lies outside the writable area); Shift+F8 deletes permanently",
+            )
+        };
+        let raw = filecraft_platform::path_to_raw(trash);
+        let v = p.virtual_of(&raw).ok_or_else(unavailable)?;
+        if !p.allows(Access::Write, &v) {
+            return Err(unavailable());
+        }
+        let dev = |path: &std::path::Path| {
+            use std::os::unix::fs::MetadataExt;
+            path.ancestors().find_map(|a| std::fs::symlink_metadata(a).ok()).map(|m| m.dev())
+        };
+        let trash_dev = dev(trash);
+        if sources.iter().any(|s| dev(s) != trash_dev) {
+            return Err(unavailable());
+        }
+        self.guard_dest(&Location::Local(raw)).or_else(|e| if e.code == ErrorCode::NotFound { Ok(()) } else { Err(e) })
     }
 
     fn dispatch(&mut self, id: &str, p: &Map<String, Value>) -> Result<Value, FcError> {
@@ -439,6 +669,10 @@ impl Engine {
                 ))
             }
             "operation.list" => Ok(self.operations.list()),
+            "operation.recover" if self.ctx.access.is_some() => Err(FcError::new(
+                ErrorCode::PolicyDenied,
+                "interrupted operations are recovered only in an unrestricted session (they may lie outside this root)",
+            )),
             "operation.recover" => {
                 let reports = self.ctx.journal_dir.as_deref().map(filecraft_ops::recover).unwrap_or_default();
                 self.refresh_all();
@@ -490,7 +724,20 @@ impl Engine {
                 }
                 Ok(json!({}))
             }
-            "bookmark.list" => Ok(json!({"bookmarks": self.settings.bookmarks()})),
+            "bookmark.list" => {
+                let mut marks = self.settings.bookmarks();
+                if let Some(pol) = self.access_policy() {
+                    // Decision 5: bookmarks outside the root are not shown (nothing is deleted).
+                    marks.retain(|b| {
+                        Location::from_json(&b["location"])
+                            .ok()
+                            .as_ref()
+                            .and_then(innermost_local)
+                            .is_some_and(|h| pol.virtual_of(&filecraft_platform::path_to_raw(&h)).is_some())
+                    });
+                }
+                Ok(json!({"bookmarks": marks}))
+            }
             "bookmark.add" => {
                 let label = p.get("label").and_then(Value::as_str).ok_or_else(|| invalid("label required"))?;
                 let location = match p.get("location") {
@@ -533,6 +780,9 @@ impl Engine {
             }
             "rename.preview" => self.rename_preview(p),
             "rename.apply" => self.rename_apply(p),
+            "session.save" | "session.restore" if self.ctx.access.is_some() => {
+                Err(FcError::new(ErrorCode::PolicyDenied, "a restricted session neither restores nor saves the session (decision 5)"))
+            }
             "session.save" => self.session_save(),
             "session.restore" => self.session_restore(),
             "archive.unpack" => self.unpack(p),
@@ -571,6 +821,7 @@ impl Engine {
         };
         let name = raw_field(p, "name")?;
         let target = self.vfs.child(&parent, &name)?;
+        self.guard_new(&target)?;
         if let Location::Archive { entry, .. } = &target {
             let (zip, _) = self.zip_target(&parent)?;
             let inner = filecraft_vfs::archive::dir_path(entry.as_bytes())?;
@@ -609,6 +860,9 @@ impl Engine {
             return Err(invalid("permanent delete needs confirm=true"));
         }
         let sources = self.copy_sources(p)?;
+        for s in &sources {
+            self.guard_change(s)?;
+        }
         if let Some(Location::Archive { container, .. }) = sources.first() {
             // In a writable ZIP, F8 and Shift+F8 both remove the entries from the archive.
             let parent = Location::Archive { container: container.clone(), entry: RawPath::from_bytes(b"/".to_vec()) };
@@ -624,6 +878,9 @@ impl Engine {
         }
         let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
         let trash = self.ctx.home_trash().ok_or_else(|| FcError::new(ErrorCode::TrashUnavailable, "no home directory for the trash"))?;
+        if !permanent {
+            self.guard_trash(&trash, &paths)?;
+        }
         if self.listing.is_some() {
             let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
             let kind = if permanent { Kind::Delete } else { Kind::Trash };
@@ -683,8 +940,9 @@ impl Engine {
             let containers: Vec<std::path::PathBuf> = sources.iter().filter_map(innermost_local).collect();
             if let Some((zip, paths)) = remove_after {
                 let (vfs, journal, max) = (self.vfs.clone(), self.ctx.journal_dir.clone(), self.vfs.archive_limits().max_entries);
+                let no_symlinks = self.ctx.access.is_some();
                 let job: crate::queue::JobFn = Box::new(move |ui| {
-                    let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, ..filecraft_ops::CopyOptions::default() };
+                    let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, no_symlinks, ..filecraft_ops::CopyOptions::default() };
                     move_out_of_zip(&vfs, &sources, &dest_path, &opts, ui, &zip, paths, max)
                 });
                 let id = self.operations.submit_job("move", containers, self.ctx.journal_dir.clone().unwrap_or_default(), job);
@@ -694,7 +952,12 @@ impl Engine {
             let id = self.operations.submit_extract(sources, containers, dest_path, policy, mode, lane);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
-        let opts = filecraft_ops::CopyOptions { policy, journal_dir: self.ctx.journal_dir.clone(), ..filecraft_ops::CopyOptions::default() };
+        let opts = filecraft_ops::CopyOptions {
+            policy,
+            journal_dir: self.ctx.journal_dir.clone(),
+            no_symlinks: self.ctx.access.is_some(),
+            ..filecraft_ops::CopyOptions::default()
+        };
         let report = match remove_after {
             Some((zip, paths)) => {
                 move_out_of_zip(&self.vfs, &sources, &dest_path, &opts, &mut NonInteractive, &zip, paths, self.vfs.archive_limits().max_entries)?
@@ -816,6 +1079,7 @@ impl Engine {
     fn write_begin(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let loc = Location::from_json(p.get("location").ok_or_else(|| invalid("location required"))?)?;
         let target = Self::local_path(&loc)?;
+        self.guard_new(&loc)?;
         let overwrite = match p.get("mode").and_then(Value::as_str).unwrap_or("create") {
             "create" => false,
             "overwrite" => true,
@@ -967,6 +1231,12 @@ impl Engine {
                 }
             }
         };
+        for (old, new) in &pairs {
+            for name in [old, new] {
+                let at = Location::Local(filecraft_platform::path_to_raw(&dir.join(filecraft_platform::raw_to_path(name))));
+                if name == old { self.guard_change(&at)? } else { self.guard_new(&at)? }
+            }
+        }
         let journal = self.ctx.journal_dir.clone();
         let last = self.last_rename.clone();
         let run = move || -> Result<filecraft_ops::rename::Applied, FcError> {
@@ -1148,6 +1418,7 @@ impl Engine {
                 "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
             ));
         }
+        self.guard_change(container)?;
         Ok((filecraft_platform::raw_to_path(path), filecraft_vfs::archive::dir_path(entry.as_bytes())?))
     }
 
@@ -1181,7 +1452,11 @@ impl Engine {
     /// Alt+F5: packs the selection (or `sources`) into a new ZIP or TAR.GZ `name` in `dest`
     /// (default: the other panel).
     fn pack(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
-        let sources = self.copy_sources(p)?.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
+        let source_locs = self.copy_sources(p)?;
+        for s in &source_locs {
+            self.guard_read(s)?;
+        }
+        let sources = source_locs.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
         let dest = self.dest_dir(p)?;
         let name = raw_field(p, "name")?;
         if name.as_bytes().contains(&b'/') || name.as_bytes() == b"." || name.as_bytes() == b".." {
@@ -1193,6 +1468,7 @@ impl Engine {
                 .ok_or_else(|| invalid("give format, or a name ending in .zip, .tar.gz or .tgz"))?,
         };
         let out = Self::local_path(&dest)?.join(filecraft_platform::raw_to_path(&name));
+        self.guard_new(&Location::Local(filecraft_platform::path_to_raw(&out)))?;
         if self.listing.is_some() {
             let mut paths = sources.clone();
             paths.push(out.clone());
@@ -1228,8 +1504,11 @@ impl Engine {
         }
         .ok_or_else(|| invalid("not an archive"))?;
         let format = filecraft_vfs::archive_format(name.as_bytes()).ok_or_else(|| invalid("not a ZIP, TAR or TAR.GZ archive"))?;
+        self.guard_read(&source)?;
         let root = Location::Archive { container: Box::new(source), entry: RawPath::from_bytes(b"/".to_vec()) };
-        let dest = Self::local_path(&self.dest_dir(p)?)?;
+        let dest_loc = self.dest_dir(p)?;
+        self.guard_dest(&dest_loc)?;
+        let dest = Self::local_path(&dest_loc)?;
         let into = if opt_bool(p, "subdir")?.unwrap_or(false) {
             let n = name.as_bytes();
             let cut = match format {
@@ -1250,14 +1529,20 @@ impl Engine {
             let vfs = self.vfs.clone();
             let paths: Vec<std::path::PathBuf> = innermost_local(&root).into_iter().chain(std::iter::once(dest.clone())).collect();
             let target = dest.clone();
+            let no_symlinks = self.ctx.access.is_some();
             let job: crate::queue::JobFn = Box::new(move |ui| {
-                let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, ..filecraft_ops::CopyOptions::default() };
+                let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, no_symlinks, ..filecraft_ops::CopyOptions::default() };
                 crate::extract::copy_out(&vfs, &[root], &dest, &opts, ui, into.as_deref())
             });
             let id = self.operations.submit_job("unpack", paths, target, job);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
-        let opts = filecraft_ops::CopyOptions { policy, journal_dir: journal, ..filecraft_ops::CopyOptions::default() };
+        let opts = filecraft_ops::CopyOptions {
+            policy,
+            journal_dir: journal,
+            no_symlinks: self.ctx.access.is_some(),
+            ..filecraft_ops::CopyOptions::default()
+        };
         let report = crate::extract::copy_out(&self.vfs, &[root], &dest, &opts, &mut NonInteractive, into.as_deref())?;
         self.refresh_all();
         Ok(report_json(&report))
@@ -1308,6 +1593,10 @@ impl Engine {
             }
         };
         let new_name = raw_field(p, "new_name")?;
+        if let Some((parent, _)) = self.vfs.parent(&source) {
+            self.guard_change(&source)?;
+            self.guard_new(&self.vfs.child(&parent, &new_name)?)?;
+        }
         if let Location::Archive { container, entry } = &source {
             let (parent, _) = self.vfs.parent(&source).ok_or_else(|| invalid("no parent"))?;
             let (zip, _) = self.zip_target(&parent)?;
@@ -1353,6 +1642,10 @@ impl Engine {
                 panel.tabs[panel.active_tab].location.clone().ok_or_else(|| invalid("the other panel has no location"))?
             }
         };
+        for s in &sources {
+            if moving { self.guard_change(s)? } else { self.guard_read(s)? }
+        }
+        self.guard_dest(&dest)?;
         if sources.iter().any(|s| matches!(s, Location::Archive { .. })) {
             return self.transfer_out_of_archives(p, sources, &dest, policy, moving);
         }
@@ -1377,7 +1670,13 @@ impl Engine {
             let id = self.operations.submit(kind, paths, Self::local_path(&dest)?, policy, direct, mode, lane);
             return Ok(json!({"accepted": true, "operation_id": id}));
         }
-        let opts = filecraft_ops::CopyOptions { policy, journal_dir: self.ctx.journal_dir.clone(), direct, ..filecraft_ops::CopyOptions::default() };
+        let opts = filecraft_ops::CopyOptions {
+            policy,
+            journal_dir: self.ctx.journal_dir.clone(),
+            direct,
+            no_symlinks: self.ctx.access.is_some(),
+            ..filecraft_ops::CopyOptions::default()
+        };
         let dest_path = Self::local_path(&dest)?;
         let report = if moving {
             filecraft_ops::run_move(&paths, &dest_path, &opts, &mut NonInteractive)?
@@ -1527,6 +1826,11 @@ impl Engine {
 
     fn parent(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let cur = self.current(p)?;
+        if let (Some(pol), Location::Local(raw)) = (self.access_policy(), &cur)
+            && pol.virtual_of(raw).is_some_and(|v| v.is_root())
+        {
+            return Ok(json!({})); // Parent at the virtual `/` does nothing (FC-AP-03 point 1)
+        }
         let (parent, name) = self.vfs.parent(&cur).ok_or_else(|| invalid("already at the top"))?;
         self.navigate(p, parent, Some(name), true)
     }

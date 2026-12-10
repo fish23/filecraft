@@ -87,6 +87,9 @@ fn run(
     if ui.cancelled() {
         return Ok(Report { state: OpState::Cancelled, copied: 0, skipped: 0, failed });
     }
+    if opts.no_symlinks {
+        drop_symlinks(staging, &mut failed);
+    }
     let mut items: Vec<PathBuf> =
         std::fs::read_dir(staging).map_err(|e| filecraft_platform::io_error(&e, "read staging"))?.filter_map(|e| e.ok().map(|e| e.path())).collect();
     items.sort();
@@ -104,6 +107,24 @@ fn run(
         report.failed.extend(failed);
     }
     Ok(report)
+}
+
+/// Restricted session: links extracted from an archive are removed from the staging area before
+/// anything is moved into place, and reported (ADDON Access Policy: no new symlinks).
+fn drop_symlinks(dir: &Path, failed: &mut Vec<(PathBuf, FcError)>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let path = e.path();
+        match e.file_type() {
+            Ok(t) if t.is_symlink() => {
+                let _ = std::fs::remove_file(&path);
+                let name = path.file_name().map(PathBuf::from).unwrap_or_default();
+                failed.push((name, FcError::new(ErrorCode::PolicyDenied, "symbolic links are not created in a restricted session")));
+            }
+            Ok(t) if t.is_dir() => drop_symlinks(&path, failed),
+            _ => {}
+        }
+    }
 }
 
 fn container_display(loc: &Location) -> String {

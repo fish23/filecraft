@@ -54,14 +54,14 @@ fn bad_access_configuration_exits_2_before_anything_starts() {
 }
 
 #[test]
-fn valid_restricted_session_is_refused_until_enforced() {
+fn valid_restricted_session_passes_the_gate() {
     let t = TempDir::new("gate-ok");
     let home = t.dir("home");
     let data = t.dir("data");
-    let (code, err) = run(&home, &["--root", data.to_str().unwrap(), "--write-root", "./out"]);
-    assert_eq!(code, Some(2), "{err}");
+    let (code, err) = run(&home, &["--root", data.to_str().unwrap(), "--write-root", "./out", "--soft", "--exit-after-frames=1"]);
+    assert_ne!(code, Some(2), "a valid configuration is not a start-up error: {err}");
     assert!(err.contains("warning: --write-root ./out does not exist yet"), "pending grant warning: {err}");
-    assert!(err.contains("unsupported_context"), "{err}");
-    untouched(&home);
+    assert!(!err.contains("invalid_params") && !err.contains("unsupported_context"), "{err}");
     assert!(!data.join("out").exists(), "nothing is created at start");
+    assert!(!home.join("state/filecraft/session.json").exists(), "a restricted session saves no session");
 }

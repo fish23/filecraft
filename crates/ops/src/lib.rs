@@ -63,11 +63,13 @@ pub struct CopyOptions {
     pub journal_dir: Option<PathBuf>,
     /// FC-FS-09 direct write (no staging, no guarantees): only by explicit human choice.
     pub direct: bool,
+    /// Restricted session (ADDON Access Policy): symbolic links are never created.
+    pub no_symlinks: bool,
 }
 
 impl Default for CopyOptions {
     fn default() -> Self {
-        CopyOptions { policy: CollisionPolicy::Ask, mtime_tolerance_ns: 2_000_000_000, journal_dir: None, direct: false }
+        CopyOptions { policy: CollisionPolicy::Ask, mtime_tolerance_ns: 2_000_000_000, journal_dir: None, direct: false, no_symlinks: false }
     }
 }
 
@@ -522,6 +524,9 @@ impl Runner<'_> {
         match item.kind {
             ItemKind::Dir => std::fs::create_dir(&target).map(|()| ItemOutcome::Done).map_err(|e| io_error(&e, "create directory")),
             ItemKind::File => self.copy_file(&item.src, &target, overwrite),
+            ItemKind::Symlink if self.opts.no_symlinks => {
+                Err(FcError::new(ErrorCode::PolicyDenied, "symbolic links are not copied in a restricted session"))
+            }
             ItemKind::Symlink => {
                 let link = std::fs::read_link(&item.src).map_err(|e| io_error(&e, "read link"))?;
                 std::os::unix::fs::symlink(link, &target).map(|()| ItemOutcome::Done).map_err(|e| io_error(&e, "create link"))
@@ -747,8 +752,13 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                     continue;
                 }
                 let policy = if replace { CollisionPolicy::Overwrite } else { CollisionPolicy::Fail };
-                let sub_opts =
-                    CopyOptions { policy, mtime_tolerance_ns: opts.mtime_tolerance_ns, journal_dir: opts.journal_dir.clone(), direct: opts.direct };
+                let sub_opts = CopyOptions {
+                    policy,
+                    mtime_tolerance_ns: opts.mtime_tolerance_ns,
+                    journal_dir: opts.journal_dir.clone(),
+                    direct: opts.direct,
+                    no_symlinks: opts.no_symlinks,
+                };
                 if let Err(e) = r.jrec(|j| j.xdev("xdev", src, &target)) {
                     r.report.failed.push((src.clone(), e));
                     continue;

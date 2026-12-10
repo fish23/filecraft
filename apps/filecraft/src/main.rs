@@ -175,12 +175,12 @@ fn main() -> ExitCode {
         for w in policy.warnings() {
             eprintln!("filecraft: warning: {w}");
         }
-        // AP.A only validates. Until the engine enforces the policy (AP.B), a restricted session
-        // must not open as if it were one (ADDON §8: nothing unenforceable is exposed).
-        eprintln!("filecraft: unsupported_context: restricted sessions (--root) are validated but not enforced yet (FC.06a AP.B); refusing to start");
-        return ExitCode::from(2);
     }
+    let restricted = policy.is_some();
     let mut ctx = Context::desktop();
+    if let Some(policy) = policy {
+        ctx = ctx.with_access(std::sync::Arc::new(policy));
+    }
     if let Some(dir) = state_dir().map(|d| d.join("journal")) {
         use std::os::unix::fs::DirBuilderExt;
         if std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).is_ok() {
@@ -215,7 +215,9 @@ fn main() -> ExitCode {
         }
     }
     // Finish or roll back what an earlier crash left behind (FC-FS-05) before anything else.
-    match app.cmd("operation.recover", serde_json::json!({})) {
+    // Not in a restricted session: those jobs may lie outside its root (ADDON §4).
+    let recovered = if restricted { Ok(serde_json::json!({})) } else { app.cmd("operation.recover", serde_json::json!({})) };
+    match recovered {
         Ok(r) if r["reports"].as_array().is_some_and(|a| !a.is_empty()) => {
             app.status = Some(format!("recovered {} interrupted operation(s) from the journal", r["reports"].as_array().map_or(0, Vec::len)));
         }

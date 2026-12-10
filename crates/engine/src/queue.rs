@@ -227,6 +227,8 @@ pub struct Operations {
     waker: WakerSlot,
     journal_dir: Option<PathBuf>,
     vfs: Arc<Vfs>,
+    /// Restricted session (ADDON Access Policy): jobs never create symlinks.
+    pub(crate) no_symlinks: bool,
 }
 
 fn not_found(id: u64) -> FcError {
@@ -235,7 +237,7 @@ fn not_found(id: u64) -> FcError {
 
 impl Operations {
     pub fn new(waker: WakerSlot, journal_dir: Option<PathBuf>, vfs: Arc<Vfs>) -> Operations {
-        Operations { entries: Vec::new(), next_id: 1, waker, journal_dir, vfs }
+        Operations { entries: Vec::new(), next_id: 1, waker, journal_dir, vfs, no_symlinks: false }
     }
 
     /// F5 out of archives: extract `entries`, then move into `dest` (see `extract::copy_out`).
@@ -382,9 +384,10 @@ impl Operations {
         let job = e.job.take();
         let vfs = self.vfs.clone();
         let journal = self.journal_dir.clone();
+        let no_symlinks = self.no_symlinks;
         let spawned = std::thread::Builder::new().name(format!("filecraft-op-{}", e.id)).spawn(move || {
             let mut ui = ThreadUi { shared: shared.clone(), last_wake: Instant::now() };
-            let opts = CopyOptions { policy, journal_dir: journal.clone(), direct, ..CopyOptions::default() };
+            let opts = CopyOptions { policy, journal_dir: journal.clone(), direct, no_symlinks, ..CopyOptions::default() };
             let result = match kind {
                 Kind::Job(_) => match job {
                     Some(job) => job(&mut ui),

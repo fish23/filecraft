@@ -426,7 +426,7 @@ impl App {
         if self.selection_label().is_none() {
             return;
         }
-        let dest = self.other_location().map(|l| l.display()).unwrap_or_default();
+        let dest = self.other_location().map(|l| self.engine.display_location(&l)).unwrap_or_default();
         self.dialog = Some(Dialog::Transfer { moving, dest, background: false });
     }
 
@@ -441,7 +441,7 @@ impl App {
         let base = match tab.selection.len() {
             0 => tab.cursor.as_ref().filter(|c| !is_parent_row(c)).map(RawPath::display_lossy),
             1 => tab.selection.iter().next().map(RawPath::display_lossy),
-            _ => tab.location.as_ref().map(|l| l.display().rsplit('/').find(|s| !s.is_empty()).unwrap_or("archive").to_owned()),
+            _ => tab.location.as_ref().map(|l| self.engine.display_location(l).rsplit('/').find(|s| !s.is_empty()).unwrap_or("archive").to_owned()),
         };
         if let Some(base) = base {
             self.dialog = Some(Dialog::Pack { name: format!("{base}.zip"), zip: true });
@@ -450,7 +450,7 @@ impl App {
 
     fn start_unpack(&mut self) {
         if self.cursor_entry().is_some_and(|e| e.kind == EntryKind::File && is_archive(&e.name)) {
-            let dest = self.other_location().map(|l| l.display()).unwrap_or_default();
+            let dest = self.other_location().map(|l| self.engine.display_location(&l)).unwrap_or_default();
             self.dialog = Some(Dialog::Unpack { dest, subdir: false });
         }
     }
@@ -744,7 +744,7 @@ impl App {
     /// Adds the active panel's directory, labelled with its last component.
     fn add_bookmark(&mut self) {
         let Some(loc) = self.tab(self.active()).location.clone() else { return };
-        let d = loc.display();
+        let d = self.engine.display_location(&loc);
         let label = d.rsplit(['/', ':']).find(|s| !s.is_empty()).unwrap_or("/").to_owned();
         self.run("bookmark.add", json!({"label": label, "location": loc.to_json()}));
     }
@@ -768,11 +768,13 @@ impl App {
             Dialog::Transfer { moving, dest, background } => {
                 // The other panel may be inside an archive: its display form is not a path.
                 let dest = match self.other_location() {
-                    Some(l) if l.display() == dest => l,
-                    _ => Location::Local(filecraft_platform::path_to_raw(Path::new(&dest))),
+                    Some(l) if self.engine.display_location(&l) == dest => Ok(l),
+                    _ => self.engine.user_location(&dest),
                 };
                 let mode = if background { "background" } else { "foreground" };
-                self.cmd_raw(if moving { "file.move" } else { "file.copy" }, json!({"target": t, "dest": dest.to_json(), "mode": mode}))
+                dest.and_then(|dest| {
+                    self.cmd_raw(if moving { "file.move" } else { "file.copy" }, json!({"target": t, "dest": dest.to_json(), "mode": mode}))
+                })
             }
             Dialog::Mkdir { name } if !name.is_empty() => self.cmd_raw("file.mkdir", json!({"target": t, "name": name})),
             Dialog::Mkdir { .. } => Ok(json!({})),
@@ -807,10 +809,10 @@ impl App {
                 }
                 self.cmd_raw("archive.pack", json!({"target": t, "name": name, "format": if zip { "zip" } else { "tar.gz" }}))
             }
-            Dialog::Unpack { dest, subdir } => {
-                let dest = Location::Local(filecraft_platform::path_to_raw(Path::new(dest.trim())));
-                self.cmd_raw("archive.unpack", json!({"target": t, "dest": dest.to_json(), "subdir": subdir}))
-            }
+            Dialog::Unpack { dest, subdir } => self
+                .engine
+                .user_location(dest.trim())
+                .and_then(|dest| self.cmd_raw("archive.unpack", json!({"target": t, "dest": dest.to_json(), "subdir": subdir}))),
             Dialog::ZipWrite => {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
@@ -1352,8 +1354,13 @@ impl App {
             "up" => self.run("nav.parent", json!({"target": t})),
             "refresh" => self.run("nav.refresh", json!({"target": t})),
             "home" => {
-                if let Some(h) = std::env::var_os("HOME") {
-                    let loc = Location::Local(filecraft_platform::path_to_raw(Path::new(&h)));
+                // In a restricted session "home" is the virtual root (the real home lies outside).
+                let home = if self.engine.access_policy().is_some() {
+                    self.engine.user_location("/").ok()
+                } else {
+                    std::env::var_os("HOME").map(|h| Location::Local(filecraft_platform::path_to_raw(Path::new(&h))))
+                };
+                if let Some(loc) = home {
                     self.run("nav.goto", json!({"target": t, "location": loc.to_json()}));
                 }
             }
@@ -1484,11 +1491,11 @@ impl App {
         // Toolbar: back, forward, up, path, refresh, view mode.
         let (can_back, can_fwd, history, path) = {
             let tab = self.tab(side);
-            let path = tab.location.as_ref().map(Location::display).unwrap_or_default();
+            let path = tab.location.as_ref().map(|l| self.engine.display_location(l)).unwrap_or_default();
             (
                 tab.history_index > 0,
                 tab.history_index + 1 < tab.history.len(),
-                tab.history.iter().rev().map(Location::display).collect::<Vec<_>>(),
+                tab.history.iter().rev().map(|l| self.engine.display_location(l)).collect::<Vec<_>>(),
                 path,
             )
         };
@@ -1532,8 +1539,7 @@ impl App {
                         }
                         if resp.lost_focus() {
                             if ui.input(|i| i.key_pressed(Key::Enter)) {
-                                let loc = Location::Local(filecraft_platform::path_to_raw(Path::new(text.trim())));
-                                nav = Some(("nav.goto", json!({"target": target(side), "location": loc.to_json()})));
+                                nav = Some(("nav.goto", json!({"target": target(side), "typed": text.trim()})));
                             }
                             self.path_edit[side] = None;
                         }
@@ -1545,8 +1551,7 @@ impl App {
                             }
                             for h in history.iter().take(20) {
                                 if ui.button(h).clicked() {
-                                    let loc = Location::Local(filecraft_platform::path_to_raw(Path::new(h)));
-                                    nav = Some(("nav.goto", json!({"target": target(side), "location": loc.to_json()})));
+                                    nav = Some(("nav.goto", json!({"target": target(side), "typed": h})));
                                 }
                             }
                         });
@@ -1570,7 +1575,7 @@ impl App {
                 ui.horizontal(|ui| {
                     for (i, tab) in panel.tabs.iter().enumerate() {
                         let name = tab.location.as_ref().map(|l| {
-                            let d = l.display();
+                            let d = self.engine.display_location(l);
                             d.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_owned()
                         });
                         if ui.add(egui::Button::selectable(i == panel.active_tab, name.unwrap_or_else(|| "…".into()))).clicked() {
@@ -1749,7 +1754,14 @@ impl App {
             self.focus(side);
         }
         if let Some((c, params)) = nav {
-            self.run(c, params);
+            // Typed paths (address bar, history) go through the engine: virtual when restricted.
+            match params.get("typed").and_then(Value::as_str).map(str::to_owned) {
+                Some(typed) => match self.engine.user_location(&typed) {
+                    Ok(loc) => self.run(c, json!({"target": params["target"].clone(), "location": loc.to_json()})),
+                    Err(e) => self.report(Err(e)),
+                },
+                None => self.run(c, params),
+            }
             self.scroll_to_cursor = true;
         }
         if let Some(i) = clicked_tab {
@@ -1810,7 +1822,7 @@ impl App {
                     let shown = format!(
                         "{}   {}",
                         b["label"].as_str().unwrap_or("?"),
-                        Location::from_json(&b["location"]).map(|l| l.display()).unwrap_or_default()
+                        Location::from_json(&b["location"]).map(|l| self.engine.display_location(&l)).unwrap_or_default()
                     );
                     if ui.button(shown).clicked() {
                         open = Some(i);

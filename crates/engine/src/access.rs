@@ -542,6 +542,91 @@ impl AccessPolicy {
         &self.warnings
     }
 
+    // --- AP.B: mapping and resolution beneath the root ----------------------------------------
+
+    /// The virtual path of a host path inside the root (lexical, by components); `None` outside.
+    pub fn virtual_of(&self, host: &RawPath) -> Option<VirtualPath> {
+        let comps = host_components(host.as_bytes()).ok()?;
+        let root = host_components(self.root_host.as_os_str().as_bytes()).ok()?;
+        (host.as_bytes().first() == Some(&b'/') && comps.len() >= root.len() && comps[..root.len()] == root[..])
+            .then(|| VirtualPath(comps[root.len()..].to_vec()))
+    }
+
+    /// The host path of a virtual path (for the engine's internal `Location`s).
+    pub fn host_of(&self, v: &VirtualPath) -> RawPath {
+        let mut b = self.root_host.as_os_str().as_bytes().to_vec();
+        for c in &v.0 {
+            if b.last() != Some(&b'/') {
+                b.push(b'/');
+            }
+            b.extend_from_slice(c);
+        }
+        RawPath::from_bytes(b)
+    }
+
+    /// The real root and its canonical form as text (to scrub messages at the boundary).
+    pub(crate) fn root_texts(&self) -> Vec<String> {
+        let mut out = vec![self.root_host.to_string_lossy().into_owned()];
+        if let Ok(c) = std::fs::canonicalize(&self.root_host) {
+            let c = c.to_string_lossy().into_owned();
+            if !out.contains(&c) {
+                out.push(c);
+            }
+        }
+        out.retain(|r| r != "/");
+        out
+    }
+
+    /// Opens directory `v` beneath the pinned root, one component at a time, never following a
+    /// symlink (`openat2`, decision 4). Where a grant starts, its identity must still be the one
+    /// pinned at start (a replaced grant is refused, FC-AP-03 point 5). With `materialize`, the
+    /// missing directories of a pending *write* grant are created — exactly its declared path,
+    /// nothing beside or below it (decision 7).
+    pub fn open_dir(&self, v: &VirtualPath, materialize: bool) -> Result<DirHandle, FcError> {
+        let mut cur: Option<DirHandle> = None;
+        for depth in 0..v.0.len() {
+            let name = RawPath::from_bytes(v.0[depth].clone());
+            let prefix = VirtualPath(v.0[..=depth].to_vec());
+            let dir = cur.as_ref().map_or(self.root.as_ref(), |h| h);
+            let next = match dir.open_dir_nofollow(&name) {
+                Ok(h) => h,
+                Err(e) if e.code == ErrorCode::NotFound && materialize && self.pending_write_prefix(&prefix) => dir.create_dir_nofollow(&name)?,
+                Err(e) if e.code == ErrorCode::PolicyDenied => {
+                    return Err(FcError::new(ErrorCode::PolicyDenied, format!("{prefix}: symbolic links are not followed in a restricted session")));
+                }
+                Err(e) => return Err(FcError::new(e.code, format!("{prefix}: {}", e.code.as_str().replace('_', " ")))),
+            };
+            if let Some(want) = self.anchored_identity(&prefix)
+                && next.identity()? != want
+            {
+                return Err(FcError::new(ErrorCode::PolicyDenied, format!("{prefix} was replaced since the session started; restart FileCraft")));
+            }
+            cur = Some(next);
+        }
+        match cur {
+            Some(h) => Ok(h),
+            None => self.root.try_clone(),
+        }
+    }
+
+    /// Whether `v` is exactly a declared grant (it may not be moved or removed, ADDON §4.1).
+    pub fn is_grant(&self, v: &VirtualPath) -> bool {
+        self.grant_paths().any(|g| g == v)
+    }
+
+    /// Whether `prefix` is (a part of) the declared path of a pending write grant.
+    fn pending_write_prefix(&self, prefix: &VirtualPath) -> bool {
+        matches!(&self.write, GrantSet::Paths(g) if g.iter().any(|g| g.pending && g.path.starts_with(prefix)))
+    }
+
+    /// The pinned identity of an anchored grant at exactly `p`.
+    fn anchored_identity(&self, p: &VirtualPath) -> Option<FileIdentity> {
+        [&self.read, &self.write].into_iter().find_map(|s| match s {
+            GrantSet::Paths(g) => g.iter().find(|g| !g.pending && &g.path == p).map(|g| g.identity),
+            _ => None,
+        })
+    }
+
     /// Structured snapshot for the indicator and inspect. `redact`: automation form, without the
     /// host root (FC-AP-06).
     pub fn to_json(&self, redact: bool) -> Value {
@@ -553,5 +638,77 @@ impl AccessPolicy {
             "write_implies_read": true,
             "launch": match self.kind { LaunchKind::Local => "local", LaunchKind::Automation => "automation" },
         })
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Read confinement of the VFS (AP.B)
+
+fn outside() -> FcError {
+    FcError::new(ErrorCode::PolicyDenied, "outside the session root")
+}
+
+fn not_readable(v: &VirtualPath) -> FcError {
+    FcError::new(ErrorCode::PolicyDenied, format!("{v} is not readable in this session"))
+}
+
+/// The engine's [`filecraft_vfs::ReadScope`]: local reads only beneath the pinned root, without
+/// following symlinks, where the policy allows; synthetic ancestors list only granted branches.
+pub(crate) struct Scope(pub(crate) Arc<AccessPolicy>);
+
+impl filecraft_vfs::ReadScope for Scope {
+    fn open_dir(&self, path: &RawPath) -> Result<filecraft_vfs::ScopedDir, FcError> {
+        let p = &self.0;
+        let v = p.virtual_of(path).ok_or_else(outside)?;
+        if p.allows(Access::Read, &v) {
+            return Ok(filecraft_vfs::ScopedDir::Real(p.open_dir(&v, false)?));
+        }
+        if !p.navigable(&v) {
+            return Err(FcError::new(ErrorCode::PolicyDenied, format!("{v} is not accessible in this session")));
+        }
+        let h = p.open_dir(&v, false)?;
+        let names =
+            p.visible_children(&v).unwrap_or_default().into_iter().map(RawPath::from_bytes).filter(|n| h.open_dir_nofollow(n).is_ok()).collect();
+        Ok(filecraft_vfs::ScopedDir::Synthetic(names))
+    }
+
+    fn open_file(&self, path: &RawPath) -> Result<std::fs::File, FcError> {
+        let p = &self.0;
+        let v = p.virtual_of(path).ok_or_else(outside)?;
+        if !p.allows(Access::Read, &v) {
+            return Err(not_readable(&v));
+        }
+        let (parent, name) = match (v.parent(), v.components().last()) {
+            (Some(parent), Some(name)) => (parent, RawPath::from_bytes(name.clone())),
+            _ => return Err(FcError::new(ErrorCode::InvalidParams, "not a file")),
+        };
+        p.open_dir(&parent, false)?.open_file(&name).map_err(|e| match e.code {
+            ErrorCode::PolicyDenied => FcError::new(ErrorCode::PolicyDenied, format!("{v}: symbolic links are not followed in a restricted session")),
+            code => FcError::new(code, format!("{v}: {}", code.as_str().replace('_', " "))),
+        })
+    }
+
+    fn stat(&self, path: &RawPath) -> Result<filecraft_model::Entry, FcError> {
+        let p = &self.0;
+        let v = p.virtual_of(path).ok_or_else(outside)?;
+        let (Some(parent), Some(name)) = (v.parent(), v.components().last()) else {
+            return Err(FcError::new(ErrorCode::InvalidParams, "the root has no entry"));
+        };
+        let name = RawPath::from_bytes(name.clone());
+        if p.allows(Access::Read, &v) {
+            return p.open_dir(&parent, false)?.entry(&name).map_err(|e| FcError::new(e.code, format!("{v}: {}", e.code.as_str().replace('_', " "))));
+        }
+        if p.navigable(&v) {
+            p.open_dir(&v, false)?;
+            return Ok(filecraft_model::Entry {
+                name,
+                kind: filecraft_model::EntryKind::Dir,
+                size: filecraft_model::Field::Unknown,
+                modified_ns: filecraft_model::Field::Unknown,
+                mode: filecraft_model::Field::Unknown,
+                identity: None,
+            });
+        }
+        Err(not_readable(&v))
     }
 }

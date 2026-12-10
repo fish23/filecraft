@@ -268,7 +268,7 @@ fn overwrite_older_replaces_only_older_targets_with_time_tolerance() {
     let r2 = {
         let (_t, srcs, dst) = conditional_fixture();
         let plan = plan_copy(&srcs, &dst).unwrap();
-        let opts = CopyOptions { policy: CollisionPolicy::OverwriteOlder, mtime_tolerance_ns: 0, journal_dir: None, direct: false };
+        let opts = CopyOptions { policy: CollisionPolicy::OverwriteOlder, mtime_tolerance_ns: 0, journal_dir: None, direct: false, no_symlinks: false };
         let r = run_copy(&plan, &opts, &mut Ui::default());
         assert_eq!(content(&dst, "within"), "src", "without tolerance 1 s counts as older");
         r

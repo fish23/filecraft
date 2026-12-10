@@ -379,3 +379,31 @@ Rozhodnutí 1–11 viz `docs/addons/ACCESS_POLICY_OPEN_DECISIONS.md`.
 **Ověření:** clippy -D warnings PASS; `cargo test --workspace` **235 passed / 0 failed / 7 ignored**. Ignorovaný `unreadable_ancestor_is_not_missing` vyžaduje neprivilegovaného uživatele (root obchází práva adresářů): ručně spuštěn jako `nobody` → PASS.
 
 **Zbývá v FC.06a:** AP.B (vynucení v enginu, frontě a workerech, překlad cest na hranici, koš, relace/záložky, materializace pending grantů, test s kanárkem), AP.D (indikátor v GUI).
+
+## FC.06a — druhý řez AP.B: vynucení v enginu (2026-12-10, D-31)
+
+| Testy | RED | GREEN |
+|---|---|---|
+| engine `access_enforce` (13 testů: AT-FC-AP-02B, 04A, 04C, 05A, kanárek) | `Context::with_access` jen ukládá politiku: **0/13 passed** (dva testy nejdřív prošly naprázdno — kanárek a pending read; zpřísněny, aby vyžadovaly úspěšné operace, pak 0/13) | 12/13 v 1. iteraci: symlink jako poslední komponenta vracel `not_a_directory` (`O_NOFOLLOW` s `O_DIRECTORY`) místo `policy_denied` — opravena implementace (jen `RESOLVE_NO_SYMLINKS`) |
+| `desktop_workers_list_and_copy_within_the_policy`, `display_and_user_input_are_virtual` | — psáno spolu s implementací | 2/2 |
+| launcher `valid_restricted_session_passes_the_gate` | změněné očekávání: platná relace už se neodmítá (`unsupported_context` z AP.A) | ok |
+| ops `copy.rs` | jen nové pole `no_symlinks` v inicializaci `CopyOptions` | ok |
+
+**Hotovo**
+- **Čtení** (`filecraft_vfs::ReadScope`, implementace `access::Scope`): každý lokální adresář a soubor se otevírá pod připnutým rootem po komponentách bez symlinků; jen kde politika dovoluje číst. Syntetičtí předci vypisují jen povolené větve (bez metadat, jen existující). Platí pro výpis (i na pozadí), `file.stat/read/find`, archivy (kontejner), náhled F3.
+- **Zápisy:** kontrola v handlerech před jakoukoli operací — zdroj kopie/balení R, zdroj přesunu/přejmenování/mazání W, cíl W (pending grant se vytvoří přesně po deklarované cestě, bod 7), nový záznam W a nikdy přes symlink; root a samotný grant nelze přesunout ani smazat (ADDON §4.1); samotný symlink se v omezené relaci nemění (ADDON §4); Multi-Rename kontroluje každé staré i nové jméno; zápis do ZIPu = změna kontejneru.
+- **Identita:** grant připnutý při startu se při každém průchodu ověřuje (dev/ino); vyměněný grant = odmítnutí s výzvou k novému spuštění.
+- **Symlinky se nevytvářejí:** kopírování (i v pracovních vláknech fronty a při přesunu přes zařízení) a rozbalování archivů je v omezené relaci vynechají a nahlásí (`CopyOptions::no_symlinks`).
+- **Koš (bod 2):** F8 jen do koše uvnitř zapisovatelné části a na stejném svazku jako zdroje; jinak `trash_unavailable` a nic se nesmaže.
+- **Relace a záložky (bod 5):** `session.save/restore` odmítnuto, záložky mimo root se nevypisují (nic se nemaže). **Recovery** v omezené relaci neběží (joby mohou ležet mimo root).
+- **Hranice cest (bod 1):** `execute_json` překládá virtuální ↔ skutečné cesty (vstup: každý `{"kind":"local"}`; výstup: lokace převedeny, mimo root `redacted`, kořen vymazán ze všech textů); `pump` totéž; `execute` (GUI) čistí texty chyb. GUI ukazuje a přijímá cesty přes `Engine::display_location` / `user_location` (adresní řádek, historie, taby, dialogy F5/F6/Alt+F9, záložky); „Domů“ v omezené relaci = virtuální `/`.
+- **Launcher:** platná omezená relace se spustí (dřív `unsupported_context`); bez obnovy relace a bez recovery.
+
+**Ověření:** clippy -D warnings PASS; `cargo test --workspace` **250 passed / 0 failed / 7 ignored**.
+
+**Známá omezení (zůstávají release blocker FC-SEC-02 / AT-FC-AP-04B):**
+- Samotné zápisové operace (`filecraft-ops`, zápis ZIPu, balení) dál pracují s cestami; kontrola pod handle rootu proběhne těsně před odesláním operace, operace ve frontě může běžet později. Souběžný nepřátelský proces může v tom okně vyměnit adresář za symlink. Přepis zápisů na operace relativní k handle (`openat`/`mkdirat`/`renameat2` od rootu) je další krok; do té doby AT-FC-AP-04B **NOT RUN**.
+- Rekurzivní mazání/přesun adresáře odstraní nebo přesune i symlinky uvnitř (cíl odkazu se nemění); odmítá se jen změna symlinku na nejvyšší úrovni.
+- Hranice mountů (bind mount, výměna mountu) se zvlášť nevynucuje (`RESOLVE_NO_XDEV` nepoužito) — AT-FC-AP-04A pro mounty **NOT RUN** (vyžaduje práva).
+- Čištění textů nahrazuje text kořene; virtuální cesta, která text kořene opakuje (např. root `/srv` a adresář `srv` v něm), se ve zprávě zkrátí (kosmetické, nic neuniká).
+- Syntetický předek pending grantu se ukáže až po jeho vytvoření.

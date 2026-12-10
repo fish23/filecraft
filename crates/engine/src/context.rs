@@ -35,9 +35,18 @@ pub struct Context {
     pub(crate) config_dir: Option<PathBuf>,
     /// Session file (`$XDG_STATE_HOME/filecraft`); `None`: no session persistence.
     pub(crate) state_dir: Option<PathBuf>,
+    /// Restricted session (ADDON Access Policy, D-31): set once by the trusted launcher.
+    pub(crate) access: Option<std::sync::Arc<crate::access::AccessPolicy>>,
 }
 
 impl Context {
+    /// Makes this a restricted session (ADDON Access Policy). Only a launcher calls this, with a
+    /// policy resolved from its own argv; nothing in a request can reach it (FC-AP-04).
+    pub fn with_access(mut self, policy: std::sync::Arc<crate::access::AccessPolicy>) -> Context {
+        self.access = Some(policy);
+        self
+    }
+
     /// Uses `dir` as the home trash instead of `$XDG_DATA_HOME/Trash`.
     pub fn with_trash_dir(mut self, dir: PathBuf) -> Context {
         self.trash_dir = Some(dir);
@@ -110,6 +119,7 @@ impl Context {
             zip_write: false,
             config_dir: None,
             state_dir: None,
+            access: None,
         }
     }
 
@@ -131,6 +141,7 @@ impl Context {
             zip_write: false,
             config_dir: None,
             state_dir: None,
+            access: None,
         }
     }
 
@@ -156,6 +167,7 @@ impl Context {
             zip_write: false,
             config_dir: None,
             state_dir: None,
+            access: None,
         })
     }
 
@@ -177,6 +189,7 @@ impl Context {
             zip_write: false,
             config_dir: None,
             state_dir: None,
+            access: None,
         }
     }
 
