@@ -25,6 +25,15 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 
 Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokálního disku. Kopírování a mazání se do GUI dostanou až s otestovaným journalem a recovery (FC.03). Pořadí schváleno uživatelem 2026-12-10; etapy lze slučovat, kde to dává smysl.
 
+## v1.1 — Git VFS (SPEC §17, D-21)
+
+| Etapa | Obsah | Předpoklad |
+|---|---|---|
+| G.00 | Specifikace Git VFS (co je Git mount, O-GIT-01); audit engine/keyring/SSH závislostí a platformních API (O-GIT-02–05) | schválení uživatelem |
+| G.01 | Credential Broker, politiky Persistent / Session only, ochrana tajemství, izolace účtů a mountů (GIT-AUTH-01–05) | G.00 |
+| G.02 | Transport security, automat připojení, MCP izolace, GUI/TUI/CLI zadávání (GIT-AUTH-06–09) | G.01, v1.0 MCP a SandboxFS |
+| G.03 | Native SSH Identity Discovery (GIT-AUTH-11) | G.01 |
+
 ## Po v1.0 (pořadí rozhodne uživatel)
 
 | Etapa | Obsah | Předpoklady už ve v1.0 |
