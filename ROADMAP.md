@@ -8,17 +8,19 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 |---|---|---|---|
 | FC.00 | Audit forků a knihoven, piny, rozhodnutí D-01–D-18, SPEC 0.3 (SandboxFS, launcher) | schválení SPEC | SPEC 0.3 schváleno 2026-12-10 (D-01–D-18) |
 | FC.00b | Vyzobání `third_party/` + `dormant/`, `vendor/`, `DEPENDENCIES.md`, `ORIGIN.md`, LICENSE/NOTICE, skripty, prázdná kostra workspace | offline build v izolované síti, `verify-vendor.sh`, report velikostí, STOP | hotovo; vendor ořezán variantou (c), 105 MiB (REPORT.md) |
-| FC.01 | Test harness, model, path/command schemas, stavové automaty, `DecisionRequest`/`ProgressEvent` schémata, headless testovací frontend (FC-ARC-10) | headless, raw path & schema tests | — |
-| FC.02 | Platform capability rozhraní + Linux backend, fd policy, local VFS, listing/watch | hostile root/path/TOCTOU tests | — |
-| FC.03 | Fronta, copy/move/trash/delete/mkdir, journal/recovery | crash/fault tests, no data loss | — |
-| FC.04 | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack | hostile & memory budgets | — |
-| FC.05 | Multi-Rename, settings/bookmarks, session | cycle/recovery/atomic tests | — |
-| FC.06 | Smart Open, asociace, viewer | security/streaming tests | — |
-| FC.07 | SandboxFS (§5a): provider, overlay, journal/recovery, kvóta, no-exec, diff, validate/commit/discard přes frontu | SB-T02–T07, SB-T09/T10 (Linux) | — |
-| FC.08 | CLI, MCP, automation adaptéry včetně sandboxového režimu | parity, protocol, permissions, SB-T01, SB-T08 | — |
-| FC.09 | egui host (glow + CPU fallback, FC-UX-06), panely/taby/layout/keymap/view modes | reálné UI interakce, renderer fallback | — |
-| FC.10 | Theme editor, thumbnails, Quick View, toolbar, dokončení UX, Change Review (§5a) | GUI regrese X11/Wayland, SB-CR-T01–T09 | — |
+| FC.01 | Test harness, model, schémata příkazů, katalog s politikou, stavové automaty, `DecisionRequest`/`ProgressEvent`, natural sort, headless testovací frontend (FC-ARC-10) — **slučováno s FC.02** | headless, raw path & schema tests | probíhá |
+| FC.02 | Platform capability rozhraní + Linux backend, fd policy, local VFS, listing/watch, `nav.*` přes engine | hostile root/path/TOCTOU tests | probíhá |
+| FC.03 | Fronta, F5 copy, F6 move/rename, F7 mkdir, F8 trash, Shift+F8 delete, kolize, journal/recovery | crash/fault tests, no data loss | — |
+| FC.04 | **M1 – první použitelné GUI:** egui host (glow + CPU fallback, `--gui/--hw/--soft/--safe-mode`), dva panely, taby, klávesnice, Full/Brief, řazení, quick search, F3 interní text viewer, kolizní dialogy, progress/cancel | reálné UI interakce, renderer fallback | — |
+| FC.05 | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack | hostile & memory budgets | — |
+| FC.06 | Multi-Rename, settings/bookmarks, session, obsahové API `file.read/write/stat/find` | cycle/recovery/atomic tests | — |
+| FC.07 | Smart Open, asociace, plný viewer (hex, velké soubory) | security/streaming tests | — |
+| FC.08 | SandboxFS (§5a) | SB-T02–T07, SB-T09/T10 (Linux) | — |
+| FC.09 | CLI, MCP, automation adaptéry včetně sandboxu, archivů a hromadného přejmenování | parity, protocol, permissions, SB-T01, SB-T08 | — |
+| FC.10 | Zbylé view modes, theme editor, thumbnails, Quick View, toolbar, Change Review (§5a) | GUI regrese X11/Wayland, SB-CR-T01–T09 | — |
 | FC.11 | ECO benchmarky (N4020, GL i CPU renderer, sandbox), traceability, release readiness | všechny gates | — |
+
+Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokálního disku. Kopírování a mazání se do GUI dostanou až s otestovaným journalem a recovery (FC.03). Pořadí schváleno uživatelem 2026-12-10; etapy lze slučovat, kde to dává smysl.
 
 ## Po v1.0 (pořadí rozhodne uživatel)
 

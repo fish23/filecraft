@@ -28,7 +28,7 @@ Tento dokument sjednocuje původní zadání a dodatek GUI/UX/File Associations/
 | D-15 | **Ořez `vendor/` varianta (c):** balíky nepoužívané na Linuxu jako stuby (zůstává `Cargo.toml` a licence), ostatním odebrány `tests/`, `benches/`, `examples/`; checksumy přepsané, `Cargo.lock` beze změny. Při zapojení Windows/macOS se stuby nahradí plnými balíky přes `update-vendor.sh`. |
 | D-16 | **SandboxFS + Change Review jsou v rozsahu v1.0** (§5a); backlog SB-B01–SB-B07 post-v1.0 (ROADMAP). Implementace až po schválení SPEC 0.3 a nad otestovaným VFS a operation enginem. |
 | D-17 | **Launcher = tři binárky.** `filecraft`: `--gui` (výchozí; HW renderer s automatickým SOFT fallbackem), `--hw` (explicitně GL), `--soft` (skutečný CPU renderer), `--safe-mode` (CPU renderer s bezpečnou výchozí konfigurací), `--tui` (terminálové rozhraní; do realizace TUI etapy jasná chyba „není v této verzi“, exit 2). `filecraft-cli` (`--cli`): neinteraktivní příkazové rozhraní. `filecraft-mcp` (`--mcp`): MCP stdio server. Přepínače se vzájemně vylučují; explicitní režim má přednost před konfigurací i autodetekcí. |
-| D-18 | **SandboxFS – schválené návrhy (O-SB-02–07):** architektura multiplatformní hned, akceptace a nativní testy sandboxu ve v1.0 jen Linux (Windows/macOS se zapojením platforem); konflikt base = identita + metadata vždy, SHA-256 obsahu u položek prošlých copy-up, plné hashování volitelně při Validate; rename/move adresáře v sandboxu jen metadatově; výchozí kvóta 2 GiB, rezerva disku max(1 GiB, 5 %), úložiště `$XDG_STATE_HOME/filecraft/sandboxes/`; smazání se při commitu provede do koše; commit/discard z CLI jen s interaktivním TTY potvrzením (opsání ID), bez TTY odmítnout. Ostatní NÁVRHY §5a přijaty jako výchozí kontrakt FC.07. |
+| D-18 | **SandboxFS – schválené návrhy (O-SB-02–07):** architektura multiplatformní hned, akceptace a nativní testy sandboxu ve v1.0 jen Linux (Windows/macOS se zapojením platforem); konflikt base = identita + metadata vždy, SHA-256 obsahu u položek prošlých copy-up, plné hashování volitelně při Validate; rename/move adresáře v sandboxu jen metadatově; výchozí kvóta 2 GiB, rezerva disku max(1 GiB, 5 %), úložiště `$XDG_STATE_HOME/filecraft/sandboxes/`; smazání se při commitu provede do koše; commit/discard z CLI jen s interaktivním TTY potvrzením (opsání ID), bez TTY odmítnout. Ostatní NÁVRHY §5a přijaty jako výchozí kontrakt FC.08. |
 | D-19 | **Obsahové API, archivy a hromadné přejmenování v MCP (2026-12-10):** do katalogu `file.read`, `file.write` (+ `write_begin/chunk/commit/abort`), `file.stat`, `file.find` pro GUI/CLI/MCP, v sandboxu i v běžném MCP s write rootem (FC-FILE-01–04); MCP výslovně prochází a čte ZIP/TAR/TAR.GZ včetně vnořených jako MC/Total Commander (FC-MCP-03); hromadné přejmenování přes MCP (FC-MCP-04); identita agenta a odkaz na review v sandboxu (FC-SB-11/12); návod pro nasazení agenta (FC-DOC-01). |
 | D-12 | Pracovní pravidlo: před každým dalším krokem, který není výslovně odsouhlasen, **zastavit a zeptat se**. |
 
@@ -655,21 +655,21 @@ Navíc všechny příkazy §1.4.5 (`--locked --offline`, i v síťově izolovan�
 |---|---|---|
 | FC.00 | Audit forků, API, piny, schémata, test matrix, benchmark budget, SPEC approval (§1.5 hotovo) | STOP, schválení SPEC 0.2 uživatelem; žádný aplikační kód |
 | FC.00b | Po schválení: vyzobání `third_party/` + `dormant/`, `cargo vendor`, `DEPENDENCIES.md`, `ORIGIN.md`, LICENSE/NOTICE, skripty §1.4.4, prázdná kostra workspace bez aplikační logiky, měření velikostí | §1.4.5 offline + izolovaná síť, `verify-vendor.sh`; STOP, report velikostí a schválení |
-| FC.01 | Testkit/harness, model, path/command schemas, state transitions | headless, raw path & schema tests |
-| FC.02 | Platform capability rozhraní + Linux backend, fd policy, VFS local, listing/watch | hostile root/path/TOCTOU tests |
+| FC.01 | Testkit/harness, model, path/command schemas, state transitions (sloučeno s FC.02) | headless, raw path & schema tests |
+| FC.02 | Platform capabilities + Linux backend, fd policy, VFS local, listing/watch | hostile root/path/TOCTOU tests |
 | FC.03 | Queue, copy/move/trash/delete/mkdir, journal/recovery | crash/fault tests, no data loss |
-| FC.04 | Archive VFS, nested, pack/unpack | hostile & memory budgets |
-| FC.05 | Multi-Rename, settings/bookmarks, session | cycle/recovery/atomic tests |
-| FC.06 | Smart Open, association engine, viewer | security/streaming tests |
-| FC.07 | SandboxFS: provider, overlay, journal/recovery, kvóta, no-exec policy, diff, validate/commit/discard přes frontu (§5a) | SB-T02–T07, SB-T09/T10 (Linux), kill/recovery |
-| FC.08 | CLI, MCP, automation adapters včetně sandboxového režimu | parity, protocol, permissions, SB-T01, SB-T08 |
-| FC.09 | egui panels/tabs/layout/keymap/view modes | real UI interactions |
-| FC.10 | Theme editor, thumbnails, Quick View, toolbar, UX completion, **Change Review** (§5a, nad SandboxFS a panely) | GUI regression X11/Wayland, SB-CR-T01–T09 |
+| FC.04 | **M1 GUI:** egui host (GL + CPU fallback, D-17), panely/taby/klávesnice/Full+Brief/řazení/quick search/F3 text viewer/kolize/progress | real UI interactions, renderer fallback |
+| FC.05 | Archive VFS, nested, pack/unpack | hostile & memory budgets |
+| FC.06 | Multi-Rename, settings/bookmarks, session, obsahové API (FC-FILE) | cycle/recovery/atomic tests |
+| FC.07 | Smart Open, association engine, full viewer | security/streaming tests |
+| FC.08 | SandboxFS (§5a) | SB-T02–T07, SB-T09/T10 |
+| FC.09 | CLI, MCP, automation adapters (sandbox, archivy, rename) | parity, protocol, permissions, SB-T01, SB-T08 |
+| FC.10 | Zbylé view modes, theme editor, thumbnails, Quick View, toolbar, Change Review | GUI regression X11/Wayland, SB-CR-T01–T09 |
 | FC.11 | ECO benchmarky (včetně sandboxu), full traceability, packaging/release readiness | all gates, known issues reviewed |
 
 Post-v1.0 etapy (pořadí rozhodne uživatel): TUI frontend `filecraft-tui` (D-14); Windows a macOS (D-10); sandbox backlog SB-B01–SB-B07; viz `ROADMAP.md`.
 
-Roadmap je návrh pořadí, nikoli oprávnění zahájit práci. FC.01–07 mohou testovat presentation-neutral state před GUI; UI se následně testuje před implementací každé funkce. FC.10 není první okamžik pro performance testy.
+Roadmap je návrh pořadí, nikoli oprávnění zahájit práci. FC.01–03 testují presentation-neutral state před GUI; od FC.04 (M1) se každá další funkce dodává až do GUI a UI se testuje před implementací každé funkce. FC.10 není první okamžik pro performance testy.
 
 ## 15. Otevřená rozhodnutí před schválením FC.00
 
