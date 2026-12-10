@@ -29,7 +29,8 @@ Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokáln
 
 | Etapa | Obsah | Předpoklad |
 |---|---|---|
-| G.00 | Specifikace Git VFS (co je Git mount, O-GIT-01); audit engine/keyring/SSH závislostí a platformních API (O-GIT-02–05) | schválení uživatelem |
+| G.00 | Audit gitoxide (+ rustls), `keyring`, `zeroize`, napojení `ssh -F`, vypnutí implicitních helperů; velikost grafu (D-22) | schválení závislostí uživatelem |
+| G.0R | Git disk jen pro čtení: výběr commitu / hash, strom commitu jako VFS, F3, F5 ven | G.00 |
 | G.01 | Credential Broker, politiky Persistent / Session only, ochrana tajemství, izolace účtů a mountů (GIT-AUTH-01–05) | G.00 |
 | G.02 | Transport security, automat připojení, MCP izolace, GUI/TUI/CLI zadávání (GIT-AUTH-06–09) | G.01, v1.0 MCP a SandboxFS |
 | G.03 | Native SSH Identity Discovery (GIT-AUTH-11) | G.01 |
@@ -41,6 +42,7 @@ Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokáln
 | TUI | `filecraft-tui`: plnohodnotný dvoupanelový terminálový frontend ve stylu Norton/Volkov Commanderu nad stejným enginem a katalogem příkazů. Výběr TUI knihoven až v této etapě, se schválením. | FC-ARC-10: frontend-neutrální engine, stav v enginu, strukturované dialogy/progress, headless testovací frontend. Žádné TUI závislosti do v1.0. |
 | Windows | Zapojení `dormant/winit-platforms` (Windows), `filecraft-platform` backend, nativní CI a testy x86-64 + ARM64 | FC-ARC-07, capabilities, bezeztrátové cesty |
 | macOS | Zapojení `dormant/winit-platforms` (macOS), backend, nativní CI Intel + Apple Silicon; posoudit dlouhodobé riziko OpenGL na macOS | dtto |
+| Git zápis (v1.2+) | push, PR, nová větev přes SandboxFS → Change Review → autorizace člověkem | v1.1 Git VFS, SandboxFS |
 | Fonty | Emoji, CJK, systémové fonty, případně craft-fonts | D-06 |
 | Sandbox backlog | SB-B01 Automatic Checkpoints / Restore; SB-B02 Time Budget; SB-B03 Operation Budget; SB-B04 Sandbox Forking; SB-B05 Sandbox Comparison (Sandbox A vs. B, např. výsledky dvou agentů); SB-B06 Selective Commit a pokročilé slučování; SB-B07 Advanced Reporting. Návrhy bez schválení: obsahové diff nástroje, automatické slučování, vizualizace historie. | Persistent Journal (není checkpointový systém), Change Review model nezávislý na prezentaci |
 | Mimo plán | OS-level izolace procesů, mountovatelný virtuální disk, více souběžných zapisovatelů sandboxu — ani post-v1.0 nejsou automaticky schválené | — |
