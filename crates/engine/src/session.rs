@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use filecraft_model::{Entry, Location, RawPath, put_raw_field};
+use filecraft_model::{Entry, EntryKind, Field, Location, RawPath, put_raw_field};
 use filecraft_platform::WatchId;
 use serde_json::{Map, Value, json};
 
@@ -71,6 +71,13 @@ impl Pending {
     }
 }
 
+/// Name of the `..` row. No real entry has it: listings drop `.` and `..`.
+pub const PARENT_ROW: &[u8] = b"..";
+
+pub fn is_parent_row(name: &RawPath) -> bool {
+    name.as_bytes() == PARENT_ROW
+}
+
 static NEXT_TAB_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone)]
@@ -120,13 +127,41 @@ impl Tab {
         v
     }
 
+    /// Rows in display order: the `..` row first when `parent_row` is on and there is a parent,
+    /// then [`Tab::view`].
+    pub fn rows(&self, parent_row: bool) -> Vec<Entry> {
+        let mut v = self.view();
+        if parent_row && self.has_parent() {
+            v.insert(
+                0,
+                Entry {
+                    name: RawPath::from_bytes(PARENT_ROW.to_vec()),
+                    kind: EntryKind::Dir,
+                    size: Field::Unknown,
+                    modified_ns: Field::Unknown,
+                    mode: Field::Unknown,
+                    identity: None,
+                },
+            );
+        }
+        v
+    }
+
+    /// Whether the location has a parent to go up to (same rule as `Vfs::parent`).
+    pub fn has_parent(&self) -> bool {
+        match &self.location {
+            Some(Location::Local(p)) => filecraft_platform::split_parent(p).is_some(),
+            _ => false,
+        }
+    }
+
     /// Installs a new listing, keeping cursor and selection only for names still present.
     pub fn set_listing(&mut self, location: Location, entries: Vec<Entry>, keep_state: bool) {
         self.location = Some(location);
         self.generation += 1;
         if keep_state {
             let present = |n: &RawPath| entries.iter().any(|e| &e.name == n);
-            if self.cursor.as_ref().is_some_and(|c| !present(c)) {
+            if self.cursor.as_ref().is_some_and(|c| !present(c) && !is_parent_row(c)) {
                 self.cursor = None;
             }
             self.selection.retain(|n| present(n));

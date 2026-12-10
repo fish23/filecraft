@@ -1,0 +1,16 @@
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.52s
+     Running tests/tz.rs (target/debug/deps/tz-a6869dc55a6473cb)
+
+running 8 tests
+test bad_posix_rules_are_refused ... ok
+test central_european_rule_switches_on_the_last_sundays_at_utc_one ... ok
+test civil_dates ... ok
+test hostile_tzif_is_refused_without_panicking ... ok
+test southern_and_us_rules_and_quoted_names ... ok
+test system_zoneinfo_prague_when_installed ... ok
+test tzif_transitions_then_the_footer_rule ... ok
+test where_the_zone_comes_from ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

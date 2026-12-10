@@ -34,6 +34,15 @@ const FLAGS: WatchFlags = WatchFlags::CREATE
     .union(WatchFlags::MOVE_SELF)
     .union(WatchFlags::ONLYDIR);
 
+#[cfg(feature = "fault-injection")]
+static WATCH_DELAY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Test hook: every [`Watcher::watch`] sleeps this long first, like a hung network mount.
+#[cfg(feature = "fault-injection")]
+pub fn set_watch_delay_for_tests(ms: u64) {
+    WATCH_DELAY_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub struct Watcher {
     fd: Arc<OwnedFd>,
     stop: Option<OwnedFd>,
@@ -56,11 +65,25 @@ impl Watcher {
         Ok(Watcher { fd, stop: Some(stop_write), thread: Some(thread), refs: Mutex::new(HashMap::new()) })
     }
 
-    /// Watches a directory (reference counted per directory).
+    /// Watches a directory (reference counted per directory). The syscall resolves the path, so
+    /// it can block on a stuck file system: call it off the UI/engine thread.
     pub fn watch(&self, dir: &RawPath) -> Result<WatchId, FcError> {
+        #[cfg(feature = "fault-injection")]
+        {
+            let ms = WATCH_DELAY_MS.load(std::sync::atomic::Ordering::Relaxed);
+            if ms > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+            }
+        }
         let wd = inotify::add_watch(&*self.fd, dir.as_bytes(), FLAGS).map_err(|e| FcError::new(ErrorCode::Io, format!("inotify_add_watch: {e}")))?;
         *self.refs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(wd).or_insert(0) += 1;
         Ok(WatchId(wd))
+    }
+
+    /// Directories watched now, and the sum of their reference counts (diagnostics, tests).
+    pub fn usage(&self) -> (usize, usize) {
+        let refs = self.refs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        (refs.len(), refs.values().sum())
     }
 
     pub fn unwatch(&self, id: WatchId) {

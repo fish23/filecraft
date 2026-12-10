@@ -14,6 +14,10 @@ fc-atomic.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix.workspace = true
 
+[features]
+# Test-only delays (a stuck file system under `inotify_add_watch`); never in shipped builds.
+fault-injection = []
+
 [dev-dependencies]
 filecraft-testkit.workspace = true
 

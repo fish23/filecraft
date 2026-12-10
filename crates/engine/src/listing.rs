@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use filecraft_model::{Entry, ErrorCode, FcError, Location};
+use filecraft_platform::{WatchId, Watcher};
 use filecraft_vfs::Vfs;
 
 pub type Waker = Arc<dyn Fn() + Send + Sync>;
@@ -39,8 +40,23 @@ pub struct Job {
 }
 
 pub enum JobResult {
-    Batch { tab_id: u64, generation: u64, location: Location, entries: Vec<Entry>, first: bool, last: bool },
-    Failed { tab_id: u64, generation: u64, error: FcError },
+    /// The last batch carries the directory's watch, added by the worker before listing (so
+    /// no change is missed) and never on the engine thread: the call can hang on a stuck mount.
+    /// Whoever drops such a result must [`Watcher::unwatch`] it.
+    Batch {
+        tab_id: u64,
+        generation: u64,
+        location: Location,
+        entries: Vec<Entry>,
+        first: bool,
+        last: bool,
+        watch: Option<WatchId>,
+    },
+    Failed {
+        tab_id: u64,
+        generation: u64,
+        error: FcError,
+    },
 }
 
 pub const BATCH: usize = 1000;
@@ -53,14 +69,17 @@ pub struct ListingService {
 }
 
 impl ListingService {
-    pub fn new(vfs: Arc<Vfs>, waker: WakerSlot) -> ListingService {
+    pub fn new(vfs: Arc<Vfs>, waker: WakerSlot, watcher: Option<Arc<Watcher>>) -> ListingService {
         let (job_tx, job_rx) = channel::<Job>();
         let job_rx = Arc::new(Mutex::new(job_rx));
         let (res_tx, results) = channel();
         let workers = (0..WORKERS)
             .filter_map(|i| {
-                let (vfs, job_rx, res_tx, waker) = (vfs.clone(), job_rx.clone(), res_tx.clone(), waker.clone());
-                std::thread::Builder::new().name(format!("filecraft-list-{i}")).spawn(move || worker(&vfs, &job_rx, &res_tx, &waker)).ok()
+                let (vfs, job_rx, res_tx, waker, watcher) = (vfs.clone(), job_rx.clone(), res_tx.clone(), waker.clone(), watcher.clone());
+                std::thread::Builder::new()
+                    .name(format!("filecraft-list-{i}"))
+                    .spawn(move || worker(&vfs, watcher.as_deref(), &job_rx, &res_tx, &waker))
+                    .ok()
             })
             .collect();
         ListingService { jobs: Some(job_tx), results, workers }
@@ -82,22 +101,45 @@ impl Drop for ListingService {
     }
 }
 
-fn worker(vfs: &Vfs, jobs: &Mutex<Receiver<Job>>, results: &Sender<JobResult>, waker: &WakerSlot) {
+fn worker(vfs: &Vfs, watcher: Option<&Watcher>, jobs: &Mutex<Receiver<Job>>, results: &Sender<JobResult>, waker: &WakerSlot) {
     loop {
         let job = match jobs.lock().unwrap_or_else(PoisonError::into_inner).recv() {
             Ok(job) => job,
             Err(_) => return,
         };
-        run_job(vfs, &job, results, waker);
+        run_job(vfs, watcher, &job, results, waker);
     }
 }
 
-fn run_job(vfs: &Vfs, job: &Job, results: &Sender<JobResult>, waker: &WakerSlot) {
+/// A watch that is released unless handed over with a result.
+struct HeldWatch<'a>(Option<&'a Watcher>, Option<WatchId>);
+
+impl HeldWatch<'_> {
+    fn take(&mut self) -> Option<WatchId> {
+        self.1.take()
+    }
+}
+
+impl Drop for HeldWatch<'_> {
+    fn drop(&mut self) {
+        if let (Some(w), Some(id)) = (self.0, self.1.take()) {
+            w.unwatch(id);
+        }
+    }
+}
+
+fn run_job(vfs: &Vfs, watcher: Option<&Watcher>, job: &Job, results: &Sender<JobResult>, waker: &WakerSlot) {
     let mut first_error = None;
     for location in &job.candidates {
         if job.cancel.load(Ordering::Relaxed) {
             return;
         }
+        // Without a watch (limits, unsupported FS) the panel still works; refresh is manual.
+        let id = match (watcher, location) {
+            (Some(w), Location::Local(path)) => w.watch(path).ok(),
+            _ => None,
+        };
+        let mut watch = HeldWatch(watcher, id);
         let mut first = true;
         let mut sent_any = false;
         let outcome = vfs.list_batches(location, BATCH, |entries| {
@@ -105,7 +147,15 @@ fn run_job(vfs: &Vfs, job: &Job, results: &Sender<JobResult>, waker: &WakerSlot)
                 return false;
             }
             sent_any = true;
-            let msg = JobResult::Batch { tab_id: job.tab_id, generation: job.generation, location: location.clone(), entries, first, last: false };
+            let msg = JobResult::Batch {
+                tab_id: job.tab_id,
+                generation: job.generation,
+                location: location.clone(),
+                entries,
+                first,
+                last: false,
+                watch: None,
+            };
             first = false;
             let delivered = results.send(msg).is_ok();
             waker.wake();
@@ -114,14 +164,20 @@ fn run_job(vfs: &Vfs, job: &Job, results: &Sender<JobResult>, waker: &WakerSlot)
         match outcome {
             Ok(()) => {
                 if !job.cancel.load(Ordering::Relaxed) {
-                    let _ = results.send(JobResult::Batch {
+                    let last = JobResult::Batch {
                         tab_id: job.tab_id,
                         generation: job.generation,
                         location: location.clone(),
                         entries: Vec::new(),
                         first: !sent_any,
                         last: true,
-                    });
+                        watch: watch.take(),
+                    };
+                    if let Err(std::sync::mpsc::SendError(JobResult::Batch { watch: Some(id), .. })) = results.send(last)
+                        && let Some(w) = watcher
+                    {
+                        w.unwatch(id); // the engine is gone
+                    }
                     waker.wake();
                 }
                 return;

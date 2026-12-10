@@ -904,20 +904,17 @@ fn percent_encode(bytes: &[u8]) -> String {
     s
 }
 
-/// `YYYY-MM-DDThh:mm:ss` in UTC (civil-from-days, no time-zone database).
+/// `DeletionDate` of a `.trashinfo`: `YYYY-MM-DDThh:mm:ss` in local time, as the XDG Trash
+/// spec asks, for `now` (seconds since the epoch) in zone `tz`.
+pub fn trash_deletion_date(tz: &filecraft_platform::TimeZone, now: i64) -> String {
+    let (y, m, d, hh, mm, ss) = tz.local(now);
+    format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}")
+}
+
 fn deletion_date() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let (days, rem) = (i64::try_from(secs / 86_400).unwrap_or(0), secs % 86_400);
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}", rem / 3600, rem / 60 % 60, rem % 60)
+    static ZONE: std::sync::OnceLock<filecraft_platform::TimeZone> = std::sync::OnceLock::new();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+    trash_deletion_date(ZONE.get_or_init(filecraft_platform::local_time_zone), now)
 }
 
 /// F8: moves each source into the trash. Reserves the name by creating `info/<name>.trashinfo`

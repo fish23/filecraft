@@ -23,12 +23,20 @@ pub struct Context {
     pub(crate) trash_dir: Option<PathBuf>,
     /// Crash journal directory (FC-FS-07); the apps set `$XDG_STATE_HOME/filecraft/journal`.
     pub(crate) journal_dir: Option<PathBuf>,
+    /// Panels show a `..` row the cursor can stand on (TC); the desktop has it, CLI/MCP do not.
+    pub(crate) parent_row: bool,
 }
 
 impl Context {
     /// Uses `dir` as the home trash instead of `$XDG_DATA_HOME/Trash`.
     pub fn with_trash_dir(mut self, dir: PathBuf) -> Context {
         self.trash_dir = Some(dir);
+        self
+    }
+
+    /// Turns the `..` row of panels on or off.
+    pub fn with_parent_row(mut self, on: bool) -> Context {
+        self.parent_row = on;
         self
     }
 
@@ -60,6 +68,7 @@ impl Context {
             read_roots: None,
             trash_dir: None,
             journal_dir: None,
+            parent_row: false,
         }
     }
 
@@ -75,6 +84,7 @@ impl Context {
             read_roots: Some(Vec::new()),
             trash_dir: None,
             journal_dir: None,
+            parent_row: false,
         }
     }
 
@@ -94,6 +104,7 @@ impl Context {
             read_roots: Some(roots),
             trash_dir: None,
             journal_dir: None,
+            parent_row: false,
         })
     }
 
@@ -109,6 +120,7 @@ impl Context {
             read_roots: None,
             trash_dir: None,
             journal_dir: None,
+            parent_row: true,
         }
     }
 

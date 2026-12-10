@@ -12,5 +12,5 @@ mod view;
 pub use catalog::{CommandSpec, Scope, catalog};
 pub use context::Context;
 pub use engine::Engine;
-pub use session::{Panel, Session, Side, Tab};
+pub use session::{PARENT_ROW, Panel, Session, Side, Tab, is_parent_row};
 pub use view::{SortKey, SortSpec, natural_cmp, sort_entries};

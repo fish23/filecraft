@@ -1,0 +1,8 @@
+test panel_dates_use_the_apps_time_zone ... FAILED
+
+--
+thread 'panel_dates_use_the_apps_time_zone' (7093) panicked at crates/ui-egui/tests/gui.rs:376:5:
+local date drawn: ["File", "Edit", "View", "Go", "Bookmarks", "Tools", "Help", "F3", "View", "F5", "Copy", "F6", "Move", "F7", "MkDir", "F8", "Trash", "Shift+F8", "Delete", "F10", "Quit", "0 / 4 selected, 0 B", "/tmp/filecraft-test-gui-7092-0-1796912629110290094/a", "Name", "Ext", "Size", "Date", "[..]", "", "<DIR>", "", "[sub]", "", "<DIR>", "2026-12-10 14:23", "alpha", "txt", "6", "2025-12-10 00:00", "beta", "log", "10", "2026-12-10 14:23", "readme", "md", "33", "2026-12-10 14:23", "/tmp/filecraft-test-gui-7092-0-1796912629110290094/b", "Name", "Ext", "Size", "Date", "[..]", "", "<DIR>", ""]
+--
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.53s
+

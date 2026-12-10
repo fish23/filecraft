@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use egui::{Align, Key, Modifiers, RichText, Sense, Ui};
-use filecraft_engine::Engine;
+use filecraft_engine::{Engine, is_parent_row};
 use filecraft_model::{CommandEnvelope, Entry, EntryKind, FcError, Location, RawPath, ResponseEnvelope, put_raw_field};
+use filecraft_platform::TimeZone;
 use serde_json::{Map, Value, json};
 
 use crate::icons;
@@ -90,6 +91,8 @@ pub struct App {
     /// Text of a path box while it is being edited.
     path_edit: [Option<String>; 2],
     show_keys: bool,
+    /// Zone of the dates in the panels (`TZ`, else `/etc/localtime`), read once at start.
+    time_zone: TimeZone,
 }
 
 fn side_name(i: usize) -> &'static str {
@@ -112,22 +115,25 @@ pub fn format_size(n: u64) -> String {
     out
 }
 
-/// `YYYY-MM-DD HH:MM` in UTC (local time zones arrive with the settings stage).
+/// `YYYY-MM-DD HH:MM` in UTC.
 pub fn format_time(ns: i128) -> String {
+    format_time_in(ns, &TimeZone::utc())
+}
+
+/// `YYYY-MM-DD HH:MM` in zone `tz` (the panels use the local zone).
+pub fn format_time_in(ns: i128, tz: &TimeZone) -> String {
     let secs = i64::try_from(ns.div_euclid(1_000_000_000)).unwrap_or(0);
-    let days = secs.div_euclid(86_400);
-    let rem = secs.rem_euclid(86_400);
-    // Civil-from-days (H. Hinnant).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rem / 3600, rem % 3600 / 60)
+    let (y, m, d, hh, mm, _) = tz.local(secs);
+    format!("{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}")
+}
+
+/// The `..` row gets an "up" arrow, everything else its file-type icon.
+fn paint_row_icon(painter: &egui::Painter, name: &str, kind: EntryKind, up: bool, rect: egui::Rect, p: &Palette) {
+    if up {
+        icons::paint(painter, "arrow-up", rect.shrink(2.0), p.muted);
+    } else {
+        icons::paint_file(painter, icons::file_kind(name, kind == EntryKind::Dir), rect, p.dark, p.faint);
+    }
 }
 
 fn split_ext(name: &str, kind: EntryKind) -> (&str, &str) {
@@ -163,6 +169,7 @@ impl App {
             fonts_installed: false,
             path_edit: [None, None],
             show_keys: false,
+            time_zone: filecraft_platform::local_time_zone(),
         }
     }
 
@@ -250,6 +257,9 @@ impl App {
     fn cursor_entry(&self) -> Option<Entry> {
         let tab = self.tab(self.active());
         let c = tab.cursor.as_ref()?;
+        if is_parent_row(c) {
+            return tab.rows(self.engine.parent_row()).into_iter().next().filter(|e| is_parent_row(&e.name));
+        }
         tab.entries.iter().find(|e| &e.name == c).cloned()
     }
 
@@ -326,7 +336,7 @@ impl App {
     fn selection_label(&self) -> Option<String> {
         let tab = self.tab(self.active());
         match tab.selection.len() {
-            0 => tab.cursor.as_ref().filter(|c| c.as_bytes() != b"..").map(|c| format!("\"{}\"", c.display_lossy())),
+            0 => tab.cursor.as_ref().filter(|c| !is_parent_row(c)).map(|c| format!("\"{}\"", c.display_lossy())),
             1 => tab.selection.iter().next().map(|c| format!("\"{}\"", c.display_lossy())),
             n => Some(format!("{n} items")),
         }
@@ -347,7 +357,7 @@ impl App {
     }
 
     fn start_rename(&mut self) {
-        if let Some(e) = self.cursor_entry() {
+        if let Some(e) = self.cursor_entry().filter(|e| !is_parent_row(&e.name)) {
             self.dialog = Some(Dialog::Rename { name: e.name.display_lossy(), from: e.name });
         }
     }
@@ -670,6 +680,14 @@ impl App {
 
     pub fn set_mode(&mut self, mode: ModePref) {
         self.mode = mode;
+    }
+
+    pub fn set_time_zone(&mut self, tz: TimeZone) {
+        self.time_zone = tz;
+    }
+
+    pub fn time_zone(&self) -> &TimeZone {
+        &self.time_zone
     }
 
     pub fn palette(&self) -> &Palette {
@@ -1065,7 +1083,7 @@ impl App {
             let panel = &self.engine.session().panels[side];
             &panel.tabs[panel.active_tab]
         };
-        let view = tab.view();
+        let view = tab.rows(self.engine.parent_row());
         let cursor = tab.cursor.clone();
         let selection = tab.selection.clone();
         let sort = tab.sort;
@@ -1099,7 +1117,7 @@ impl App {
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, row_h), Sense::click());
             let hfont = theme::strong_font(14.0);
             let mut x = rect.left();
-            for (i, (label, key)) in [("Name", "name"), ("Ext", "extension"), ("Size", "size"), ("Date (UTC)", "modified")].into_iter().enumerate() {
+            for (i, (label, key)) in [("Name", "name"), ("Ext", "extension"), ("Size", "size"), ("Date", "modified")].into_iter().enumerate() {
                 let (anchor, pos) = match i {
                     0 => (egui::Align2::LEFT_CENTER, x + 14.0),
                     2 => (egui::Align2::RIGHT_CENTER, x + cols[2] - 12.0),
@@ -1146,10 +1164,16 @@ impl App {
                     let color = row_color(is_sel, is_cursor);
                     let painter = ui.painter_at(rect);
                     let y = rect.center().y;
-                    let kind = icons::file_kind(&name, e.kind == EntryKind::Dir);
+                    let up = is_parent_row(&e.name);
                     let ir = egui::Rect::from_center_size(egui::pos2(rect.left() + 14.0 + icon_w / 2.0, y), egui::vec2(icon_w, icon_w));
-                    icons::paint_file(&painter, kind, ir, p.dark, p.faint);
-                    let shown = if e.kind == EntryKind::Dir { format!("[{stem}]") } else { stem.to_owned() };
+                    paint_row_icon(&painter, &name, e.kind, up, ir, &p);
+                    let shown = if up {
+                        "[..]".to_owned()
+                    } else if e.kind == EntryKind::Dir {
+                        format!("[{stem}]")
+                    } else {
+                        stem.to_owned()
+                    };
                     let name_rect =
                         egui::Rect::from_min_max(egui::pos2(ir.right() + 10.0, rect.top()), egui::pos2(rect.left() + cols[0] - 6.0, rect.bottom()));
                     painter.with_clip_rect(name_rect).text(egui::pos2(name_rect.left(), y), egui::Align2::LEFT_CENTER, shown, font.clone(), color);
@@ -1161,7 +1185,7 @@ impl App {
                         _ => e.size.known().map(format_size).unwrap_or_default(),
                     };
                     painter.text(egui::pos2(x - 12.0, y), egui::Align2::RIGHT_CENTER, size, font.clone(), color);
-                    let date = e.modified_ns.known().map(format_time).unwrap_or_default();
+                    let date = e.modified_ns.known().map(|ns| format_time_in(ns, &self.time_zone)).unwrap_or_default();
                     painter.text(egui::pos2(x + 4.0, y), egui::Align2::LEFT_CENTER, date, font.clone(), color);
                     if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
                         let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
@@ -1195,12 +1219,11 @@ impl App {
                                     }
                                 }
                                 let painter = ui.painter_at(rect);
-                                let kind = icons::file_kind(&name, e.kind == EntryKind::Dir);
                                 let ir = egui::Rect::from_center_size(
                                     egui::pos2(rect.left() + 8.0 + icon_w / 2.0, rect.center().y),
                                     egui::vec2(icon_w, icon_w),
                                 );
-                                icons::paint_file(&painter, kind, ir, p.dark, p.faint);
+                                paint_row_icon(&painter, &name, e.kind, is_parent_row(&e.name), ir, &p);
                                 let shown = if e.kind == EntryKind::Dir { format!("[{name}]") } else { name };
                                 painter.text(
                                     egui::pos2(ir.right() + 8.0, rect.center().y),
@@ -1267,19 +1290,10 @@ impl App {
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
+        let what = self.selection_label().unwrap_or_default();
         let Some(dialog) = self.dialog.as_mut() else { return };
         let mut ok = false;
         let mut cancel = false;
-        let what = {
-            let tab = {
-                let p = &self.engine.session().panels[self.engine.session().active.index()];
-                &p.tabs[p.active_tab]
-            };
-            match tab.selection.len() {
-                0 => tab.cursor.as_ref().map(|c| format!("\"{}\"", c.display_lossy())).unwrap_or_default(),
-                n => format!("{n} items"),
-            }
-        };
         egui::Modal::new(egui::Id::unique("fc-dialog")).show(ctx, |ui| {
             ui.set_min_width(420.0);
             match dialog {

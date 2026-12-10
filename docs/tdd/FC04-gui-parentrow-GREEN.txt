@@ -1,0 +1,27 @@
+test collision_dialog_answers_from_the_keyboard ... ok
+test appearance_switches_between_dark_and_light_and_themes_apply ... ok
+test ctrl_t_opens_a_tab_and_ctrl_w_closes_it ... ok
+test cursor_starts_on_first_entry_and_arrows_move_it ... ok
+test enter_opens_directory_and_backspace_returns_with_cursor_on_it ... ok
+test enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on ... ok
+test f10_requests_quit ... ok
+test f3_views_text_and_escape_closes ... ok
+test f5_copies_selection_to_the_other_panel ... ok
+test f7_makes_a_directory_from_typed_name ... ok
+test f6_moves_and_escape_cancels_a_dialog ... ok
+test formatting_helpers ... ok
+test insert_selects_and_advances_plus_minus_select_all_and_none ... ok
+test f8_trashes_and_shift_f8_deletes_after_confirmation ... ok
+test inter_and_hack_cover_czech_and_the_ui_symbols ... ok
+test quick_search_jumps_by_typed_prefix_and_escape_ends_it ... ok
+test sort_and_view_mode_keys ... ok
+test tab_switches_panels_and_ctrl_u_swaps_them ... ok
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.77s
+test every_lucide_icon_parses_inside_its_box ... ok
+test file_kinds_follow_extensions ... ok
+test filecraft_theme_has_dark_and_light_matching_the_mockup ... ok
+test folder_outline_triangulates_into_a_solid_icon ... ok
+test svg_reader_handles_arcs_relative_moves_and_packed_numbers ... ok
+test every_harvested_theme_resolves_in_each_mode_it_declares_with_readable_text ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

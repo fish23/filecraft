@@ -1,0 +1,202 @@
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.90s
+     Running tests/tz.rs (target/debug/deps/tz-a6869dc55a6473cb)
+
+running 8 tests
+test bad_posix_rules_are_refused ... FAILED
+test central_european_rule_switches_on_the_last_sundays_at_utc_one ... FAILED
+test civil_dates ... FAILED
+test hostile_tzif_is_refused_without_panicking ... FAILED
+test southern_and_us_rules_and_quoted_names ... FAILED
+test system_zoneinfo_prague_when_installed ... FAILED
+test tzif_transitions_then_the_footer_rule ... FAILED
+test where_the_zone_comes_from ... FAILED
+
+failures:
+
+---- bad_posix_rules_are_refused stdout ----
+
+thread 'bad_posix_rules_are_refused' (4062) panicked at crates/platform/src/tz.rs:14:9:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: <filecraft_platform::tz::TimeZone>::from_posix
+             at ./src/tz.rs:14:9
+   3: tz::bad_posix_rules_are_refused
+             at ./tests/tz.rs:59:17
+   4: tz::bad_posix_rules_are_refused::{closure#0}
+             at ./tests/tz.rs:57:33
+   5: <tz::bad_posix_rules_are_refused::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- central_european_rule_switches_on_the_last_sundays_at_utc_one stdout ----
+
+thread 'central_european_rule_switches_on_the_last_sundays_at_utc_one' (4063) panicked at crates/platform/src/tz.rs:14:9:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: <filecraft_platform::tz::TimeZone>::from_posix
+             at ./src/tz.rs:14:9
+   3: tz::central_european_rule_switches_on_the_last_sundays_at_utc_one
+             at ./tests/tz.rs:30:13
+   4: tz::central_european_rule_switches_on_the_last_sundays_at_utc_one::{closure#0}
+             at ./tests/tz.rs:29:67
+   5: <tz::central_european_rule_switches_on_the_last_sundays_at_utc_one::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- civil_dates stdout ----
+
+thread 'civil_dates' (4064) panicked at crates/platform/src/tz.rs:3:5:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: filecraft_platform::tz::civil
+             at ./src/tz.rs:3:5
+   3: tz::civil_dates
+             at ./tests/tz.rs:21:16
+   4: tz::civil_dates::{closure#0}
+             at ./tests/tz.rs:20:17
+   5: <tz::civil_dates::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- hostile_tzif_is_refused_without_panicking stdout ----
+
+thread 'hostile_tzif_is_refused_without_panicking' (4065) panicked at crates/platform/src/tz.rs:17:9:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: <filecraft_platform::tz::TimeZone>::from_tzif
+             at ./src/tz.rs:17:9
+   3: tz::hostile_tzif_is_refused_without_panicking
+             at ./tests/tz.rs:111:17
+   4: tz::hostile_tzif_is_refused_without_panicking::{closure#0}
+             at ./tests/tz.rs:107:47
+   5: <tz::hostile_tzif_is_refused_without_panicking::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- southern_and_us_rules_and_quoted_names stdout ----
+
+thread 'southern_and_us_rules_and_quoted_names' (4066) panicked at crates/platform/src/tz.rs:14:9:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: <filecraft_platform::tz::TimeZone>::from_posix
+             at ./src/tz.rs:14:9
+   3: tz::southern_and_us_rules_and_quoted_names
+             at ./tests/tz.rs:42:15
+   4: tz::southern_and_us_rules_and_quoted_names::{closure#0}
+             at ./tests/tz.rs:41:44
+   5: <tz::southern_and_us_rules_and_quoted_names::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- system_zoneinfo_prague_when_installed stdout ----
+
+thread 'system_zoneinfo_prague_when_installed' (4067) panicked at crates/platform/src/tz.rs:17:9:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: <filecraft_platform::tz::TimeZone>::from_tzif
+             at ./src/tz.rs:17:9
+   3: tz::system_zoneinfo_prague_when_installed
+             at ./tests/tz.rs:131:13
+   4: tz::system_zoneinfo_prague_when_installed::{closure#0}
+             at ./tests/tz.rs:126:43
+   5: <tz::system_zoneinfo_prague_when_installed::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- tzif_transitions_then_the_footer_rule stdout ----
+
+thread 'tzif_transitions_then_the_footer_rule' (4068) panicked at crates/platform/src/tz.rs:17:9:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: <filecraft_platform::tz::TimeZone>::from_tzif
+             at ./src/tz.rs:17:9
+   3: tz::tzif_transitions_then_the_footer_rule
+             at ./tests/tz.rs:95:13
+   4: tz::tzif_transitions_then_the_footer_rule::{closure#0}
+             at ./tests/tz.rs:93:43
+   5: <tz::tzif_transitions_then_the_footer_rule::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- where_the_zone_comes_from stdout ----
+
+thread 'where_the_zone_comes_from' (4069) panicked at crates/platform/src/tz.rs:17:9:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: <filecraft_platform::tz::TimeZone>::from_tzif
+             at ./src/tz.rs:17:9
+   3: filecraft_platform::linux_tz::read_tzif
+             at ./src/linux_tz.rs:13:5
+   4: filecraft_platform::linux_tz::zone_from
+             at ./src/linux_tz.rs:25:37
+   5: tz::where_the_zone_comes_from
+             at ./tests/tz.rs:147:16
+   6: tz::where_the_zone_comes_from::{closure#0}
+             at ./tests/tz.rs:139:31
+   7: <tz::where_the_zone_comes_from::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    bad_posix_rules_are_refused
+    central_european_rule_switches_on_the_last_sundays_at_utc_one
+    civil_dates
+    hostile_tzif_is_refused_without_panicking
+    southern_and_us_rules_and_quoted_names
+    system_zoneinfo_prague_when_installed
+    tzif_transitions_then_the_footer_rule
+    where_the_zone_comes_from
+
+test result: FAILED. 0 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+error: test failed, to rerun pass `-p filecraft-platform --test tz`

@@ -1,0 +1,170 @@
+   Compiling rustix v1.1.6
+   Compiling hashbrown v0.17.2
+   Compiling linux-raw-sys v0.12.1
+   Compiling indexmap v2.14.2
+   Compiling zip v9.9.0
+   Compiling fc-atomic v0.1.0 (/home/claude/filecraft/third_party/craft-bits/atomic)
+   Compiling fc-zip v0.1.0 (/home/claude/filecraft/third_party/craft-bits/zip)
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+warning: field `parent_row` is never read
+  --> crates/engine/src/context.rs:27:16
+   |
+11 | pub struct Context {
+   |            ------- field in this struct
+...
+27 |     pub(crate) parent_row: bool,
+   |                ^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `filecraft-engine` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.33s
+     Running tests/parent_row.rs (target/debug/deps/parent_row-f8217aa351382f08)
+
+running 6 tests
+test a_refresh_keeps_the_cursor_on_the_parent_row ... FAILED
+test enter_on_the_parent_row_goes_up_with_the_cursor_on_where_we_came_from ... FAILED
+test rows_start_with_the_parent_and_the_cursor_reaches_it ... FAILED
+test listings_for_automation_never_contain_it_and_the_top_has_none ... FAILED
+test the_parent_row_is_never_selected_nor_a_source ... FAILED
+test without_the_option_there_is_no_parent_row ... ok
+
+failures:
+
+---- a_refresh_keeps_the_cursor_on_the_parent_row stdout ----
+
+thread 'a_refresh_keeps_the_cursor_on_the_parent_row' (1421) panicked at crates/engine/tests/parent_row.rs:15:5:
+assertion `left == right` failed: cursor.set: {"error":{"code":"not_found","message":"no such entry in the current listing","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: parent_row::ok
+             at ./tests/parent_row.rs:15:5
+   5: parent_row::a_refresh_keeps_the_cursor_on_the_parent_row
+             at ./tests/parent_row.rs:106:5
+   6: parent_row::a_refresh_keeps_the_cursor_on_the_parent_row::{closure#0}
+             at ./tests/parent_row.rs:104:50
+   7: <parent_row::a_refresh_keeps_the_cursor_on_the_parent_row::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- enter_on_the_parent_row_goes_up_with_the_cursor_on_where_we_came_from stdout ----
+
+thread 'enter_on_the_parent_row_goes_up_with_the_cursor_on_where_we_came_from' (1422) panicked at crates/engine/tests/parent_row.rs:15:5:
+assertion `left == right` failed: cursor.set: {"error":{"code":"not_found","message":"no such entry in the current listing","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: parent_row::ok
+             at ./tests/parent_row.rs:15:5
+   5: parent_row::enter_on_the_parent_row_goes_up_with_the_cursor_on_where_we_came_from
+             at ./tests/parent_row.rs:55:5
+   6: parent_row::enter_on_the_parent_row_goes_up_with_the_cursor_on_where_we_came_from::{closure#0}
+             at ./tests/parent_row.rs:53:75
+   7: <parent_row::enter_on_the_parent_row_goes_up_with_the_cursor_on_where_we_came_from::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- rows_start_with_the_parent_and_the_cursor_reaches_it stdout ----
+
+thread 'rows_start_with_the_parent_and_the_cursor_reaches_it' (1424) panicked at crates/engine/src/session.rs:126:9:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: <filecraft_engine::session::Tab>::rows
+             at ./src/session.rs:126:9
+   3: parent_row::rows_start_with_the_parent_and_the_cursor_reaches_it
+             at ./tests/parent_row.rs:39:59
+   4: parent_row::rows_start_with_the_parent_and_the_cursor_reaches_it::{closure#0}
+             at ./tests/parent_row.rs:37:58
+   5: <parent_row::rows_start_with_the_parent_and_the_cursor_reaches_it::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- listings_for_automation_never_contain_it_and_the_top_has_none stdout ----
+
+thread 'listings_for_automation_never_contain_it_and_the_top_has_none' (1423) panicked at crates/engine/src/session.rs:126:9:
+not yet implemented: RED
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: <filecraft_engine::session::Tab>::rows
+             at ./src/session.rs:126:9
+   3: parent_row::listings_for_automation_never_contain_it_and_the_top_has_none
+             at ./tests/parent_row.rs:86:46
+   4: parent_row::listings_for_automation_never_contain_it_and_the_top_has_none::{closure#0}
+             at ./tests/parent_row.rs:81:67
+   5: <parent_row::listings_for_automation_never_contain_it_and_the_top_has_none::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_parent_row_is_never_selected_nor_a_source stdout ----
+
+thread 'the_parent_row_is_never_selected_nor_a_source' (1425) panicked at crates/engine/tests/parent_row.rs:15:5:
+assertion `left == right` failed: cursor.set: {"error":{"code":"not_found","message":"no such entry in the current listing","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: parent_row::ok
+             at ./tests/parent_row.rs:15:5
+   5: parent_row::the_parent_row_is_never_selected_nor_a_source
+             at ./tests/parent_row.rs:65:5
+   6: parent_row::the_parent_row_is_never_selected_nor_a_source::{closure#0}
+             at ./tests/parent_row.rs:63:51
+   7: <parent_row::the_parent_row_is_never_selected_nor_a_source::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_refresh_keeps_the_cursor_on_the_parent_row
+    enter_on_the_parent_row_goes_up_with_the_cursor_on_where_we_came_from
+    listings_for_automation_never_contain_it_and_the_top_has_none
+    rows_start_with_the_parent_and_the_cursor_reaches_it
+    the_parent_row_is_never_selected_nor_a_source
+
+test result: FAILED. 1 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+error: test failed, to rerun pass `-p filecraft-engine --test parent_row`

@@ -84,3 +84,12 @@ fn permanent_delete_removes_trees_but_never_follows_symlinks() {
     assert!(!t.path().join("victim").exists() && !single.exists());
     assert_eq!(std::fs::read(outside).unwrap(), b"P", "the symlink target survives");
 }
+
+#[test]
+fn trash_deletion_date_is_local_time() {
+    // XDG Trash spec: DeletionDate in local time (FC.03 deviation, fixed with FC.04 rest).
+    let cet = filecraft_platform::TimeZone::from_posix("CET-1CEST,M3.5.0,M10.5.0/3").unwrap();
+    assert_eq!(filecraft_ops::trash_deletion_date(&cet, 1_765_375_620), "2025-12-10T15:07:00");
+    assert_eq!(filecraft_ops::trash_deletion_date(&cet, 1_782_907_200), "2026-07-01T14:00:00");
+    assert_eq!(filecraft_ops::trash_deletion_date(&filecraft_platform::TimeZone::utc(), 0), "1970-01-01T00:00:00");
+}

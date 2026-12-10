@@ -1,0 +1,60 @@
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-ui-egui v0.0.0 (/home/claude/filecraft/crates/ui-egui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 54.26s
+     Running tests/gui.rs (target/debug/deps/gui-fe224a2dbaacb723)
+
+running 18 tests
+test collision_dialog_answers_from_the_keyboard ... ok
+test appearance_switches_between_dark_and_light_and_themes_apply ... ok
+test cursor_starts_on_first_entry_and_arrows_move_it ... ok
+test ctrl_t_opens_a_tab_and_ctrl_w_closes_it ... ok
+test enter_opens_directory_and_backspace_returns_with_cursor_on_it ... ok
+test enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on ... FAILED
+test f10_requests_quit ... ok
+test f3_views_text_and_escape_closes ... ok
+test f5_copies_selection_to_the_other_panel ... ok
+test f6_moves_and_escape_cancels_a_dialog ... ok
+test f7_makes_a_directory_from_typed_name ... ok
+test formatting_helpers ... ok
+test insert_selects_and_advances_plus_minus_select_all_and_none ... ok
+test f8_trashes_and_shift_f8_deletes_after_confirmation ... ok
+test inter_and_hack_cover_czech_and_the_ui_symbols ... ok
+test quick_search_jumps_by_typed_prefix_and_escape_ends_it ... ok
+test sort_and_view_mode_keys ... ok
+test tab_switches_panels_and_ctrl_u_swaps_them ... ok
+
+failures:
+
+---- enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on stdout ----
+
+thread 'enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on' (2850) panicked at crates/ui-egui/tests/gui.rs:151:5:
+assertion `left == right` failed: Enter on `..` goes up
+  left: "/tmp/filecraft-test-gui-2831-4-1796912350018497519/a/sub"
+ right: "/tmp/filecraft-test-gui-2831-4-1796912350018497519/a"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<std::path::PathBuf, std::path::PathBuf>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: gui::enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on
+             at ./tests/gui.rs:151:5
+   5: gui::enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on::{closure#0}
+             at ./tests/gui.rs:134:74
+   6: <gui::enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on
+
+test result: FAILED. 17 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.33s
+
+error: test failed, to rerun pass `-p filecraft-ui-egui --test gui`

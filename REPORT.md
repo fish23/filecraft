@@ -226,3 +226,34 @@ Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **100 
 **Omezení**
 - Volba tématu a režimu se zatím neukládá (nastavení FC.06). Záložky jsou v menu jen jako „Home“.
 - Titulek okna kreslí správce oken (mockup ukazuje dekoraci systému).
+
+## FC.04c — zbytky FC.04 (2026-12-10, D-26)
+
+Prostředí: Linux x86_64, 2 CPU, rustc 1.97.0 (pinovaný 1.95.0 nejde stáhnout, MSRV NOT RUN), offline (`--locked --offline`).
+
+| Sada | RED | GREEN |
+|---|---|---|
+| engine `parent_row` (6 testů) | 5 FAILED (`not_found` pro `..`, `todo!("RED")` v `Tab::rows`); `without_the_option_there_is_no_parent_row` ok už v RED (popisuje dosavadní chování) | 6/6 |
+| GUI `..` (1 nový + 3 upravené) | nový test FAILED (Enter na `..` nic neudělal) | 19/19 |
+| platform `tz` (8 testů) | 8 FAILED na `todo!("RED")` | 7/8 v 1. iteraci: na okamžiku posledního přechodu se použilo pravidlo z patičky místo typu přechodu (RFC 8536 §3.3: patička platí až *po* posledním přechodu) — opravena implementace; pak 8/8 |
+| GUI datum v místním čase | mutace (vykreslení přes UTC) FAILED | ok |
+| engine `watch_offthread` (1 test, fault injection) | FAILED: vlákno enginu blokováno 1,50 s při zpoždění watch 1,5 s | ok, nejdelší volání enginu < 300 ms |
+| engine `async_listing` +1 (uvolnění watchů) | — (nový test nad hotovou změnou); mutace bez uvolnění zahozeného watche FAILED 2/3 běhů | 8/8 |
+
+**Hotovo**
+- **Řádek `..`** (FC-PNL-06): stav vlastní engine (`Tab::rows`, `Context::with_parent_row`, desktop zapnuto, CLI/MCP vypnuto). Kurzor na `..` po vstupu do adresáře jako v TC; Enter/dvojklik = nahoru s kurzorem na adresáři, odkud se přišlo; `..` nejde vybrat (Insert jen posune kurzor), není zdrojem F5/F6/F8/Shift+F6; v `/` chybí; refresh kurzor na `..` zachová; `nav.list` ho nikdy neobsahuje.
+- **Místní čas** (FC-PNL-07): vlastní čtečka TZif v1–v4 a POSIX pravidel (`M`, `J`, `n`, čas pravidla až ±167 h, jména `<+03>`) ve `filecraft-platform` (`TimeZone`, `local_time_zone`); `TZ` jako glibc (`:` prefix, jméno v `$TZDIR`/`/usr/share/zoneinfo` bez `..`, absolutní cesta, POSIX pravidlo), jinak `/etc/localtime`, jinak UTC. Panel ukazuje místní čas (hlavička „Date“), `DeletionDate` v koši také — odchylka z FC.03 odstraněna.
+- **Watch mimo vlákno enginu** (FC-PNL-05): `inotify_add_watch` volá worker výpisu *před* čtením adresáře (žádná změna mezi výpisem a registrací se neztratí) a předá watch s posledním výsledkem; zahozený, zrušený nebo neúspěšný výpis watch uvolní. Engine volá jen `inotify_rm_watch` (bez cesty).
+
+**Ověření**
+- Čtečka zón porovnána se všemi 599 zónami systémové databáze proti Pythonu `zoneinfo` ve 12 okamžicích (1906–2096): 7188 porovnání, 0 rozdílů (jednorázový běh, ne součást testů — potřebuje Python).
+- GUI testy 19/19 a engine `async_listing`+`parent_row`+`watch_offthread` 15× za sebou bez chyby; snímek `docs/screenshots/fc04-parent-row.png` (CPU renderer, Xvfb, `TZ=Europe/Prague`).
+- `scripts/gui-smoke.sh` (release): 6/6 PASS.
+- Kontroly: `cargo fmt -- --check` PASS, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` PASS, `cargo test --workspace` debug i release **160 passed / 0 failed / 4 ignored**, `cargo xtask layers` PASS, `scripts/verify-vendor.sh` PASS. Žádná nová závislost.
+
+**Změny dřívějších testů**: tři GUI testy čekaly kurzor na první skutečné položce; podle FC-PNL-06 (TC) stojí kurzor nejdřív na `..`. Očekávání posunuta o jeden řádek, nic nebylo oslabeno.
+
+**Omezení / NOT RUN**
+- Zóna se čte jednou při startu (GUI) a jednou za běh procesu (koš); změnu `/etc/localtime` za běhu nezachytí.
+- Wayland, N4020 — NOT RUN (jako FC.04).
+- FC-VFS-04 (archivy jen pro čtení) a FC-VWR-02 (F4 v archivu) zůstávají NÁVRH; rozhodnutí potřeba před FC.05 (D-25).

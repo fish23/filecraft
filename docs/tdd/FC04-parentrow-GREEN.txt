@@ -1,0 +1,13 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/parent_row.rs (target/debug/deps/parent_row-f8217aa351382f08)
+
+running 6 tests
+test enter_on_the_parent_row_goes_up_with_the_cursor_on_where_we_came_from ... ok
+test a_refresh_keeps_the_cursor_on_the_parent_row ... ok
+test listings_for_automation_never_contain_it_and_the_top_has_none ... ok
+test rows_start_with_the_parent_and_the_cursor_reaches_it ... ok
+test without_the_option_there_is_no_parent_row ... ok
+test the_parent_row_is_never_selected_nor_a_source ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

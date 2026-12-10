@@ -135,3 +135,35 @@ fn headless_cli_stays_synchronous() {
     assert!(r["data"].get("pending").is_none());
     assert_eq!(total(&mut e), 1);
 }
+
+#[test]
+fn watches_of_superseded_and_closed_listings_are_released() {
+    let t = TempDir::new("watchrefs");
+    t.file("one/a", b"");
+    t.file("two/b", b"");
+    let mut e = Engine::new(Context::desktop());
+    if e.watch_usage().is_none() {
+        eprintln!("NOT RUN: inotify unavailable");
+        return;
+    }
+    for k in 0..30 {
+        let dir = if k % 2 == 0 { "one" } else { "two" };
+        run(&mut e, "nav.goto", json!({"location": loc(&t.path().join(dir))}));
+    }
+    let settled = |e: &mut Engine| {
+        let s = run(e, "session.inspect", json!({}));
+        s["data"]["panels"].as_array().unwrap().iter().all(|p| p["tabs"].as_array().unwrap().iter().all(|t| t["loading"] == false))
+    };
+    pump_until(&mut e, Duration::from_secs(10), |e, _| settled(e));
+    std::thread::sleep(Duration::from_millis(100)); // late results of cancelled jobs
+    pump_until(&mut e, Duration::from_secs(10), |e, _| settled(e));
+    assert_eq!(e.watch_usage(), Some((1, 1)), "only the shown directory stays watched");
+    run(&mut e, "tab.open", json!({"location": loc(&t.path().join("two"))}));
+    pump_until(&mut e, Duration::from_secs(10), |e, _| settled(e));
+    assert_eq!(e.watch_usage(), Some((1, 2)), "two tabs on one directory share the watch");
+    run(&mut e, "tab.close", json!({"index": 1}));
+    assert_eq!(e.watch_usage(), Some((1, 1)));
+    run(&mut e, "nav.goto", json!({"location": loc(&t.path().join("one"))}));
+    pump_until(&mut e, Duration::from_secs(10), |e, _| settled(e));
+    assert_eq!(e.watch_usage(), Some((1, 1)), "navigating moves the watch");
+}

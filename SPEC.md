@@ -35,6 +35,8 @@ Tento dokument sjednocuje původní zadání a dodatek GUI/UX/File Associations/
 | D-22 | **Git v1.1:** jen čtení (výběr commitu / hash), zápis push/PR/větev v další fázi; gitoxide + systémový OpenSSH s generovanou bezpečnou konfigurací, bez `russh`; rustls; credential helpery jen výslovně vybrané (§17.2). |
 | D-23 | **Přímý zápis (FC-FS-09)** a **popředí/pozadí/fronta s pozastavením (FC-FS-10)** schváleny 2026-12-10; automat operace rozšířen o `Paused` (Running ↔ Paused, Paused → Cancelling). |
 | D-24 | **Vzhled z craft-libs jako data** (schváleno 2026-12-10, mockup uživatele): barevná témata ve formátu Craft tokenů (14 témat, každé `light` a/nebo `dark`), ikony Lucide (ISC) a font Inter (OFL) převzaté byte po bytu do `third_party/craft-assets` (`scripts/harvest/assets.py`, pin craft-libs `cf9e16e0f`). Žádný kód craft-libs, žádná nová závislost: SVG čtečka, triangulace, rozlišení tokenů a kontrastní průchod jsou vlastní kód v `filecraft-ui-egui`. Vlastní téma `filecraft` (tmavé z mockupu, světlé dopočítané) je výchozí. Tmavý i světlý režim jsou rovnocenné; výchozí sleduje systém. Mění D-06: proporcionální písmo je Inter místo Ubuntu-Light (Hack zůstává pro neproporcionální). |
+| D-25 | **FC.05 — dočasný spool vnořených položek schválen** (2026-12-10): FC-VFS-02 smí pro TAR.GZ a vnořené archivy použít omezený dočasný soubor v `$XDG_CACHE_HOME/filecraft` s kvótou (FC-VFS-03). **Neschváleno, zůstává NÁVRH:** archivy jen pro čtení (FC-VFS-04) a odmítnutí F4 v archivu (FC-VWR-02) — rozhodnout před implementací FC.05. |
+| D-26 | **Zbytky FC.04** (zadáno uživatelem 2026-12-10): řádek `..` v panelu (FC-PNL-06), data v panelech a `DeletionDate` koše v místním čase (FC-PNL-07), `inotify_add_watch` mimo vlákno enginu (FC-PNL-05). Bez nové závislosti. |
 | D-12 | Pracovní pravidlo: před každým dalším krokem, který není výslovně odsouhlasen, **zastavit a zeptat se**. |
 
 ## 1. Architektura a repozitář
@@ -271,7 +273,9 @@ NOT RUN / BLOCKED v ověřovacím prostředí: síťově izolovaný offline buil
 | FC-PNL-02 | 50:50 default, myší posuvný vertikální splitter, doubleclick reset, uložený poměr; maximalizace jednoho a obnova původního poměru, swap panelů. | Resize, min widths, restart, max/restore/swap, různé DPI. |
 | FC-PNL-03 | Volitelná synchronizovaná navigace. NÁVRH: relativní navigace vůči dvěma párovým kořenům, při chybě protější panel nezměnit, zobrazit nesoulad, zabránit rekurzi eventů. | Zap/vyp, chybějící protějšek, archivy, žádná smyčka. |
 | FC-PNL-04 | Aktivní/neaktivní panel jednoznačně odlišen, responzivní bez blikání; plně klávesnicové ovládání včetně splitteru/max/restore. | Keyboard-only workflow, vizuální a interakční testy. |
-| FC-PNL-05 | Asynchronní listing, postupné výsledky, discard stale generation; sledovat změny adresáře, ruční refresh, zachovat výběr/kurzor dle platné identity. | Rapid navigation, watch overflow, externí rename/delete, 100k/1M položek. |
+| FC-PNL-05 | Asynchronní listing, postupné výsledky, discard stale generation; sledovat změny adresáře, ruční refresh, zachovat výběr/kurzor dle platné identity. Sledování (`inotify_add_watch`, rozlišuje cestu, může viset na zaseklém FS) se registruje ve workeru výpisu před čtením adresáře, nikdy na vlákně enginu; watch zahozeného výsledku se uvolní. | Rapid navigation, watch overflow, externí rename/delete, 100k/1M položek, zaseklé `inotify_add_watch` (fault injection) neblokuje engine, počty watchů po zahozených výpisech. |
+| FC-PNL-06 | Řádek `..` (TC): v interaktivním kontextu (desktop, později TUI) panel začíná řádkem `..`, pokud existuje rodič; kurzor na něm stojí po vstupu do adresáře; Enter/dvojklik = `nav.parent` s kurzorem na adresáři, odkud se přišlo; nikdy není ve výběru ani zdrojem operace (F5/F6/F8/Shift+F6). Stav vlastní engine (`Tab::rows`), `nav.list` pro CLI/MCP ho neobsahuje. | Kurzor, Enter, výběr, operace, kořen `/`, refresh, CLI bez řádku; GUI klávesy. |
+| FC-PNL-07 | Data v panelech v místním čase: `TZ` (jméno zóny, absolutní cesta TZif, POSIX pravidlo), jinak `/etc/localtime`, jinak UTC; vlastní čtečka TZif v1–v4 a POSIX pravidel (bez nové závislosti), odolná vůči poškozeným souborům. `DeletionDate` v `.trashinfo` také místně (XDG Trash spec). | Přechody CET/CEST, jižní polokoule, US, Julian, poškozené TZif, systémová databáze (srovnání se všemi zónami), původ zóny. |
 
 ## 4. Panel View Modes
 
@@ -683,7 +687,7 @@ Roadmap je návrh pořadí, nikoli oprávnění zahájit práci. FC.01–03 test
 - ~~Přesné SHA, forky, renderer, licence~~ – rozhodnuto (§0.1, §1.2.1, §1.5). Zbývá: přesný seznam vyzobaných souborů/funkcí a velikost výsledného `vendor/` (FC.00b, ke schválení); případné stubování non-Linux crates ve vendoru (§1.4.2); volba GL kontext crate pro vlastní host (`glutin` nebo alternativa).
 - Ověřit MSRV 1.95.0 a Linux build bez `-dev` balíčků v prostředí, kde lze toolchain stáhnout.
 - ~~Ořez `vendor/`~~ – rozhodnuto variantou (c), D-15.
-- Potvrdit read-only archive VFS, F4 v archivu, dočasný spool/caching a kvóty; bez editace archivů in-place v tomto návrhu.
+- Potvrdit read-only archive VFS a F4 v archivu; bez editace archivů in-place v tomto návrhu. (Dočasný spool s kvótou schválen, D-25.)
 - Potvrdit metadata policy (mode, timestamps, ownership, ACL/xattr, hardlink/sparse semantics), symlink copy policy a hranice záruk vůči souběžným cizím změnám; implementace nesmí tiše tvrdit úplnou metadata věrnost.
 - Potvrdit výchozí keymap nad rámec explicitně zadaných F-keys a Ctrl+D/Ctrl+M, sync navigation a masky datum/indexace/dotfiles/non-UTF8; jazyk UI a distribuční formát nejsou určeny.
 - Potvrdit CLI session lifetime, human vs. automation permission model, GUI attach a oddělenou launch allowlist; nepovolit obecné spouštění jako vedlejší efekt.

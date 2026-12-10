@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, channel};
 
 use filecraft_model::{CommandEnvelope, EntryKind, ErrorCode, FcError, Limits, Location, Notice, NoticeLevel, RawPath, ResponseEnvelope, raw_field};
-use filecraft_platform::{WatchEvent, Watcher};
+use filecraft_platform::{WatchEvent, WatchId, Watcher};
 use filecraft_vfs::Vfs;
 use serde_json::{Map, Value, json};
 
@@ -14,7 +14,7 @@ use crate::catalog;
 use crate::context::Context;
 use crate::listing::{Job, JobResult, ListingService, Waker, WakerSlot};
 use crate::queue::{Kind, Lane, Mode, Operations};
-use crate::session::{Pending, Session, Side, Tab};
+use crate::session::{Pending, Session, Side, Tab, is_parent_row};
 use crate::view::SortKey;
 
 const MAX_PAGE: u64 = 10_000;
@@ -27,7 +27,7 @@ pub struct Engine {
     waker: WakerSlot,
     /// Background listing (desktop); `None` = synchronous (CLI, MCP, tests).
     listing: Option<ListingService>,
-    watcher: Option<Watcher>,
+    watcher: Option<Arc<Watcher>>,
     watch_events: Option<Receiver<WatchEvent>>,
     /// Events produced while handling commands, delivered by the next `pump`.
     queued: Vec<Value>,
@@ -101,8 +101,9 @@ impl Engine {
                 let _ = tx.send(ev);
                 w.wake();
             })
-            .ok();
-            (Some(ListingService::new(vfs.clone(), waker.clone())), watcher, Some(rx))
+            .ok()
+            .map(Arc::new);
+            (Some(ListingService::new(vfs.clone(), waker.clone(), watcher.clone())), watcher, Some(rx))
         } else {
             (None, None, None)
         };
@@ -200,9 +201,22 @@ impl Engine {
         let (tab_id, generation) = match &r {
             JobResult::Batch { tab_id, generation, .. } | JobResult::Failed { tab_id, generation, .. } => (*tab_id, *generation),
         };
-        let Some((side, i)) = self.find_tab(tab_id) else { return };
+        let watch = match &r {
+            JobResult::Batch { watch, .. } => *watch,
+            JobResult::Failed { .. } => None,
+        };
+        let drop_watch = |w: &Option<Arc<Watcher>>| {
+            if let (Some(w), Some(id)) = (w, watch) {
+                w.unwatch(id);
+            }
+        };
+        let Some((side, i)) = self.find_tab(tab_id) else {
+            drop_watch(&self.watcher);
+            return;
+        };
         let tab = &mut self.session.panels[side.index()].tabs[i];
         if tab.pending.as_ref().is_none_or(|p| p.generation != generation) {
+            drop_watch(&self.watcher);
             return; // superseded: late results are dropped (FC-PNL-05)
         }
         match r {
@@ -213,7 +227,7 @@ impl Engine {
                     self.relocate(side, i, &pending.requested);
                 }
             }
-            JobResult::Batch { location, entries, first, last, .. } => {
+            JobResult::Batch { location, entries, first, last, watch, .. } => {
                 let Some(pending) = tab.pending.as_mut() else { return };
                 if pending.keep_state {
                     pending.buffer.extend(entries);
@@ -248,7 +262,7 @@ impl Engine {
                     "complete": last, "total": tab.entries.len(),
                 }));
                 if last {
-                    self.update_watch(side, i);
+                    self.update_watch(side, i, watch);
                 }
             }
         }
@@ -269,17 +283,24 @@ impl Engine {
         }
     }
 
-    fn update_watch(&mut self, side: Side, i: usize) {
-        let Some(watcher) = &self.watcher else { return };
+    /// Installs the watch a worker added for the new listing. Releasing the old one does not
+    /// resolve a path, so it is safe here.
+    fn update_watch(&mut self, side: Side, i: usize, new: Option<WatchId>) {
         let tab = &mut self.session.panels[side.index()].tabs[i];
-        let new = match &tab.location {
-            Some(Location::Local(path)) => watcher.watch(path).ok(),
-            _ => None,
-        };
-        if let Some(old) = tab.watch.take() {
+        if let (Some(watcher), Some(old)) = (&self.watcher, tab.watch.take()) {
             watcher.unwatch(old);
         }
         tab.watch = new;
+    }
+
+    /// Watched directories and total references; `None` without a watcher (diagnostics, tests).
+    pub fn watch_usage(&self) -> Option<(usize, usize)> {
+        self.watcher.as_ref().map(|w| w.usage())
+    }
+
+    /// Whether panels show the `..` row ([`Tab::rows`]).
+    pub fn parent_row(&self) -> bool {
+        self.ctx.parent_row
     }
 
     pub fn session(&self) -> &Session {
@@ -340,14 +361,17 @@ impl Engine {
             "nav.refresh" => self.refresh(p),
             "nav.list" => self.list(p),
             "cursor.set" => {
-                let name = self.existing_name(p)?;
+                let name = self.existing_row(p)?;
                 self.tab_mut(p)?.cursor = Some(name);
                 Ok(json!({}))
             }
             "cursor.move" => self.cursor_move(p),
             "selection.toggle" => {
-                let name = self.existing_name(p)?;
+                let name = self.existing_row(p)?;
                 let tab = self.tab_mut(p)?;
+                if is_parent_row(&name) {
+                    return Ok(json!({})); // `..` is never selected (TC)
+                }
                 if !tab.selection.remove(&name) {
                     tab.selection.insert(name);
                 }
@@ -464,8 +488,11 @@ impl Engine {
         }
         let tab = self.tab(p)?;
         let here = self.current(p)?;
-        let names: Vec<RawPath> =
-            if tab.selection.is_empty() { tab.cursor.iter().cloned().collect() } else { tab.selection.iter().cloned().collect() };
+        let names: Vec<RawPath> = if tab.selection.is_empty() {
+            tab.cursor.iter().filter(|c| !is_parent_row(c)).cloned().collect()
+        } else {
+            tab.selection.iter().cloned().collect()
+        };
         if names.is_empty() {
             return Err(invalid("nothing selected and no entry under the cursor"));
         }
@@ -653,6 +680,15 @@ impl Engine {
         }
     }
 
+    /// Like [`Engine::existing_name`], but also the `..` row where the panel shows one.
+    fn existing_row(&self, p: &Map<String, Value>) -> Result<RawPath, FcError> {
+        let name = raw_field(p, "name")?;
+        if is_parent_row(&name) && self.ctx.parent_row && self.tab(p)?.has_parent() {
+            return Ok(name);
+        }
+        self.existing_name(p)
+    }
+
     // --- navigation ------------------------------------------------------------------------
 
     /// Lists `loc` first; only a successful listing changes the tab (FC-PNL-01).
@@ -679,6 +715,9 @@ impl Engine {
     fn enter(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let tab = self.tab(p)?;
         let name = tab.cursor.clone().ok_or_else(|| invalid("no entry under the cursor"))?;
+        if is_parent_row(&name) {
+            return self.parent(p);
+        }
         let entry = tab.entries.iter().find(|e| e.name == name).ok_or_else(|| invalid("cursor entry vanished"))?;
         match entry.kind {
             EntryKind::Dir | EntryKind::Symlink => {
@@ -753,8 +792,9 @@ impl Engine {
             None => None,
             Some(v) => Some(v.as_i64().ok_or_else(|| invalid("by must be an integer"))?),
         };
+        let parent_row = self.ctx.parent_row;
         let tab = self.tab_mut(p)?;
-        let view = tab.view();
+        let view = tab.rows(parent_row);
         if view.is_empty() {
             tab.cursor = None;
             return Ok(json!({}));

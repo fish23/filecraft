@@ -48,6 +48,21 @@ impl Gui {
         out.textures_delta.clear();
     }
 
+    /// Every text drawn in one frame.
+    fn texts(&mut self) -> Vec<String> {
+        let raw = RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..RawInput::default() };
+        let app = &mut self.app;
+        let mut out = self.ctx.run_ui(raw, |ui| app.ui(ui));
+        out.textures_delta.clear();
+        out.shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn key_with(&mut self, modifiers: Modifiers, key: Key) {
         self.frame(vec![
             Event::ModifiersChanged(modifiers),
@@ -119,13 +134,37 @@ fn read(p: &Path) -> String {
 #[test]
 fn cursor_starts_on_first_entry_and_arrows_move_it() {
     let mut g = Gui::new();
-    assert_eq!(g.cursor(), "sub", "directories first, cursor on the first entry like TC");
+    assert_eq!(g.cursor(), "..", "the cursor starts on the `..` row like TC");
+    g.key(Key::ArrowDown);
+    assert_eq!(g.cursor(), "sub", "directories first");
     g.key(Key::ArrowDown);
     assert_eq!(g.cursor(), "alpha.txt");
     g.key(Key::End);
     assert_eq!(g.cursor(), "readme.md");
     g.key(Key::Home);
-    assert_eq!(g.cursor(), "sub");
+    assert_eq!(g.cursor(), "..");
+}
+
+#[test]
+fn enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on() {
+    let mut g = Gui::new();
+    g.goto_cursor("sub");
+    g.key(Key::Enter);
+    assert_eq!(g.location(0), g.p("a/sub"));
+    assert_eq!(g.cursor(), "..");
+    g.key(Key::Insert);
+    assert!(g.tab(0).selection.is_empty(), "Insert on `..` selects nothing");
+    assert_eq!(g.cursor(), "inner.txt", "and still advances");
+    g.key(Key::Home);
+    for k in [Key::F5, Key::F6, Key::F8] {
+        g.key(k);
+        assert!(g.app.dialog.is_none(), "{k:?} on `..` opens no dialog");
+    }
+    g.key_with(Modifiers::SHIFT, Key::F6);
+    assert!(g.app.dialog.is_none(), "`..` cannot be renamed");
+    g.key(Key::Enter);
+    assert_eq!(g.location(0), g.p("a"), "Enter on `..` goes up");
+    assert_eq!(g.cursor(), "sub", "with the cursor on the directory we came from");
 }
 
 #[test]
@@ -134,7 +173,7 @@ fn enter_opens_directory_and_backspace_returns_with_cursor_on_it() {
     g.goto_cursor("sub");
     g.key(Key::Enter);
     assert_eq!(g.location(0), g.p("a/sub"));
-    assert_eq!(g.cursor(), "inner.txt");
+    assert_eq!(g.cursor(), "..", "a new directory opens with the cursor on `..`");
     g.key(Key::Backspace);
     assert_eq!(g.location(0), g.p("a"));
     assert_eq!(g.cursor(), "sub", "back in the parent the cursor stays on the directory we came from");
@@ -318,6 +357,25 @@ fn formatting_helpers() {
     assert_eq!(filecraft_ui_egui::app::format_time(0), "1970-01-01 00:00");
     assert_eq!(filecraft_ui_egui::app::format_time(1_765_324_800_000_000_000), "2025-12-10 00:00");
     assert_eq!(filecraft_ui_egui::app::format_time(-1_000_000_000), "1969-12-31 23:59");
+    let cet = filecraft_platform::TimeZone::from_posix("CET-1CEST,M3.5.0,M10.5.0/3").unwrap();
+    assert_eq!(filecraft_ui_egui::app::format_time_in(1_765_324_800_000_000_000, &cet), "2025-12-10 01:00", "local time in winter");
+    assert_eq!(filecraft_ui_egui::app::format_time_in(1_782_907_200_000_000_000, &cet), "2026-07-01 14:00", "and in summer");
+}
+
+#[test]
+fn panel_dates_use_the_apps_time_zone() {
+    let mut g = Gui::new();
+    assert_eq!(g.app.time_zone(), &filecraft_platform::local_time_zone(), "the app starts with the local zone");
+    let when = std::time::UNIX_EPOCH + Duration::from_secs(1_765_324_800); // 2025-12-10 00:00 UTC
+    std::fs::File::options().write(true).open(g.p("a/alpha.txt")).unwrap().set_modified(when).unwrap();
+    g.key_with(Modifiers::COMMAND, Key::R);
+    g.app.set_time_zone(filecraft_platform::TimeZone::utc());
+    assert!(g.texts().iter().any(|t| t == "2025-12-10 00:00"), "UTC date drawn");
+    g.app.set_time_zone(filecraft_platform::TimeZone::from_posix("CET-1CEST,M3.5.0,M10.5.0/3").unwrap());
+    let texts = g.texts();
+    assert!(texts.iter().any(|t| t == "2025-12-10 01:00"), "local date drawn: {texts:?}");
+    assert!(!texts.iter().any(|t| t == "2025-12-10 00:00"));
+    assert!(texts.iter().any(|t| t == "Date"), "the header no longer says UTC");
 }
 
 #[test]
@@ -338,7 +396,7 @@ fn appearance_switches_between_dark_and_light_and_themes_apply() {
     g.frame(Vec::new());
     assert!(!g.app.palette().dark, "a dark-only theme in light mode falls back to FileCraft's light palette");
     g.key(Key::ArrowDown);
-    assert_eq!(g.cursor(), "alpha.txt", "keys still work after restyling");
+    assert_eq!(g.cursor(), "sub", "keys still work after restyling");
 }
 
 #[test]
