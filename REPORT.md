@@ -118,3 +118,18 @@ Ignorovaný test `unreadable_directory_is_permission_denied` (root obchází opr
 - Známé omezení: `inotify_add_watch` běží na vlákně enginu (syscall nad cestou); u zaseklého síťového FS by mohl blokovat — přesun do workeru zvážit v FC.04.
 
 Brány po této změně: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release 66 passed / 0 failed / 1 ignored, `xtask layers` PASS, `verify-vendor` PASS.
+
+## FC.03 — první řez: F5 kopírování, F7 nový adresář, kolize (2026-12-10)
+
+| Sada | RED | GREEN |
+|---|---|---|
+| ops `copy` (14 testů) | 14 FAILED na `todo!("RED")` (10 původních + 4 pravidla kolizí D-20) | 14/14; v 1. GREEN iteraci 2 selhání = chyby fixture v testu (cíl „within“ byl o 1 s novější místo starší; „skip_identical“ správně vyhodnotil 2 shodné podle metadat) — opraveny testy, ne implementace |
+| engine `file_ops` (5 testů) | 5 FAILED (příkazy vracely `unimplemented`) | 5/5 napoprvé |
+
+- Kopie: staging vedle cíle → fsync → kontrola otisku zdroje těsně před publikací → publikace bez přepsání (hard link, `write_new_checked`) nebo atomické přepsání (`atomic_write_checked`, ukotvené na handle adresáře). Originál cíle zůstává do commitu; změněný zdroj se nepublikuje (`stale_generation`).
+- Kolize dle D-20: overwrite/skip/rename/rename_existing/cancel + pravidla older/newer/different_size/smaller/larger/skip_identical, tolerance času 2 s; dotaz jako `DecisionRequest` s velikostmi, časy a „newer“.
+- Symlinky se kopírují jako symlinky, speciální soubory se odmítají (ostatní položky pokračují → `partial`), kopie do sebe / na sebe odmítnuta před jakoukoliv změnou, zrušení mezi bloky i položkami, stav přes automat operace.
+- Engine: `file.mkdir`, `file.copy` (výběr → kurzor → explicitní `sources`; cíl = druhý panel nebo `dest`; `on_collision`), panely se obnoví. V automatizaci zápisy zatím `policy_denied` (fail closed do FC.09).
+- Zbývá ve FC.03: F6 move/rename (včetně EXDEV), F8 koš, Shift+F8 delete, fronta na pozadí s průběhem pro GUI, journal a obnova po pádu s kill testy, ENOSPC fault injection, výkon kopie (>RAM, srovnání s `cp`).
+
+Brány: fmt PASS, clippy `-D warnings` PASS, `cargo test` debug i release **85 passed / 0 failed / 1 ignored**, `xtask layers` PASS, `verify-vendor` PASS.

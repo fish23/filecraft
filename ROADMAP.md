@@ -10,7 +10,7 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 | FC.00b | Vyzobání `third_party/` + `dormant/`, `vendor/`, `DEPENDENCIES.md`, `ORIGIN.md`, LICENSE/NOTICE, skripty, prázdná kostra workspace | offline build v izolované síti, `verify-vendor.sh`, report velikostí, STOP | hotovo; vendor ořezán variantou (c), 105 MiB (REPORT.md) |
 | FC.01 | Test harness, model, schémata příkazů, katalog s politikou, stavové automaty, `DecisionRequest`/`ProgressEvent`, natural sort, headless testovací frontend (FC-ARC-10) — **slučováno s FC.02** | headless, raw path & schema tests | první řez hotový (REPORT.md); zbývá schéma parametrů, traceability |
 | FC.02 | Platform capability rozhraní + Linux backend, fd policy, local VFS, listing/watch, `nav.*` přes engine | hostile root/path/TOCTOU tests | async listing + inotify hotové; zbývá `nav.mounts` |
-| FC.03 | Fronta, F5 copy, F6 move/rename, F7 mkdir, F8 trash, Shift+F8 delete, kolize, journal/recovery | crash/fault tests, no data loss | — |
+| FC.03 | Fronta, F5 copy, F6 move/rename, F7 mkdir, F8 trash, Shift+F8 delete, kolize, journal/recovery | crash/fault tests, no data loss | první řez: F5 copy, F7 mkdir, kolize D-20 hotové; zbývá move/trash/delete, fronta, journal |
 | FC.04 | **M1 – první použitelné GUI:** egui host (glow + CPU fallback, `--gui/--hw/--soft/--safe-mode`), dva panely, taby, klávesnice, Full/Brief, řazení, quick search, F3 interní text viewer, kolizní dialogy, progress/cancel | reálné UI interakce, renderer fallback | — |
 | FC.05 | Archive VFS (ZIP, streamovaný TAR/TAR.GZ), vnoření, pack/unpack | hostile & memory budgets | — |
 | FC.06 | Multi-Rename, settings/bookmarks, session, obsahové API `file.read/write/stat/find` | cycle/recovery/atomic tests | — |
@@ -32,4 +32,4 @@ Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokáln
 | Fonty | Emoji, CJK, systémové fonty, případně craft-fonts | D-06 |
 | Sandbox backlog | SB-B01 Automatic Checkpoints / Restore; SB-B02 Time Budget; SB-B03 Operation Budget; SB-B04 Sandbox Forking; SB-B05 Sandbox Comparison (Sandbox A vs. B, např. výsledky dvou agentů); SB-B06 Selective Commit a pokročilé slučování; SB-B07 Advanced Reporting. Návrhy bez schválení: obsahové diff nástroje, automatické slučování, vizualizace historie. | Persistent Journal (není checkpointový systém), Change Review model nezávislý na prezentaci |
 | Mimo plán | OS-level izolace procesů, mountovatelný virtuální disk, více souběžných zapisovatelů sandboxu — ani post-v1.0 nejsou automaticky schválené | — |
-| Ostatní TODO | Drag-and-drop ven do jiných oken; ZIP metody bzip2/lzma/zstd; wgpu jen při doložené potřebě | — |
+| Ostatní TODO | Kolize: „Přeskočit shodné podle obsahu“ (hash, D-20); drag-and-drop ven do jiných oken; ZIP metody bzip2/lzma/zstd; wgpu jen při doložené potřebě | — |

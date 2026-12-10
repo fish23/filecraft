@@ -37,7 +37,7 @@ fn two_panel_navigation_scenario_through_json_only() {
     assert_eq!(s["panels"][1]["tabs"][0]["cursor"], "photos");
 
     // Mutating commands are listed but not yet implemented: they must say so, not pretend.
-    let r = f.send("file.copy", json!({}));
+    let r = f.send("file.move", json!({}));
     assert_eq!(r["status"], "error");
     assert_eq!(r["error"]["code"], "unimplemented");
     assert!(f.transcript.len() >= 10);

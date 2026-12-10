@@ -32,6 +32,20 @@ pub struct Engine {
     queued: Vec<Value>,
 }
 
+/// The frontend of a synchronous run (CLI/MCP): no questions (the policy must decide), no
+/// cancellation.
+struct NonInteractive;
+
+impl filecraft_ops::OpUi for NonInteractive {
+    fn decide(&mut self, req: &filecraft_model::DecisionRequest) -> filecraft_model::DecisionResponse {
+        filecraft_model::DecisionResponse { request_id: req.id, option: "cancel".into(), apply_to_rest: false }
+    }
+    fn progress(&mut self, _ev: &filecraft_model::ProgressEvent) {}
+    fn cancelled(&self) -> bool {
+        false
+    }
+}
+
 fn notice_json(level: NoticeLevel, code: Option<ErrorCode>, message: String) -> Value {
     let mut v = Notice { level, code, message }.to_json();
     v["event"] = json!("notice");
@@ -341,12 +355,106 @@ impl Engine {
                 }
                 Ok(json!({}))
             }
+            "file.mkdir" | "file.copy" if self.ctx.automation => Err(FcError::new(
+                ErrorCode::PolicyDenied,
+                "writes under automation roots are refused until kernel-checked write roots arrive (FC.09)",
+            )),
+            "file.mkdir" => self.mkdir(p),
+            "file.copy" => self.copy(p),
             "view.hidden_set" => {
                 let show = opt_bool(p, "show")?.ok_or_else(|| invalid("show required"))?;
                 self.tab_mut(p)?.show_hidden = show;
                 Ok(json!({}))
             }
             other => Err(FcError::new(ErrorCode::Unimplemented, format!("{other} has no handler"))),
+        }
+    }
+
+    // --- file operations (FC.03) ------------------------------------------------------------
+
+    fn local_path(loc: &Location) -> Result<std::path::PathBuf, FcError> {
+        match loc {
+            Location::Local(p) => Ok(filecraft_platform::raw_to_path(p)),
+            _ => Err(FcError::new(ErrorCode::Unimplemented, "only local locations in this stage")),
+        }
+    }
+
+    fn mkdir(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let parent = match p.get("parent") {
+            Some(v) => Location::from_json(v)?,
+            None => self.current(p)?,
+        };
+        let name = raw_field(p, "name")?;
+        let target = self.vfs.child(&parent, &name)?;
+        filecraft_ops::mkdir(&Self::local_path(&target)?)?;
+        self.refresh_all();
+        Ok(json!({"location": target.to_json()}))
+    }
+
+    /// Sources: explicit `sources`, else the target tab's selection, else its cursor entry.
+    fn copy_sources(&self, p: &Map<String, Value>) -> Result<Vec<Location>, FcError> {
+        if let Some(v) = p.get("sources") {
+            let list = v.as_array().ok_or_else(|| invalid("sources must be an array"))?;
+            if list.is_empty() {
+                return Err(invalid("nothing to copy"));
+            }
+            return list.iter().map(Location::from_json).collect();
+        }
+        let tab = self.tab(p)?;
+        let here = self.current(p)?;
+        let names: Vec<RawPath> =
+            if tab.selection.is_empty() { tab.cursor.iter().cloned().collect() } else { tab.selection.iter().cloned().collect() };
+        if names.is_empty() {
+            return Err(invalid("nothing selected and no entry under the cursor"));
+        }
+        names.iter().map(|n| self.vfs.child(&here, n)).collect()
+    }
+
+    fn copy(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let policy = match p.get("on_collision").and_then(Value::as_str).unwrap_or("fail") {
+            "ask" => return Err(invalid("on_collision=ask needs an interactive frontend")),
+            s => filecraft_ops::CollisionPolicy::parse(s).ok_or_else(|| invalid(format!("unknown on_collision {s}")))?,
+        };
+        let sources = self.copy_sources(p)?;
+        let dest = match p.get("dest") {
+            Some(v) => Location::from_json(v)?,
+            None => {
+                let (side, _) = self.target_tab(p)?;
+                let other = match side {
+                    Side::Left => Side::Right,
+                    Side::Right => Side::Left,
+                };
+                let panel = &self.session.panels[other.index()];
+                panel.tabs[panel.active_tab].location.clone().ok_or_else(|| invalid("the other panel has no location"))?
+            }
+        };
+        let paths = sources.iter().map(Self::local_path).collect::<Result<Vec<_>, _>>()?;
+        let plan = filecraft_ops::plan_copy(&paths, &Self::local_path(&dest)?)?;
+        let opts = filecraft_ops::CopyOptions { policy, ..filecraft_ops::CopyOptions::default() };
+        let report = filecraft_ops::run_copy(&plan, &opts, &mut NonInteractive);
+        self.refresh_all();
+        Ok(json!({
+            "state": report.state.as_str(),
+            "copied": report.copied,
+            "skipped": report.skipped,
+            "failed": report.failed.iter().map(|(path, e)| json!({
+                "source": Location::Local(filecraft_platform::path_to_raw(path)).to_json(),
+                "error": e.to_json(),
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// After a change: every tab shows the new state (sync now; async through the workers).
+    fn refresh_all(&mut self) {
+        for side in [Side::Left, Side::Right] {
+            for i in 0..self.session.panels[side.index()].tabs.len() {
+                let Some(loc) = self.session.panels[side.index()].tabs[i].location.clone() else { continue };
+                if self.listing.is_some() {
+                    self.start_listing(side, i, vec![loc], Pending::refresh());
+                } else if let Ok(entries) = self.vfs.list(&loc) {
+                    self.session.panels[side.index()].tabs[i].set_listing(loc, entries, true);
+                }
+            }
         }
     }
 

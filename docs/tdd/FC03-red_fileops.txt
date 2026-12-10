@@ -1,0 +1,6 @@
+test automation_writes_fail_closed_until_write_roots_are_enforced ... FAILED
+test copy_selection_to_the_other_panel ... FAILED
+test explicit_sources_and_destination ... FAILED
+test copy_uses_the_cursor_without_selection_and_reports_collisions ... FAILED
+test mkdir_in_the_current_directory_and_refresh ... FAILED
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s

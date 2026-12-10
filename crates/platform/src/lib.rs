@@ -10,7 +10,9 @@ mod linux;
 #[cfg(target_os = "linux")]
 mod linux_watch;
 #[cfg(target_os = "linux")]
-pub use linux::{DirHandle, Root, capabilities, is_hidden, join, path_to_raw, raw_to_path, split_parent};
+pub use linux::{
+    DirHandle, FileStamp, Root, capabilities, io_error, is_hidden, join, lstat_stamp, open_file_nofollow, path_to_raw, raw_to_path, split_parent,
+};
 #[cfg(target_os = "linux")]
 pub use linux_watch::{WatchEvent, WatchId, Watcher};
 

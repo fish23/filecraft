@@ -520,8 +520,10 @@ dependencies = [
 name = "filecraft-ops"
 version = "0.0.0"
 dependencies = [
+ "fc-atomic",
  "filecraft-model",
  "filecraft-platform",
+ "filecraft-testkit",
  "filecraft-vfs",
 ]
 

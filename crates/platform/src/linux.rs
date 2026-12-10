@@ -20,6 +20,7 @@ fn errno_error(e: Errno, what: &str) -> FcError {
         Errno::NOTDIR => ErrorCode::NotADirectory,
         Errno::ACCESS | Errno::PERM => ErrorCode::PermissionDenied,
         Errno::XDEV => ErrorCode::OutsideRoot,
+        Errno::EXIST => ErrorCode::AlreadyExists,
         Errno::NAMETOOLONG | Errno::INVAL => ErrorCode::InvalidParams,
         _ => ErrorCode::Io,
     };
@@ -42,6 +43,60 @@ pub fn raw_to_path(raw: &RawPath) -> PathBuf {
 
 pub fn path_to_raw(path: &Path) -> RawPath {
     RawPath::from_bytes(path.as_os_str().as_bytes().to_vec())
+}
+
+/// What identifies a file's content state for "did it change?" checks (FC-FS-03, FC-MOD-02).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FileStamp {
+    pub dev: u64,
+    pub ino: u64,
+    pub size: u64,
+    pub mtime_ns: i128,
+    pub ctime_ns: i128,
+    pub mode: u32,
+}
+
+fn stamp_of(st: &rustix::fs::Stat) -> FileStamp {
+    FileStamp {
+        dev: st.st_dev,
+        ino: st.st_ino,
+        size: u64::try_from(st.st_size).unwrap_or(0),
+        mtime_ns: i128::from(st.st_mtime) * 1_000_000_000 + i128::from(st.st_mtime_nsec),
+        ctime_ns: i128::from(st.st_ctime) * 1_000_000_000 + i128::from(st.st_ctime_nsec),
+        mode: st.st_mode,
+    }
+}
+
+/// Opens a regular file for reading without following a final symlink, with its stamp.
+pub fn open_file_nofollow(path: &Path) -> Result<(std::fs::File, FileStamp), FcError> {
+    let fd = rustix::fs::open(path, OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).map_err(|e| errno_error(e, "open file"))?;
+    let st = rustix::fs::fstat(&fd).map_err(|e| errno_error(e, "fstat"))?;
+    if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
+        return Err(FcError::new(ErrorCode::InvalidParams, "not a regular file"));
+    }
+    Ok((std::fs::File::from(fd), stamp_of(&st)))
+}
+
+/// `lstat` stamp of a path.
+pub fn lstat_stamp(path: &Path) -> Result<FileStamp, FcError> {
+    rustix::fs::lstat(path).map(|st| stamp_of(&st)).map_err(|e| errno_error(e, "lstat"))
+}
+
+/// Maps an `io::Error` from std/fc-atomic to a structured error.
+pub fn io_error(e: &std::io::Error, what: &str) -> FcError {
+    match e.raw_os_error() {
+        Some(n) => errno_error(Errno::from_raw_os_error(n), what),
+        None => {
+            let code = match e.kind() {
+                std::io::ErrorKind::NotFound => ErrorCode::NotFound,
+                std::io::ErrorKind::PermissionDenied => ErrorCode::PermissionDenied,
+                std::io::ErrorKind::AlreadyExists => ErrorCode::AlreadyExists,
+                std::io::ErrorKind::InvalidInput => ErrorCode::InvalidParams,
+                _ => ErrorCode::Io,
+            };
+            FcError::new(code, format!("{what}: {e}"))
+        }
+    }
 }
 
 /// `base/name` for a single entry name (no separators in `name`).
