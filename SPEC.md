@@ -29,6 +29,7 @@ Tento dokument sjednocuje původní zadání a dodatek GUI/UX/File Associations/
 | D-16 | **SandboxFS + Change Review jsou v rozsahu v1.0** (§5a); backlog SB-B01–SB-B07 post-v1.0 (ROADMAP). Implementace až po schválení SPEC 0.3 a nad otestovaným VFS a operation enginem. |
 | D-17 | **Launcher = tři binárky.** `filecraft`: `--gui` (výchozí; HW renderer s automatickým SOFT fallbackem), `--hw` (explicitně GL), `--soft` (skutečný CPU renderer), `--safe-mode` (CPU renderer s bezpečnou výchozí konfigurací), `--tui` (terminálové rozhraní; do realizace TUI etapy jasná chyba „není v této verzi“, exit 2). `filecraft-cli` (`--cli`): neinteraktivní příkazové rozhraní. `filecraft-mcp` (`--mcp`): MCP stdio server. Přepínače se vzájemně vylučují; explicitní režim má přednost před konfigurací i autodetekcí. |
 | D-18 | **SandboxFS – schválené návrhy (O-SB-02–07):** architektura multiplatformní hned, akceptace a nativní testy sandboxu ve v1.0 jen Linux (Windows/macOS se zapojením platforem); konflikt base = identita + metadata vždy, SHA-256 obsahu u položek prošlých copy-up, plné hashování volitelně při Validate; rename/move adresáře v sandboxu jen metadatově; výchozí kvóta 2 GiB, rezerva disku max(1 GiB, 5 %), úložiště `$XDG_STATE_HOME/filecraft/sandboxes/`; smazání se při commitu provede do koše; commit/discard z CLI jen s interaktivním TTY potvrzením (opsání ID), bez TTY odmítnout. Ostatní NÁVRHY §5a přijaty jako výchozí kontrakt FC.07. |
+| D-19 | **Obsahové API, archivy a hromadné přejmenování v MCP (2026-12-10):** do katalogu `file.read`, `file.write` (+ `write_begin/chunk/commit/abort`), `file.stat`, `file.find` pro GUI/CLI/MCP, v sandboxu i v běžném MCP s write rootem (FC-FILE-01–04); MCP výslovně prochází a čte ZIP/TAR/TAR.GZ včetně vnořených jako MC/Total Commander (FC-MCP-03); hromadné přejmenování přes MCP (FC-MCP-04); identita agenta a odkaz na review v sandboxu (FC-SB-11/12); návod pro nasazení agenta (FC-DOC-01). |
 | D-12 | Pracovní pravidlo: před každým dalším krokem, který není výslovně odsouhlasen, **zastavit a zeptat se**. |
 
 ## 1. Architektura a repozitář
@@ -316,6 +317,9 @@ Zdroj: `FileCraft_SANDBOX_ZADANI_20261210110100.md` a `FileCraft_SANDBOX_CHANGE_
 | FC-SBCR-07 | Commit a Discard jen pro celý sandbox, s explicitním potvrzením oprávněného uživatele; review stav ani GUI příkaz nepředávají oprávnění MCP klientovi. | SB-CR-T06/T07 |
 | FC-SBCR-08 | Review vyžaduje konzistentní generaci a žádného aktivního zapisovatele; pokud agent zapisuje, UI zobrazí stav a čeká na bezpečné ukončení zápisů (nevynucuje). Jeden zapisující vlastník. | SB-CR-T06/T08 |
 | FC-SBCR-09 | Event-driven, virtualizace, asynchronní diff (stránkovaný), žádné I/O v UI threadu, žádné automatické hashování celého base; parita GL/CPU rendereru; review model nezávislý na prezentaci (připravený pro TUI). | SB-CR-T09 |
+| FC-SB-11 | **Identita agenta:** `clientInfo` (název, verze) z MCP initialize a čas připojení se zapíše do metadat sandboxu a do každého journal záznamu; review hlavička ukazuje „Agent: <název verze>“. Jde o údaj deklarovaný klientem, ne o ověření identity; tak se i zobrazuje. | Záznam a zobrazení, chybějící/obří/nevalidní `clientInfo` (omezení délky, sanitizace), více připojení za sebou. |
+| FC-SB-12 | **Cesta zpět k člověku:** `sandbox.inspect` vrací i přesný příkaz pro review (`filecraft --review <id>`) a pro CLI diff, aby je agent mohl na konci práce předat uživateli. | Výstup inspect obsahuje platný příkaz, který otevře správný sandbox. |
+| FC-DOC-01 | **Návod „Agent v sandboxu“** (docs/): spuštění `filecraft-mcp --sandbox`, ukázky konfigurace MCP klientů, review a commit, a výrazné upozornění, že izolace platí jen tehdy, když je FileCraft jediný souborový nástroj agenta. | Příkazy z návodu se spouští v CI (doc test / skript). |
 
 ### 5a.2 Datový model a úložiště (NÁVRH)
 
@@ -381,7 +385,7 @@ ACTIVE | CLOSED  -> RECOVERY_REQUIRED  journal/index nelze konzistentně obnovit
 | `sandbox.open` | id, mode `write`/`read` | owner (agent dostane sandbox při startu procesu) |
 | `sandbox.close` | id | owner, nebo agent pro svůj sandbox |
 | `sandbox.list` | page | owner |
-| `sandbox.inspect` | id → stav, generace, kvóta, zapisovatel | agent (vlastní), owner |
+| `sandbox.inspect` | id → stav, generace, kvóta, zapisovatel, agent (FC-SB-11), příkaz pro review (FC-SB-12) | agent (vlastní), owner |
 | `sandbox.diff` | id, filter `all`/`changes`, page, generation? | agent (vlastní), owner |
 | `sandbox.journal` | id, page | agent (vlastní, jen čtení), owner |
 | `sandbox.validate` | id, generation → validation id, konflikty | owner |
@@ -424,6 +428,10 @@ O-SB-01 rozhodnuto D-17 (tři binárky), O-SB-02–07 rozhodnuty D-18 dle návrh
 | FC-FS-06 | Koš přes platformní capability `trash`; v1 Linux/XDG trash policy včetně mountů; při nedostupném koši nesmazat natrvalo bez samostatného souhlasu. Permanent delete explicitní a nevratný, potvrzení. | Home i jiný mount, trash failure, confirmation, cancel a přesný partial report. |
 | FC-FS-07 | Crash journal pro vícekrokové změny; konzervativní recovery bez automatického přepsání cizích změn, zachování dat, idempotentní re-entry. | Kill procesu v každém checkpointu, restart dvakrát, external conflict. |
 | FC-FS-08 | Bezpečná souběžnost: omezit workery, koordinovat konfliktní operace, neblokovat UI, stale plan revalidate; report per item. | Dvě operace na překrývajících se cestách, cancel, queue ordering, no deadlock. |
+| FC-FILE-01 | `file.read`: čtení obsahu po rozsazích s limitem na volání, streamovaně (bez načtení souboru do RAM), i z archivů; sdílí engine s interním viewerem; `text` jen pro validní UTF-8 (žádná lossy konverze), jinak `bytes`. | Rozsahy, EOF, >RAM soubor, binární/nevalidní UTF-8, položka v (vnořeném) archivu, roots, sandbox (čte merged view). |
+| FC-FILE-02 | `file.write` a streamovaná varianta `write_begin/chunk/commit/abort`: vytvoření nebo přepis jen explicitně (`create`/`overwrite`), volitelná optimistická kontrola `expected` fingerprintu, staging + fsync + atomický publish (FC-FS-03), žádné implicitní vytváření rodičovských adresářů; v sandboxu zápis do overlay s rezervací kvóty; zápis do archivu `Unsupported`. | Create/overwrite/kolize, expected mismatch, kill během chunků a commitu, ENOSPC, kvóta, osiřelý handle, roots/prefix sibling, symlink v cestě, JSON limity FC-SEC-05. |
+| FC-FILE-03 | `file.stat`: metadata jedné položky (`Entry`) včetně Unknown/Error polí, i v archivu a sandboxu. | Soubor, adresář, symlink, chybějící, nepřístupný, archiv, tombstone v sandboxu. |
+| FC-FILE-04 | `file.find`: hledání podle jména/masky s omezením počtu, hloubky a času, stránkováno; archivy jen na vyžádání; bez fulltextu v obsahu (případně backlog). | Maska, rekurze, limity, zrušení, archivy, cykly symlinků, roots. |
 
 ### 6.1 Stavový automat operace (FC-FS-01/03/04/07/08)
 
@@ -518,6 +526,8 @@ Root policy se aplikuje na skutečné operace včetně dočasných souborů, rec
 | FC-CLI-01 | Standalone neinteraktivní `filecraft-cli` s run --cmd, script/batch, inspect JSON, list-commands, documented exit codes; headless session. MCP je samostatná binárka `filecraft-mcp` (D-17). | CLI args, JSON, command parity, exit codes, batch errors. |
 | FC-MCP-01 | Stdio MCP standard dle ověřené verze, tools list_commands, execute, batch, inspect_state a navigace/souborové operace přes registry; vlastní automation adapter dle konvencí WordCraftu (D-01). | Initialize, negotiate, tools list/call, errors, stdout, protocol tests. |
 | FC-MCP-02 | Async operation handles, status/cancel, bounded pagination; batch ordered, explicit error policy, no implied transactional rollback. | Pending→terminal, batch fail/continue, cancel, malformed calls. |
+| FC-MCP-03 | **Archivy přes MCP jako v MC/Total Commanderu:** `nav.list`, `nav.goto`, `file.stat`, `file.read`, `file.find` přijímají `Location::Archive` včetně vnoření (ZIP/TAR/TAR.GZ); `file.copy` a `archive.unpack` z archivu ven (do sandboxu = do overlay s kvótou); `archive.pack` pro vytvoření. Zápis dovnitř archivu, rename/delete v archivu → `Unsupported` s nápovědou (FC-VFS-04). Platí archivové budgety FC-VFS-03 a roots FC-SEC-01 pro kontejner i výstup. | Reálný MCP klient: listing, vnořený archiv, čtení položky po rozsazích, kopie ven, odmítnutí zápisu dovnitř, archive bomb a traversal přes MCP, sandbox + kvóta. |
+| FC-MCP-04 | **Hromadné přejmenování přes MCP:** `rename.preview` (výběr/maska položek, pravidla masek `[N]`, `[N1-5]`, `[E]`, `[C]`, datum, find/replace literal/regex, case) vrací plán s tokenem, výslednými jmény, kolizemi a chybami bez jakékoli mutace; `rename.apply` přijme jen platný token (stale plán → `StalePlan`); bezpečný dvoufázový rename a journal dle FC-REN-02; v sandboxu jen metadatová změna overlay. | Preview bez mutace, apply s tokenem, stale token, kolize, cyklus a↔b, regex limity, v sandboxu i LIVE, kill během apply. |
 
 ### 11.1 Navržený katalog v1.0
 
@@ -536,6 +546,11 @@ Všechny níže uvedené ID mají individuální automatizované testy `AT-CMD-<
 | `archive.pack`, `archive.unpack` | sources/container, dest, format/policy | read+write; Alt+F5/Alt+F9 |
 | `rename.preview`, `rename.apply` | selection, mask/rules, plan token | read / write; Ctrl+M otevře dialog |
 | `bookmark.list`, `bookmark.add`, `bookmark.edit`, `bookmark.remove`, `bookmark.open` | id, label, location | scoped session/config; Ctrl+D |
+| `file.read` | location (i v archivu), offset, length (NÁVRH max 1 MiB na volání), format `text` (UTF-8, odmítne nevalidní místo lossy) / `bytes` (base64) → data, eof, total_size, generation | read |
+| `file.write` | location, content (NÁVRH inline max 1 MiB, `text`/`bytes`), mode `create` (selže, existuje-li) / `overwrite` (s volitelným `expected` fingerprintem proti souběžné změně) → entry | write; staging + atomický publish (FC-FS-03); v sandboxu overlay + kvóta; do archivu `Unsupported` |
+| `file.write_begin`, `file.write_chunk`, `file.write_commit`, `file.write_abort` | location, mode, expected? / handle, offset, chunk (max 1 MiB, sekvenčně) / handle | write; velké soubory streamovaně, rezervace kvóty po blocích, nedokončený handle se po timeoutu nebo pádu uklidí |
+| `file.stat` | location (i v archivu) → `Entry` (FC-MOD-02) | read |
+| `file.find` | root, maska/glob jména, recursive, include_archives (výchozí ne), max_depth, page → stránkované výsledky | read; omezení počtu položek, hloubky a času; bez hledání v obsahu |
 | `file.open`, `file.open_with`, `file.execute`, `file.view`, `file.edit` | entry, application id/argv template, offset as applicable | read; launch capability pro všechny externí akce; Enter/F3/F4 |
 | `association.list`, `association.set`, `association.remove`, `association.reset` | rule ID, match, app/argv template | scoped config; změna launch policy nikoli přes association API |
 | `viewer.read`, `viewer.close`, `viewer.mode_set`, `viewer.goto` | viewer id, range/mode | read / session |
@@ -602,7 +617,7 @@ Benchmark fixtures: 1k/100k/1M položek, cold/warm, short/long/non-UTF8 names, H
 | File Associations/Viewer | FC-OPEN, FC-VWR; MIME/ELF, injection, big files, binary/encoding |
 | Panels/Layout/View Modes | FC-PNL, FC-VIEW; independence, virtualized layout, resize/max/split |
 | Themes/Keymap/Settings | FC-THM, FC-UX-03, FC-SET; live/import/export/conflicts/atomic/migrate |
-| CLI/MCP | FC-CLI, FC-MCP, FC-SEC; protocol, catalog, roots, session isolation, exit codes |
+| CLI/MCP | FC-CLI, FC-MCP, FC-SEC, FC-FILE; protocol, catalog, roots, session isolation, exit codes, obsahové API, archivy (FC-MCP-03), hromadné přejmenování (FC-MCP-04) |
 | SandboxFS | FC-SB-01–10: SB-T01–SB-T10 (CoW, journal recovery s kill testy, no-exec, kvóta/ENOSPC, diff, commit/discard/konflikt/recovery, reálný MCP stdio klient, hostile cesty/TOCTOU/archivy, platformní rozdíly, velké soubory) |
 | Change Review | FC-SBCR-01–09: SB-CR-T01–SB-CR-T09 (read-only policy, sync navigace, diff a počty mimo viewport, journal vs. diff, viewer bez exekuce, stale validace a závod s agentem, commit/discard celku, obnova relace, GL/CPU parita, High Contrast, ECO) |
 | GUI | FC-QA-03, FC-UX, FC-PNL, FC-VIEW, FC-THM; reálné interakce, dialogs, visual regression |
