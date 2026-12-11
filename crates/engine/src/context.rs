@@ -46,7 +46,11 @@ impl Context {
     /// Makes this a restricted session (ADDON Access Policy). Only a launcher calls this, with a
     /// policy resolved from its own argv; nothing in a request can reach it (FC-AP-04).
     pub fn with_access(mut self, policy: std::sync::Arc<crate::access::AccessPolicy>) -> Context {
-        self.allow_write &= policy.writes_anything();
+        // In a sandbox session the policy bounds the base and, later, the commit (AT-FC-AP-05B);
+        // the overlay itself always takes changes (set the sandbox first).
+        if self.sandbox.is_none() {
+            self.allow_write &= policy.writes_anything();
+        }
         self.access = Some(policy);
         self
     }

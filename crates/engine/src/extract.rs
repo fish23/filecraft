@@ -93,7 +93,7 @@ fn run(
                     (container.clone(), e.with_subject(entry))
                 }));
                 if r.cancelled {
-                    return Ok(Report { state: OpState::Cancelled, copied: 0, skipped: 0, failed });
+                    return Ok(Report { state: OpState::Cancelled, copied: 0, skipped: 0, failed, located: Vec::new() });
                 }
             }
             Err(e) => failed.push((innermost_container(src), e.with_subject(src.clone()))),
@@ -103,7 +103,7 @@ fn run(
     }
     let ui = ctl.ui;
     if ui.cancelled() {
-        return Ok(Report { state: OpState::Cancelled, copied: 0, skipped: 0, failed });
+        return Ok(Report { state: OpState::Cancelled, copied: 0, skipped: 0, failed, located: Vec::new() });
     }
     if opts.no_symlinks || opts.scope.restricted() {
         drop_symlinks(staged, Path::new(""), &mut failed);
@@ -112,7 +112,7 @@ fn run(
     items.sort();
     if items.is_empty() {
         let state = if failed.is_empty() { OpState::Completed } else { OpState::Failed };
-        return Ok(Report { state, copied: 0, skipped: 0, failed });
+        return Ok(Report { state, copied: 0, skipped: 0, failed, located: Vec::new() });
     }
     let mut report = filecraft_ops::run_move(&items, dest, opts, ui)?;
     if !failed.is_empty() {

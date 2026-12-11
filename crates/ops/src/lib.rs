@@ -205,6 +205,8 @@ pub struct Report {
     pub copied: u64,
     pub skipped: u64,
     pub failed: Vec<(PathBuf, FcError)>,
+    /// Failures of items that are not host paths (a sandbox, FC.08), by location.
+    pub located: Vec<(Location, FcError)>,
 }
 
 fn invalid(msg: impl Into<String>) -> FcError {
@@ -846,7 +848,7 @@ fn new_runner<'a>(opts: &'a CopyOptions, ui: &'a mut dyn OpUi, plan: &Plan) -> R
         done_items: 0,
         total_bytes: plan.total_bytes,
         total_items: plan.items.len() as u64,
-        report: Report { state: OpState::Queued, copied: 0, skipped: 0, failed: Vec::new() },
+        report: Report { state: OpState::Queued, copied: 0, skipped: 0, failed: Vec::new(), located: Vec::new() },
         journal: None,
         staged_dirs: std::collections::BTreeSet::new(),
     }

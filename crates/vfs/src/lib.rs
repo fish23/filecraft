@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-pub use archive::write::{Choice, PackFormat, WriteReport, ZipEdit, pack, pack_in, zip_edit, zip_edit_in};
+pub use archive::write::{Choice, PackFormat, WriteReport, ZipEdit, pack, pack_in, pack_locations, zip_edit, zip_edit_in};
 pub use archive::{ArchiveFormat, ArchiveLimits, archive_format};
 use archive::{Index, Item, Locator};
 use filecraft_model::{Entry, EntryKind, ErrorCode, FcError, Field, Location, RawPath};

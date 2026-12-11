@@ -1,0 +1,117 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/batch.rs (target/debug/deps/batch-038edd0e5ee4a7a8)
+
+running 8 tests
+test a_dropped_write_leaves_nothing ... ok
+test a_cycle_with_a_directory_and_a_new_name ... ok
+test a_refused_batch_changes_nothing ... ok
+test a_streamed_write_can_seek_like_a_file ... ok
+test a_streamed_write_is_invisible_until_committed ... ok
+test a_swap_is_one_change_without_temporary_names ... ok
+test begin_and_commit_check_the_target ... ok
+test a_streamed_write_stays_within_the_quota ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.46s
+     Running tests/sandbox_queue.rs (target/debug/deps/sandbox_queue-bddf3a8f017c0ff3)
+
+running 1 test
+test a_collision_in_the_sandbox_asks_and_the_answer_is_applied ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/sandbox_session.rs (target/debug/deps/sandbox_session-3c22bc4bd26faa3d)
+
+running 11 tests
+test a_normal_session_has_no_sandbox ... ok
+test archives_in_the_sandbox_are_browsed_and_copied_from ... ok
+test f5_and_f6_inside_the_sandbox ... ok
+test f7_f6_and_f8_change_only_the_overlay ... ok
+test inspect_tells_the_way_back_to_the_owner ... ok
+test multi_rename_and_its_undo_in_the_sandbox ... ok
+test streamed_writes_go_into_the_overlay ... ok
+test the_content_api_works_on_the_overlay ... ok
+test the_panels_show_the_sandbox_and_nothing_else ... ok
+test unpack_and_pack_inside_the_sandbox ... ok
+test nothing_is_ever_launched_in_a_sandbox_session ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.71s
+     Running tests/screen.rs (target/debug/deps/screen-5a1119f61d611600)
+
+running 2 tests
+test sandbox_session_shows_the_indicator_and_views_instead_of_running ... ok
+test sandbox_under_a_read_only_root_shows_both_indicators_and_takes_changes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.07s
+
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-ui-egui v0.0.0 (/home/claude/filecraft/crates/ui-egui)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.85s
+     Running tests/access_indicator.rs (target/debug/deps/access_indicator-5d1fea07997b7ea1)
+
+running 2 tests
+test a_sandbox_session_shows_its_indicator ... ok
+test a_sandbox_under_a_root_shows_both_indicators ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.15s
+
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-ui-egui v0.0.0 (/home/claude/filecraft/crates/ui-egui)
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+   Compiling filecraft v0.0.0 (/home/claude/filecraft/apps/filecraft)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.85s
+     Running tests/startup_gate.rs (target/debug/deps/startup_gate-57a2dc58d9c40430)
+
+running 3 tests
+test bad_sandbox_launches_exit_2 ... ok
+test bad_access_configuration_exits_2_before_anything_starts ... ok
+test valid_restricted_session_passes_the_gate ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+PASS tui draws panels
+PASS tui F7 makes a directory
+PASS tui F10 exits 0: 0
+PASS tui restores the terminal: leaves the alternate screen
+PASS auto-in-terminal draws panels
+PASS auto-in-terminal F7 makes a directory
+PASS auto-in-terminal F10 exits 0: 0
+PASS auto-in-terminal restores the terminal: leaves the alternate screen
+PASS F4 runs $EDITOR on the file in the terminal
+PASS back from the editor, F10 exits 0: 0
+PASS Enter on a program asks first
+PASS the program runs in the terminal and FileCraft waits
+PASS back in FileCraft, F10 exits 0: 0
+PASS mouse click on F10 quits: 0
+PASS mouse capture switched on and off
+PASS tui rejects GUI renderer options
+PASS sandbox: indicator and the base in the panels
+PASS sandbox: F10 exits 0: 0
+PASS sandbox: F7 changed only the overlay
+PASS sandbox: Enter on a script ran nothing
+PASS sandbox: closed on exit: closed
+PASS sandbox: --sandbox-open continues it
+PASS sandbox: second F10 exits 0: 0
+PASS sandbox under a root: both indicators
+PASS sandbox under a root: F10 exits 0: 0
+PASS sandbox under a root: F7 only in the overlay
+PASS sandbox: a missing base exits 2: 512

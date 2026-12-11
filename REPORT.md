@@ -719,3 +719,25 @@ Rozhodnutí uživatele 2026-12-11 (návrhy schváleny): v GUI/TUI s `--sandbox` 
 **Omezení (3b):** kolize v sandboxu bez dialogu (jen `skip`/`overwrite`/selhání), `file.write_begin…` (streamované zápisy, MCP) ani pack/unpack/Multi-Rename v sandboxu zatím nejsou (`unsupported`), symlinky se do sandboxu nekopírují, kombinace s `--root` končí exit 2.
 
 **Brány:** fmt, clippy `-D warnings`, testy debug **417 / 0 / 9** a release **417 / 0 / 9**, `layers`, `fs-audit`, `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` **24/24** — vše PASS. MSRV 1.95 NOT RUN.
+
+## FC.08 krok 3b — dávkový rename, streamované zápisy, pack/unpack, Multi-Rename, kolize, root + sandbox (2026-12-11, AT-FC-AP-05B)
+
+| Testy | RED (`1274d70`) | GREEN |
+|---|---|---|
+| `crates/sandbox/tests/batch.rs` (8): prohození dvou jmen jako jedna změna bez dočasných jmen (i po znovuotevření); cyklus s adresářem a novým jménem; odmítnuté dávky (cíl dvakrát, zdroj dvakrát, cíl, který zůstává, chybějící zdroj, cíl uvnitř zdroje, chybějící rodič) beze změny generace, prázdná dávka nic nezapíše; streamovaný zápis neviditelný do commitu, jedna změna, rezervace vrácena, `staging/` prázdný; zahozený zápis nezanechá nic; begin i commit kontrolují cíl (create nikdy nepřepíše, co mezitím vzniklo; rodič zmizel → `not_found`; odmítnutý commit uklidí); zápis umí `seek` jako soubor; proud zastaví kvóta (`io::ErrorKind::QuotaExceeded`) | 8 FAILED | 8/8 |
+| engine `sandbox_session.rs` (+3): `file.write_begin/chunk/commit/abort` do overlay (neviditelné do commitu, `already_exists`, abort, `expected` → `stale_generation` když se soubor mezitím změnil); `archive.unpack` ZIP do podadresáře a `archive.pack` ZIP i TAR.GZ uvnitř sandboxu (čitelné jako archiv, existující cíl `already_exists`), base beze změny; Multi-Rename (`rename.preview/apply`) jako jedna změna a jeho undo | 3 FAILED | 3/3 |
+| engine `sandbox_queue.rs` (1): v interaktivní session je F5/F6 operace fronty; kolize se ptá dialogem o cestě v sandboxu (overwrite/skip/cancel), odpovědi se provedou, report počítá kopie a přeskočení, selhání nesou sandboxové umístění | FAILED | PASS |
+| TUI `screen` (+1), GUI `access_indicator` (+1): root + sandbox → oba indikátory nezávisle; v TUI F7 pod read-only rootem jde do overlay | FAILED | PASS |
+| `startup_gate` (změněn): `--root` + `--sandbox` mimo čitelnou oblast rootu a `--sandbox-open` sandboxu s base mimo root → exit 2 `policy_denied` (dřív: kombinace vždy exit 2) | FAILED | PASS |
+| `tui-smoke.py` (+3): `--root W --sandbox a` ve skutečném terminálu — oba indikátory, F7 jen v overlay, F10 exit 0 | 2 FAIL | 27/27 |
+
+**Hotovo:**
+- `filecraft-sandbox`: `rename_batch` — celá dávka je jeden záznam journalu (`renames`); `apply` nejdřív vyjme všechny zdroje i s podstromy, pak skryje uvolněná místa a vloží cíle, takže prohození ani cyklus nepotřebují dočasná jména a nic nezůstane napůl. `Staged` (`begin_write` → `Write`/`Seek` → `commit_write`): soukromý soubor ve `staging/`, rezervace kvóty předem nebo po 4 MiB, kontrola rezervy disku, při zahození úklid. `write_file` je teď `begin_write` + kopie + `commit_write` — stejné body pádu a stejné testy pádů i kvóty jako dřív (všechny dál zelené).
+- engine: F5/F6 do sandboxu jako job fronty (`SbCopy`) s kolizním dialogem (overwrite/skip/cancel, „platí pro zbytek“); bez frontendu okamžitě jako dosud. `Report` má nově `located` (selhání podle umístění), takže selhání v sandboxu se neukazují jako hostitelské cesty. Streamované zápisy, `archive.pack` (`filecraft_vfs::pack_locations` píše archiv čtený přes VFS do libovolného `Write + Seek`, tady do `Staged`), `archive.unpack` (F5 vrchních položek archivu, volitelně do podadresáře), Multi-Rename přes `rename_batch` včetně undo.
+- AT-FC-AP-05B: `--root …` + `--sandbox DIR` / `--sandbox-open ID` — base musí ležet v čitelné oblasti rootu (kanonická cesta), jinak exit 2 `policy_denied`; sandbox nikdy nerozšíří root. Politika zůstává v Contextu (indikátor, později write scope commitu), ale v sandboxové session nesnižuje zápis do overlay. GUI i TUI ukazují RESTRICTED SESSION a SANDBOX nezávisle vedle sebe.
+
+**Změny testů:** `sandbox_queue.rs` — první release běh GREEN odhalil chybu synchronizace testu: hned po odpovědi může operace ještě hlásit `waiting_decision`, i když stará otázka už zmizela; test teď čeká na další otázku samotnou (subjekt `dst/b.txt`), pak 5× za sebou zeleně v release. Jednoprvková smyčka ve `startup_gate.rs` přepsaná kvůli clippy (beze změny významu).
+
+**Brány:** fmt, clippy `-D warnings`, testy debug **431 / 0 / 9** a release **431 / 0 / 9**, `layers`, `fs-audit`, `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` **27/27** — vše PASS. MSRV 1.95 NOT RUN.
+
+**Omezení:** kolizní dialog v sandboxu nabízí jen overwrite/skip/cancel (podmíněné varianty lokálního dialogu potřebují fakta, která kopie do sandboxu zatím nesbírá); symlinky a speciální soubory se do sandboxu nekopírují ani nebalí; Multi-Rename v sandboxu běží synchronně (jen metadata, jeden záznam). Commit s write scope rootu, „nepovolený commit“ a „interní staging neviditelný“ z AT-FC-AP-05B patří do kroku 4.

@@ -54,6 +54,9 @@ const JOURNAL: &str = "00000001.jsonl";
 const BLOBS: &str = "blobs";
 const STAGING: &str = "staging";
 
+/// Names of streamed writes in `staging/` (unique within the process; recovery empties it).
+static STAGED_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn name(s: &str) -> RawPath {
     RawPath::from_bytes(s.as_bytes().to_vec())
 }
@@ -275,6 +278,18 @@ const STREAM_BLOCK: u64 = 4 << 20;
 
 fn round_up(n: u64) -> u64 {
     n.div_ceil(4096) * 4096
+}
+
+/// The disk under `dir` keeps its reserve after `need` more bytes, or `InsufficientSpace` with
+/// the numbers (§5a.5).
+fn disk_check(dir: &DirHandle, reserve: DiskReserve, need: u64) -> Result<(), FcError> {
+    let (free, total) = dir.fs_space()?;
+    let keep = reserve.min_bytes.max(u64::try_from(u128::from(total) * u128::from(reserve.percent) / 100).unwrap_or(u64::MAX));
+    if free < keep.saturating_add(need) {
+        return Err(err(ErrorCode::InsufficientSpace, format!("the disk keeps {keep} bytes free; {need} more needed, {free} free"))
+            .with_details(json!({"needed": need, "free": free, "reserve": keep})));
+    }
+    Ok(())
 }
 
 /// Bytes every file below `dir` occupies (max of size and allocated blocks).
@@ -780,13 +795,7 @@ impl Sandbox {
     /// The disk under the store keeps its reserve after `need` more bytes, or
     /// `InsufficientSpace` with the numbers (§5a.5).
     fn disk_check(&self, need: u64) -> Result<(), FcError> {
-        let (free, total) = self.dir.fs_space()?;
-        let reserve = self.reserve.min_bytes.max(u64::try_from(u128::from(total) * u128::from(self.reserve.percent) / 100).unwrap_or(u64::MAX));
-        if free < reserve.saturating_add(need) {
-            return Err(err(ErrorCode::InsufficientSpace, format!("the disk keeps {reserve} bytes free; {need} more needed, {free} free"))
-                .with_details(json!({"needed": need, "free": free, "reserve": reserve})));
-        }
-        Ok(())
+        disk_check(&self.dir, self.reserve, need)
     }
 
     /// Reserves for a change that writes no data.
@@ -997,76 +1006,93 @@ impl Sandbox {
         Ok(())
     }
 
-    /// Writes a whole file (new, or replacing a non-directory with `replace`).
+    /// Writes a whole file (new, or replacing a non-directory with `replace`): a streamed write
+    /// fed from `data` and committed at once.
     pub fn write_file(&mut self, path: &VPath, data: &mut dyn Read, opts: &WriteOptions) -> Result<(), FcError> {
-        self.writable()?;
+        let mut staged = self.begin_write(path, opts)?;
+        if let Err(e) = std::io::copy(data, &mut staged) {
+            return Err(staged.error.take().unwrap_or_else(|| io_error(&e, "write into the sandbox")));
+        }
+        self.commit_write(staged).map(|_| ())
+    }
+
+    /// Whether `path` may receive a file now: its parent is a directory, and it is free or (with
+    /// `replace`) a non-directory.
+    fn check_target(&self, path: &VPath, replace: bool) -> Result<(), FcError> {
         let (parent, _) = path.split().ok_or_else(|| err(ErrorCode::InvalidParams, "the sandbox root is not a file"))?;
         self.require_dir(&parent)?;
         match self.resolve(path)? {
-            Res::Missing => {}
-            Res::Dir { .. } => return Err(err(ErrorCode::AlreadyExists, "a directory of that name exists")),
-            _ if !opts.replace => return Err(err(ErrorCode::AlreadyExists, "an entry of that name exists")),
-            _ => {}
+            Res::Missing => Ok(()),
+            Res::Dir { .. } => Err(err(ErrorCode::AlreadyExists, "a directory of that name exists")),
+            _ if !replace => Err(err(ErrorCode::AlreadyExists, "an entry of that name exists")),
+            _ => Ok(()),
         }
-        let fp = self.fingerprints(&[path])?;
+    }
+
+    /// Starts a streamed write (`file.write_begin`): the data goes to a private staging file
+    /// within the quota (reserved up front for a known size, else by 4 MiB blocks); nothing is
+    /// visible before [`Sandbox::commit_write`]. Dropping the [`Staged`] discards it.
+    pub fn begin_write(&mut self, path: &VPath, opts: &WriteOptions) -> Result<Staged, FcError> {
+        self.writable()?;
+        self.check_target(path, opts.replace)?;
         let extra = overhead(&[path]);
         let first = opts.size_hint.map_or(STREAM_BLOCK, round_up) + extra;
         self.disk_check(first)?;
-        let mut res = self.quota.reserve(first)?;
-        let blob = self.model.generation + 1;
-        let (size, blob_bytes) = self.store_blob(blob, data, &mut res, extra)?;
-        let rec = json!({
-            "op": "write",
-            "p": hex(path.as_bytes()),
-            "blob": blob,
-            "size": size,
-            "mode": opts.mode & 0o7777,
-            "mtime": i64::try_from(opts.mtime_ns.unwrap_or_else(now_ns)).unwrap_or(0),
-            "fp": fp,
-        });
-        self.commit(rec, res, blob_bytes).inspect_err(|_| {
-            let _ = self.blobs.unlink(&blob_name(blob));
+        let res = self.quota.reserve(first)?;
+        let name = name(&format!("w-{}-{}", std::process::id(), STAGED_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let staging = self.staging.try_clone()?;
+        let file = staging.create_file(&name, 0o600)?;
+        Ok(Staged {
+            path: path.clone(),
+            opts: *opts,
+            name,
+            staging,
+            file: Some(file),
+            res: Some(res),
+            extra,
+            reserve: self.reserve,
+            written: 0,
+            pos: 0,
+            error: None,
+            published: false,
         })
     }
 
-    /// Data → `staging/` (fsync) → `blobs/` (rename, fsync of the directory), within the
-    /// reservation `res` (grown by 4 MiB blocks while the data goes on; `extra` stays set aside
-    /// for the record). Returns the size and what the blob occupies.
-    fn store_blob(&self, blob: u64, data: &mut dyn Read, res: &mut Reservation, extra: u64) -> Result<(u64, u64), FcError> {
-        let n = blob_name(blob);
-        let _ = self.staging.unlink(&n);
-        let _ = self.blobs.unlink(&n);
-        let mut f = self.staging.create_file(&n, 0o600)?;
-        let result = (|| {
-            let mut buf = vec![0u8; 256 << 10];
-            let mut size = 0u64;
-            loop {
-                let got = match data.read(&mut buf) {
-                    Ok(0) => break,
-                    Ok(k) => k,
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                    Err(e) => return Err(io_error(&e, "read the data")),
-                };
-                while round_up(size + got as u64) + extra > res.amount() {
-                    self.disk_check(STREAM_BLOCK + extra)?;
-                    res.grow(STREAM_BLOCK)?;
-                }
-                f.write_all(&buf[..got]).map_err(|e| io_error(&e, "write into the sandbox"))?;
-                size += got as u64;
-            }
-            f.sync_all().map_err(|e| io_error(&e, "fsync"))?;
-            fault("sandbox.staged");
-            let bytes = self.staging.allocated(&n)?;
-            self.staging.rename(&n, &self.blobs, &n, false)?;
-            self.blobs.sync()?;
-            fault("sandbox.blob");
-            Ok((size, bytes))
-        })();
-        if result.is_err() {
-            drop(f);
-            let _ = self.staging.unlink(&n);
-        }
-        result
+    /// Publishes a streamed write as one change (§5a.2 order: fsync of the data, the blob into
+    /// `blobs/`, the journal record); returns its size. The target is checked again: a `create`
+    /// never replaces what appeared meanwhile.
+    pub fn commit_write(&mut self, mut staged: Staged) -> Result<u64, FcError> {
+        self.writable()?;
+        self.check_target(&staged.path, staged.opts.replace)?;
+        let file = staged.file.take().ok_or_else(|| err(ErrorCode::InvalidTransition, "the write is finished"))?;
+        file.sync_all().map_err(|e| io_error(&e, "fsync"))?;
+        drop(file);
+        fault("sandbox.staged");
+        let fp = self.fingerprints(&[&staged.path])?;
+        let blob = self.model.generation + 1;
+        let bn = blob_name(blob);
+        let blob_bytes = self.staging.allocated(&staged.name)?;
+        let _ = self.blobs.unlink(&bn);
+        self.staging.rename(&staged.name, &self.blobs, &bn, false)?;
+        staged.published = true;
+        self.blobs.sync()?;
+        fault("sandbox.blob");
+        let size = staged.written;
+        let rec = json!({
+            "op": "write",
+            "p": hex(staged.path.as_bytes()),
+            "blob": blob,
+            "size": size,
+            "mode": staged.opts.mode & 0o7777,
+            "mtime": i64::try_from(staged.opts.mtime_ns.unwrap_or_else(now_ns)).unwrap_or(0),
+            "fp": fp,
+        });
+        let res = staged.res.take().ok_or_else(|| err(ErrorCode::InvalidTransition, "the write is finished"))?;
+        self.commit(rec, res, blob_bytes)
+            .inspect_err(|_| {
+                let _ = self.blobs.unlink(&bn);
+            })
+            .map(|()| size)
     }
 
     /// Makes a directory (its parent must exist).
@@ -1123,20 +1149,47 @@ impl Sandbox {
     }
 
     /// Renames several entries as one change (one journal record): a permutation such as a
-    /// swap needs no temporary names. Targets must be free or among the sources (RED scaffold).
-    pub fn rename_batch(&mut self, _pairs: &[(VPath, VPath)]) -> Result<(), FcError> {
-        Err(err(ErrorCode::Unimplemented, "RED scaffold"))
-    }
-
-    /// Starts a streamed write (`file.write_begin`): the data goes to a private staging file
-    /// within the quota; nothing is visible before [`Sandbox::commit_write`] (RED scaffold).
-    pub fn begin_write(&mut self, _path: &VPath, _opts: &WriteOptions) -> Result<Staged, FcError> {
-        Err(err(ErrorCode::Unimplemented, "RED scaffold"))
-    }
-
-    /// Publishes a streamed write as one change; returns its size (RED scaffold).
-    pub fn commit_write(&mut self, _staged: Staged) -> Result<u64, FcError> {
-        Err(err(ErrorCode::Unimplemented, "RED scaffold"))
+    /// swap needs no temporary names (Multi-Rename). Every target must be free or one of the
+    /// sources; sources and targets are distinct and none lies inside another source.
+    pub fn rename_batch(&mut self, pairs: &[(VPath, VPath)]) -> Result<(), FcError> {
+        self.writable()?;
+        let pairs: Vec<&(VPath, VPath)> = pairs.iter().filter(|(a, b)| a != b).collect();
+        if pairs.is_empty() {
+            return Ok(());
+        }
+        let froms: std::collections::BTreeSet<&VPath> = pairs.iter().map(|(a, _)| a).collect();
+        let tos: std::collections::BTreeSet<&VPath> = pairs.iter().map(|(_, b)| b).collect();
+        if froms.len() != pairs.len() || tos.len() != pairs.len() {
+            return Err(err(ErrorCode::InvalidParams, "every source and every target once"));
+        }
+        for (from, to) in &pairs {
+            if from.is_root() || to.is_root() {
+                return Err(err(ErrorCode::InvalidParams, "the sandbox root cannot be renamed"));
+            }
+            let inside_other = froms.iter().chain(tos.iter()).any(|o| *o != from && *o != to && (to.is_within(o) || from.is_within(o)));
+            if to.is_within(from) || inside_other {
+                return Err(err(ErrorCode::InvalidParams, "sources and targets must not lie inside one another"));
+            }
+        }
+        let mut list = Vec::new();
+        for (from, to) in &pairs {
+            let kind = match self.resolve(from)? {
+                Res::Missing => return Err(err(ErrorCode::NotFound, format!("{} does not exist", String::from_utf8_lossy(from.as_bytes())))),
+                _ if self.model.node(from).is_some() => "node",
+                Res::Dir { .. } => "dir",
+                _ => "entry",
+            };
+            let (to_parent, _) = to.split().ok_or_else(|| err(ErrorCode::InvalidParams, "no target name"))?;
+            self.require_dir(&to_parent)?;
+            if !froms.contains(to) && !matches!(self.resolve(to)?, Res::Missing) {
+                return Err(err(ErrorCode::AlreadyExists, format!("{} exists", String::from_utf8_lossy(to.as_bytes()))));
+            }
+            list.push(json!({"from": hex(from.as_bytes()), "to": hex(to.as_bytes()), "kind": kind}));
+        }
+        let all: Vec<&VPath> = pairs.iter().flat_map(|(a, b)| [a, b]).collect();
+        let fp = self.fingerprints(&all)?;
+        let res = self.reserve_for(&all)?;
+        self.commit(json!({"op": "renames", "pairs": list, "fp": fp}), res, 0)
     }
 
     /// Ends writing: compacts the index and leaves the sandbox CLOSED (the lock goes with it).
@@ -1198,10 +1251,25 @@ impl Drop for Shared {
     }
 }
 
-/// A streamed write in progress (RED scaffold).
+/// A streamed write in progress: a private file in `staging/` and its quota reservation. It
+/// can be written and repositioned like a file (packing writes ZIP headers back); growth beyond
+/// the reservation reserves 4 MiB more (and checks the disk reserve) or fails with
+/// `QuotaExceeded`/`InsufficientSpace` (as `io::Error`, the details in [`Staged::error`]).
+/// Dropping it before the commit removes the file and releases the reservation.
 pub struct Staged {
     path: VPath,
+    opts: WriteOptions,
+    name: RawPath,
+    staging: DirHandle,
+    file: Option<File>,
+    res: Option<Reservation>,
+    extra: u64,
+    reserve: DiskReserve,
+    /// The largest end written so far (the size).
     written: u64,
+    pos: u64,
+    error: Option<FcError>,
+    published: bool,
 }
 
 impl Staged {
@@ -1212,11 +1280,44 @@ impl Staged {
     pub fn written(&self) -> u64 {
         self.written
     }
+
+    /// Why the last write failed, if the sandbox refused it (quota, disk reserve).
+    pub fn error(&self) -> Option<&FcError> {
+        self.error.as_ref()
+    }
+
+    fn refuse(&mut self, e: FcError) -> std::io::Error {
+        let kind = match e.code {
+            ErrorCode::QuotaExceeded => std::io::ErrorKind::QuotaExceeded,
+            ErrorCode::InsufficientSpace | ErrorCode::NoSpace => std::io::ErrorKind::StorageFull,
+            _ => std::io::ErrorKind::Other,
+        };
+        let io = std::io::Error::new(kind, e.message.clone());
+        self.error = Some(e);
+        io
+    }
+
+    /// Makes room for data up to `end` within the reservation.
+    fn room(&mut self, end: u64) -> Result<(), FcError> {
+        let res = self.res.as_mut().ok_or_else(|| err(ErrorCode::InvalidTransition, "the write is finished"))?;
+        while round_up(end.max(self.written)) + self.extra > res.amount() {
+            disk_check(&self.staging, self.reserve, STREAM_BLOCK + self.extra)?;
+            res.grow(STREAM_BLOCK)?;
+        }
+        Ok(())
+    }
 }
 
 impl Write for Staged {
-    fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
-        Err(std::io::Error::other("RED scaffold"))
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if let Err(e) = self.room(self.pos + buf.len() as u64) {
+            return Err(self.refuse(e));
+        }
+        let file = self.file.as_mut().ok_or_else(|| std::io::Error::other("the write is finished"))?;
+        let n = file.write(buf)?;
+        self.pos += n as u64;
+        self.written = self.written.max(self.pos);
+        Ok(n)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -1225,7 +1326,18 @@ impl Write for Staged {
 }
 
 impl std::io::Seek for Staged {
-    fn seek(&mut self, _pos: std::io::SeekFrom) -> std::io::Result<u64> {
-        Err(std::io::Error::other("RED scaffold"))
+    fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        let file = self.file.as_mut().ok_or_else(|| std::io::Error::other("the write is finished"))?;
+        self.pos = std::io::Seek::seek(file, pos)?;
+        Ok(self.pos)
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        self.file.take();
+        if !self.published {
+            let _ = self.staging.unlink(&self.name);
+        }
     }
 }

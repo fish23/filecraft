@@ -409,10 +409,7 @@ impl Operations {
                     s.report = Some(json!({
                         "copied": r.copied,
                         "skipped": r.skipped,
-                        "failed": r.failed.iter().map(|(p, e)| json!({
-                            "source": Location::Local(filecraft_platform::path_to_raw(p)).to_json(),
-                            "error": e.to_json(),
-                        })).collect::<Vec<_>>(),
+                        "failed": crate::engine::failures_json(&r),
                     }));
                 }
                 Err(e) => {

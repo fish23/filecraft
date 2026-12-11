@@ -536,3 +536,194 @@ pub fn zip_edit_in(
     let _ = dir.sync();
     Ok(report)
 }
+
+/// One item to pack read through the VFS (a sandbox, FC.08): its location and archive name.
+struct VfsNode {
+    at: filecraft_model::Location,
+    name: Vec<u8>,
+    kind: NodeKind,
+    size: u64,
+    mtime: i64,
+    mode: u32,
+}
+
+fn vfs_nodes(
+    vfs: &crate::Vfs,
+    sources: &[filecraft_model::Location],
+    failed: &mut Vec<(filecraft_model::Location, FcError)>,
+) -> Result<Vec<VfsNode>, FcError> {
+    let mut out = Vec::new();
+    let mut stack: Vec<(filecraft_model::Location, Vec<u8>)> = Vec::new();
+    for s in sources.iter().rev() {
+        let e = vfs.stat(s)?;
+        stack.push((s.clone(), e.name.as_bytes().to_vec()));
+    }
+    while let Some((at, name)) = stack.pop() {
+        let e = match vfs.stat(&at) {
+            Ok(e) => e,
+            Err(e) => {
+                failed.push((at, e));
+                continue;
+            }
+        };
+        let kind = match e.kind {
+            EntryKind::Dir => NodeKind::Dir,
+            EntryKind::File => NodeKind::File,
+            EntryKind::Symlink | EntryKind::Other => {
+                failed.push((at, FcError::new(ErrorCode::Unsupported, "symbolic links and special files are not packed here")));
+                continue;
+            }
+        };
+        let known = |f: &Field<u64>| if let Field::Known(v) = f { *v } else { 0 };
+        let size = if kind == NodeKind::File { known(&e.size) } else { 0 };
+        let mtime = if let Field::Known(ns) = e.modified_ns { i64::try_from(ns.div_euclid(1_000_000_000)).unwrap_or(0) } else { 0 };
+        let mode = if let Field::Known(m) = e.mode { m } else { 0o644 };
+        if kind == NodeKind::Dir {
+            let mut children = vfs.list(&at)?;
+            children.sort_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
+            for c in children.into_iter().rev() {
+                let mut n = name.clone();
+                n.push(b'/');
+                n.extend_from_slice(c.name.as_bytes());
+                stack.push((vfs.child(&at, &c.name)?, n));
+            }
+        }
+        out.push(VfsNode { at, name, kind, size, mtime, mode });
+    }
+    Ok(out)
+}
+
+/// Copies one file read through the VFS into `out`, honouring cancellation; `false` when
+/// cancelled.
+fn vfs_stream(vfs: &crate::Vfs, n: &VfsNode, out: &mut dyn Write, ctl: &mut dyn ExtractCtl, done: &mut u64) -> Result<bool, FcError> {
+    let mut cancelled = false;
+    let mut total = 0u64;
+    vfs.with_reader(&n.at, u64::MAX, &mut |r| {
+        let mut buf = vec![0u8; 256 << 10];
+        loop {
+            if ctl.cancelled() {
+                cancelled = true;
+                return Ok(());
+            }
+            let k = match r.read(&mut buf) {
+                Ok(0) => return Ok(()),
+                Ok(k) => k,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(io(&e, "read source")),
+            };
+            out.write_all(&buf[..k]).map_err(|e| io(&e, "write archive"))?;
+            total += k as u64;
+            *done += k as u64;
+            ctl.progress(*done);
+        }
+    })?;
+    if !cancelled && total != n.size {
+        return Err(FcError::new(ErrorCode::StaleGeneration, "the file changed size while packing"));
+    }
+    Ok(!cancelled)
+}
+
+/// What [`pack_locations`] returns: the report, failures by location, and the finished writer
+/// (`None` when cancelled).
+pub type PackOutcome<W> = (WriteReport, Vec<(filecraft_model::Location, FcError)>, Option<W>);
+
+/// Packs `sources`, read through the VFS, into `out` (FC.08: a sandbox packs into its own
+/// overlay through a streamed write). Returns the report and the finished writer (`None` when
+/// cancelled). Failures are reported by location.
+pub fn pack_locations<W: Write + io::Seek>(
+    vfs: &crate::Vfs,
+    sources: &[filecraft_model::Location],
+    out: W,
+    format: PackFormat,
+    ctl: &mut dyn ExtractCtl,
+) -> Result<PackOutcome<W>, FcError> {
+    let mut report = WriteReport::default();
+    let mut failed = Vec::new();
+    let nodes = vfs_nodes(vfs, sources, &mut failed)?;
+    let mut done = 0u64;
+    let utf8 = |n: &VfsNode| {
+        std::str::from_utf8(&n.name).map(str::to_owned).map_err(|_| FcError::new(ErrorCode::InvalidParams, "ZIP entry names must be UTF-8"))
+    };
+    let finished = match format {
+        PackFormat::Zip => {
+            let mut w = zip::ZipWriter::new(out);
+            for n in &nodes {
+                let name = match utf8(n) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        failed.push((n.at.clone(), e));
+                        continue;
+                    }
+                };
+                let opts = zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated)
+                    .last_modified_time(zip_time(n.mtime))
+                    .unix_permissions(n.mode)
+                    .large_file(n.size >= u64::from(u32::MAX) / 2);
+                match n.kind {
+                    NodeKind::Dir => w.add_directory(name, opts).map_err(|e| zip_err(&e, "write ZIP"))?,
+                    _ => {
+                        w.start_file(name, opts).map_err(|e| zip_err(&e, "write ZIP"))?;
+                        if !vfs_stream(vfs, n, &mut w, ctl, &mut done)? {
+                            report.cancelled = true;
+                            return Ok((report, failed, None));
+                        }
+                        report.files += 1;
+                        report.bytes += n.size;
+                    }
+                }
+            }
+            w.finish().map_err(|e| zip_err(&e, "finish ZIP"))?
+        }
+        PackFormat::TarGz => {
+            let gz = flate2::write::GzEncoder::new(out, flate2::Compression::default());
+            let mut w = tar::Writer::new(gz);
+            for n in &nodes {
+                let mtime = u64::try_from(n.mtime).unwrap_or(0);
+                match n.kind {
+                    NodeKind::Dir => w.dir(&n.name, mtime, n.mode).map_err(|e| io(&e, "write archive"))?,
+                    _ => {
+                        // tar needs the size up front (the one listed); the writer refuses data
+                        // of another length.
+                        let mut cancelled = false;
+                        let r = vfs.with_reader(&n.at, u64::MAX, &mut |r| {
+                            let mut guarded = CtlRead { inner: r, ctl: &mut *ctl, done: &mut done, cancelled: &mut cancelled };
+                            w.file(&n.name, n.size, mtime, n.mode, &mut guarded).map_err(|e| io(&e, "write archive"))
+                        });
+                        if cancelled {
+                            report.cancelled = true;
+                            return Ok((report, failed, None));
+                        }
+                        r?;
+                        report.files += 1;
+                        report.bytes += n.size;
+                    }
+                }
+            }
+            let gz = w.finish().map_err(|e| io(&e, "write archive"))?;
+            gz.finish().map_err(|e| io(&e, "finish gzip"))?
+        }
+    };
+    Ok((report, failed, Some(finished)))
+}
+
+/// A reader that stops when the operation is cancelled and reports progress.
+struct CtlRead<'a> {
+    inner: &'a mut dyn Read,
+    ctl: &'a mut dyn ExtractCtl,
+    done: &'a mut u64,
+    cancelled: &'a mut bool,
+}
+
+impl Read for CtlRead<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.ctl.cancelled() {
+            *self.cancelled = true;
+            return Err(io::Error::other("cancelled"));
+        }
+        let n = self.inner.read(buf)?;
+        *self.done += n as u64;
+        self.ctl.progress(*self.done);
+        Ok(n)
+    }
+}

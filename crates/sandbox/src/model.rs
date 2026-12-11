@@ -206,6 +206,50 @@ impl Model {
                 }
                 self.hide(&from);
             }
+            Some("renames") => {
+                let list = r.get("pairs").and_then(Value::as_array).ok_or("record without pairs")?;
+                let mut pairs = Vec::new();
+                for x in list {
+                    let p = |k: &str| -> Result<VPath, String> {
+                        let b = x.get(k).and_then(Value::as_str).and_then(unhex).ok_or_else(|| format!("pair without {k}"))?;
+                        VPath::parse(&b).map_err(|e| e.message)
+                    };
+                    pairs.push((p("from")?, p("to")?, x.get("kind").and_then(Value::as_str).unwrap_or("entry").to_owned()));
+                }
+                for (from, to, _) in &pairs {
+                    self.materialize(from);
+                    self.materialize(to);
+                }
+                // Take every source out (with what lies below it) before anything is put back.
+                let mut moving = Vec::new();
+                for (from, to, kind) in &pairs {
+                    let node = match self.del(from.as_bytes()) {
+                        Some(n) => n,
+                        None => {
+                            let base = self.base_path_of(from).ok_or("rename of an entry without a base origin")?;
+                            match kind.as_str() {
+                                "dir" => Node::Dir { from: Some(base), mode: 0o755, mtime_ns: 0 },
+                                _ => Node::Base { from: base },
+                            }
+                        }
+                    };
+                    let below = self.take_below(from);
+                    moving.push((to.clone(), node, below));
+                }
+                let targets: Vec<&VPath> = pairs.iter().map(|(_, t, _)| t).collect();
+                for (from, _, _) in &pairs {
+                    if !targets.contains(&from) {
+                        self.hide(from);
+                    }
+                }
+                for (to, node, below) in moving {
+                    let old = self.put(to.as_bytes().to_vec(), node);
+                    free(old);
+                    for (rel, n) in below {
+                        self.put(join_bytes(to.as_bytes(), &rel), n);
+                    }
+                }
+            }
             other => return Err(format!("unknown record op {other:?}")),
         }
         if let Some(Value::Object(fps)) = r.get("fp") {

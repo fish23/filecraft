@@ -92,9 +92,8 @@ fn bad_sandbox_launches_exit_2() {
     let store = filecraft_sandbox::Store::open(&home.join("state/filecraft/sandboxes")).unwrap();
     let raw = filecraft_model::RawPath::from_bytes(outside.as_os_str().as_encoded_bytes().to_vec());
     let id = store.create(&raw, &filecraft_sandbox::CreateOptions::default()).unwrap().id().as_hex();
-    for (args, needle) in [(vec!["--tui", "--root", data.to_str().unwrap(), "--sandbox-open", id.as_str()], "policy_denied")] {
-        let (code, err) = run(&home, &args);
-        assert_eq!(code, Some(2), "{args:?}: {err}");
-        assert!(err.contains(needle), "{args:?}: {err}");
-    }
+    let args = ["--tui", "--root", data.to_str().unwrap(), "--sandbox-open", id.as_str()];
+    let (code, err) = run(&home, &args);
+    assert_eq!(code, Some(2), "{args:?}: {err}");
+    assert!(err.contains("policy_denied"), "{args:?}: {err}");
 }

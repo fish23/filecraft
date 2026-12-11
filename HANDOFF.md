@@ -24,7 +24,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-32), postup `ROADMA
 | parita | Ctrl+L Go to (historie), Ctrl+P/B/K ovládání operace (i v dialogu kolize), zrušená operace hned nenabízí kolizi | `480ffa7` → `127d577` |
 
 - **FC.07 hotové** (D-34): krok 1 TUI myš a Multi-Rename (`bd4b0a9` → `9b126ca`), krok 2 Smart Open (`318b91d` → `c3e535b`), krok 3 prohlížeč po oknech s hexem a krok 4 F4/Open With (`cee7980` → `6c2befd` → `dd2a92f`).
-- **FC.08 SandboxFS rozpracované** (uživatel 2026-12-11: „pokračujme FC.08“). Kroky: 1 jádro `crates/sandbox` ✅ (`c8613df` → `14dd2ec`), 2 kvóta a místo ✅ (`f727512` → `6a6b951`), 3a sandboxová session ✅ (`70e7099` → `da3d134`; oba panely jen v sandboxu, F8 = tombstone bez koše, kořen `rel: "."` — schváleno uživatelem), 3b pack/unpack, Multi-Rename, kolizní dialog, streamované zápisy a AT-FC-AP-05B (`--root` + sandbox), 4 diff/validate/commit/discard (SB-T06/T07), 5 SB-T09/T10 + dokumenty. Odchylky kroku 1 (`sandbox.json`, `flock`, CRC-32) čekají na případnou námitku uživatele (REPORT).
+- **FC.08 SandboxFS rozpracované** (uživatel 2026-12-11: „pokračujme FC.08“). Kroky: 1 jádro `crates/sandbox` ✅ (`c8613df` → `14dd2ec`), 2 kvóta a místo ✅ (`f727512` → `6a6b951`), 3a sandboxová session ✅ (`70e7099` → `da3d134`; oba panely jen v sandboxu, F8 = tombstone bez koše, kořen `rel: "."` — schváleno uživatelem), 3b pack/unpack, Multi-Rename, kolizní dialog, streamované zápisy a `--root` + sandbox ✅ (`1274d70` → GREEN), 4 diff/validate/commit/discard (SB-T06/T07), 5 SB-T09/T10 + dokumenty. Odchylky kroku 1 (`sandbox.json`, `flock`, CRC-32) čekají na případnou námitku uživatele (REPORT).
 
 ## Pracovní pravidla
 

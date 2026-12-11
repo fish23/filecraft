@@ -62,7 +62,10 @@ fn a_collision_in_the_sandbox_asks_and_the_answer_is_applied() {
         assert!(options.contains(&o), "{options:?}");
     }
     ok(&mut e, "operation.resolve_collision", json!({"id": op, "request_id": d["id"], "option": "overwrite"}));
-    pump_until(&mut e, |e| state(e, op).starts_with("waiting_decision") || state(e, op) == "completed");
+    // Right after an answer the state may still say waiting while the old question is gone:
+    // wait for the next question itself.
+    let next = loc("dst/b.txt");
+    pump_until(&mut e, |e| ok(e, "operation.status", json!({"id": op}))["decision"]["subject"] == next);
     let st = ok(&mut e, "operation.status", json!({"id": op}));
     let d = &st["decision"];
     assert_eq!(d["subject"], loc("dst/b.txt"));

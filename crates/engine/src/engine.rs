@@ -22,7 +22,14 @@ use crate::view::SortKey;
 const MAX_PAGE: u64 = 10_000;
 
 /// A Multi-Rename batch: the directory and old → new names.
-type RenameBatch = (std::path::PathBuf, Vec<(RawPath, RawPath)>);
+type RenameBatch = (RenameDir, Vec<(RawPath, RawPath)>);
+
+/// Where a Multi-Rename batch renames: a local directory, or one of the session's sandbox.
+#[derive(Clone)]
+enum RenameDir {
+    Local(std::path::PathBuf),
+    Sandbox(filecraft_sandbox::VPath),
+}
 
 mod open;
 mod sandbox;
@@ -110,6 +117,8 @@ pub struct Engine {
     rename_plan: Option<(String, RenameBatch)>,
     /// Open streamed writes (`file.write_begin` … `commit`/`abort`): handle → state.
     writes: std::collections::HashMap<String, StreamedWrite>,
+    /// Streamed writes into the session's sandbox: the staged data and `expected`.
+    sb_writes: std::collections::HashMap<String, (filecraft_sandbox::Staged, Option<Value>)>,
     /// The last applied batch (directory, old → new), for Undo; filled in by the job.
     last_rename: Arc<std::sync::Mutex<Option<RenameBatch>>>,
     /// How every operation reaches the filesystem when it runs (review P1): the access policy of
@@ -121,7 +130,7 @@ pub struct Engine {
 
 /// The frontend of a synchronous run (CLI/MCP): no questions (the policy must decide), no
 /// cancellation.
-struct NonInteractive;
+pub(crate) struct NonInteractive;
 
 impl filecraft_ops::OpUi for NonInteractive {
     fn decide(&mut self, req: &filecraft_model::DecisionRequest) -> filecraft_model::DecisionResponse {
@@ -226,6 +235,7 @@ impl Engine {
             settings,
             rename_plan: None,
             writes: std::collections::HashMap::new(),
+            sb_writes: std::collections::HashMap::new(),
             last_rename: Arc::default(),
             scope,
             foreground: None,
@@ -857,6 +867,14 @@ impl Engine {
             "association.list" | "association.set" | "association.remove" | "association.reset" => self.association(id, p),
             "file.find" => self.file_find(p),
             "file.write" => self.file_write(p),
+            "file.write_begin" if self.in_sandbox() => self.sandbox_write_begin(p),
+            "file.write_chunk" if self.in_sandbox() => self.sandbox_write_chunk(p),
+            "file.write_commit" if self.in_sandbox() => self.sandbox_write_commit(p),
+            "file.write_abort" if self.in_sandbox() => {
+                let h = p.get("handle").and_then(Value::as_str).ok_or_else(|| invalid("handle required"))?;
+                self.sb_writes.remove(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
+                Ok(json!({}))
+            }
             "file.write_begin" => self.write_begin(p),
             "file.write_chunk" => self.write_chunk(p),
             "file.write_commit" => self.write_commit(p),
@@ -1277,8 +1295,9 @@ impl Engine {
     fn rename_preview(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let dir_loc = self.current(p)?;
         let dir = match &dir_loc {
-            Location::Local(_) => Self::local_path(&dir_loc)?,
-            _ => return Err(FcError::new(ErrorCode::Unsupported, "Multi-Rename works on local directories")),
+            Location::Local(_) => RenameDir::Local(Self::local_path(&dir_loc)?),
+            Location::Sandbox { rel, .. } if self.in_sandbox() => RenameDir::Sandbox(filecraft_sandbox::VPath::from_rel(rel)?),
+            _ => return Err(FcError::new(ErrorCode::Unsupported, "Multi-Rename works on local directories and in a sandbox")),
         };
         let tab = self.tab(p)?;
         let names: Vec<RawPath> = match p.get("names").and_then(Value::as_array) {
@@ -1337,6 +1356,10 @@ impl Engine {
                 }
             }
         };
+        let dir = match dir {
+            RenameDir::Sandbox(v) => return self.sandbox_rename_apply(v, pairs),
+            RenameDir::Local(dir) => dir,
+        };
         for (old, new) in &pairs {
             for name in [old, new] {
                 let at = Location::Local(filecraft_platform::path_to_raw(&dir.join(filecraft_platform::raw_to_path(name))));
@@ -1349,7 +1372,7 @@ impl Engine {
         let scope = self.scope.clone();
         let run = move || -> Result<filecraft_ops::rename::Applied, FcError> {
             let applied = filecraft_ops::rename::apply_in(&*scope, &dir, &pairs, journal.as_deref())?;
-            *last.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((dir, applied.done.clone()));
+            *last.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((RenameDir::Local(dir), applied.done.clone()));
             Ok(applied)
         };
         if self.listing.is_some() {
@@ -1359,6 +1382,7 @@ impl Engine {
                     copied: a.done.len() as u64,
                     skipped: 0,
                     failed: Vec::new(),
+                    located: Vec::new(),
                 })
             });
             let id = self.operations.submit_job("rename", Vec::new(), std::path::PathBuf::new(), job);
@@ -1557,6 +1581,9 @@ impl Engine {
     /// Alt+F5: packs the selection (or `sources`) into a new ZIP or TAR.GZ `name` in `dest`
     /// (default: the other panel).
     fn pack(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        if self.in_sandbox() {
+            return self.sandbox_pack(p);
+        }
         let source_locs = self.copy_sources(p)?;
         for s in &source_locs {
             self.guard_read(s)?;
@@ -1604,6 +1631,9 @@ impl Engine {
                 self.vfs.child(&self.current(p)?, &name)?
             }
         };
+        if self.in_sandbox() {
+            return self.sandbox_unpack(p, source);
+        }
         let name = match &source {
             Location::Local(path) => filecraft_platform::split_parent(path).map(|(_, n)| n),
             Location::Archive { entry, .. } => entry.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec())),
@@ -2108,8 +2138,8 @@ fn innermost_local(loc: &Location) -> Option<std::path::PathBuf> {
 }
 
 /// Progress and cancellation of the VFS writers, through an operation's UI.
-struct UiCtl<'a> {
-    ui: &'a mut dyn filecraft_ops::OpUi,
+pub(crate) struct UiCtl<'a> {
+    pub(crate) ui: &'a mut dyn filecraft_ops::OpUi,
 }
 
 impl filecraft_vfs::ExtractCtl for UiCtl<'_> {
@@ -2122,7 +2152,7 @@ impl filecraft_vfs::ExtractCtl for UiCtl<'_> {
     }
 }
 
-fn write_report(r: filecraft_vfs::WriteReport) -> filecraft_ops::Report {
+pub(crate) fn write_report(r: filecraft_vfs::WriteReport) -> filecraft_ops::Report {
     let state = if r.cancelled {
         filecraft_model::OpState::Cancelled
     } else if r.failed.is_empty() {
@@ -2132,19 +2162,26 @@ fn write_report(r: filecraft_vfs::WriteReport) -> filecraft_ops::Report {
     } else {
         filecraft_model::OpState::Failed
     };
-    filecraft_ops::Report { state, copied: r.files, skipped: r.skipped, failed: r.failed }
+    filecraft_ops::Report { state, copied: r.files, skipped: r.skipped, failed: r.failed, located: Vec::new() }
 }
 
-fn report_json(r: &filecraft_ops::Report) -> Value {
+pub(crate) fn report_json(r: &filecraft_ops::Report) -> Value {
     json!({
         "state": r.state.as_str(),
         "copied": r.copied,
         "skipped": r.skipped,
-        "failed": r.failed.iter().map(|(path, e)| json!({
-            "source": Location::Local(filecraft_platform::path_to_raw(path)).to_json(),
-            "error": e.to_json(),
-        })).collect::<Vec<_>>(),
+        "failed": failures_json(r),
     })
+}
+
+/// The failures of a report: host paths as local locations, the rest as given.
+pub(crate) fn failures_json(r: &filecraft_ops::Report) -> Vec<Value> {
+    r.failed
+        .iter()
+        .map(|(path, e)| (Location::Local(filecraft_platform::path_to_raw(path)), e))
+        .chain(r.located.iter().map(|(l, e)| (l.clone(), e)))
+        .map(|(l, e)| json!({"source": l.to_json(), "error": e.to_json()}))
+        .collect()
 }
 
 /// Shares one operation UI between progress (during writing) and collision questions (during
@@ -2242,7 +2279,7 @@ fn move_out_of_zip(
     Ok(report)
 }
 
-static RENAME_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+pub(crate) static RENAME_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// The `spec` object of `rename.preview`; missing fields take Total Commander's defaults.
 fn rename_spec(v: &Value) -> Result<filecraft_ops::rename::RenameSpec, FcError> {

@@ -473,21 +473,25 @@ impl App {
                     }
                 });
             }
-            // FC-AP-06: one compact, permanent, clickable indicator in every restricted session
-            // (also with restrictive_root=false). Detail with Ctrl+I.
-            if self.engine().access_policy().is_some() {
+            // Independent, permanent indicators (ADDON §5), right-aligned: FC-AP-06 one compact,
+            // clickable indicator in every restricted session (also with restrictive_root=false;
+            // detail with Ctrl+I); FC.08 the sandbox, whose changes never reach the originals.
+            let restricted = self.engine().access_policy().is_some();
+            let sandbox = self.engine().sandbox_label();
+            if restricted || sandbox.is_some() {
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let text = RichText::new("RESTRICTED SESSION ▾").font(theme::strong_font(12.0)).color(self.palette.warn);
-                    let b = ui.add(egui::Button::new(text).stroke(egui::Stroke::new(1.0, self.palette.warn))).on_hover_text("Access policy (Ctrl+I)");
-                    if b.clicked() {
-                        act = Some(Action::AccessPolicy);
+                    if restricted {
+                        let text = RichText::new("RESTRICTED SESSION ▾").font(theme::strong_font(12.0)).color(self.palette.warn);
+                        let b =
+                            ui.add(egui::Button::new(text).stroke(egui::Stroke::new(1.0, self.palette.warn))).on_hover_text("Access policy (Ctrl+I)");
+                        if b.clicked() {
+                            act = Some(Action::AccessPolicy);
+                        }
                     }
-                });
-            } else if let Some(label) = self.engine().sandbox_label() {
-                // FC.08: a sandbox session says so permanently; nothing in it reaches the originals.
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let text = RichText::new(format!("SANDBOX {label}")).font(theme::strong_font(12.0)).color(self.palette.warn);
-                    ui.add(egui::Label::new(text)).on_hover_text("Changes stay in the sandbox until its owner commits them");
+                    if let Some(label) = &sandbox {
+                        let text = RichText::new(format!("SANDBOX {label}")).font(theme::strong_font(12.0)).color(self.palette.warn);
+                        ui.add(egui::Label::new(text)).on_hover_text("Changes stay in the sandbox until its owner commits them");
+                    }
                 });
             }
         });

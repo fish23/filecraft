@@ -257,21 +257,38 @@ fn graphical_session() -> bool {
     ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|s| !s.is_empty()))
 }
 
+/// With an explicit root, the base of a sandbox must lie in its readable area (AT-FC-AP-05B: the
+/// permissions are the intersection; a sandbox never widens the root).
+fn base_within(policy: Option<&AccessPolicy>, base: &std::path::Path) -> Result<(), String> {
+    let Some(policy) = policy else { return Ok(()) };
+    let real = std::fs::canonicalize(base).unwrap_or_else(|_| base.to_path_buf());
+    let raw = filecraft_model::RawPath::from_bytes(real.as_os_str().as_encoded_bytes().to_vec());
+    match policy.virtual_of(&raw) {
+        Some(v) if policy.allows(filecraft_engine::access::Access::Read, &v) => Ok(()),
+        _ => Err(format!("policy_denied: the sandbox base {} is outside the readable area of the root", base.display())),
+    }
+}
+
 /// Opens the sandbox of a sandbox session (before anything else starts): a new one over a
 /// directory, or an existing one to continue; the one writer (§5a.3).
-fn open_sandbox(arg: &SandboxArg, cwd: &std::path::Path) -> Result<std::sync::Arc<filecraft_sandbox::Shared>, String> {
+fn open_sandbox(arg: &SandboxArg, cwd: &std::path::Path, policy: Option<&AccessPolicy>) -> Result<std::sync::Arc<filecraft_sandbox::Shared>, String> {
     let dir = filecraft_sandbox::Store::default_dir().ok_or("no state directory for sandboxes (XDG_STATE_HOME/HOME)")?;
     let store = filecraft_sandbox::Store::open(&dir).map_err(|e| format!("{}: {}", e.code.as_str(), e.message))?;
     let fail = |e: filecraft_model::FcError| format!("{}: {}", e.code.as_str(), e.message);
     let sb = match arg {
         SandboxArg::Create { base, quota, label } => {
             let base = if base.is_absolute() { base.clone() } else { cwd.join(base) };
+            base_within(policy, &base)?;
             let raw = filecraft_model::RawPath::from_bytes(base.as_os_str().as_encoded_bytes().to_vec());
             let sb = store.create(&raw, &filecraft_sandbox::CreateOptions { quota: *quota, label: label.clone() }).map_err(fail)?;
             eprintln!("filecraft: sandbox {} over {} (continue with --sandbox-open {0})", sb.id().as_hex(), base.display());
             sb
         }
-        SandboxArg::Open { id } => store.open_sandbox(*id, filecraft_sandbox::Mode::Write).map_err(fail)?,
+        SandboxArg::Open { id } => {
+            let base = store.info(*id).map_err(fail)?.base;
+            base_within(policy, std::path::Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(base.as_bytes())))?;
+            store.open_sandbox(*id, filecraft_sandbox::Mode::Write).map_err(fail)?
+        }
     };
     Ok(filecraft_sandbox::Shared::new(sb))
 }
@@ -344,11 +361,7 @@ fn main() -> ExitCode {
     let restricted = policy.is_some();
     let sandbox = match &args.sandbox {
         None => None,
-        Some(_) if restricted => {
-            eprintln!("filecraft: --root with a sandbox arrives in FC.08 step 3b; use one or the other");
-            return ExitCode::from(2);
-        }
-        Some(arg) => match open_sandbox(arg, &cwd) {
+        Some(arg) => match open_sandbox(arg, &cwd, policy.as_ref()) {
             Ok(sb) => Some(sb),
             Err(msg) => {
                 eprintln!("filecraft: {msg}");
@@ -358,8 +371,12 @@ fn main() -> ExitCode {
     };
     let mut ctx = Context::desktop();
     if let Some(sb) = sandbox {
-        // FC-SB-04: no launch capability; FC-SB-09: only the sandbox is reachable.
+        // FC-SB-04: no launch capability; FC-SB-09: only the sandbox is reachable. A root stays
+        // attached (indicator, and the commit's write scope later): AT-FC-AP-05B.
         ctx = ctx.with_sandbox(sb);
+        if let Some(policy) = policy {
+            ctx = ctx.with_access(std::sync::Arc::new(policy));
+        }
     } else if let Some(policy) = policy {
         ctx = ctx.with_access(std::sync::Arc::new(policy));
     } else {

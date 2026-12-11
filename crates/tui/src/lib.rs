@@ -462,20 +462,24 @@ impl Tui {
     fn title_bar(&self, frame: &mut Frame, area: Rect) {
         let mut spans =
             vec![Span::styled(" FileCraft ", Style::new().fg(Color::Black).bg(ACCENT)), Span::styled("  F9 menu  F1 keys", Style::new().fg(MUTED))];
+        // Right-aligned, independent indicators (ADDON §5): the sandbox (FC.08) and the restricted
+        // session (FC-AP-06, Ctrl+I shows the policy).
+        let mut right: Vec<String> = Vec::new();
+        if let Some(label) = self.fe.engine().sandbox_label() {
+            right.push(format!(" SANDBOX {label} "));
+        }
         if self.fe.engine().access_policy().is_some() {
-            // FC-AP-06: permanent indicator in every restricted session; Ctrl+I shows the policy.
+            right.push(" RESTRICTED SESSION (Ctrl+I) ".to_owned());
+        }
+        if !right.is_empty() {
             let w = area.width as usize;
             let used: usize = spans.iter().map(Span::width).sum();
-            let ind = " RESTRICTED SESSION (Ctrl+I) ";
-            spans.push(Span::raw(" ".repeat(w.saturating_sub(used + ind.len()))));
-            spans.push(Span::styled(ind, Style::new().fg(Color::Black).bg(WARN).add_modifier(Modifier::BOLD)));
-        } else if let Some(label) = self.fe.engine().sandbox_label() {
-            // FC.08: a sandbox session says so permanently; nothing in it reaches the originals.
-            let w = area.width as usize;
-            let used: usize = spans.iter().map(Span::width).sum();
-            let ind = format!(" SANDBOX {label} ");
-            spans.push(Span::raw(" ".repeat(w.saturating_sub(used + ind.chars().count()))));
-            spans.push(Span::styled(ind, Style::new().fg(Color::Black).bg(WARN).add_modifier(Modifier::BOLD)));
+            let need: usize = right.iter().map(|r| r.chars().count() + 1).sum();
+            spans.push(Span::raw(" ".repeat(w.saturating_sub(used + need))));
+            for ind in right {
+                spans.push(Span::raw(" "));
+                spans.push(Span::styled(ind, Style::new().fg(Color::Black).bg(WARN).add_modifier(Modifier::BOLD)));
+            }
         }
         frame.render_widget(Line::from(spans), area);
     }
