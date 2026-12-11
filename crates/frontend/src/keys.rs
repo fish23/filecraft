@@ -161,6 +161,10 @@ pub const KEYMAP: &[Binding] = &[
     b(C, Key::Char('m'), Action::MultiRename),
     b(C, Key::Char('d'), Action::Hotlist),
     b(C, Key::Char('h'), Action::ToggleHidden),
+    b(C, Key::Char('l'), Action::GoTo),
+    b(C, Key::Char('p'), Action::OpPause),
+    b(C, Key::Char('b'), Action::OpBackground),
+    b(C, Key::Char('k'), Action::OpCancel),
     b(C, Key::F(1), Action::ViewBrief),
     b(C, Key::F(2), Action::ViewFull),
     b(C, Key::F(3), Action::SortName),
@@ -223,6 +227,8 @@ pub const KEYS: &[(&str, &str)] = &[
     ("letters", "quick search (Esc ends)"),
     ("Ctrl+T / Ctrl+W / Ctrl+Tab", "new / close / next tab"),
     ("Ctrl+U", "swap panels"),
+    ("Ctrl+L", "go to a path (Up/Down: history)"),
+    ("Ctrl+P / Ctrl+B / Ctrl+K", "operation: pause / background / cancel"),
     ("Ctrl+R / Ctrl+H", "refresh / hidden files"),
     ("Ctrl+F1 / Ctrl+F2", "Brief / Full"),
     ("Ctrl+F3 … Ctrl+F6", "sort by name, extension, date, size"),
@@ -274,6 +280,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
     (
         "Go",
         &[
+            ("Go to…", Action::GoTo),
             ("Back", Action::Back),
             ("Forward", Action::Forward),
             ("Up", Action::Parent),
@@ -294,6 +301,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Access policy…", Action::AccessPolicy),
         ],
     ),
+    ("Operations", &[("Pause / resume", Action::OpPause), ("Background / foreground", Action::OpBackground), ("Cancel", Action::OpCancel)]),
     ("Help", &[("Keyboard", Action::KeysHelp)]),
 ];
 

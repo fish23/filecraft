@@ -959,6 +959,7 @@ impl App {
         }
         let what = self.selection_label().unwrap_or_default();
         let in_archive = self.in_archive();
+        let history = self.history(self.active());
         let Some(dialog) = self.dialog.as_mut() else { return };
         let mut ok = false;
         let mut cancel = false;
@@ -971,8 +972,19 @@ impl App {
                     ui.add(egui::TextEdit::singleline(dest).desired_width(f32::INFINITY)).request_focus();
                     ui.checkbox(background, "Run in background");
                 }
-                // RED: not drawn yet.
-                Dialog::GoTo { .. } => {}
+                Dialog::GoTo { path, pick } => {
+                    ui.heading("Go to");
+                    ui.add(egui::TextEdit::singleline(path).desired_width(f32::INFINITY)).request_focus();
+                    if !history.is_empty() {
+                        ui.label(RichText::new("History (Up/Down):").small());
+                    }
+                    for (i, h) in history.iter().take(10).enumerate() {
+                        if ui.selectable_label(Some(i) == *pick, h).clicked() {
+                            path.clone_from(h);
+                            *pick = Some(i);
+                        }
+                    }
+                }
                 Dialog::Mkdir { name } => {
                     ui.heading("New directory");
                     ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY)).request_focus();

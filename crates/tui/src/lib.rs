@@ -489,6 +489,7 @@ impl Tui {
     }
 
     fn operations(&self, frame: &mut Frame, area: Rect) {
+        let current = self.fe.current_operation().map(|o| &o["id"]);
         let lines: Vec<Line> = self
             .fe
             .operations
@@ -507,6 +508,15 @@ impl Tui {
                     format_size(done),
                     format_size(total)
                 );
+                if op["paused"] == true {
+                    l.push_str(" paused");
+                }
+                if op["mode"] == "background" {
+                    l.push_str(" background");
+                }
+                if current == Some(&op["id"]) {
+                    l.insert(0, '›');
+                }
                 if let Some(f) = op["report"]["failures"].as_array().filter(|f| !f.is_empty()) {
                     l.push_str(&format!("  {} failed: {}", f.len(), f[0]["error"]["message"].as_str().unwrap_or("")));
                 }
@@ -526,6 +536,17 @@ impl Tui {
         if let Some(q) = &fe.quick {
             spans.push(Span::raw("  Search: "));
             spans.push(Span::styled(format!("{q}_"), Style::new().add_modifier(Modifier::BOLD)));
+        }
+        if fe.current_operation().is_some() {
+            spans.push(Span::styled(
+                format!(
+                    "  {} pause · {} background · {} cancel",
+                    shortcut(Action::OpPause),
+                    shortcut(Action::OpBackground),
+                    shortcut(Action::OpCancel)
+                ),
+                Style::new().fg(ACCENT),
+            ));
         }
         if let Some(s) = &fe.status {
             spans.push(Span::raw("  "));
@@ -567,8 +588,19 @@ impl Tui {
                 vec![Line::raw(format!("{what} to:")), field(dest), check(*background, "Run in background"), ok],
             ),
             Dialog::Mkdir { name } => ("New directory", vec![field(name), ok]),
-            // RED: not drawn yet.
-            Dialog::GoTo { .. } => return,
+            Dialog::GoTo { path, pick } => {
+                let mut lines = vec![field(path)];
+                let history = fe.history(fe.active());
+                if !history.is_empty() {
+                    lines.push(Line::styled("History (Up/Down):", Style::new().fg(MUTED)));
+                }
+                for (i, h) in history.iter().take(10).enumerate() {
+                    let style = if Some(i) == *pick { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+                    lines.push(Line::styled(format!("  {h}"), style));
+                }
+                lines.push(ok);
+                ("Go to", lines)
+            }
             Dialog::Rename { name, .. } => ("Rename", vec![field(name), ok]),
             Dialog::Remove { what, .. } if fe.in_archive() => {
                 ("Delete from archive", vec![Line::raw(format!("Delete {what} from the ZIP archive? This cannot be undone.")), ok])

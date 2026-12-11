@@ -1,6 +1,6 @@
 # FileCraft — HANDOFF
 
-Stav k 2026-12-10 (večer), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
+Stav k 2026-12-11, větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
 Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-32), postup `ROADMAP.md`, skutečné výsledky `REPORT.md`, RED/GREEN záznamy `docs/tdd/`.
 
 ## Kde jsme
@@ -15,7 +15,15 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-32), postup `ROADMA
 | 3 | P3 typované schéma parametrů + validátor před handlerem (B10), P2 strukturované `subject`/`source` na hranici (B6, B9) | `05b092b` → `afe88e8` |
 | 4 | P8: crate `filecraft-frontend` (keymapa, akce, stavy dialogů a nástrojů), egui `App` jen kreslí; sdílené scénáře + parita GUI ↔ headless; oprava Shift+F6 (posílal neznámý `name`) | `cb2593a` → `74beb2b` |
 
-Další je **FC.06b TUI** (`ratatui` + `crossterm` schválené D-28; na začátku audit verzí/licencí/velikosti a vendor). **Před startem se zeptat uživatele (D-12).** TUI implementuje `filecraft_frontend::Input` nad crossterm událostmi, kreslí stav `Frontend` a textová pole dialogů edituje přes `Dialog::field_mut`; parita = projít `tests/harness/src/scenarios.rs` stejně jako `crates/ui-egui/tests/parity.rs`. `xtask layers` pak musí povolit TUI crates jen pro `filecraft-tui`.
+- **FC.06b TUI hotové** (D-28, návrhy kláves a launcheru D-33 čekají na potvrzení uživatelem):
+
+| Část | Obsah | Commity |
+|---|---|---|
+| audit + vendor | `ratatui` 0.30.2 (bez default features, jen `crossterm`) + `crossterm` 0.29.0, vendor 109.7 → 118.6 MiB | `b33fdc6` |
+| TUI | `crates/tui` (`Tui` nad `Frontend`, ratatui kreslení, `run()`), launcher `--tui`/`--gui` + automatika, F1, sdílené `MENU`, `xtask layers` GUI↔TUI, `scripts/tui-smoke.py` | `fb0a15c` → `6071f31` |
+| parita | Ctrl+L Go to (historie), Ctrl+P/B/K ovládání operace (i v dialogu kolize), zrušená operace hned nenabízí kolizi | `480ffa7` → GREEN po něm |
+
+Další podle ROADMAP je **FC.07** (od něj každá funkce do GUI i TUI současně). **Před startem se zeptat uživatele (D-12)** a nechat potvrdit D-33.
 
 ## Pracovní pravidla
 
@@ -32,12 +40,13 @@ Pinovaný Rust 1.95.0 v tomto prostředí nejde stáhnout → vše běží na **
 export RUSTUP_TOOLCHAIN=stable
 cargo fmt -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
-cargo test --workspace --locked --offline            # 306 passed / 0 failed / 7 ignored
+cargo test --workspace --locked --offline            # 320 passed / 0 failed / 7 ignored
 cargo test --workspace --release --locked --offline  # totéž
 cargo xtask layers
 cargo xtask fs-audit        # v ops/vfs/engine/ui-egui žádné cestové FS volání bez `// fs-audit: allow (…)`
 scripts/verify-vendor.sh
 scripts/gui-smoke.sh target/release/filecraft   # Xvfb + Mesa, 6/6
+python3 -I scripts/tui-smoke.py target/release/filecraft   # skutečný pseudoterminál, 9/9
 ```
 
 Součty testů jsou součty řádků `test result` včetně dětských procesů (crash, mount, `nobody`).
@@ -48,6 +57,7 @@ Součty testů jsou součty řádků `test result` včetně dětských procesů 
 - Operace (`ops`, `vfs`) dostávají `Scope` přes `CopyOptions.scope` nebo funkce `*_in` a **otevírají adresáře až když běží** (i ve workeru fronty). Omezená relace: `access::Scope` v enginu.
 - Automatizace: `Context::automation(Arc<AccessPolicy>)` s `LaunchKind::Automation`; zápisy se řídí politikou, `direct` je `human_only` ve schématu.
 - Frontend: `crates/frontend` — `Frontend` (stav + engine), `KEYMAP`/`Action`/`Input`; nová klávesa = řádek v `KEYMAP` + větev v `Frontend::act`, test parity ji pak sám prověří v GUI i headless. Ve srovnávacím snímku se vynechává `generation` (časování inotify).
+- TUI: `crates/tui` — `Tui` (Deref na `Frontend`), `input_of` (crossterm událost → snímek vstupu; znak = klávesa + text), zbytek vstupu po `handle_input` patří otevřenému oknu (pole dialogu, scroll, Multi-Rename). Testy: `tests/screen.rs` (TestBackend), `tests/parity.rs` (stejné scénáře jako GUI). Nová funkce = sdílená akce/dialog ve `frontend`, kreslení v obou frontendech, scénář v `tests/harness/src/scenarios.rs` (projde headless, GUI i TUI).
 - Katalog: `crates/engine/src/catalog.rs` — každý implementovaný příkaz má `.with(&[...])` parametry; nový příkaz bez schématu shodí test `list_commands_publishes_the_schema_of_every_implemented_command`.
 - Testy závodů: body `filecraft_ops::fault("…")` + `filecraft_ops::race::set` (vlákno) / `set_global` (worker; jen v binárce s jedním testem). Pomůcky v testkitu: `fifo()`, `within()`, `unprivileged()`.
 
@@ -58,6 +68,7 @@ Součty testů jsou součty řádků `test result` včetně dětských procesů 
 - Identita `(dev, ino)` se po smazání může recyklovat (jen náhrada cizího souboru uvnitř zapisovatelné oblasti, žádný únik).
 - Journal a obnova po pádu zůstávají cestové (interní služba, jen neomezená relace).
 - Traceability validátor (FC-QA-01, mapování požadavek → test) zatím chybí.
+- TUI zatím bez myši a bez editace čítače v Multi-Rename; GUI tlačítko Cancel v pásu operací nepoužívá `cancelling` (dialog kolize zmizí až po převzetí workerem).
 - Menu ukazuje zkratky z keymapy (Select all = `Ctrl+A` místo `+`) — drobná změna vzhledu, případně přidat do `KEYMAP` popisek.
 - P7 `cargo xtask ci` (jeden příkaz pro všechny brány a generovaná tabulka do REPORT) zatím není; `fs-audit` už v xtask je.
 - Z dřívějška: předvolby Multi-Rename, logy FC-SET-03, úklid skrytých pracovních souborů po pádu, Wayland a N4020 NOT RUN.

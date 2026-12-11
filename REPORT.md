@@ -571,3 +571,21 @@ Výstupy: `docs/tdd/FC06b-tui-RED.txt`, `docs/tdd/FC06b-tui-GREEN.txt`.
 **Mezery v paritě (doplní se v další části FC.06b):** zadání cesty a historie (v GUI pole cesty) a ovládání běžících operací (Pause/Resume, Cancel, Background; v GUI tlačítka). V TUI zatím chybí myš a v Multi-Rename editace čítače.
 
 **Brány:** fmt PASS, clippy `-D warnings` PASS, testy debug **319 / 0 / 7**, release **319 / 0 / 7**, `layers` PASS, `fs-audit` PASS, `verify-vendor` PASS, `gui-smoke` (release) 6/6, `tui-smoke` (release) **9/9**. Release binárka `filecraft` (GUI + TUI) má 20.6 MB bez strip. MSRV 1.95 NOT RUN.
+
+## FC.06b — parita TUI s GUI: Go to a ovládání operací (2026-12-11)
+
+| Testy | RED (`480ffa7`) | GREEN |
+|---|---|---|
+| harness: scénáře „Ctrl+L goes to a directory from the history“ a „operation keys pause, background and cancel the current operation“; vazby F1, Ctrl+L/P/B/K | selhaly headless, v GUI i v TUI; vyhledání v keymapě selhalo | 2/2 |
+| TUI `screen` (+1): Go to ukazuje historii, řádek operace stav, stavový řádek klávesy | FAILED | 10/10 |
+| TUI a GUI `parity` | nové scénáře selhaly | 2/2 a 4/4, 5× za sebou |
+
+Výstupy: `docs/tdd/FC06b-parity-RED.txt`, `docs/tdd/FC06b-parity-GREEN.txt`. Snímek pro srovnání obsahuje nově operace (stav, pauza, režim).
+
+**Hotovo:** Ctrl+L otevře „Go to“: pole cesty s aktuálním umístěním, Up/Down projde historii panelu (nejnovější první, bez opakování a bez aktuálního místa), Enter přejde přes `goto_typed` (v omezené relaci virtuální cesta, jako pole cesty v GUI). Ctrl+P/B/K pozastaví/obnoví, přepne pozadí/popředí a zruší aktuální operaci (nejstarší nedokončenou). Fungují i v dialogu kolize, protože v GUI zůstává pás operací klikací. Menu má položky „Go to…“ a „Operations“. V TUI je stav operace vidět v jejím řádku (paused, background, značka › u aktuální) a klávesy ve stavovém řádku.
+
+**Opravené chování (nalezeno testem):** po Ctrl+K zůstával dialog kolize zrušené operace otevřený, dokud worker zrušení nepřevzal. Frontend si teď rušené operace pamatuje a jejich rozhodnutí nenabízí. Headless test to odhalil jako mezistav „waiting_decision_running“.
+
+**Brány:** fmt, clippy `-D warnings`, testy debug **320 / 0 / 7** a release **320 / 0 / 7**, `layers`, `fs-audit`, `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` 9/9 — vše PASS. MSRV 1.95 NOT RUN.
+
+**Stav FC.06b:** brána ROADMAP (interakční testy TUI v headless terminálu, parita s GUI pro FC.01–FC.06) splněná. Mimo bránu: myš v TUI, editace čítače v Multi-Rename v TUI. Klávesy a pravidla launcheru jsou v D-33 jako návrh k potvrzení.

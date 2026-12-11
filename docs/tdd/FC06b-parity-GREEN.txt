@@ -1,0 +1,46 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/frontend_keys.rs (target/debug/deps/frontend_keys-f407f538158fa441)
+
+running 2 tests
+test the_keymap_is_one_unambiguous_table ... ok
+test every_shared_scenario_passes_headless ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.65s
+     Running tests/parity.rs (target/debug/deps/parity-6927c78691fc4dd5)
+
+running 2 tests
+test shared_scenarios_pass_in_the_tui_and_match_headless ... ok
+test every_binding_a_terminal_can_send_does_the_same_in_the_tui_and_headless ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.76s
+
+     Running tests/screen.rs (target/debug/deps/screen-a35fcb49e3b224ee)
+
+running 10 tests
+test collision_dialog_lists_numbered_options ... ok
+test f9_menu_reaches_actions_without_a_key ... ok
+test dialogs_show_and_their_field_takes_typing ... ok
+test hotlist_and_multi_rename_are_drawn ... ok
+test go_to_lists_the_history_and_operations_show_their_state ... ok
+test quick_search_status_and_key_help ... ok
+test restricted_session_shows_the_indicator ... ok
+test two_panels_with_paths_entries_and_the_key_bar ... ok
+test tiny_and_resized_terminals_do_not_break_the_drawing ... ok
+test viewer_shows_the_file_and_scrolls ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/parity.rs (target/debug/deps/parity-050fd47e0b121b01)
+
+running 4 tests
+test shared_scenarios_pass_in_the_gui_and_match_headless ... ok
+test the_gui_menu_bar_is_the_shared_menu_table ... ok
+test the_gui_reports_every_key_of_the_shared_keymap ... ok
+test every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.48s
+

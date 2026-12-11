@@ -246,6 +246,8 @@ pub struct Frontend {
     /// The last answered decision: the cached operation list can still show it until the worker
     /// picks the answer up, and it must not be offered (or answered) twice.
     answered: Option<(u64, u64)>,
+    /// Operations cancelled from here: their decision is not offered while the worker winds down.
+    cancelling: Vec<u64>,
     pub quit_requested: bool,
     /// The cursor moved: the frontend brings it into view on the next frame.
     pub scroll_to_cursor: bool,
@@ -272,6 +274,7 @@ impl Frontend {
             operations: Vec::new(),
             apply_to_rest: false,
             answered: None,
+            cancelling: Vec::new(),
             quit_requested: false,
             scroll_to_cursor: true,
             show_keys: false,
@@ -432,6 +435,27 @@ impl Frontend {
             input.discard_text();
             return;
         }
+        if matches!(self.dialog, Some(Dialog::GoTo { .. })) {
+            // Up/Down walk the panel's history into the path field.
+            let up = input.consume(N, Key::Up);
+            let down = !up && input.consume(N, Key::Down);
+            if up || down {
+                let history = self.history(self.active());
+                if let Some(Dialog::GoTo { path, pick }) = self.dialog.as_mut() {
+                    let next = match (*pick, down) {
+                        (None, true) if !history.is_empty() => Some(0),
+                        (Some(i), true) => Some((i + 1).min(history.len() - 1)),
+                        (Some(i), false) if i > 0 => Some(i - 1),
+                        _ => None,
+                    };
+                    if let Some(i) = next {
+                        path.clone_from(&history[i]);
+                    }
+                    *pick = next;
+                }
+                return;
+            }
+        }
         if self.dialog.is_some() {
             if input.consume(N, Key::Escape) {
                 self.close_dialog();
@@ -441,6 +465,14 @@ impl Frontend {
             return;
         }
         if let Some(op) = self.pending_decision() {
+            // The operation keys work here too (the GUI's operation strip stays clickable).
+            for (key, action) in [('p', Action::OpPause), ('b', Action::OpBackground), ('k', Action::OpCancel)] {
+                if input.consume(Mods::CTRL, Key::Char(key)) {
+                    self.act(action);
+                    input.discard_text();
+                    return;
+                }
+            }
             // The collision dialog owns the keyboard: 1-9 pick an option, A toggles "apply to all".
             if input.consume(N, Key::Char('a')) {
                 self.apply_to_rest = !self.apply_to_rest;
@@ -588,8 +620,11 @@ impl Frontend {
                 }
             }
             Action::KeysHelp => self.show_keys = true,
-            // RED: not wired yet.
-            Action::GoTo | Action::OpPause | Action::OpBackground | Action::OpCancel => {}
+            Action::GoTo => {
+                let path = self.tab(side).location.as_ref().map(|l| self.engine.display_location(l)).unwrap_or_default();
+                self.dialog = Some(Dialog::GoTo { path, pick: None });
+            }
+            Action::OpPause | Action::OpBackground | Action::OpCancel => self.control_operation(action),
             Action::Quit => self.quit_requested = true,
         }
     }
@@ -794,7 +829,12 @@ impl Frontend {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
             }
-            Dialog::Hotlist | Dialog::AccessPolicy | Dialog::GoTo { .. } => Ok(json!({})),
+            Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
+            Dialog::GoTo { path, .. } => {
+                let side = self.active();
+                self.goto_typed(side, path.trim());
+                Ok(json!({}))
+            }
             Dialog::Remove { permanent, .. } => {
                 if permanent {
                     self.cmd("file.delete", json!({"target": t, "confirm": true}))
@@ -1015,7 +1055,8 @@ impl Frontend {
             .iter()
             .find(|o| {
                 let d = &o["decision"];
-                !d.is_null() && self.answered != Some((o["id"].as_u64().unwrap_or(0), d["id"].as_u64().unwrap_or(0)))
+                let id = o["id"].as_u64().unwrap_or(0);
+                !d.is_null() && self.answered != Some((id, d["id"].as_u64().unwrap_or(0))) && !self.cancelling.contains(&id)
             })
             .cloned()
     }
@@ -1027,6 +1068,51 @@ impl Frontend {
         let apply = self.apply_to_rest && d["apply_to_rest"].as_bool().unwrap_or(false);
         self.run("operation.resolve_collision", json!({"id": op["id"], "request_id": d["id"], "option": option, "apply_to_rest": apply}));
         self.apply_to_rest = false;
+    }
+
+    /// The operation the operation keys act on: the oldest one not finished.
+    pub fn current_operation(&self) -> Option<&Value> {
+        self.operations.iter().find(|o| !finished(o["state"].as_str()))
+    }
+
+    fn control_operation(&mut self, action: Action) {
+        let Some(op) = self.current_operation() else {
+            self.status = Some("No operation is running.".into());
+            return;
+        };
+        let id = op["id"].clone();
+        match action {
+            Action::OpPause if op["paused"] == true => self.run("operation.resume", json!({"id": id})),
+            Action::OpPause => self.run("operation.pause", json!({"id": id})),
+            Action::OpBackground => {
+                let mode = if op["mode"] == "background" { "foreground" } else { "background" };
+                self.run("operation.set_mode", json!({"id": id, "mode": mode}));
+            }
+            _ => {
+                if let Some(n) = id.as_u64() {
+                    self.cancelling.push(n);
+                }
+                self.run("operation.cancel", json!({"id": id}));
+            }
+        }
+        // Show the new state at once (the next pump confirms it).
+        if let Ok(v) = self.cmd("operation.list", json!({})) {
+            self.operations = v["operations"].as_array().cloned().unwrap_or_default();
+        }
+    }
+
+    /// Panel `side`'s history, newest first, without repeats and without where it is now.
+    pub fn history(&self, side: usize) -> Vec<String> {
+        let tab = self.tab(side);
+        let here = tab.location.as_ref().map(|l| self.engine.display_location(l));
+        let mut out: Vec<String> = Vec::new();
+        for l in tab.history.iter().rev() {
+            let d = self.engine.display_location(l);
+            if Some(&d) != here.as_ref() && !out.contains(&d) {
+                out.push(d);
+            }
+        }
+        out
     }
 
     /// Pause/Resume, Cancel or Foreground/Background of a running operation.
