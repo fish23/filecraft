@@ -457,6 +457,21 @@ impl Engine {
     // --- ADDON Access Policy: boundary and guards (AP.B) ------------------------------------
 
     /// The session's access policy (restricted session), for frontends and the indicator.
+    /// The sandbox of a sandbox session.
+    pub fn sandbox(&self) -> Option<&Arc<filecraft_sandbox::Shared>> {
+        self.ctx.sandbox.as_ref()
+    }
+
+    /// The root of the session's sandbox (where both panels start).
+    pub fn sandbox_root(&self) -> Option<Location> {
+        self.sandbox().map(|s| Location::Sandbox { id: s.id(), rel: filecraft_sandbox::VPath::root().to_rel() })
+    }
+
+    /// What the sandbox indicator shows: the label, else the short ID.
+    pub fn sandbox_label(&self) -> Option<String> {
+        None
+    }
+
     pub fn access_policy(&self) -> Option<&Arc<AccessPolicy>> {
         self.ctx.access.as_ref()
     }

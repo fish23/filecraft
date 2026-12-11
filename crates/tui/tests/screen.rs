@@ -138,6 +138,33 @@ fn restricted_session_shows_the_indicator() {
     assert!(term.shows("Access Policy") && term.shows("ALL WITHIN ROOT"), "{}", term.screen().join("\n"));
 }
 
+/// FC.08 step 3a: a sandbox session shows its indicator and the sandbox in both panels; Enter on
+/// a script opens the internal viewer, nothing runs (FC-SB-04).
+#[test]
+fn sandbox_session_shows_the_indicator_and_views_instead_of_running() {
+    let t = TempDir::new("tui-sandbox");
+    t.file("base/notes.txt", b"just notes");
+    t.file("base/run.sh", format!("#!/bin/sh\ntouch '{}'\n", t.path().join("ran").display()).as_bytes());
+    std::fs::set_permissions(t.path().join("base/run.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let store = filecraft_sandbox::Store::open(&t.path().join("state"))
+        .unwrap()
+        .with_disk_reserve(filecraft_sandbox::DiskReserve { min_bytes: 0, percent: 0 });
+    let base = filecraft_model::RawPath::from_bytes(t.path().join("base").as_os_str().as_encoded_bytes().to_vec());
+    let opts = filecraft_sandbox::CreateOptions { label: Some("night-01".into()), ..Default::default() };
+    let sb = filecraft_sandbox::Shared::new(store.create(&base, &opts).unwrap());
+    let engine = Engine::new(context(t.path()).with_sandbox(sb).with_launch(vec!["xdg-open".into()]));
+    let mut term = Term::with(engine, t.path(), 100, 30);
+    let root = term.tui.engine().sandbox_root().unwrap();
+    term.tui.open_locations(&root, &root);
+    term.settle();
+    assert!(term.shows("SANDBOX night-01"), "{}", term.screen().join("\n"));
+    assert!(term.shows("notes.txt") && term.shows("run.sh"), "{}", term.screen().join("\n"));
+    term.key(N, Key::End);
+    term.key(N, Key::Enter);
+    assert!(term.shows("touch"), "the script is shown by the internal viewer: {}", term.screen().join("\n"));
+    assert!(!t.path().join("ran").exists(), "nothing ran");
+}
+
 #[test]
 fn tiny_and_resized_terminals_do_not_break_the_drawing() {
     let t = TempDir::new("tui-tiny");

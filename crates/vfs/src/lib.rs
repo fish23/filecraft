@@ -84,6 +84,8 @@ pub struct Vfs {
     max_depth: std::sync::atomic::AtomicUsize,
     spool_dir: Option<PathBuf>,
     cache: Mutex<Cache>,
+    /// The session's sandbox (FC-SB-01): `Location::Sandbox` of its ID is served from it.
+    sandbox: Option<Arc<filecraft_sandbox::Shared>>,
 }
 
 static SPOOL_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -100,12 +102,19 @@ impl Vfs {
             max_depth: std::sync::atomic::AtomicUsize::new(ArchiveLimits::default().max_depth),
             spool_dir: None,
             cache: Mutex::default(),
+            sandbox: None,
         }
     }
 
     /// Confines every local read to `scope` (restricted session).
     pub fn scoped(scope: Arc<dyn ReadScope>) -> Vfs {
         Vfs { scope: Some(scope), ..Vfs::unrestricted() }
+    }
+
+    /// Serves `Location::Sandbox` of this sandbox (RED scaffold: not yet).
+    pub fn with_sandbox(mut self, sandbox: Arc<filecraft_sandbox::Shared>) -> Vfs {
+        self.sandbox = Some(sandbox);
+        self
     }
 
     pub fn with_archive_limits(mut self, limits: ArchiveLimits) -> Vfs {

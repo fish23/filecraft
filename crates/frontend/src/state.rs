@@ -308,6 +308,13 @@ impl Frontend {
         }
     }
 
+    /// Opens both panels (left, right) at the given locations (a sandbox session).
+    pub fn open_locations(&mut self, left: &Location, right: &Location) {
+        for (i, loc) in [left, right].into_iter().enumerate() {
+            self.run("nav.goto", json!({"target": target(i), "location": loc.to_json()}));
+        }
+    }
+
     /// One command, as a CLI or MCP client would send it.
     pub fn cmd(&mut self, command: &str, params: Value) -> Result<Value, FcError> {
         let env = CommandEnvelope { request_id: format!("gui{}", self.next_request), command: command.to_owned(), params };

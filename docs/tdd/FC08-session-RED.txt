@@ -1,0 +1,488 @@
+   Compiling syn v3.0.10
+   Compiling hashbrown v0.17.2
+   Compiling indexmap v2.14.2
+   Compiling zip v9.9.0
+   Compiling serde_derive v1.0.230
+   Compiling thiserror-impl v2.0.21
+   Compiling thiserror v2.0.21
+   Compiling fc-zip v0.1.0 (/home/claude/filecraft/third_party/craft-bits/zip)
+   Compiling serde v1.0.230
+   Compiling filecraft-model v0.0.0 (/home/claude/filecraft/crates/model)
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.36s
+     Running tests/sandbox_session.rs (target/debug/deps/sandbox_session-3c22bc4bd26faa3d)
+
+running 8 tests
+test a_normal_session_has_no_sandbox ... FAILED
+test archives_in_the_sandbox_are_browsed_and_copied_from ... FAILED
+test f5_and_f6_inside_the_sandbox ... FAILED
+test f7_f6_and_f8_change_only_the_overlay ... FAILED
+test inspect_tells_the_way_back_to_the_owner ... FAILED
+test nothing_is_ever_launched_in_a_sandbox_session ... FAILED
+test the_content_api_works_on_the_overlay ... FAILED
+test the_panels_show_the_sandbox_and_nothing_else ... FAILED
+
+failures:
+
+---- a_normal_session_has_no_sandbox stdout ----
+
+thread 'a_normal_session_has_no_sandbox' (9132) panicked at crates/engine/tests/sandbox_session.rs:263:5:
+assertion `left == right` failed
+  left: "unimplemented"
+ right: "unsupported_context"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<alloc::string::String, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_session::a_normal_session_has_no_sandbox
+             at ./tests/sandbox_session.rs:263:5
+   5: sandbox_session::a_normal_session_has_no_sandbox::{closure#0}
+             at ./tests/sandbox_session.rs:259:37
+   6: <sandbox_session::a_normal_session_has_no_sandbox::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- archives_in_the_sandbox_are_browsed_and_copied_from stdout ----
+
+thread 'archives_in_the_sandbox_are_browsed_and_copied_from' (9133) panicked at crates/engine/tests/sandbox_session.rs:24:5:
+assertion `left == right` failed: nav.goto: {"error":{"code":"unimplemented","message":"SandboxFS arrives in FC.08","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_session::ok
+             at ./tests/sandbox_session.rs:24:5
+   5: sandbox_session::session
+             at ./tests/sandbox_session.rs:89:5
+   6: sandbox_session::archives_in_the_sandbox_are_browsed_and_copied_from
+             at ./tests/sandbox_session.rs:190:17
+   7: sandbox_session::archives_in_the_sandbox_are_browsed_and_copied_from::{closure#0}
+             at ./tests/sandbox_session.rs:189:57
+   8: <sandbox_session::archives_in_the_sandbox_are_browsed_and_copied_from::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- f5_and_f6_inside_the_sandbox stdout ----
+
+thread 'f5_and_f6_inside_the_sandbox' (9134) panicked at crates/engine/tests/sandbox_session.rs:24:5:
+assertion `left == right` failed: nav.goto: {"error":{"code":"unimplemented","message":"SandboxFS arrives in FC.08","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_session::ok
+             at ./tests/sandbox_session.rs:24:5
+   5: sandbox_session::session
+             at ./tests/sandbox_session.rs:89:5
+   6: sandbox_session::f5_and_f6_inside_the_sandbox
+             at ./tests/sandbox_session.rs:156:17
+   7: sandbox_session::f5_and_f6_inside_the_sandbox::{closure#0}
+             at ./tests/sandbox_session.rs:155:34
+   8: <sandbox_session::f5_and_f6_inside_the_sandbox::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- f7_f6_and_f8_change_only_the_overlay stdout ----
+
+thread 'f7_f6_and_f8_change_only_the_overlay' (9135) panicked at crates/engine/tests/sandbox_session.rs:24:5:
+assertion `left == right` failed: nav.goto: {"error":{"code":"unimplemented","message":"SandboxFS arrives in FC.08","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_session::ok
+             at ./tests/sandbox_session.rs:24:5
+   5: sandbox_session::session
+             at ./tests/sandbox_session.rs:89:5
+   6: sandbox_session::f7_f6_and_f8_change_only_the_overlay
+             at ./tests/sandbox_session.rs:136:17
+   7: sandbox_session::f7_f6_and_f8_change_only_the_overlay::{closure#0}
+             at ./tests/sandbox_session.rs:135:42
+   8: <sandbox_session::f7_f6_and_f8_change_only_the_overlay::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- inspect_tells_the_way_back_to_the_owner stdout ----
+
+thread 'inspect_tells_the_way_back_to_the_owner' (9136) panicked at crates/engine/tests/sandbox_session.rs:24:5:
+assertion `left == right` failed: nav.goto: {"error":{"code":"unimplemented","message":"SandboxFS arrives in FC.08","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_session::ok
+             at ./tests/sandbox_session.rs:24:5
+   5: sandbox_session::session
+             at ./tests/sandbox_session.rs:89:5
+   6: sandbox_session::inspect_tells_the_way_back_to_the_owner
+             at ./tests/sandbox_session.rs:243:17
+   7: sandbox_session::inspect_tells_the_way_back_to_the_owner::{closure#0}
+             at ./tests/sandbox_session.rs:242:45
+   8: <sandbox_session::inspect_tells_the_way_back_to_the_owner::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- nothing_is_ever_launched_in_a_sandbox_session stdout ----
+
+thread 'nothing_is_ever_launched_in_a_sandbox_session' (9137) panicked at crates/engine/tests/sandbox_session.rs:24:5:
+assertion `left == right` failed: nav.goto: {"error":{"code":"unimplemented","message":"SandboxFS arrives in FC.08","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_session::ok
+             at ./tests/sandbox_session.rs:24:5
+   5: sandbox_session::session
+             at ./tests/sandbox_session.rs:89:5
+   6: sandbox_session::nothing_is_ever_launched_in_a_sandbox_session
+             at ./tests/sandbox_session.rs:224:21
+   7: sandbox_session::nothing_is_ever_launched_in_a_sandbox_session::{closure#0}
+             at ./tests/sandbox_session.rs:222:51
+   8: <sandbox_session::nothing_is_ever_launched_in_a_sandbox_session::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_content_api_works_on_the_overlay stdout ----
+
+thread 'the_content_api_works_on_the_overlay' (9138) panicked at crates/engine/tests/sandbox_session.rs:24:5:
+assertion `left == right` failed: nav.goto: {"error":{"code":"unimplemented","message":"SandboxFS arrives in FC.08","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_session::ok
+             at ./tests/sandbox_session.rs:24:5
+   5: sandbox_session::session
+             at ./tests/sandbox_session.rs:89:5
+   6: sandbox_session::the_content_api_works_on_the_overlay
+             at ./tests/sandbox_session.rs:206:17
+   7: sandbox_session::the_content_api_works_on_the_overlay::{closure#0}
+             at ./tests/sandbox_session.rs:205:42
+   8: <sandbox_session::the_content_api_works_on_the_overlay::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_panels_show_the_sandbox_and_nothing_else stdout ----
+
+thread 'the_panels_show_the_sandbox_and_nothing_else' (9139) panicked at crates/engine/tests/sandbox_session.rs:24:5:
+assertion `left == right` failed: nav.goto: {"error":{"code":"unimplemented","message":"SandboxFS arrives in FC.08","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_session::ok
+             at ./tests/sandbox_session.rs:24:5
+   5: sandbox_session::session
+             at ./tests/sandbox_session.rs:89:5
+   6: sandbox_session::the_panels_show_the_sandbox_and_nothing_else
+             at ./tests/sandbox_session.rs:109:17
+   7: sandbox_session::the_panels_show_the_sandbox_and_nothing_else::{closure#0}
+             at ./tests/sandbox_session.rs:108:50
+   8: <sandbox_session::the_panels_show_the_sandbox_and_nothing_else::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_normal_session_has_no_sandbox
+    archives_in_the_sandbox_are_browsed_and_copied_from
+    f5_and_f6_inside_the_sandbox
+    f7_f6_and_f8_change_only_the_overlay
+    inspect_tells_the_way_back_to_the_owner
+    nothing_is_ever_launched_in_a_sandbox_session
+    the_content_api_works_on_the_overlay
+    the_panels_show_the_sandbox_and_nothing_else
+
+test result: FAILED. 0 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+error: test failed, to rerun pass `-p filecraft-engine --test sandbox_session`
+error: 1 target failed:
+    `-p filecraft-engine --test sandbox_session`
+   Compiling rustix v1.1.6
+   Compiling smallvec v1.16.6
+   Compiling log v0.4.35
+   Compiling mio v1.2.5
+   Compiling parking_lot_core v0.9.12
+   Compiling signal-hook-mio v0.2.5
+   Compiling parking_lot v0.12.5
+   Compiling fc-atomic v0.1.0 (/home/claude/filecraft/third_party/craft-bits/atomic)
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling crossterm v0.29.0
+   Compiling ratatui-crossterm v0.1.2
+   Compiling ratatui v0.30.2
+   Compiling filecraft-testkit v0.0.0 (/home/claude/filecraft/crates/testkit)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.86s
+     Running tests/screen.rs (target/debug/deps/screen-5a1119f61d611600)
+
+running 1 test
+test sandbox_session_shows_the_indicator_and_views_instead_of_running ... FAILED
+
+failures:
+
+---- sandbox_session_shows_the_indicator_and_views_instead_of_running stdout ----
+
+thread 'sandbox_session_shows_the_indicator_and_views_instead_of_running' (10734) panicked at crates/tui/tests/screen.rs:160:5:
+ FileCraft   F9 menu  F1 keys                                                                       
+╭  ──────────────────────────────────────────────╮╭  ──────────────────────────────────────────────╮
+│Name↑                      Size Date            ││Name↑                      Size Date            │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+╰────────────────────────────────────────────────╯╰────────────────────────────────────────────────╯
+ 0 / 0 selected, 0 B  SandboxFS arrives in FC.08                                                    
+F3 View F4 Edit F5 Copy F6 Move F7 MkDir F8 Trash Shift+F8 Delete F10 Quit                          
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::panic_display::<alloc::string::String>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:259:5
+   3: screen::sandbox_session_shows_the_indicator_and_views_instead_of_running
+             at ./tests/screen.rs:160:5
+   4: screen::sandbox_session_shows_the_indicator_and_views_instead_of_running::{closure#0}
+             at ./tests/screen.rs:144:70
+   5: <screen::sandbox_session_shows_the_indicator_and_views_instead_of_running::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    sandbox_session_shows_the_indicator_and_views_instead_of_running
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.10s
+
+error: test failed, to rerun pass `-p filecraft-tui --test screen`
+   Compiling rustix v1.1.6
+   Compiling bytemuck_derive v1.12.0
+   Compiling bytemuck v1.25.2
+   Compiling hashbrown v0.17.2
+   Compiling indexmap v2.14.2
+   Compiling color v0.3.3
+   Compiling font-types v0.12.7
+   Compiling tiny-skia-path v0.11.4
+   Compiling wayland-backend v0.3.17
+   Compiling polling v3.12.0
+   Compiling wayland-client v0.31.15
+   Compiling calloop v0.13.0
+   Compiling wayland-protocols v0.32.13
+   Compiling wayland-cursor v0.31.14
+   Compiling calloop-wayland-source v0.3.0
+   Compiling wayland-csd-frame v0.3.0
+   Compiling gethostname v1.1.0
+   Compiling x11rb v0.13.2
+   Compiling fc-atomic v0.1.0 (/home/claude/filecraft/third_party/craft-bits/atomic)
+   Compiling wayland-protocols-wlr v0.3.12
+   Compiling smithay-client-toolkit v0.19.2
+   Compiling peniko v0.6.1
+   Compiling read-fonts v0.41.0
+   Compiling vello_common v0.2.0
+   Compiling zip v9.9.0
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling tiny-skia v0.11.4
+   Compiling emath v0.37.0 (/home/claude/filecraft/third_party/emath)
+   Compiling petgraph v0.8.3
+   Compiling ecolor v0.37.0 (/home/claude/filecraft/third_party/ecolor)
+   Compiling sctk-adwaita v0.10.1
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+   Compiling harfrust v0.12.0
+   Compiling skrifa v0.44.0
+   Compiling fc-zip v0.1.0 (/home/claude/filecraft/third_party/craft-bits/zip)
+   Compiling vello_cpu v0.2.0
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling epaint v0.37.0 (/home/claude/filecraft/third_party/epaint)
+   Compiling winit v0.30.13 (/home/claude/filecraft/third_party/winit)
+   Compiling tree_magic_mini v3.2.2
+   Compiling wl-clipboard-rs v0.9.5
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling egui v0.37.0 (/home/claude/filecraft/third_party/egui)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling arboard v3.7.0
+   Compiling smithay-clipboard v0.7.2
+   Compiling egui-winit v0.37.0 (/home/claude/filecraft/third_party/egui-winit)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling glutin-winit v0.5.0
+   Compiling fc-softrender v0.2.0 (/home/claude/filecraft/third_party/softrender)
+   Compiling softbuffer v0.4.8
+   Compiling fc-glhost v0.1.0 (/home/claude/filecraft/third_party/glhost)
+   Compiling egui_glow v0.37.0 (/home/claude/filecraft/third_party/egui_glow)
+   Compiling filecraft-ui-egui v0.0.0 (/home/claude/filecraft/crates/ui-egui)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+   Compiling filecraft-testkit v0.0.0 (/home/claude/filecraft/crates/testkit)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 56.80s
+     Running tests/access_indicator.rs (target/debug/deps/access_indicator-5d1fea07997b7ea1)
+
+running 1 test
+test a_sandbox_session_shows_its_indicator ... FAILED
+
+failures:
+
+---- a_sandbox_session_shows_its_indicator stdout ----
+
+thread 'a_sandbox_session_shows_its_indicator' (14473) panicked at crates/ui-egui/tests/access_indicator.rs:271:5:
+["File", "Edit", "View", "Go", "Bookmarks", "Tools", "Operations", "Help", "F3", "View", "F4", "Edit", "F5", "Copy", "F6", "Move", "F7", "MkDir", "F8", "Trash", "Shift+F8", "Delete", "F10", "Quit", "0 / 0 selected, 0 B", "SandboxFS arrives in FC.08", "", "Name", "Ext", "Size", "Date", "", "Name", "Ext", "Size", "Date"]
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: access_indicator::a_sandbox_session_shows_its_indicator
+             at ./tests/access_indicator.rs:271:5
+   3: access_indicator::a_sandbox_session_shows_its_indicator::{closure#0}
+             at ./tests/access_indicator.rs:256:43
+   4: <access_indicator::a_sandbox_session_shows_its_indicator::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_sandbox_session_shows_its_indicator
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.34s
+
+error: test failed, to rerun pass `-p filecraft-ui-egui --test access_indicator`
+   Compiling filecraft v0.0.0 (/home/claude/filecraft/apps/filecraft)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.14s
+     Running unittests src/main.rs (target/debug/deps/filecraft-77d4cc9f99de7707)
+
+running 1 test
+test tests::sandbox_flags_follow_5a8 ... FAILED
+
+failures:
+
+---- tests::sandbox_flags_follow_5a8 stdout ----
+
+thread 'tests::sandbox_flags_follow_5a8' (14559) panicked at apps/filecraft/src/main.rs:417:84:
+called `Result::unwrap()` on an `Err` value: "unknown option --sandbox\nusage: filecraft [--gui | --tui] [--hw | --soft] [--safe-mode] [LEFT_DIR [RIGHT_DIR]]\n  --gui        graphical interface: OpenGL, CPU renderer if GL fails\n  --tui        terminal interface\n               neither: the terminal interface in a terminal without a graphical session\n               (or always in a terminal with the setting terminal.always_tui), else the GUI\n  --hw         OpenGL only; fail instead of falling back\n  --soft       CPU renderer only\n  --safe-mode  CPU renderer, no GPU code at all\n  --appearance=system|dark|light   colour mode (default: follow the system)\n  --theme=ID   colour theme: filecraft (default) or a Craft theme (pro, adwaita, nord, tokyo-night, …)\n  --version    print the version\n\nrestricted session (ADDON Access Policy):\n  --root DIR                 the session sees DIR as its virtual `/`\n  --read-root PATH...        only these subtrees are readable (relative to --root)\n  --write-root PATH...       only these subtrees are writable (and readable)\n  --restrictive-root[=BOOL]  every listed root must already exist\n  `*` = the whole root, \"\" = nothing. End a list with `--` before LEFT_DIR/RIGHT_DIR.\n  With --root, LEFT_DIR and RIGHT_DIR are paths inside the root."
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft::Args, alloc::string::String>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: filecraft::tests::sandbox_flags_follow_5a8
+             at ./src/main.rs:417:84
+   5: filecraft::tests::sandbox_flags_follow_5a8::{closure#0}
+             at ./src/main.rs:415:34
+   6: <filecraft::tests::sandbox_flags_follow_5a8::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    tests::sandbox_flags_follow_5a8
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.22s
+
+error: test failed, to rerun pass `-p filecraft --bin filecraft`

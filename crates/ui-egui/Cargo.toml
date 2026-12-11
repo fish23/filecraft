@@ -32,3 +32,4 @@ filecraft-tests = { path = "../../tests/harness" }
 fc-craft-assets.workspace = true
 fc-zip.workspace = true
 filecraft-testkit.workspace = true
+filecraft-sandbox.workspace = true

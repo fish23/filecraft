@@ -17,6 +17,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 filecraft-testkit.workspace = true
+filecraft-sandbox.workspace = true
 filecraft-tests = { path = "../../tests/harness" }
 
 [lints]

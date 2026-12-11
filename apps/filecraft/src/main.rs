@@ -43,6 +43,13 @@ enum Ui {
     Tui,
 }
 
+/// SandboxFS launch (§5a.8, D-17): create a sandbox over a directory, or continue one.
+#[derive(Clone, Debug, PartialEq)]
+enum SandboxArg {
+    Create { base: PathBuf, quota: u64, label: Option<String> },
+    Open { id: filecraft_model::SandboxId },
+}
+
 #[derive(Debug, PartialEq)]
 struct Args {
     ui: Option<Ui>,
@@ -50,6 +57,7 @@ struct Args {
     dirs: Vec<PathBuf>,
     mode: ModePref,
     theme: Option<String>,
+    sandbox: Option<SandboxArg>,
 }
 
 fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String> {
@@ -116,7 +124,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
     if dirs.len() > 2 {
         return Err("at most two directories (left, right)".into());
     }
-    Ok(Args { ui, opts, dirs, mode, theme })
+    Ok(Args { ui, opts, dirs, mode, theme, sandbox: None })
 }
 
 fn state_dir() -> Option<PathBuf> {
@@ -399,6 +407,42 @@ mod tests {
         assert!(pol2.is_some());
         assert_eq!(p(&rest.iter().map(|s| s.to_str().unwrap()).collect::<Vec<_>>()).unwrap().dirs, vec![PathBuf::from("2024")], "`--` ends the list");
         let _ = std::fs::remove_dir_all(&t);
+    }
+
+    /// §5a.8 (D-17): `--sandbox DIR [--quota SIZE] [--label TEXT]`, `--sandbox-open ID`;
+    /// `--review` belongs to Change Review (FC.10).
+    #[test]
+    fn sandbox_flags_follow_5a8() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let a = p(&["--sandbox", "W", "--quota", "512MiB", "--label", "night-01"]).unwrap();
+        assert_eq!(a.sandbox, Some(SandboxArg::Create { base: PathBuf::from("W"), quota: 512 << 20, label: Some("night-01".into()) }));
+        let a = p(&["--tui", "--sandbox=W"]).unwrap();
+        assert_eq!(a.sandbox, Some(SandboxArg::Create { base: PathBuf::from("W"), quota: 2 << 30, label: None }), "default quota 2 GiB (D-18)");
+        assert_eq!(a.ui, Some(Ui::Tui));
+        let a = p(&["--sandbox-open", id]).unwrap();
+        assert_eq!(a.sandbox, Some(SandboxArg::Open { id: filecraft_model::SandboxId::parse(id).unwrap() }));
+        for (q, n) in
+            [("2GiB", 2u64 << 30), ("64MiB", 64 << 20), ("4096KiB", 4 << 20), ("1G", 1 << 30), ("100M", 100 << 20), ("70000000", 70_000_000)]
+        {
+            let a = p(&["--sandbox", "W", "--quota", q]).unwrap();
+            assert!(matches!(a.sandbox, Some(SandboxArg::Create { quota, .. }) if quota == n), "{q}");
+        }
+        for bad in [
+            &["--sandbox"][..],
+            &["--sandbox", "W", "--sandbox-open", id],
+            &["--quota", "1GiB"],
+            &["--label", "x"],
+            &["--sandbox", "W", "--quota", "2XB"],
+            &["--sandbox", "W", "--quota", "-1"],
+            &["--sandbox-open", "XYZ"],
+            &["--sandbox-open", id, "--quota", "1GiB"],
+            &["--sandbox", "W", "left"],
+        ] {
+            assert!(p(bad).is_err(), "{bad:?} accepted");
+        }
+        let e = p(&["--review", id]).unwrap_err();
+        assert!(e.contains("Change Review") && e.contains("FC.10"), "{e}");
+        assert!(p(&["--sandbox", "W", "--", "--label"]).is_err(), "`--` does not turn a flag value into a directory here");
     }
 
     #[test]

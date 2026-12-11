@@ -37,6 +37,9 @@ pub struct Context {
     pub(crate) state_dir: Option<PathBuf>,
     /// Restricted session (ADDON Access Policy, D-31): set once by the trusted launcher.
     pub(crate) access: Option<std::sync::Arc<crate::access::AccessPolicy>>,
+    /// Sandbox session (FC-SB-01, §5a): the panels show only this sandbox; nothing outside it is
+    /// reachable and nothing is ever launched (FC-SB-04).
+    pub(crate) sandbox: Option<std::sync::Arc<filecraft_sandbox::Shared>>,
 }
 
 impl Context {
@@ -45,6 +48,12 @@ impl Context {
     pub fn with_access(mut self, policy: std::sync::Arc<crate::access::AccessPolicy>) -> Context {
         self.allow_write &= policy.writes_anything();
         self.access = Some(policy);
+        self
+    }
+
+    /// Makes this a sandbox session (set once by the trusted launcher; RED scaffold).
+    pub fn with_sandbox(mut self, sandbox: std::sync::Arc<filecraft_sandbox::Shared>) -> Context {
+        self.sandbox = Some(sandbox);
         self
     }
 
@@ -130,6 +139,7 @@ impl Context {
             config_dir: None,
             state_dir: None,
             access: None,
+            sandbox: None,
         }
     }
 
@@ -157,6 +167,7 @@ impl Context {
             config_dir: None,
             state_dir: None,
             access: Some(policy),
+            sandbox: None,
         })
     }
 
@@ -179,6 +190,7 @@ impl Context {
             config_dir: None,
             state_dir: None,
             access: None,
+            sandbox: None,
         }
     }
 

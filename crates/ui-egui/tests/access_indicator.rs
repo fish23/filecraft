@@ -249,3 +249,26 @@ fn screenshot_restricted_session() {
     }
     std::fs::write(out, ppm).unwrap();
 }
+
+/// FC.08 step 3a: a sandbox session shows a permanent SANDBOX indicator with its label (and no
+/// RESTRICTED SESSION one); the panels show the sandbox.
+#[test]
+fn a_sandbox_session_shows_its_indicator() {
+    let t = TempDir::new("ind-sb");
+    t.file("base/notes.txt", b"n");
+    let store = filecraft_sandbox::Store::open(&t.path().join("state"))
+        .unwrap()
+        .with_disk_reserve(filecraft_sandbox::DiskReserve { min_bytes: 0, percent: 0 });
+    let base = filecraft_model::RawPath::from_bytes(t.path().join("base").as_os_str().as_encoded_bytes().to_vec());
+    let opts = filecraft_sandbox::CreateOptions { label: Some("night-01".into()), ..Default::default() };
+    let sb = filecraft_sandbox::Shared::new(store.create(&base, &opts).unwrap());
+    let mut app = App::new(Engine::new(Context::desktop().with_sandbox(sb)));
+    let root = app.engine().sandbox_root().unwrap();
+    app.open_locations(&root, &root);
+    let mut g = Gui { app, ctx: egui::Context::default(), size: egui::vec2(1200.0, 800.0) };
+    g.settle();
+    let texts = g.texts();
+    assert!(texts.iter().any(|x| x.starts_with("SANDBOX night-01")), "{texts:?}");
+    assert!(!texts.iter().any(|x| x == INDICATOR));
+    assert!(texts.iter().any(|x| x == "notes.txt"), "{texts:?}");
+}

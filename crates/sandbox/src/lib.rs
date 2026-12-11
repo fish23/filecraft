@@ -1137,3 +1137,46 @@ impl Sandbox {
         Ok(())
     }
 }
+
+/// One open sandbox shared by a session (engine, VFS, workers): every access takes the lock for
+/// the call only. Closing (or dropping the last reference) leaves it CLOSED.
+pub struct Shared {
+    id: SandboxId,
+    label: Option<String>,
+    inner: Mutex<Option<Sandbox>>,
+}
+
+impl Shared {
+    pub fn new(sb: Sandbox) -> Arc<Shared> {
+        Arc::new(Shared { id: sb.id(), label: sb.meta.label.clone(), inner: Mutex::new(Some(sb)) })
+    }
+
+    pub fn id(&self) -> SandboxId {
+        self.id
+    }
+
+    pub fn label(&self) -> Option<&str> {
+        self.label.as_deref()
+    }
+
+    /// Runs `f` on the open sandbox; `InvalidTransition` once it is closed.
+    pub fn with<T>(&self, f: impl FnOnce(&mut Sandbox) -> Result<T, FcError>) -> Result<T, FcError> {
+        let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        match g.as_mut() {
+            Some(sb) => f(sb),
+            None => Err(err(ErrorCode::InvalidTransition, "the sandbox is closed")),
+        }
+    }
+
+    /// Ends the session's use of the sandbox (CLOSED); later calls fail.
+    pub fn close(&self) -> Result<(), FcError> {
+        let sb = self.inner.lock().unwrap_or_else(PoisonError::into_inner).take();
+        sb.map_or(Ok(()), Sandbox::close)
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        let _ = self.close();
+    }
+}

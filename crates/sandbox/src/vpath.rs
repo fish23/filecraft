@@ -37,6 +37,17 @@ impl VPath {
         Ok(VPath(bytes.to_vec()))
     }
 
+    /// From the `rel` of `Location::Sandbox`: `"."` is the root (the JSON form allows no empty
+    /// path), otherwise a canonical relative path.
+    pub fn from_rel(rel: &filecraft_model::RawPath) -> Result<VPath, FcError> {
+        VPath::parse(rel.as_bytes())
+    }
+
+    /// The `rel` of `Location::Sandbox` (`"."` for the root).
+    pub fn to_rel(&self) -> filecraft_model::RawPath {
+        filecraft_model::RawPath::from_bytes(if self.is_root() { b".".to_vec() } else { self.0.clone() })
+    }
+
     pub(crate) fn from_trusted(bytes: Vec<u8>) -> VPath {
         VPath(bytes)
     }

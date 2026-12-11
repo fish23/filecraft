@@ -12,6 +12,8 @@ filecraft-engine.workspace = true
 filecraft-ui-egui.workspace = true
 filecraft-tui.workspace = true
 filecraft-frontend.workspace = true
+filecraft-sandbox.workspace = true
+filecraft-model.workspace = true
 serde_json.workspace = true
 
 [lints]
