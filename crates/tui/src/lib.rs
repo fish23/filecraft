@@ -6,8 +6,9 @@
 //! Only presentation is the TUI's own: scroll offsets, the focused Multi-Rename field, the F9
 //! menu and editing a dialog's text field (the GUI has text widgets for that).
 
+use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use filecraft_engine::{Engine, is_parent_row};
 use filecraft_frontend::{
@@ -17,7 +18,7 @@ use filecraft_frontend::{
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
 pub use ratatui::crossterm;
-use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
@@ -107,6 +108,25 @@ fn menu_items() -> Vec<(&'static str, &'static str, Action)> {
     MENU.iter().flat_map(|(title, items)| items.iter().map(move |(label, a)| (*title, *label, *a))).collect()
 }
 
+/// What a screen cell is, for the mouse (rebuilt on every draw).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Hit {
+    /// Row `index` of the panel's rows (`..` included).
+    Row {
+        side: usize,
+        index: usize,
+    },
+    Panel(usize),
+    Act(Action),
+    MenuItem(usize),
+}
+
+/// Two clicks on the same row within this time are a double click.
+const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+
+/// Multi-Rename text fields, then the counter: start, step, digits.
+const RENAME_FIELDS: usize = 7;
+
 pub struct Tui {
     fe: Frontend,
     /// Rows scrolled away per panel (the cursor stays visible).
@@ -119,6 +139,9 @@ pub struct Tui {
     hotlist_cursor: usize,
     policy_scroll: usize,
     menu: Option<Menu>,
+    hits: RefCell<Vec<(Rect, Hit)>>,
+    last_click: Option<(usize, usize, Instant)>,
+    rename_scroll: usize,
 }
 
 impl Deref for Tui {
@@ -145,6 +168,9 @@ impl Tui {
             hotlist_cursor: 0,
             policy_scroll: 0,
             menu: None,
+            hits: RefCell::new(Vec::new()),
+            last_click: None,
+            rename_scroll: 0,
         }
     }
 
@@ -163,6 +189,10 @@ impl Tui {
 
     /// One terminal event is one frame of input.
     pub fn event(&mut self, ev: Event) {
+        if let Event::Mouse(m) = ev {
+            self.mouse(m);
+            return;
+        }
         let mut input = input_of(&ev);
         if input.events.is_empty() {
             return;
@@ -198,6 +228,72 @@ impl Tui {
         }
         if self.fe.viewer.is_none() {
             self.viewer_scroll = 0;
+        }
+    }
+
+    /// The topmost thing drawn at a cell.
+    fn hit(&self, x: u16, y: u16) -> Option<Hit> {
+        self.hits.borrow().iter().rev().find(|(r, _)| r.contains(ratatui::layout::Position::new(x, y))).map(|(_, h)| *h)
+    }
+
+    /// The mouse does what it does in the GUI: a click focuses a panel and moves its cursor, a
+    /// double click opens, a right click selects, the wheel moves the cursor or scrolls the open
+    /// viewer or Multi-Rename preview; the key bar and the F9 menu are clickable.
+    fn mouse(&mut self, m: MouseEvent) {
+        let hit = self.hit(m.column, m.row);
+        match m.kind {
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                let down = m.kind == MouseEventKind::ScrollDown;
+                let step = |pos: usize, n: usize| if down { (pos + 3).min(n.saturating_sub(1)) } else { pos.saturating_sub(3) };
+                if let Some(v) = &self.fe.viewer {
+                    self.viewer_scroll = step(self.viewer_scroll, v.lines.len());
+                } else if let Some(mr) = &self.fe.multi_rename {
+                    self.rename_scroll = step(self.rename_scroll, mr.rows.len());
+                } else if !self.modal()
+                    && self.menu.is_none()
+                    && let Some(Hit::Row { side, .. } | Hit::Panel(side)) = hit
+                {
+                    self.fe.focus(side);
+                    for _ in 0..3 {
+                        self.fe.act(if down { Action::CursorDown } else { Action::CursorUp });
+                    }
+                }
+            }
+            MouseEventKind::Down(button) => {
+                if self.menu.is_some() {
+                    self.menu = None;
+                    if let (MouseButton::Left, Some(Hit::MenuItem(i))) = (button, hit) {
+                        self.fe.act(menu_items()[i].2);
+                        self.fe.scroll_to_cursor = true;
+                    }
+                    return;
+                }
+                if self.modal() {
+                    return;
+                }
+                match (button, hit) {
+                    (_, Some(Hit::Row { side, index })) => {
+                        self.fe.focus(side);
+                        let name = self.fe.tab(side).rows(self.fe.engine().parent_row()).get(index).map(|e| e.name.clone());
+                        let Some(name) = name else { return };
+                        self.fe.set_cursor(side, &name);
+                        if button == MouseButton::Right {
+                            self.fe.toggle_selection_at_cursor(false);
+                        } else if button == MouseButton::Left {
+                            let now = Instant::now();
+                            let double = self.last_click.is_some_and(|(s, i, t)| s == side && i == index && now.duration_since(t) < DOUBLE_CLICK);
+                            self.last_click = if double { None } else { Some((side, index, now)) };
+                            if double {
+                                self.fe.enter();
+                            }
+                        }
+                    }
+                    (_, Some(Hit::Panel(side))) => self.fe.focus(side),
+                    (MouseButton::Left, Some(Hit::Act(a))) => self.fe.act(a),
+                    _ => {}
+                }
+            }
+            _ => {}
         }
     }
 
@@ -269,9 +365,9 @@ impl Tui {
     /// Start!, Ctrl+Z Undo, F2 RegEx, F4 upper/lowercase match, F5 the case conversion.
     fn rename_input(&mut self, input: &ScriptInput) {
         if left_over_key(input, Mods::SHIFT, Key::Tab) {
-            self.rename_field = (self.rename_field + 3) % 4;
+            self.rename_field = (self.rename_field + RENAME_FIELDS - 1) % RENAME_FIELDS;
         } else if left_over_key(input, Mods::NONE, Key::Tab) {
-            self.rename_field = (self.rename_field + 1) % 4;
+            self.rename_field = (self.rename_field + 1) % RENAME_FIELDS;
         }
         if left_over_key(input, Mods::NONE, Key::Enter) {
             self.fe.rename_start();
@@ -281,6 +377,8 @@ impl Tui {
             self.fe.rename_undo();
             return;
         }
+        let rows = self.fe.multi_rename.as_ref().map_or(0, |m| m.rows.len());
+        self.rename_scroll = scroll(self.rename_scroll, input, rows);
         let typed = left_over_text(input);
         let back = left_over_key(input, Mods::NONE, Key::Backspace);
         let field = self.rename_field;
@@ -295,16 +393,28 @@ impl Tui {
             let i = CASES.iter().position(|c| c.0 == m.case).unwrap_or(0);
             m.case = CASES[(i + 1) % CASES.len()].0;
         }
-        let text = match field {
-            0 => &mut m.name_mask,
-            1 => &mut m.ext_mask,
-            2 => &mut m.search,
-            _ => &mut m.replace,
+        // The counter fields take digits (the step also a minus); an emptied field is 0.
+        let number = |v: String, minus: bool| {
+            let mut t = if v == "0" { String::new() } else { v };
+            if back {
+                t.pop();
+            }
+            for c in typed.chars() {
+                if c.is_ascii_digit() || minus && c == '-' && t.is_empty() {
+                    t.push(c);
+                }
+            }
+            t
         };
-        if back {
-            text.pop();
+        match field {
+            0 => edit_text(&mut m.name_mask, back, &typed),
+            1 => edit_text(&mut m.ext_mask, back, &typed),
+            2 => edit_text(&mut m.search, back, &typed),
+            3 => edit_text(&mut m.replace, back, &typed),
+            4 => m.counter_start = number(m.counter_start.to_string(), false).parse().unwrap_or(0),
+            5 => m.counter_step = number(m.counter_step.to_string(), true).parse().unwrap_or(0),
+            _ => m.counter_digits = number(m.counter_digits.to_string(), false).parse::<u64>().unwrap_or(0).min(20),
         }
-        text.push_str(&typed);
         self.fe.tick();
     }
 
@@ -312,6 +422,11 @@ impl Tui {
 
     /// Draws the whole screen.
     pub fn draw(&mut self, frame: &mut Frame) {
+        self.hits.get_mut().clear();
+        if self.fe.multi_rename.is_none() {
+            self.rename_scroll = 0;
+            self.rename_field = 0;
+        }
         let area = frame.area();
         if area.width < 4 || area.height < 4 {
             frame.render_widget(Paragraph::new("FileCraft"), area);
@@ -327,7 +442,8 @@ impl Tui {
         self.panel(frame, right, 1);
         self.operations(frame, ops_area);
         self.status_line(frame, status);
-        key_bar(frame, keys);
+        let bar = key_bar(frame, keys);
+        self.hits.get_mut().extend(bar.into_iter().map(|(r, a)| (r, Hit::Act(a))));
         self.fe.scroll_to_cursor = false;
         if self.fe.viewer.is_some() {
             self.viewer(frame, area);
@@ -342,7 +458,8 @@ impl Tui {
             key_help(frame, area);
         }
         if let Some(m) = &self.menu {
-            menu(frame, area, m.item);
+            let items = menu(frame, area, m.item);
+            self.hits.get_mut().extend(items.into_iter().map(|(r, i)| (r, Hit::MenuItem(i))));
         }
     }
 
@@ -381,6 +498,7 @@ impl Tui {
         if tab.pending.is_some() {
             title.push(Span::styled("loading… ", Style::new().fg(MUTED)));
         }
+        self.hits.get_mut().push((area, Hit::Panel(side)));
         let border = if active { Style::new().fg(ACCENT) } else { Style::new().fg(MUTED) };
         let block = Block::bordered().border_type(BorderType::Rounded).border_style(border).title(Line::from(title));
         let inner = block.inner(area);
@@ -451,6 +569,14 @@ impl Tui {
             let state = &mut self.table[side];
             state.select(cur_idx);
             frame.render_stateful_widget(table, inner, state);
+            let offset = state.offset();
+            let hits = self.hits.get_mut();
+            for r in 0..inner.height.saturating_sub(1) {
+                let index = offset + r as usize;
+                if index < rows.len() {
+                    hits.push((Rect::new(inner.x, inner.y + 1 + r, inner.width, 1), Hit::Row { side, index }));
+                }
+            }
         } else {
             // Brief: names in columns, column-major, like TC and MC.
             let h = inner.height.max(1) as usize;
@@ -484,6 +610,12 @@ impl Tui {
                     })
                     .collect();
                 frame.render_widget(Paragraph::new(lines), Rect::new(x, inner.y, w.saturating_sub(1), inner.height));
+                for r in 0..inner.height {
+                    let index = (off + c) * h + r as usize;
+                    if index < rows.len() {
+                        self.hits.get_mut().push((Rect::new(x, inner.y + r, w, 1), Hit::Row { side, index }));
+                    }
+                }
             }
         }
     }
@@ -700,7 +832,7 @@ impl Tui {
         let field = |i: usize, label: &str, text: &str| {
             let focus = i == self.rename_field;
             Line::from(vec![
-                Span::styled(format!("{label:<14}"), Style::new().fg(if focus { ACCENT } else { MUTED })),
+                Span::styled(format!("{label:<16}"), Style::new().fg(if focus { ACCENT } else { MUTED })),
                 Span::styled(
                     format!("{text}{}", if focus { "_" } else { "" }),
                     if focus { Style::new().add_modifier(Modifier::UNDERLINED) } else { Style::new() },
@@ -713,21 +845,26 @@ impl Tui {
             field(1, "Extension", &m.ext_mask),
             field(2, "Search for", &m.search),
             field(3, "Replace with", &m.replace),
+            field(4, "Counter start", &m.counter_start.to_string()),
+            field(5, "Counter step", &m.counter_step.to_string()),
+            field(6, "Counter digits", &m.counter_digits.to_string()),
             Line::styled(
                 format!(
-                    "F2 RegEx [{}]  F4 Aa [{}]  F5 case: {case}  counter [C]: {} step {} digits {}  · masks [N] [N1-3] [E] [C] [YMD] [hms]",
+                    "F2 RegEx [{}]  F4 Aa [{}]  F5 case: {case}  · masks [N] [N1-3] [E] [C] [YMD] [hms]",
                     if m.regex { "x" } else { " " },
                     if m.case_sensitive { "x" } else { " " },
-                    m.counter_start,
-                    m.counter_step,
-                    m.counter_digits
                 ),
                 Style::new().fg(MUTED),
             ),
             Line::styled(format!("{:<32} {}", "Old name", "New name"), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
         ];
         let room = (inner.height as usize).saturating_sub(lines.len() + 3);
-        for row in m.rows.iter().take(room) {
+        let scroll = self.rename_scroll.min(m.rows.len().saturating_sub(1));
+        if scroll > 0 {
+            lines.push(Line::styled(format!("… {scroll} above"), Style::new().fg(MUTED)));
+        }
+        let room = room.saturating_sub(usize::from(scroll > 0));
+        for row in m.rows.iter().skip(scroll).take(room) {
             let old = row["old"].as_str().unwrap_or("");
             match row["new"].as_str() {
                 Some(n) => lines.push(Line::raw(format!("{old:<32} {n}"))),
@@ -737,8 +874,8 @@ impl Tui {
                 ])),
             }
         }
-        if m.rows.len() > room {
-            lines.push(Line::styled(format!("… {} more", m.rows.len() - room), Style::new().fg(MUTED)));
+        if m.rows.len() > scroll + room {
+            lines.push(Line::styled(format!("… {} more (PgDn, arrows, wheel)", m.rows.len() - scroll - room), Style::new().fg(MUTED)));
         }
         lines.push(Line::raw(m.status.clone()));
         let undo = if self.fe.engine().rename_undo_available() { " · Ctrl+Z Undo" } else { "" };
@@ -758,6 +895,13 @@ pub fn elide_left(text: &str, room: usize) -> String {
     }
     let tail: String = text.chars().skip(n - (room - 1)).collect();
     format!("…{tail}")
+}
+
+fn edit_text(t: &mut String, back: bool, typed: &str) {
+    if back {
+        t.pop();
+    }
+    t.push_str(typed);
 }
 
 /// Up/Down/PgUp/PgDn/Home/End over `n` rows.
@@ -795,13 +939,20 @@ fn popup(frame: &mut Frame, area: Rect, title: &str, lines: Vec<Line>, width: u1
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).block(block), r);
 }
 
-fn key_bar(frame: &mut Frame, area: Rect) {
+fn key_bar(frame: &mut Frame, area: Rect) -> Vec<(Rect, Action)> {
     let mut spans = Vec::new();
-    for (k, label, _) in KEY_BAR {
+    let mut hits = Vec::new();
+    let mut x = area.x;
+    for (k, label, action) in KEY_BAR {
+        let text = format!(" {label} ");
+        let w = (k.chars().count() + text.chars().count()) as u16;
+        hits.push((Rect::new(x, area.y, w.min(area.right().saturating_sub(x)), 1), *action));
+        x = x.saturating_add(w);
         spans.push(Span::styled(*k, Style::new().fg(Color::Black).bg(ACCENT)));
-        spans.push(Span::raw(format!(" {label} ")));
+        spans.push(Span::raw(text));
     }
     frame.render_widget(Line::from(spans), area);
+    hits
 }
 
 fn key_help(frame: &mut Frame, area: Rect) {
@@ -817,15 +968,18 @@ fn key_help(frame: &mut Frame, area: Rect) {
     popup(frame, area, "Keyboard", lines, 76);
 }
 
-fn menu(frame: &mut Frame, area: Rect, item: usize) {
+fn menu(frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {
     // Every menu at once, in columns; Up/Down walk the items in menu order.
     let mut cols: Vec<Vec<Line>> = vec![Vec::new()];
+    // (column, line in column, item index) of every item.
+    let mut at: Vec<(usize, usize, usize)> = Vec::new();
     let col_h = area.height.saturating_sub(4).max(4) as usize;
     let mut i = 0;
     for (title, items) in MENU {
         if cols.last().is_some_and(|c| !c.is_empty() && c.len() + items.len() + 2 > col_h) {
             cols.push(Vec::new());
         }
+        let ci = cols.len() - 1;
         let col = cols.last_mut().expect("one column at least");
         if !col.is_empty() {
             col.push(Line::raw(""));
@@ -834,6 +988,7 @@ fn menu(frame: &mut Frame, area: Rect, item: usize) {
         for (label, action) in *items {
             let style = if i == item { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
             col.push(Line::styled(format!(" {label:<32}{:>10}", shortcut(*action)), style));
+            at.push((ci, col.len() - 1, i));
             i += 1;
         }
     }
@@ -850,12 +1005,17 @@ fn menu(frame: &mut Frame, area: Rect, item: usize) {
         let x = inner.x + c as u16 * cw;
         frame.render_widget(Paragraph::new(lines), Rect::new(x, inner.y, cw, inner.height));
     }
+    at.into_iter()
+        .filter(|&(_, line, _)| (line as u16) < inner.height)
+        .map(|(c, line, i)| (Rect::new(inner.x + c as u16 * cw, inner.y + line as u16, cw, 1), i))
+        .collect()
 }
 
 /// Runs the TUI in the real terminal until the user quits; the session is saved on the way out.
 pub fn run(mut tui: Tui) -> std::io::Result<()> {
     use ratatui::crossterm::event;
     let mut terminal = ratatui::try_init()?;
+    ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
     let result = (|| -> std::io::Result<()> {
         loop {
             tui.pump();
@@ -873,6 +1033,7 @@ pub fn run(mut tui: Tui) -> std::io::Result<()> {
             }
         }
     })();
+    let _ = ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture);
     ratatui::restore();
     tui.before_exit();
     result

@@ -589,3 +589,18 @@ Výstupy: `docs/tdd/FC06b-parity-RED.txt`, `docs/tdd/FC06b-parity-GREEN.txt`. Sn
 **Brány:** fmt, clippy `-D warnings`, testy debug **320 / 0 / 7** a release **320 / 0 / 7**, `layers`, `fs-audit`, `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` 9/9 — vše PASS. MSRV 1.95 NOT RUN.
 
 **Stav FC.06b:** brána ROADMAP (interakční testy TUI v headless terminálu, parita s GUI pro FC.01–FC.06) splněná. Mimo bránu: myš v TUI, editace čítače v Multi-Rename v TUI. Klávesy a pravidla launcheru jsou v D-33 jako návrh k potvrzení.
+
+## FC.07 krok 1 — TUI: myš, scroll a čítač v Multi-Rename (2026-12-11, D-34 d)
+
+| Testy | RED (`bd4b0a9`) | GREEN |
+|---|---|---|
+| `crates/tui/tests/mouse.rs` (5): klik zaměří panel a posune kurzor, dvojklik otevře, pravé tlačítko vybírá, kolečko posouvá kurzor a roluje prohlížeč, lišta kláves a položky F9 menu jsou klikací, Multi-Rename roluje náhled (PgDn/Home) a Tab vede na čítač (start/krok/číslice) | 5 FAILED | 5/5 |
+| `scripts/tui-smoke.py` (+2): skutečný klik myší (SGR) na „F10 Quit“ v pseudoterminálu ukončí program; zachytávání myši se zapne a při ukončení vypne | — | 11/11 |
+
+Výstupy: `docs/tdd/FC07-tui-mouse-RED.txt`, `docs/tdd/FC07-tui-mouse-GREEN.txt`.
+
+**Hotovo:** mapa klikacích oblastí se staví při každém vykreslení (řádky panelů ve Full i Brief, panel, lišta kláves, položky menu). Dokud je otevřené modální okno, kliky do panelů nic nedělají, stejně jako v GUI. Dvojklik je druhý klik na stejný řádek do 500 ms. Kolečko posouvá kurzor o 3 řádky v panelu pod myší, v otevřeném prohlížeči nebo náhledu Multi-Rename roluje o 3 řádky. `run()` zapíná zachytávání myši a při ukončení ho vypne. Multi-Rename v TUI má 7 polí (Tab/Shift+Tab): maska jména, maska přípony, hledat, nahradit, start, krok a číslice čítače. Čísla berou jen číslice, krok i minus; číslic je nejvýš 20. Náhled se roluje šipkami, PgUp/PgDn, Home/End a kolečkem, s ukazateli „… N above / more“.
+
+**Oprava testu z RED:** test čekal po PgDn řádek `f3…`, ale stránka má 20 řádků, takže je vidět `f17`–`f29`. Očekávání opraveno na `f20.dat`, chování je správné.
+
+**Brány:** fmt, clippy `-D warnings`, testy debug **325 / 0 / 7** a release **325 / 0 / 7**, `layers`, `fs-audit`, `gui-smoke` 6/6, `tui-smoke` 11/11 — vše PASS.

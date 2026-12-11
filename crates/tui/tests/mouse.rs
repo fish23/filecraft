@@ -81,7 +81,7 @@ fn multi_rename_scrolls_its_preview_and_edits_the_counter() {
     t.key(Mods::CTRL, Key::Char('m'));
     assert!(t.shows("alpha.txt"), "the first row is shown:\n{}", t.screen().join("\n"));
     t.key(N, Key::PageDown);
-    assert!(!t.shows("alpha.txt") && t.shows("f3"), "PgDn scrolls the preview:\n{}", t.screen().join("\n"));
+    assert!(!t.shows("alpha.txt") && t.shows("f20.dat"), "PgDn scrolls the preview by a page:\n{}", t.screen().join("\n"));
     t.key(N, Key::Home);
     assert!(t.shows("alpha.txt"), "Home goes back to the top");
     // Name mask: [C]; counter start 7, step 2, digits 3.

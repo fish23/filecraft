@@ -1,0 +1,13 @@
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.78s
+     Running tests/mouse.rs (target/debug/deps/mouse-5f9b10d36811d7d7)
+
+running 5 tests
+test a_click_focuses_the_panel_and_moves_the_cursor ... ok
+test a_double_click_opens_and_a_right_click_selects ... ok
+test key_bar_and_menu_items_are_clickable ... ok
+test the_wheel_moves_the_cursor_and_scrolls_the_viewer ... ok
+test multi_rename_scrolls_its_preview_and_edits_the_counter ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+

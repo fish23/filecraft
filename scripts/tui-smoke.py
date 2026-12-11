@@ -92,6 +92,11 @@ for name, args, extra in [("tui", ["--tui"], {}), ("auto-in-terminal", [], {})]:
     check(f"{name} F10 exits 0", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
     tail = out[-400:]
     check(f"{name} restores the terminal", b"\x1b[?1049l" in tail, "leaves the alternate screen")
+# A real mouse click (SGR report) on "F10 Quit" in the key bar: bottom row, column 59 (0-based 58).
+CLICK_F10 = b"\x1b[<0;60;30M\x1b[<0;60;30m"
+first, out, status, made = run(["--tui"], [CLICK_F10], {})
+check("mouse click on F10 quits", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
+check("mouse capture switched on and off", b"\x1b[?1000h" in out and b"\x1b[?1000l" in out)
 first, out, status, made = run(["--tui", "--soft"], [], {})
 check("tui rejects GUI renderer options", status is not None and os.WEXITSTATUS(status) == 2)
 sys.exit(fail)
