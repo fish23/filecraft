@@ -25,7 +25,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 - **FC.07 hotové** (D-34): krok 1 TUI myš a Multi-Rename (`bd4b0a9` → `9b126ca`), krok 2 Smart Open (`318b91d` → `c3e535b`), krok 3 prohlížeč po oknech s hexem a krok 4 F4/Open With (`cee7980` → `6c2befd` → `dd2a92f`).
 - **FC.08 SandboxFS hotové** (D-35). Kroky: 1 jádro `crates/sandbox` (`c8613df` → `14dd2ec`), 2 kvóta a místo (`f727512` → `6a6b951`), 3a sandboxová session (`70e7099` → `da3d134`), 3b pack/unpack, Multi-Rename, kolize, streamované zápisy, `--root` + sandbox (`1274d70` → `b4d0056`), 4 diff/validate/commit/discard a obnova commitu (`9248916` → `ae13947`), 5 SB-T09/T10, úklid po commitu + `sandbox.remove`, base podle identity (`dbc969b` → `505aaf2`). Body kroku 4 rozhodnuty uživatelem 2026-12-11 (D-35). Odchylky kroku 1 (`sandbox.json`, `flock`, CRC-32) bez námitky.
-- **Další: FC.09** (CLI, MCP, SB-T01, SB-T08, AT-FC-AP-06C, FC-DOC-01) — začít až po souhlasu uživatele (D-12). Na konci FC.09 commitnout aktuální release binárku (SYNC).
+- **FC.09 rozpracované:** kroky 1–3 hotové (CLI, MCP dual-era, SB-T01/SB-T08/FC-SB-11/AT-FC-AP-06C), viz REPORT. **Další: krok 4** — FC-DOC-01 `docs/AGENT_SANDBOX.md` + test, který spouští příkazy z návodu (commit přes `script(1)`), aktualizace SPEC/ROADMAP/README, plné brány a commit release binárky (SYNC).
 
 ## Pracovní pravidla
 

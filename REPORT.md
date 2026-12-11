@@ -841,3 +841,15 @@ Krok odsouhlasený uživatelem 2026-12-11 („pokročíš dál? Další je FC.09
 3. Limity: zpráva 8 MiB (obsahové API má max 1 MiB dat, hex/base64 to zdvojí), hloubka 64, `batch` 100.
 
 **Brány:** fmt, clippy `-D warnings`, testy debug **495 / 0 / 11** a release **495 / 0 / 11** (+8), `layers`, `fs-audit` (35 souborů), `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` 27/27 — vše PASS. MSRV 1.95 NOT RUN.
+
+## FC.09 krok 3 — akceptace přes skutečného MCP klienta (2026-12-11, SB-T01, SB-T08, FC-SB-11, FC-MCP-03/04, AT-FC-AP-06C)
+
+| Testy | RED (`598d332`) | GREEN (`c4de2e7`) |
+|---|---|---|
+| `apps/filecraft-mcp/tests/sb_t01.rs` (SB-T01): stejná práce (F7, Shift+F6, F8) klávesami ve sdílené vrstvě `filecraft-frontend`, přes `filecraft-cli --sandbox-open` a přes `filecraft-mcp --sandbox-open` → stejný diff i merged view, base netknutá | 1 FAILED — **skutečná chyba:** Shift+F6 v sandboxu (i v archivu) potichu nic neudělal | 1/1 |
+| `sandbox_agent.rs` (5): SB-T08 (agent pracuje bez potvrzení jen v overlay; host, cizí sandbox, owner příkazy, spouštění, `direct`, recovery, konfigurace = `policy_denied` přes `execute` i schované v `batch`; kvóta 64 MiB drží, nic ji nezvýší), jeden zapisovatel + SIGKILL serveru bez ztráty, **FC-SB-11** (clientInfo moderní i legacy, sanitizace, délka 64, záznam v `sandbox.json` a v každém journal záznamu), archivy přes MCP (vnoření, čtení po rozsazích, kopie ven, zápis dovnitř odmítnut), Multi-Rename přes MCP v LIVE i v sandboxu | 1 FAILED (FC-SB-11), 4 PASS (chování už bylo) | 5/5 |
+| `ap_06c.rs` (2, AT-FC-AP-06C, psáno po RED): parita CLI `inspect` ↔ MCP `inspect_state` (liší se jen `launch`), bez hostitelských cest, stránkování, odmítnutí mimo granty bez orákula existence | — | 2/2 napoprvé |
+
+**Hotovo:** `filecraft_sandbox::Agent` + `Sandbox::declare_agent`, `agent` v `sandbox.inspect`/`sandbox.list` (`declared: true`) a v `sandbox.journal`; MCP server zapíše klienta při každé změně `clientInfo`; frontend Shift+F6 posílá `source` přes `Engine::child_location` pro jakékoli místo.
+
+**Brány:** clippy, fmt, testy debug **503 / 0 / 11**, release **503 / 0 / 11**. gui/tui smoke a verify-vendor tento krok NOT RUN (běží na konci FC.09).
