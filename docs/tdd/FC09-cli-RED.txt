@@ -1,0 +1,29 @@
+# FC.09 krok 1 RED (2026-12-11) — rustc 1.97.0 (2d8144b78 2026-07-07)
+     Running unittests src/main.rs (target/debug/deps/filecraft_cli-b21f9f6d70da841e)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/cli.rs (target/debug/deps/cli-dd076ec3ff88395c)
+test exit_codes_follow_the_documented_classes ... FAILED
+test access_gate_runs_before_anything_and_restricted_runs_stay_virtual ... FAILED
+test list_commands_prints_the_catalog_as_one_response ... FAILED
+test inspect_shows_the_session_and_its_access_policy ... FAILED
+test malformed_or_oversized_scripts_run_nothing ... FAILED
+test owner_sandbox_commands_need_a_confirmation_on_a_terminal ... FAILED
+test run_executes_commands_in_order_one_line_each ... FAILED
+test script_is_ordered_and_stops_at_the_first_error_unless_continue ... FAILED
+test sandbox_open_is_the_agent_role ... FAILED
+thread 'exit_codes_follow_the_documented_classes' (17436) panicked at apps/filecraft-cli/tests/cli.rs:184:9:
+thread 'access_gate_runs_before_anything_and_restricted_runs_stay_virtual' (17435) panicked at apps/filecraft-cli/tests/cli.rs:279:9:
+thread 'list_commands_prints_the_catalog_as_one_response' (17440) panicked at apps/filecraft-cli/tests/cli.rs:99:9:
+thread 'inspect_shows_the_session_and_its_access_policy' (17439) panicked at apps/filecraft-cli/tests/cli.rs:99:9:
+thread 'malformed_or_oversized_scripts_run_nothing' (17443) panicked at apps/filecraft-cli/tests/cli.rs:263:9:
+thread 'owner_sandbox_commands_need_a_confirmation_on_a_terminal' (17444) panicked at apps/filecraft-cli/tests/cli.rs:99:9:
+thread 'run_executes_commands_in_order_one_line_each' (17447) panicked at apps/filecraft-cli/tests/cli.rs:158:5:
+thread 'script_is_ordered_and_stops_at_the_first_error_unless_continue' (17450) panicked at apps/filecraft-cli/tests/cli.rs:104:9:
+thread 'sandbox_open_is_the_agent_role' (17449) panicked at apps/filecraft-cli/tests/cli.rs:368:29:
+test result: FAILED. 0 passed; 9 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running tests/inspect.rs (target/debug/deps/inspect-772da6acc58a9ae7)
+test session_inspect_carries_the_access_policy_redacted_for_automation ... FAILED
+test session_inspect_of_a_sandbox_session_and_owner_inspect_by_id ... FAILED
+thread 'session_inspect_carries_the_access_policy_redacted_for_automation' (18491) panicked at crates/engine/tests/inspect.rs:52:5:
+thread 'session_inspect_of_a_sandbox_session_and_owner_inspect_by_id' (18492) panicked at crates/engine/tests/inspect.rs:79:5:
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s

@@ -657,6 +657,10 @@ name = "filecraft-cli"
 version = "0.0.0"
 dependencies = [
  "filecraft-engine",
+ "filecraft-model",
+ "filecraft-sandbox",
+ "filecraft-testkit",
+ "serde_json",
 ]
 
 [[package]]
