@@ -36,10 +36,46 @@ use vpath::join_bytes;
 /// Test-only crash point (`FILECRAFT_CRASH_AT=<point>` aborts the process there).
 pub fn fault(point: &str) {
     #[cfg(feature = "fault-injection")]
-    if std::env::var("FILECRAFT_CRASH_AT").is_ok_and(|p| p == point) {
-        std::process::abort();
+    {
+        race::run(point);
+        if std::env::var("FILECRAFT_CRASH_AT").is_ok_and(|p| p == point) {
+            std::process::abort();
+        }
     }
     let _ = point;
+}
+
+/// Test-only hooks run at a crash point on the current thread (another process changing the
+/// base at exactly that moment, SB-T09 TOCTOU).
+#[cfg(feature = "fault-injection")]
+pub mod race {
+    use std::cell::RefCell;
+
+    type Hook = (String, Box<dyn FnMut()>);
+
+    thread_local! {
+        static HOOKS: RefCell<Vec<Hook>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Runs `hook` each time this thread passes `point`.
+    pub fn set(point: &str, hook: impl FnMut() + 'static) {
+        HOOKS.with(|h| h.borrow_mut().push((point.to_owned(), Box::new(hook))));
+    }
+
+    /// Removes all hooks of this thread.
+    pub fn clear() {
+        HOOKS.with(|h| h.borrow_mut().clear());
+    }
+
+    pub(crate) fn run(point: &str) {
+        HOOKS.with(|h| {
+            for (p, f) in h.borrow_mut().iter_mut() {
+                if p == point {
+                    f();
+                }
+            }
+        });
+    }
 }
 
 /// Default quota (D-18) and its minimum (§5a.5).
@@ -589,6 +625,13 @@ impl Store {
         }
         out.sort_by_key(|i| i.id);
         Ok(out)
+    }
+
+    /// Deletes what is left of a committed or discarded sandbox (§5a.3: the only edge out of
+    /// COMMITTED/DISCARDED).
+    pub fn remove(&self, id: SandboxId) -> Result<(), FcError> {
+        let _ = id;
+        Err(err(ErrorCode::Unsupported, "not yet"))
     }
 }
 

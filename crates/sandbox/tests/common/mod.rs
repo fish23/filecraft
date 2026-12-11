@@ -127,3 +127,41 @@ pub fn du(dir: &Path) -> u64 {
 pub fn sandbox_dir(fx: &Fx, sb: &Sandbox) -> PathBuf {
     fx.store.path().join(sb.id().as_hex())
 }
+
+/// A commit environment with no write-scope limits whose trash is `dir` (renames into it).
+pub struct TrashEnv {
+    pub dir: PathBuf,
+    pub count: usize,
+    /// The trash refuses the item with this number once.
+    pub fail_at: Option<usize>,
+}
+
+impl TrashEnv {
+    pub fn new(fx: &Fx) -> TrashEnv {
+        let dir = fx.tmp.path().join("trash");
+        std::fs::create_dir_all(&dir).unwrap();
+        TrashEnv { dir, count: 0, fail_at: None }
+    }
+}
+
+impl filecraft_sandbox::CommitEnv for TrashEnv {
+    fn may_write(&self, _rel: &VPath, _removes: bool) -> Result<(), filecraft_model::FcError> {
+        Ok(())
+    }
+
+    fn can_trash(&self) -> Result<(), filecraft_model::FcError> {
+        Ok(())
+    }
+
+    fn trash(&mut self, path: &RawPath) -> Result<(), filecraft_model::FcError> {
+        use std::os::unix::ffi::OsStrExt;
+        if self.fail_at == Some(self.count) {
+            self.fail_at = None;
+            return Err(filecraft_model::FcError::new(filecraft_model::ErrorCode::PermissionDenied, "the trash refused"));
+        }
+        let p = Path::new(std::ffi::OsStr::from_bytes(path.as_bytes()));
+        std::fs::rename(p, self.dir.join(self.count.to_string())).unwrap();
+        self.count += 1;
+        Ok(())
+    }
+}

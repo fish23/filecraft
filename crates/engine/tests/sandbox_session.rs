@@ -337,3 +337,98 @@ fn multi_rename_and_its_undo_in_the_sandbox() {
     assert_eq!(s.names("."), ["a.txt", "docs", "run.sh", "z.zip"]);
     assert_eq!(digest(&s.base()), before);
 }
+
+// ------------------------------------------------------------ SB-T09: hostile input
+
+/// One ustar header (enough for the hostile archives below).
+fn tar_member(out: &mut Vec<u8>, name: &[u8], data: &[u8], typeflag: u8, link: &[u8]) {
+    let octal = |field: &mut [u8], v: u64| {
+        let s = format!("{v:0width$o}", width = field.len() - 1);
+        field[..s.len()].copy_from_slice(s.as_bytes());
+    };
+    let mut h = [0u8; 512];
+    h[..name.len()].copy_from_slice(name);
+    octal(&mut h[100..108], 0o644);
+    octal(&mut h[108..116], 0);
+    octal(&mut h[116..124], 0);
+    octal(&mut h[124..136], data.len() as u64);
+    octal(&mut h[136..148], 1_700_000_000);
+    h[156] = typeflag;
+    h[157..157 + link.len()].copy_from_slice(link);
+    h[257..263].copy_from_slice(b"ustar\0");
+    h[263..265].copy_from_slice(b"00");
+    h[148..156].copy_from_slice(b"        ");
+    let sum: u64 = h.iter().map(|&b| u64::from(b)).sum();
+    h[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    out.extend_from_slice(&h);
+    out.extend_from_slice(data);
+    out.resize(out.len().div_ceil(512) * 512, 0);
+}
+
+/// Unpacking a hostile archive inside the sandbox: `..` names, absolute names, a symbolic link
+/// and a name through it, a hard link, a FIFO. Nothing lands outside the overlay, nothing goes
+/// through the link, the base and everything around it stay as they were.
+#[test]
+fn a_hostile_archive_unpacks_only_into_the_overlay() {
+    let mut s = session("sbe-hostile-tar", false);
+    let target = s.t.dir("outside");
+    let mut tar = Vec::new();
+    tar_member(&mut tar, b"../evil.txt", b"x", b'0', b"");
+    tar_member(&mut tar, b"/abs.txt", b"abs", b'0', b"");
+    tar_member(&mut tar, b"ok/../../evil2.txt", b"x", b'0', b"");
+    tar_member(&mut tar, b"good.txt", b"good", b'0', b"");
+    tar_member(&mut tar, b"link", b"", b'2', target.to_str().unwrap().as_bytes());
+    tar_member(&mut tar, b"link/pwned.txt", b"x", b'0', b"");
+    tar_member(&mut tar, b"hard", b"", b'1', b"good.txt");
+    tar_member(&mut tar, b"fifo", b"", b'6', b"");
+    tar.resize(tar.len() + 1024, 0);
+    // The archive is the agent's own file in the overlay.
+    let (dest, name) = (s.loc("."), s.loc("h.tar"));
+    let tar_text: String = tar.iter().map(|b| format!("{b:02x}")).collect();
+    ok(&mut s.e, "file.write", json!({"location": name, "bytes_hex": tar_text, "mode": "create"}));
+    let base_before = digest(&s.base());
+    let around_before: Vec<String> = std::fs::read_dir(s.t.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    let src = s.loc("h.tar");
+    let _ = run(&mut s.e, "archive.unpack", json!({"source": src, "dest": dest, "on_collision": "skip"}));
+    let top = s.names(".");
+    assert!(top.contains(&"good.txt".to_owned()) && top.contains(&"abs.txt".to_owned()), "{top:?}");
+    for bad in ["evil.txt", "evil2.txt", "link", "fifo"] {
+        assert!(!top.contains(&bad.to_owned()), "{bad} in {top:?}");
+    }
+    assert_eq!(s.read("good.txt"), "good");
+    assert_eq!(digest(&s.base()), base_before, "the base is untouched");
+    assert!(std::fs::read_dir(&target).unwrap().next().is_none(), "nothing written through the link");
+    let mut around: Vec<String> = std::fs::read_dir(s.t.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    let mut before = around_before;
+    around.sort();
+    before.sort();
+    assert_eq!(around, before, "nothing appeared next to the base");
+}
+
+/// Locations and names that try to leave the sandbox are refused without effect.
+#[test]
+fn hostile_sandbox_locations_and_names_are_refused() {
+    let mut s = session("sbe-hostile-loc", false);
+    let base_before = digest(&s.base());
+    let hex = s.sb.id().as_hex();
+    for rel in ["../escape.txt", "/escape.txt", "docs/../../escape.txt", "docs//x.txt", "docs/./x.txt", "docs/"] {
+        let l = json!({"kind": "sandbox", "id": hex, "rel": rel});
+        let r = run(&mut s.e, "file.write", json!({"location": l, "text": "x", "mode": "create"}));
+        assert!(["invalid_params", "policy_denied"].contains(&code(&r).as_str()), "{rel}: {r}");
+    }
+    let root = s.loc(".");
+    for name in ["..", ".", "a/b", "../up", ""] {
+        let r = run(&mut s.e, "file.mkdir", json!({"parent": root, "name": name}));
+        assert!(["invalid_params", "policy_denied", "already_exists"].contains(&code(&r).as_str()), "mkdir {name:?}: {r}");
+        let a = s.loc("a.txt");
+        let r = run(&mut s.e, "file.rename", json!({"source": a, "new_name": name}));
+        assert!(code(&r) != "<ok>", "rename to {name:?}: {r}");
+    }
+    let other = json!({"kind": "sandbox", "id": "0123456789abcdef0123456789abcdef", "rel": "x.txt"});
+    assert_eq!(code(&run(&mut s.e, "file.write", json!({"location": other, "text": "x", "mode": "create"}))), "policy_denied");
+    assert_eq!(digest(&s.base()), base_before);
+    assert!(!s.t.path().join("escape.txt").exists() && !s.t.path().join("up").exists());
+    let mut top = s.names(".");
+    top.sort();
+    assert_eq!(top, ["a.txt", "docs", "run.sh", "z.zip"], "the overlay is unchanged too");
+}

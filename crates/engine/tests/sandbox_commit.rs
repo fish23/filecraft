@@ -279,3 +279,81 @@ fn a_restricted_owner_commits_only_within_its_write_scope() {
     let wire = run(&mut e, "sandbox.list", json!({})).to_string();
     assert!(!wire.contains(fx.t.path().to_str().unwrap()), "{wire}");
 }
+
+// ------------------------------------------- SB-T09: a base reached through a symbolic link
+
+/// The base path a sandbox was created with passes through a symbolic link inside the root that
+/// points outside it: textually below the root, really outside. A restricted owner neither sees
+/// nor commits, discards or removes it (the base is checked by identity below the pinned root,
+/// not by comparing paths).
+#[test]
+fn a_base_reached_through_a_symlink_is_outside_the_root() {
+    let fx = Fx::new("sbo-symbase");
+    fx.t.file("root/work/top.txt", b"top");
+    fx.t.file("elsewhere/target/x.txt", b"x");
+    let root = fx.t.path().join("root");
+    std::os::unix::fs::symlink(fx.t.path().join("elsewhere/target"), root.join("work/link")).unwrap();
+    // An unrestricted session created it over `root/work/link` (the link followed).
+    let id = fx.agent(&root.join("work/link"), |sb| write(sb, "planted.txt", b"from the sandbox"));
+    let hex = id.as_hex();
+    let p = Arc::new(policy(&root, &["--read-root", "./work", "--write-root", "./work"]));
+    let mut e = Engine::new(Context::headless_cli().with_sandbox_store(fx.store_dir.clone()).with_trash_dir(root.join("work/.trash")).with_access(p));
+    let listed = ok(&mut e, "sandbox.list", json!({}))["sandboxes"].to_string();
+    assert!(!listed.contains(&hex), "{listed}");
+    for (cmd, params) in [
+        ("sandbox.diff", json!({"id": hex})),
+        ("sandbox.validate", json!({"id": hex})),
+        ("sandbox.commit", json!({"id": hex, "generation": 1, "confirm": hex})),
+        ("sandbox.discard", json!({"id": hex, "confirm": hex})),
+        ("operation.recover", json!({"sandbox": hex})),
+    ] {
+        assert_eq!(code(&run(&mut e, cmd, params)), "policy_denied", "{cmd}");
+    }
+    assert!(!fx.t.path().join("elsewhere/target/planted.txt").exists(), "nothing written outside the root");
+    assert_eq!(fx.store().info(id).unwrap().state.as_str(), "closed");
+    // The same sandbox over the real path inside the root is fine for the same session.
+    fx.t.dir("root/work/real");
+    let inside = fx.agent(&root.join("work/real"), |sb| write(sb, "ok.txt", b"ok"));
+    ok(&mut e, "sandbox.commit", json!({"id": inside.as_hex(), "generation": 1, "confirm": inside.as_hex()}));
+    assert_eq!(std::fs::read(root.join("work/real/ok.txt")).unwrap(), b"ok");
+}
+
+// ------------------------------------------------------- what is left after the commit
+
+#[test]
+fn the_owner_removes_what_is_left_of_a_committed_or_discarded_sandbox() {
+    let fx = Fx::new("sbo-remove");
+    let id = fx.agent(&fx.base(), typical);
+    let hex = id.as_hex();
+    let mut e = fx.owner();
+    assert_eq!(code(&run(&mut e, "sandbox.remove", json!({"id": hex, "confirm": hex}))), "invalid_transition", "closed: discard first");
+    ok(&mut e, "sandbox.commit", json!({"id": hex, "generation": 3, "confirm": hex}));
+    let used = |e: &mut Engine| ok(e, "sandbox.list", json!({}))["sandboxes"][0]["used"].as_u64().unwrap();
+    assert!(used(&mut e) < 64 << 10, "the commit freed the overlay");
+    assert_eq!(code(&run(&mut e, "sandbox.remove", json!({"id": hex}))), "invalid_params", "no confirmation");
+    assert_eq!(code(&run(&mut e, "sandbox.remove", json!({"id": hex, "confirm": "yes"}))), "invalid_params");
+    let r = ok(&mut e, "sandbox.remove", json!({"id": hex, "confirm": hex}));
+    assert_eq!(r["removed"], true);
+    assert!(ok(&mut e, "sandbox.list", json!({}))["sandboxes"].as_array().unwrap().is_empty());
+    assert!(!fx.store_dir.join(&hex).exists());
+    assert_eq!(std::fs::read(fx.base().join("new.txt")).unwrap(), b"new", "the result stays in the base");
+    assert_eq!(code(&run(&mut e, "sandbox.remove", json!({"id": hex, "confirm": hex}))), "not_found");
+    let d = fx.agent(&fx.base(), |sb| write(sb, "d.txt", b"d"));
+    ok(&mut e, "sandbox.discard", json!({"id": d.as_hex(), "confirm": d.as_hex()}));
+    ok(&mut e, "sandbox.remove", json!({"id": d.as_hex(), "confirm": d.as_hex()}));
+    assert!(!fx.store_dir.join(d.as_hex()).exists());
+    assert!(!fx.base().join("d.txt").exists());
+}
+
+#[test]
+fn a_sandbox_session_cannot_remove_sandboxes() {
+    let fx = Fx::new("sbo-agent-remove");
+    let sb = Shared::new(fx.store().create(&raw(&fx.base()), &CreateOptions { quota: 256 << 20, label: None }).unwrap());
+    let hex = sb.id().as_hex();
+    let mut e = Engine::new(Context::headless_cli().with_sandbox_store(fx.store_dir.clone()).with_sandbox(sb.clone()));
+    assert_eq!(code(&run(&mut e, "sandbox.remove", json!({"id": hex, "confirm": hex}))), "policy_denied");
+    let cmds = ok(&mut e, "list_commands", json!({}));
+    let c = cmds["commands"].as_array().unwrap().iter().find(|c| c["id"] == "sandbox.remove").cloned().expect("listed");
+    assert_eq!(c["available"], false);
+    assert!(fx.store_dir.join(&hex).exists());
+}

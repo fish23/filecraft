@@ -1,0 +1,55 @@
+# FC.08 krok 5 RED (2026-12-11) — rustc rustc 1.97.0 (2d8144b78 2026-07-07)
+     Running tests/hostile.rs (target/debug/deps/hostile-8f359f9cf7312f40)
+test a_directory_swapped_for_a_symlink_before_the_commit_is_a_conflict ... ok
+test a_swap_during_the_commit_never_reaches_outside ... ok
+test hard_links_never_carry_a_change_outside_the_base ... ok
+test names_are_committed_byte_for_byte ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/retention.rs (target/debug/deps/retention-a6965c7ad3e4a707)
+test a_recovered_commit_frees_the_overlay_too ... FAILED
+test a_commit_frees_the_overlay_and_keeps_a_small_record ... FAILED
+test remove_deletes_only_what_is_left_of_a_committed_or_discarded_sandbox ... FAILED
+thread 'a_recovered_commit_frees_the_overlay_too' (18884) panicked at crates/sandbox/tests/retention.rs:62:5:
+thread 'a_commit_frees_the_overlay_and_keeps_a_small_record' (18883) panicked at crates/sandbox/tests/retention.rs:34:5:
+thread 'remove_deletes_only_what_is_left_of_a_committed_or_discarded_sandbox' (18885) panicked at crates/sandbox/tests/retention.rs:74:5:
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+     Running tests/large.rs (target/debug/deps/large-61ea993f3bb5986e)
+test a_large_file_streams_in_out_and_through_the_commit ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.95s
+     Running tests/platform.rs (target/debug/deps/platform-49f5288444cb330a)
+test a_rename_across_a_mount_inside_the_base_is_a_conflict ... ok
+test platform_child ... ignored, child process of the platform tests
+test a_base_on_another_file_system_with_a_mount_inside_commits ... ok
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/sandbox_commit.rs (target/debug/deps/sandbox_commit-4ffa57775f337c9d)
+test a_busy_sandbox_cannot_be_reviewed ... ok
+test a_restricted_owner_commits_only_within_its_write_scope ... ok
+test a_base_reached_through_a_symlink_is_outside_the_root ... FAILED
+test a_sandbox_session_cannot_remove_sandboxes ... FAILED
+test a_sandbox_session_never_commits_or_discards_itself ... ok
+test conflicts_are_reported_with_reasons_and_refuse_the_commit ... ok
+test discard_needs_the_confirmation_and_keeps_the_base ... ok
+test owner_commands_need_a_store_and_an_id ... ok
+test the_owner_removes_what_is_left_of_a_committed_or_discarded_sandbox ... FAILED
+test the_owner_reviews_validates_and_commits ... ok
+thread 'a_base_reached_through_a_symlink_is_outside_the_root' (19873) panicked at crates/engine/tests/sandbox_commit.rs:303:5:
+thread 'a_sandbox_session_cannot_remove_sandboxes' (19876) panicked at crates/engine/tests/sandbox_commit.rs:355:5:
+thread 'the_owner_removes_what_is_left_of_a_committed_or_discarded_sandbox' (19881) panicked at crates/engine/tests/sandbox_commit.rs:330:5:
+test result: FAILED. 7 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+## sandbox_session (SB-T09 v enginu)
+     Running tests/sandbox_session.rs (target/debug/deps/sandbox_session-3c22bc4bd26faa3d)
+test a_normal_session_has_no_sandbox ... ok
+test archives_in_the_sandbox_are_browsed_and_copied_from ... ok
+test a_hostile_archive_unpacks_only_into_the_overlay ... ok
+test f7_f6_and_f8_change_only_the_overlay ... ok
+test f5_and_f6_inside_the_sandbox ... ok
+test inspect_tells_the_way_back_to_the_owner ... ok
+test hostile_sandbox_locations_and_names_are_refused ... ok
+test multi_rename_and_its_undo_in_the_sandbox ... ok
+test streamed_writes_go_into_the_overlay ... ok
+test the_content_api_works_on_the_overlay ... ok
+test the_panels_show_the_sandbox_and_nothing_else ... ok
+test unpack_and_pack_inside_the_sandbox ... ok
+test nothing_is_ever_launched_in_a_sandbox_session ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
