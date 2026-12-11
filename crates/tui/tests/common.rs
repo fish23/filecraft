@@ -9,7 +9,7 @@ use filecraft_engine::{Context, Engine};
 use filecraft_frontend::{Key, Mods};
 use filecraft_tests::scenarios::{Shown, Step, decision_key_of, snapshot};
 use filecraft_tui::Tui;
-use filecraft_tui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
+use filecraft_tui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use serde_json::{Value, json};
@@ -130,6 +130,37 @@ impl Term {
     pub fn screen(&self) -> Vec<String> {
         let buf = self.term.backend().buffer();
         (0..buf.area.height).map(|y| (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect::<String>()).collect()
+    }
+
+    /// Column and row of the first place `text` is drawn.
+    pub fn find(&self, text: &str) -> Option<(u16, u16)> {
+        let buf = self.term.backend().buffer();
+        for y in 0..buf.area.height {
+            let cells: Vec<&str> = (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect();
+            let line: String = cells.concat();
+            if let Some(byte) = line.find(text) {
+                // Cells hold one symbol each: count the cells before the byte offset.
+                let mut acc = 0;
+                for (x, c) in cells.iter().enumerate() {
+                    if acc >= byte {
+                        return Some((x as u16, y));
+                    }
+                    acc += c.len();
+                }
+            }
+        }
+        None
+    }
+
+    pub fn mouse(&mut self, kind: MouseEventKind, x: u16, y: u16) {
+        self.send(Event::Mouse(MouseEvent { kind, column: x, row: y, modifiers: KeyModifiers::NONE }));
+    }
+
+    /// Clicks the first place `text` is drawn.
+    pub fn click(&mut self, text: &str) {
+        let (x, y) = self.find(text).unwrap_or_else(|| panic!("{text:?} not on screen:\n{}", self.screen().join("\n")));
+        self.mouse(MouseEventKind::Down(MouseButton::Left), x, y);
+        self.mouse(MouseEventKind::Up(MouseButton::Left), x, y);
     }
 
     pub fn shows(&self, text: &str) -> bool {

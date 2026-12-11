@@ -1,0 +1,230 @@
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.53s
+     Running tests/mouse.rs (target/debug/deps/mouse-5f9b10d36811d7d7)
+
+running 5 tests
+test a_double_click_opens_and_a_right_click_selects ... FAILED
+test a_click_focuses_the_panel_and_moves_the_cursor ... FAILED
+test key_bar_and_menu_items_are_clickable ... FAILED
+test multi_rename_scrolls_its_preview_and_edits_the_counter ... FAILED
+test the_wheel_moves_the_cursor_and_scrolls_the_viewer ... FAILED
+
+failures:
+
+---- a_double_click_opens_and_a_right_click_selects stdout ----
+
+thread 'a_double_click_opens_and_a_right_click_selects' (698) panicked at crates/tui/tests/mouse.rs:39:5:
+assertion `left == right` failed: right click toggles the selection
+  left: 0
+ right: 1
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<usize, usize>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: mouse::a_double_click_opens_and_a_right_click_selects
+             at ./tests/mouse.rs:39:5
+   5: mouse::a_double_click_opens_and_a_right_click_selects::{closure#0}
+             at ./tests/mouse.rs:35:52
+   6: <mouse::a_double_click_opens_and_a_right_click_selects::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_click_focuses_the_panel_and_moves_the_cursor stdout ----
+
+thread 'a_click_focuses_the_panel_and_moves_the_cursor' (697) panicked at crates/tui/tests/mouse.rs:30:5:
+assertion `left == right` failed: clicking the left panel focuses it
+  left: 1
+ right: 0
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<usize, usize>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: mouse::a_click_focuses_the_panel_and_moves_the_cursor
+             at ./tests/mouse.rs:30:5
+   5: mouse::a_click_focuses_the_panel_and_moves_the_cursor::{closure#0}
+             at ./tests/mouse.rs:25:52
+   6: <mouse::a_click_focuses_the_panel_and_moves_the_cursor::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- key_bar_and_menu_items_are_clickable stdout ----
+
+thread 'key_bar_and_menu_items_are_clickable' (705) panicked at crates/tui/tests/mouse.rs:64:5:
+ FileCraft   F9 menu  F1 keys                                                                       
+╭ …t-test-tui-mouse-696-2-1796970810132699115/a ─╮╭ …t-test-tui-mouse-696-2-1796970810132699115/b ─╮
+│Name↑                      Size Date            ││Name↑                      Size Date            │
+│..                         <UP>                 ││..                         <UP>                 │
+│/sub                      <DIR> 2026-12-11 07:33││                                                │
+│alpha.txt                     6 2026-12-11 07:33││                                                │
+│beta.log                     10 2026-12-11 07:33││                                                │
+│readme.md                    33 2026-12-11 07:33││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+╰────────────────────────────────────────────────╯╰────────────────────────────────────────────────╯
+ 0 / 4 selected, 0 B                                                                                
+F3 View F5 Copy F6 Move F7 MkDir F8 Trash Shift+F8 Delete F10 Quit                                  
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::panic_display::<alloc::string::String>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:259:5
+   3: mouse::key_bar_and_menu_items_are_clickable
+             at ./tests/mouse.rs:64:5
+   4: mouse::key_bar_and_menu_items_are_clickable::{closure#0}
+             at ./tests/mouse.rs:61:42
+   5: <mouse::key_bar_and_menu_items_are_clickable::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- multi_rename_scrolls_its_preview_and_edits_the_counter stdout ----
+
+thread 'multi_rename_scrolls_its_preview_and_edits_the_counter' (706) panicked at crates/tui/tests/mouse.rs:84:5:
+PgDn scrolls the preview:
+ FileCraft   F9 menu  F1 keys                                                                       
+╭ ┌ Multi-Rename Tool ───────────────────────────────────────────────────────────────────────────┐─╮
+│N│Name mask     [N]_                                                                            │ │
+│.│Extension     [E]                                                                             │ │
+│/│Search for                                                                                    │ │
+│a│Replace with                                                                                  │ │
+│b│F2 RegEx [ ]  F4 Aa [ ]  F5 case: Unchanged  counter [C]: 1 step 1 digits 1  · masks [N] [N1-3│ │
+│f│Old name                         New name                                                     │ │
+│f│sub                              sub                                                          │ │
+│f│alpha.txt                        alpha.txt                                                    │ │
+│f│beta.log                         beta.log                                                     │ │
+│f│f00.dat                          f00.dat                                                      │ │
+│f│f01.dat                          f01.dat                                                      │ │
+│f│f02.dat                          f02.dat                                                      │ │
+│f│f03.dat                          f03.dat                                                      │ │
+│f│f04.dat                          f04.dat                                                      │ │
+│f│f05.dat                          f05.dat                                                      │ │
+│f│f06.dat                          f06.dat                                                      │ │
+│f│f07.dat                          f07.dat                                                      │ │
+│f│f08.dat                          f08.dat                                                      │ │
+│f│f09.dat                          f09.dat                                                      │ │
+│f│f10.dat                          f10.dat                                                      │ │
+│f│f11.dat                          f11.dat                                                      │ │
+│f│f12.dat                          f12.dat                                                      │ │
+│f│f13.dat                          f13.dat                                                      │ │
+│f│… 27 more                                                                                     │ │
+│f│Press Start! to rename.                                                                       │ │
+╰─│Tab next field · Enter Start! · Esc Close                                                     │─╯
+ 4└──────────────────────────────────────────────────────────────────────────────────────────────┘  
+F3 View F5 Copy F6 Move F7 MkDir F8 Trash Shift+F8 Delete F10 Quit                                  
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: mouse::multi_rename_scrolls_its_preview_and_edits_the_counter
+             at ./tests/mouse.rs:84:5
+   3: mouse::multi_rename_scrolls_its_preview_and_edits_the_counter::{closure#0}
+             at ./tests/mouse.rs:73:60
+   4: <mouse::multi_rename_scrolls_its_preview_and_edits_the_counter::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_wheel_moves_the_cursor_and_scrolls_the_viewer stdout ----
+
+thread 'the_wheel_moves_the_cursor_and_scrolls_the_viewer' (713) panicked at crates/tui/tests/mouse.rs:52:5:
+assertion `left != right` failed: wheel down moves the cursor down:
+ FileCraft   F9 menu  F1 keys                                                                       
+╭ …t-test-tui-mouse-696-4-1796970810170918503/a ─╮╭ …t-test-tui-mouse-696-4-1796970810170918503/b ─╮
+│Name↑                      Size Date            ││Name↑                      Size Date            │
+│..                         <UP>                 ││..                         <UP>                 │
+│/sub                      <DIR> 2026-12-11 07:33││                                                │
+│alpha.txt                     6 2026-12-11 07:33││                                                │
+│beta.log                     10 2026-12-11 07:33││                                                │
+│readme.md                    33 2026-12-11 07:33││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+╰────────────────────────────────────────────────╯╰────────────────────────────────────────────────╯
+ 0 / 4 selected, 0 B                                                                                
+F3 View F5 Copy F6 Move F7 MkDir F8 Trash Shift+F8 Delete F10 Quit                                  
+  left: ".."
+ right: ".."
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<alloc::string::String, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: mouse::the_wheel_moves_the_cursor_and_scrolls_the_viewer
+             at ./tests/mouse.rs:52:5
+   5: mouse::the_wheel_moves_the_cursor_and_scrolls_the_viewer::{closure#0}
+             at ./tests/mouse.rs:47:55
+   6: <mouse::the_wheel_moves_the_cursor_and_scrolls_the_viewer::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_click_focuses_the_panel_and_moves_the_cursor
+    a_double_click_opens_and_a_right_click_selects
+    key_bar_and_menu_items_are_clickable
+    multi_rename_scrolls_its_preview_and_edits_the_counter
+    the_wheel_moves_the_cursor_and_scrolls_the_viewer
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+error: test failed, to rerun pass `-p filecraft-tui --test mouse`
+error: 1 target failed:
+    `-p filecraft-tui --test mouse`
