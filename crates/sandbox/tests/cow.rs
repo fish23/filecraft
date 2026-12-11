@@ -99,7 +99,7 @@ fn renamed_and_deleted_paths_compose() {
 fn overlay_entries_carry_their_metadata() {
     let fx = fixture("sb-meta");
     let mut sb = create(&fx);
-    let opts = WriteOptions { mode: 0o600, mtime_ns: Some(1_600_000_000_123_456_789), replace: false };
+    let opts = WriteOptions { mode: 0o600, mtime_ns: Some(1_600_000_000_123_456_789), ..WriteOptions::default() };
     sb.write_file(&v("m.txt"), &mut &b"12345"[..], &opts).unwrap();
     let e = sb.stat(&v("m.txt")).unwrap();
     assert_eq!(e.kind, EntryKind::File);

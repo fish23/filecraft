@@ -48,6 +48,7 @@ error_codes! {
     InsufficientSpace => "insufficient_space", false;
     NoSpace => "no_space", false;
     RecoveryRequired => "recovery_required", false;
+    QuotaExceeded => "quota_exceeded", false;
     Busy => "busy", true;
     Io => "io", true;
 }

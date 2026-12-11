@@ -130,6 +130,8 @@ pub struct Info {
     /// Confirmed changes so far (monotonic).
     pub generation: u64,
     pub quota: u64,
+    /// Bytes counted against the quota (§5a.5).
+    pub used: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -139,11 +141,62 @@ pub struct WriteOptions {
     pub mtime_ns: Option<i128>,
     /// Replace an existing non-directory entry.
     pub replace: bool,
+    /// The size when known in advance: reserved whole before writing (§5a.5).
+    pub size_hint: Option<u64>,
 }
 
 impl Default for WriteOptions {
     fn default() -> Self {
-        WriteOptions { mode: 0o644, mtime_ns: None, replace: false }
+        WriteOptions { mode: 0o644, mtime_ns: None, replace: false, size_hint: None }
+    }
+}
+
+/// Free space the disk under the store keeps beyond any write: max(`min_bytes`, `percent` of
+/// the file system) (§5a.5, D-18: 1 GiB, 5 %).
+#[derive(Clone, Copy, Debug)]
+pub struct DiskReserve {
+    pub min_bytes: u64,
+    pub percent: u8,
+}
+
+impl Default for DiskReserve {
+    fn default() -> Self {
+        DiskReserve { min_bytes: 1 << 30, percent: 5 }
+    }
+}
+
+/// The quota of one sandbox, shared by everything writing into it (RED scaffold).
+#[derive(Clone)]
+pub struct Quota {
+    limit: u64,
+}
+
+impl Quota {
+    pub fn limit(&self) -> u64 {
+        self.limit
+    }
+
+    pub fn used(&self) -> u64 {
+        0
+    }
+
+    pub fn reserved(&self) -> u64 {
+        0
+    }
+
+    pub fn reserve(&self, _bytes: u64) -> Result<Reservation, FcError> {
+        Err(err(ErrorCode::Unimplemented, "quota: RED scaffold"))
+    }
+}
+
+/// Bytes set aside; released when dropped unless consumed.
+pub struct Reservation {
+    amount: u64,
+}
+
+impl Reservation {
+    pub fn amount(&self) -> u64 {
+        self.amount
     }
 }
 
@@ -190,7 +243,7 @@ impl Meta {
     }
 
     fn info(&self, generation: u64) -> Info {
-        Info { id: self.id, label: self.label.clone(), base: self.base.clone(), state: self.state, generation, quota: self.quota }
+        Info { id: self.id, label: self.label.clone(), base: self.base.clone(), state: self.state, generation, quota: self.quota, used: 0 }
     }
 }
 
@@ -270,6 +323,11 @@ impl Store {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Changes the free-space reserve of the disk (tests, a future setting).
+    pub fn with_disk_reserve(self, _reserve: DiskReserve) -> Store {
+        self
     }
 
     /// Creates a sandbox over the directory `base` and opens it for writing (ACTIVE).
@@ -591,6 +649,11 @@ impl Sandbox {
 
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+
+    /// The quota, for reservations by concurrent writers.
+    pub fn quota(&self) -> Quota {
+        Quota { limit: self.meta.quota }
     }
 
     // --- reading ------------------------------------------------------------------------------
