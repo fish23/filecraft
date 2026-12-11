@@ -490,6 +490,15 @@ impl Engine {
         self.sandbox().map(|s| Location::Sandbox { id: s.id(), rel: filecraft_sandbox::VPath::root().to_rel() })
     }
 
+    /// The client of a sandbox session declares who it is (MCP `clientInfo`, FC-SB-11); recorded
+    /// with the sandbox and its journal. Outside a sandbox there is nothing to record.
+    pub fn declare_agent(&self, name: &str, version: &str) -> Result<(), FcError> {
+        match self.sandbox() {
+            Some(sb) => sb.with(|s| s.declare_agent(name, version)),
+            None => Ok(()),
+        }
+    }
+
     /// What the sandbox indicator shows: the label, else the short ID.
     pub fn sandbox_label(&self) -> Option<String> {
         let sb = self.sandbox()?;

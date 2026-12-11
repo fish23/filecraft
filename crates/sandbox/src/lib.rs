@@ -189,6 +189,45 @@ pub struct Info {
     pub quota: u64,
     /// Bytes counted against the quota (§5a.5).
     pub used: u64,
+    /// The agent that last declared itself while writing (FC-SB-11).
+    pub agent: Option<Agent>,
+}
+
+/// Who an agent said it was (MCP `clientInfo`) and when it connected (FC-SB-11): declared by the
+/// client, never verified, and shown as such.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Agent {
+    pub name: String,
+    pub version: String,
+    /// Milliseconds since 1970 (UTC).
+    pub since_ms: u64,
+}
+
+impl Agent {
+    /// The longest name or version kept (characters).
+    pub const MAX_CHARS: usize = 64;
+
+    /// Printable and bounded: control characters dropped, at most [`Agent::MAX_CHARS`] each.
+    pub fn sanitize(s: &str) -> String {
+        s.chars().filter(|c| !c.is_control()).take(Agent::MAX_CHARS).collect::<String>().trim().to_owned()
+    }
+
+    /// `name version`, as journal records carry it.
+    pub fn label(&self) -> String {
+        if self.version.is_empty() { self.name.clone() } else { format!("{} {}", self.name, self.version) }
+    }
+
+    fn to_json(&self) -> Value {
+        json!({"name": self.name, "version": self.version, "since_ms": self.since_ms})
+    }
+
+    fn from_json(v: &Value) -> Option<Agent> {
+        Some(Agent {
+            name: Agent::sanitize(v.get("name")?.as_str()?),
+            version: Agent::sanitize(v.get("version").and_then(Value::as_str).unwrap_or("")),
+            since_ms: v.get("since_ms").and_then(Value::as_u64).unwrap_or(0),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -364,6 +403,8 @@ struct Meta {
     quota: u64,
     state: State,
     created_ns: i128,
+    /// The agent that last declared itself (FC-SB-11); absent in older sandboxes.
+    agent: Option<Agent>,
 }
 
 impl Meta {
@@ -378,6 +419,7 @@ impl Meta {
             "quota": self.quota,
             "state": self.state.as_str(),
             "created_ns": i64::try_from(self.created_ns).unwrap_or(0),
+            "agent": self.agent.as_ref().map(Agent::to_json),
         })
     }
 
@@ -393,6 +435,7 @@ impl Meta {
             quota: v.get("quota")?.as_u64()?,
             state: State::parse(v.get("state")?.as_str()?)?,
             created_ns: i128::from(v.get("created_ns")?.as_i64()?),
+            agent: v.get("agent").and_then(Agent::from_json),
         })
     }
 
@@ -406,6 +449,7 @@ impl Meta {
             generation,
             quota: self.quota,
             used,
+            agent: self.agent.clone(),
         }
     }
 }
@@ -524,7 +568,16 @@ impl Store {
         let journal = journal_dir.open_append(&name(JOURNAL), 0o600)?;
         journal_dir.sync()?;
         let lock = lock_file(&dir)?;
-        let meta = Meta { id, label: opts.label.clone(), base: base.clone(), base_id, quota: opts.quota, state: State::Active, created_ns: now_ns() };
+        let meta = Meta {
+            id,
+            label: opts.label.clone(),
+            base: base.clone(),
+            base_id,
+            quota: opts.quota,
+            state: State::Active,
+            created_ns: now_ns(),
+            agent: None,
+        };
         write_meta(&dir, &meta)?;
         self.dir.sync()?;
         Sandbox::assemble(meta, Mode::Write, dir, base_dir, Model::default(), Some(journal), 0, Some(lock), self.reserve)
@@ -830,6 +883,8 @@ pub struct Sandbox {
     files_bytes: u64,
     /// What the compacted index occupies on disk.
     index_disk: u64,
+    /// The agent of this writer's connection, carried by each journal record (FC-SB-11).
+    agent: Option<String>,
 }
 
 impl Sandbox {
@@ -865,6 +920,7 @@ impl Sandbox {
             reserve,
             files_bytes: all.saturating_sub(index_disk),
             index_disk,
+            agent: None,
         };
         sb.quota.set_used(sb.usage());
         Ok(sb)
@@ -886,6 +942,27 @@ impl Sandbox {
 
     pub fn generation(&self) -> u64 {
         self.model.generation
+    }
+
+    /// The writer's client declares who it is (MCP `clientInfo`, FC-SB-11): kept in
+    /// `sandbox.json` with the time, and carried by every later journal record of this writer.
+    /// Sanitised and bounded; an empty name declares nothing.
+    pub fn declare_agent(&mut self, name: &str, version: &str) -> Result<(), FcError> {
+        if self.journal.is_none() {
+            return Err(err(ErrorCode::PolicyDenied, "the sandbox is open for reading only"));
+        }
+        let name = Agent::sanitize(name);
+        if name.is_empty() {
+            return Ok(());
+        }
+        let since_ms = u64::try_from(now_ns() / 1_000_000).unwrap_or(0);
+        let agent = Agent { name, version: Agent::sanitize(version), since_ms };
+        let mut meta = self.meta.clone();
+        meta.agent = Some(agent.clone());
+        write_meta(&self.dir, &meta)?;
+        self.meta = meta;
+        self.agent = Some(agent.label());
+        Ok(())
     }
 
     pub fn mode(&self) -> Mode {
@@ -1089,6 +1166,9 @@ impl Sandbox {
         let g = self.model.generation + 1;
         rec["g"] = json!(g);
         rec["t"] = json!(i64::try_from(now_ns()).unwrap_or(0));
+        if let Some(a) = &self.agent {
+            rec["agent"] = json!(a);
+        }
         let line = record::encode(&rec);
         let journal = self.journal.as_mut().ok_or_else(|| err(ErrorCode::PolicyDenied, "the sandbox is open for reading only"))?;
         if let Err(e) = journal.write_all(&line).and_then(|()| journal.sync_data()) {

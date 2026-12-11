@@ -378,7 +378,7 @@ impl Sandbox {
             .take(usize::try_from(limit).unwrap_or(usize::MAX))
             .map(|r| {
                 let mut o = Map::new();
-                for k in ["g", "op", "t", "size"] {
+                for k in ["g", "op", "t", "size", "agent"] {
                     if let Some(v) = r.get(k) {
                         o.insert(k.into(), v.clone());
                     }

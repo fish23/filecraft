@@ -40,13 +40,16 @@ fn new_sandbox(home: &Path, base: &Path) -> String {
     id
 }
 
-/// What the owner sees: the diff as (kind, from, to, entry kind), and the merged root listing.
-fn result(home: &Path, id: &str) -> (Vec<(String, Value, Value, String)>, Vec<String>) {
+/// One diff item: kind, from, to, entry kind.
+type Item = (String, Value, Value, String);
+
+/// What the owner sees: the diff items, and the merged root listing.
+fn result(home: &Path, id: &str) -> (Vec<Item>, Vec<String>) {
     let mut owner = Engine::new(Context::headless_cli().with_sandbox_store(home.join("state/filecraft/sandboxes")));
     let req = json!({"schema": 1, "request_id": "d", "command": "sandbox.diff", "params": {"id": id}}).to_string();
     let d: Value = serde_json::from_str(&owner.execute_json(&req)).unwrap();
     assert_eq!(d["status"], "ok", "{d}");
-    let mut items: Vec<(String, Value, Value, String)> = d["data"]["items"]
+    let mut items: Vec<Item> = d["data"]["items"]
         .as_array()
         .unwrap()
         .iter()

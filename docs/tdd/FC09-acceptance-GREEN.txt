@@ -1,0 +1,15 @@
+# FC.09 krok 3 GREEN (2026-12-11) — rustc 1.97.0 (2d8144b78 2026-07-07)
+     Running tests/ap_06c.rs (target/debug/deps/ap_06c-ac3acbb850392c1b)
+test cli_inspect_and_mcp_inspect_state_agree_without_host_paths ... ok
+test listings_are_paged_and_refusals_reveal_nothing_outside ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/sandbox_agent.rs (target/debug/deps/sandbox_agent-bdec6689c98d0449)
+test archives_and_multi_rename_through_mcp ... ok
+test fc_sb_11_the_declared_client_is_recorded_sanitised ... ok
+test multi_rename_in_a_sandbox_changes_only_the_overlay ... ok
+test sb_t08_one_writer_and_a_killed_server_loses_nothing ... ok
+test sb_t08_the_agent_works_freely_inside_and_reaches_nothing_else ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+     Running tests/sb_t01.rs (target/debug/deps/sb_t01-3a487f8a9c28457e)
+test sb_t01_keys_cli_and_mcp_reach_the_same_sandbox_result ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s

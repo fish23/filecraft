@@ -86,7 +86,13 @@ fn inspect_json(info: &filecraft_sandbox::Info) -> Value {
         "used": info.used,
         "review_command": format!("filecraft --review {id}"),
         "diff_command": format!("filecraft-cli sandbox diff {id}"),
+        "agent": agent_json(info.agent.as_ref()),
     })
+}
+
+/// The agent as the client declared it (FC-SB-11): never verified, and marked so.
+fn agent_json(a: Option<&filecraft_sandbox::Agent>) -> Value {
+    a.map_or(Value::Null, |a| json!({"name": a.name, "version": a.version, "connected_at_ms": a.since_ms, "declared": true}))
 }
 
 fn failure(loc: &Location, e: &FcError) -> Value {
@@ -729,6 +735,7 @@ impl Engine {
                     "generation": i.generation,
                     "quota": i.quota,
                     "used": i.used,
+                    "agent": agent_json(i.agent.as_ref()),
                 });
                 if self.ctx.access.is_none() {
                     v["base"] = Location::Local(i.base.clone()).to_json();

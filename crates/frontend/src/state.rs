@@ -855,19 +855,16 @@ impl Frontend {
                 let mut m = Map::new();
                 m.insert("target".into(), t);
                 m.insert("new_name".into(), json!(name));
-                // `file.rename` takes `source`; give it as a location inside the current dir.
+                // `file.rename` takes `source`: the entry inside the current place, wherever that
+                // is (a local directory, a sandbox, an archive: the engine decides what is allowed).
                 let here = self.tab(self.active()).location.clone();
-                match here {
-                    Some(Location::Local(dir)) => {
-                        let mut p = dir.into_bytes();
-                        if p.last() != Some(&b'/') {
-                            p.push(b'/');
-                        }
-                        p.extend_from_slice(from.as_bytes());
-                        m.insert("source".into(), Location::Local(RawPath::from_bytes(p)).to_json());
+                match here.map(|dir| self.engine.child_location(&dir, &from)) {
+                    Some(Ok(source)) => {
+                        m.insert("source".into(), source.to_json());
                         self.cmd("file.rename", Value::Object(m))
                     }
-                    _ => Ok(json!({})),
+                    Some(Err(e)) => Err(e),
+                    None => Ok(json!({})),
                 }
             }
             Dialog::Pack { name, zip } => {

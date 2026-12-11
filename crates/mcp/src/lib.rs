@@ -190,6 +190,10 @@ impl Server {
     fn note_client(&mut self, v: Option<&Value>) {
         let Some(info) = v.and_then(ClientInfo::from_json) else { return };
         if self.client.as_ref() != Some(&info) {
+            // FC-SB-11: a sandbox records who its writer's client says it is.
+            if let Err(e) = self.engine.declare_agent(&info.name, &info.version) {
+                eprintln!("filecraft-mcp: warning: the client could not be recorded with the sandbox: {}", e.message);
+            }
             if let Some(f) = &mut self.on_client {
                 f(&info);
             }
