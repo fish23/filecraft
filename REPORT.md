@@ -703,7 +703,7 @@ Výstupy: `docs/tdd/FC07-open-RED.txt`, `docs/tdd/FC07-open-GREEN.txt`. Testy ni
 
 Rozhodnutí uživatele 2026-12-11 (návrhy schváleny): v GUI/TUI s `--sandbox` jsou **oba panely jen v sandboxu**; **F8 i Shift+F8** v sandboxu = tombstone v overlay bez koše, s běžným potvrzením (koš až při commitu, D-18); kořen sandboxu v JSON `Location` je **`"rel": "."`**. Krok 3 rozdělen na 3a (tento) a 3b (pack/unpack, Multi-Rename, kolizní dialog, streamované zápisy, průnik s `--root` = AT-FC-AP-05B).
 
-| Testy | RED (`70e7099`) | GREEN |
+| Testy | RED (`70e7099`) | GREEN (`da3d134`) |
 |---|---|---|
 | engine `sandbox_session.rs` (8): panely jen v sandboxu (zobrazení `/`, `/docs`, rodič kořene nedosažitelný); LIVE, archiv na LIVE a cizí sandbox `policy_denied`, F5 ven `policy_denied`; F7/F2/F8/Shift+F8 jen v overlay, base beze změny, koš nepoužit; F5 souboru i stromu, F6 jako rename, kolize `already_exists` / `skip`; archiv v sandboxu procházet, číst, F5 z něj; `file.write` create/overwrite/`not_found`, `file.stat`, `size_of` pro prohlížeč; **SB-T04**: `can_launch` false a `file.open`/`edit`/`open_with` nedostupné i když session dostala opener (obě pořadí), skript nic nespustil; `sandbox.inspect` s `review_command` (FC-SB-12); normální session bez sandboxu | 8 FAILED | 8/8 |
 | TUI `screen` (+1): indikátor „SANDBOX night-01“, base v panelu, Enter na skriptu otevře interní prohlížeč, nic neběží | FAILED | PASS |
