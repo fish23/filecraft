@@ -223,7 +223,9 @@ impl Context {
             // A restricted session never launches: the program would not be confined (ADDON §137).
             // Nor does a sandbox session, whatever was offered (FC-SB-04).
             Scope::Launch => !self.allow_launch || self.access.is_some() || self.sandbox.is_some(),
-            Scope::Owner => !self.owner,
+            // A sandbox session is the sandbox's writer, never its owner: it neither reviews,
+            // commits nor discards itself (§5a.3, §5a.4).
+            Scope::Owner => !self.owner || self.sandbox.is_some(),
             Scope::Config => self.automation,
             Scope::Session | Scope::Read | Scope::Ui => false,
         };

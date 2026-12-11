@@ -560,3 +560,258 @@ fn check_expected(now: Option<&filecraft_model::Entry>, exp: &Value) -> Result<(
         Err(FcError::new(ErrorCode::StaleGeneration, "the file changed since it was read (expected does not match)"))
     }
 }
+
+// --- the owner's side (§5a.4, §5a.7): list, diff, journal, validate, commit, discard, recover ----
+
+/// The commit's view of this session: its write scope (a restricted owner commits only where it
+/// may write, AT-FC-AP-05B) and its trash (deletions go there, D-18).
+struct OwnerEnv<'a> {
+    base: RawPath,
+    access: Option<Arc<crate::access::AccessPolicy>>,
+    scope: &'a dyn filecraft_platform::Scope,
+    trash: Option<std::path::PathBuf>,
+    journal: Option<std::path::PathBuf>,
+}
+
+impl OwnerEnv<'_> {
+    fn host(&self, rel: &[u8]) -> RawPath {
+        let mut b = self.base.as_bytes().to_vec();
+        if !rel.is_empty() {
+            if b.last() != Some(&b'/') {
+                b.push(b'/');
+            }
+            b.extend_from_slice(rel);
+        }
+        RawPath::from_bytes(b)
+    }
+}
+
+impl filecraft_sandbox::CommitEnv for OwnerEnv<'_> {
+    fn may_write(&self, rel: &VPath, removes: bool) -> Result<(), FcError> {
+        let Some(pol) = &self.access else { return Ok(()) };
+        let v =
+            pol.virtual_of(&self.host(rel.as_bytes())).ok_or_else(|| FcError::new(ErrorCode::PolicyDenied, "outside the root of this session"))?;
+        if !pol.allows(crate::access::Access::Write, &v) {
+            return Err(FcError::new(ErrorCode::PolicyDenied, "outside the write scope of this session"));
+        }
+        if removes && pol.is_grant(&v) {
+            return Err(FcError::new(ErrorCode::PolicyDenied, "a declared grant is never moved or removed"));
+        }
+        Ok(())
+    }
+
+    fn can_trash(&self) -> Result<(), FcError> {
+        let trash = self.trash.as_ref().ok_or_else(|| FcError::new(ErrorCode::TrashUnavailable, "no trash directory"))?;
+        if let Some(pol) = &self.access {
+            let parent = trash.parent().map(filecraft_platform::path_to_raw).unwrap_or_else(|| filecraft_platform::path_to_raw(trash));
+            if !pol.virtual_of(&parent).is_some_and(|v| pol.allows(crate::access::Access::Write, &v)) {
+                return Err(FcError::new(ErrorCode::TrashUnavailable, "the trash lies outside the writable area of this session"));
+            }
+        }
+        Ok(())
+    }
+
+    fn trash(&mut self, path: &RawPath) -> Result<(), FcError> {
+        self.can_trash()?;
+        let trash = self.trash.clone().unwrap_or_default();
+        let report = filecraft_ops::trash_in(self.scope, &[filecraft_platform::raw_to_path(path)], &trash, self.journal.as_deref());
+        match report.failed.into_iter().next() {
+            Some((_, e)) => Err(e),
+            None => Ok(()),
+        }
+    }
+}
+
+fn rel_json(o: &mut Map<String, Value>, key: &str, p: Option<&VPath>) {
+    let Some(p) = p else {
+        o.insert(key.into(), Value::Null);
+        return;
+    };
+    match std::str::from_utf8(p.as_bytes()) {
+        Ok(t) => {
+            o.insert(key.into(), json!(t));
+        }
+        Err(_) => {
+            o.insert(key.into(), json!(String::from_utf8_lossy(p.as_bytes())));
+            o.insert(format!("{key}_bytes_hex"), json!(p.as_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>()));
+        }
+    }
+}
+
+fn counts_json(c: &filecraft_sandbox::Counts) -> Value {
+    json!({"created": c.created, "modified": c.modified, "renamed": c.renamed, "deleted": c.deleted, "unchanged": c.unchanged})
+}
+
+impl Engine {
+    fn store(&self) -> Result<filecraft_sandbox::Store, FcError> {
+        if !self.ctx.owner {
+            return Err(FcError::new(ErrorCode::PolicyDenied, "only the owner reaches the sandbox store"));
+        }
+        let dir = self.ctx.sandbox_store.as_ref().ok_or_else(|| FcError::new(ErrorCode::UnsupportedContext, "this session has no sandbox store"))?;
+        filecraft_sandbox::Store::open(dir)
+    }
+
+    fn id_param(p: &Map<String, Value>) -> Result<Option<filecraft_model::SandboxId>, FcError> {
+        match p.get("id").and_then(Value::as_str) {
+            None => Ok(None),
+            Some(s) => filecraft_model::SandboxId::parse(s).map(Some).ok_or_else(|| invalid(format!("not a sandbox ID: {s}"))),
+        }
+    }
+
+    /// A restricted owner deals only with sandboxes over a base in its readable area (a sandbox
+    /// never widens the root, AT-FC-AP-05B).
+    fn owner_sees(&self, base: &RawPath) -> bool {
+        match &self.ctx.access {
+            None => true,
+            Some(pol) => pol.virtual_of(base).is_some_and(|v| pol.allows(crate::access::Access::Read, &v)),
+        }
+    }
+
+    fn owned(&self, store: &filecraft_sandbox::Store, p: &Map<String, Value>) -> Result<filecraft_model::SandboxId, FcError> {
+        let id = Self::id_param(p)?.ok_or_else(|| invalid("id required"))?;
+        let info = store.info(id)?;
+        if !self.owner_sees(&info.base) {
+            return Err(FcError::new(ErrorCode::PolicyDenied, "the sandbox's base lies outside the root of this session"));
+        }
+        Ok(id)
+    }
+
+    fn owner_env(&self, base: RawPath) -> OwnerEnv<'_> {
+        OwnerEnv { base, access: self.ctx.access.clone(), scope: &*self.scope, trash: self.ctx.home_trash(), journal: self.ctx.journal_dir.clone() }
+    }
+
+    /// `confirm` must be the sandbox ID typed out (D-18: an explicit confirmation).
+    fn confirmed(p: &Map<String, Value>, id: filecraft_model::SandboxId) -> Result<(), FcError> {
+        match p.get("confirm").and_then(Value::as_str) {
+            Some(c) if c.eq_ignore_ascii_case(&id.as_hex()) => Ok(()),
+            _ => Err(invalid("confirm with the sandbox ID typed out")),
+        }
+    }
+
+    pub(super) fn sandbox_list(&self) -> Result<Value, FcError> {
+        let store = self.store()?;
+        let list: Vec<Value> = store
+            .list()?
+            .into_iter()
+            .filter(|i| self.owner_sees(&i.base))
+            .map(|i| {
+                let mut v = json!({
+                    "id": i.id.as_hex(),
+                    "label": i.label,
+                    "state": i.state.as_str(),
+                    "generation": i.generation,
+                    "quota": i.quota,
+                    "used": i.used,
+                });
+                if self.ctx.access.is_none() {
+                    v["base"] = Location::Local(i.base.clone()).to_json();
+                }
+                v
+            })
+            .collect();
+        Ok(json!({"sandboxes": list}))
+    }
+
+    /// Runs `f` on the sandbox `id` names: the session's own (a sandbox session), or one of the
+    /// store opened for reading (the owner).
+    fn read_sandbox<T>(&self, p: &Map<String, Value>, f: impl FnOnce(&filecraft_sandbox::Sandbox) -> Result<T, FcError>) -> Result<T, FcError> {
+        let id = Self::id_param(p)?;
+        if let Some(sb) = &self.ctx.sandbox {
+            if id.is_some_and(|i| i != sb.id()) {
+                return Err(FcError::new(ErrorCode::PolicyDenied, "not the sandbox of this session"));
+            }
+            return sb.with(|s| f(s));
+        }
+        let store = self.store()?;
+        let id = self.owned(&store, p)?;
+        f(&store.open_sandbox(id, filecraft_sandbox::Mode::Read)?)
+    }
+
+    /// `sandbox.diff` (§5a.6): the resulting changes, paged, with totals from the engine.
+    pub(super) fn sandbox_diff(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let filter = match p.get("filter").and_then(Value::as_str).unwrap_or("changes") {
+            "changes" => filecraft_sandbox::Filter::Changes,
+            "all" => filecraft_sandbox::Filter::All,
+            other => return Err(invalid(format!("filter must be all or changes, not {other}"))),
+        };
+        let (offset, limit) = (super::opt_u64(p, "offset")?.unwrap_or(0), super::opt_u64(p, "limit")?.unwrap_or(0));
+        let page = self.read_sandbox(p, |s| s.diff(filter, offset, limit))?;
+        let items: Vec<Value> = page
+            .items
+            .iter()
+            .map(|c| {
+                let mut o = Map::new();
+                o.insert("kind".into(), json!(c.kind.as_str()));
+                rel_json(&mut o, "from_rel", c.from.as_ref());
+                rel_json(&mut o, "to_rel", c.to.as_ref());
+                o.insert("entry_kind".into(), json!(c.entry_kind.as_str()));
+                o.insert("size_before".into(), json!(c.size_before));
+                o.insert("size_after".into(), json!(c.size_after));
+                Value::Object(o)
+            })
+            .collect();
+        Ok(json!({"generation": page.generation, "total": page.total, "counts": counts_json(&page.counts), "items": items, "next": page.next}))
+    }
+
+    /// `sandbox.journal`: the history of operations (not the diff), paged.
+    pub(super) fn sandbox_journal(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let (offset, limit) = (super::opt_u64(p, "offset")?.unwrap_or(0), super::opt_u64(p, "limit")?.unwrap_or(0));
+        let (total, records) = self.read_sandbox(p, |s| s.journal(offset, limit))?;
+        Ok(json!({"total": total, "records": records}))
+    }
+
+    /// `sandbox.validate` (FC-SBCR-06): enters REVIEW for the check and leaves it again.
+    pub(super) fn sandbox_validate(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let store = self.store()?;
+        let id = self.owned(&store, p)?;
+        let review = store.review(id)?;
+        let env = self.owner_env(store.info(id)?.base);
+        let val = review.validate(&env)?;
+        review.close()?;
+        Ok(json!({
+            "id": id.as_hex(),
+            "generation": val.generation,
+            "ok": val.ok(),
+            "counts": counts_json(&val.counts),
+            "conflicts": val.conflicts.iter().map(filecraft_sandbox::Conflict::to_json).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// `sandbox.commit` (FC-SB-07): the whole sandbox at the validated generation, confirmed by
+    /// its ID; validated again before the first change.
+    pub(super) fn sandbox_commit(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let store = self.store()?;
+        let id = self.owned(&store, p)?;
+        Self::confirmed(p, id)?;
+        let generation = super::opt_u64(p, "generation")?.ok_or_else(|| invalid("generation required"))?;
+        let mut review = store.review(id)?;
+        let mut env = self.owner_env(store.info(id)?.base);
+        let result = review.commit(generation, &mut env);
+        drop(review);
+        self.refresh_all();
+        let r = result?;
+        Ok(json!({"id": id.as_hex(), "state": r.state.as_str(), "steps": r.steps, "done": r.done, "counts": counts_json(&r.counts)}))
+    }
+
+    /// `sandbox.discard`: the overlay and internal data go, the base stays.
+    pub(super) fn sandbox_discard(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let store = self.store()?;
+        let id = self.owned(&store, p)?;
+        Self::confirmed(p, id)?;
+        store.review(id)?.discard()?;
+        Ok(json!({"id": id.as_hex(), "state": "discarded"}))
+    }
+
+    /// `operation.recover` with `sandbox`: resumes an interrupted commit (§5a.3).
+    pub(super) fn sandbox_recover(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let store = self.store()?;
+        let mut q = Map::new();
+        q.insert("id".into(), p.get("sandbox").cloned().unwrap_or(Value::Null));
+        let id = self.owned(&store, &q)?;
+        let mut env = self.owner_env(store.info(id)?.base);
+        let result = store.recover(id, &mut env);
+        self.refresh_all();
+        let r = result?;
+        Ok(json!({"sandbox": id.as_hex(), "state": r.state.as_str(), "resumed": r.resumed, "steps": r.steps, "done": r.done}))
+    }
+}

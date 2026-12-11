@@ -83,7 +83,7 @@ impl Model {
 
     /// The base directory showing through at `dir` (which must be a directory with a node, or
     /// the root): `None` for a directory made in the sandbox.
-    fn dir_origin(&self, dir: &VPath) -> Option<Vec<u8>> {
+    pub fn dir_origin(&self, dir: &VPath) -> Option<Vec<u8>> {
         if dir.is_root() {
             return Some(Vec::new());
         }
@@ -109,6 +109,14 @@ impl Model {
             }
         }
         Some(origin)
+    }
+
+    /// The base entry that `p` would show without a node of its own: its name below the base
+    /// origin of its parent (`None` under a directory made in the sandbox). A node at `p` that
+    /// shows something else hides this entry.
+    pub fn natural(&self, p: &VPath) -> Option<Vec<u8>> {
+        let (parent, name) = p.split()?;
+        self.dir_origin(&parent).map(|o| join_bytes(&o, name))
     }
 
     /// Gives every proper ancestor of `p` a node (base directories showing through).

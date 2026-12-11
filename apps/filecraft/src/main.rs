@@ -370,6 +370,13 @@ fn main() -> ExitCode {
         },
     };
     let mut ctx = Context::desktop();
+    if sandbox.is_none()
+        && let Some(dir) = filecraft_sandbox::Store::default_dir()
+    {
+        // The owner's sandbox commands (diff, validate, commit, discard; review in FC.10). A
+        // sandbox session never gets the store: it is the writer, not the owner.
+        ctx = ctx.with_sandbox_store(dir);
+    }
     if let Some(sb) = sandbox {
         // FC-SB-04: no launch capability; FC-SB-09: only the sandbox is reachable. A root stays
         // attached (indicator, and the commit's write scope later): AT-FC-AP-05B.

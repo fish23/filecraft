@@ -540,6 +540,13 @@ impl DirHandle {
         rustix::fs::fsync(&self.fd).map_err(|e| errno_error(e, "fsync directory"))
     }
 
+    /// Whether this process may create, rename and remove entries in this directory (write and
+    /// search permission by the effective IDs, `faccessat(AT_EACCESS)`; a read-only mount
+    /// counts as not writable). A pre-check only: the operation itself decides.
+    pub fn can_change_entries(&self) -> bool {
+        rustix::fs::accessat(&self.fd, ".", rustix::fs::Access::WRITE_OK | rustix::fs::Access::EXEC_OK, AtFlags::EACCESS).is_ok()
+    }
+
     /// Bytes available to unprivileged writers on this directory's filesystem.
     pub fn free_bytes(&self) -> Result<u64, FcError> {
         let st = rustix::fs::fstatvfs(&self.fd).map_err(|e| errno_error(e, "statvfs"))?;

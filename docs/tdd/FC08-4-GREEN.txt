@@ -1,0 +1,59 @@
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.68s
+     Running tests/commit.rs (target/debug/deps/commit-46c13bf1243b1490)
+
+running 15 tests
+
+running 1 test
+test commit_child ... test a_crash_before_the_first_change_leaves_the_base_and_the_sandbox ... ok
+test a_commit_makes_the_base_what_the_sandbox_shows ... ok
+
+running 1 test
+test commit_child ... test a_discard_removes_the_overlay_and_never_the_base ... ok
+test a_crash_in_the_middle_of_a_commit_is_resumed ... ok
+test a_failure_after_the_first_change_is_never_success_and_recovers ... ok
+test a_failure_before_the_first_change_returns_to_review ... ok
+test commit_child ... ignored, child process of the commit crash tests
+test an_empty_commit_changes_nothing ... ok
+test conflicts_are_refused_and_change_nothing ... ok
+test modified_files_keep_the_sandbox_mode_and_time ... ok
+test review_and_writer_exclude_each_other_and_generations_are_checked ... ok
+test swaps_and_cycles_commit_without_losing_anything ... ok
+test the_write_scope_and_the_trash_are_checked_before_anything_changes ... ok
+test the_store_is_never_inside_the_committed_base ... ok
+test unrelated_base_changes_are_no_conflict_and_survive ... ok
+
+test result: ok. 14 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/diff.rs (target/debug/deps/diff-553f5b83fe08cec3)
+
+running 8 tests
+test a_new_sandbox_has_no_changes_and_all_lists_the_base_unchanged ... ok
+test a_removed_directory_is_one_change_even_with_a_child_moved_out ... ok
+test chains_of_renames_compose ... ok
+test create_then_delete_cancels ... ok
+test modified_inside_a_renamed_directory_names_its_base_path ... ok
+test every_kind_of_change_once ... ok
+test replacing_and_swapping ... ok
+test pages_totals_and_readers ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.61s
+     Running tests/sandbox_commit.rs (target/debug/deps/sandbox_commit-4ffa57775f337c9d)
+
+running 7 tests
+test a_busy_sandbox_cannot_be_reviewed ... ok
+test a_restricted_owner_commits_only_within_its_write_scope ... ok
+test a_sandbox_session_never_commits_or_discards_itself ... ok
+test conflicts_are_reported_with_reasons_and_refuse_the_commit ... ok
+test discard_needs_the_confirmation_and_keeps_the_base ... ok
+test owner_commands_need_a_store_and_an_id ... ok
+test the_owner_reviews_validates_and_commits ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

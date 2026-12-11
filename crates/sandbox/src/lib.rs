@@ -55,6 +55,16 @@ const JOURNAL_DIR: &str = "journal";
 const JOURNAL: &str = "00000001.jsonl";
 const BLOBS: &str = "blobs";
 const STAGING: &str = "staging";
+/// The plan and progress of a commit (§5a.6), next to the journal.
+const COMMIT: &str = "commit.jsonl";
+
+/// Why a sandbox is opened: writing and review take the lock, reading does not.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Purpose {
+    Write,
+    Read,
+    Review,
+}
 
 /// Names of streamed writes in `staging/` (unique within the process; recovery empties it).
 static STAGED_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -478,29 +488,40 @@ impl Store {
 
     /// Opens a sandbox: for writing (the one writer; recovers after a crash) or for reading.
     pub fn open_sandbox(&self, id: SandboxId, mode: Mode) -> Result<Sandbox, FcError> {
+        self.open_for(id, if mode == Mode::Write { Purpose::Write } else { Purpose::Read })
+    }
+
+    /// Opens a sandbox for a purpose. Writing and review take the exclusive lock (so a state
+    /// left by a process that died — ACTIVE, REVIEW, COMMITTING — is stale), replay the journal
+    /// and clean up; a crash in COMMITTING becomes RECOVERY_REQUIRED (§5a.3).
+    pub(crate) fn open_for(&self, id: SandboxId, purpose: Purpose) -> Result<Sandbox, FcError> {
         let dir = self.sandbox_dir(id)?;
         let mut meta = read_meta(&dir)?;
         match meta.state {
-            State::RecoveryRequired => return Err(err(ErrorCode::RecoveryRequired, "the sandbox needs recovery before it is used")),
-            State::Committed | State::Discarded => return Err(err(ErrorCode::InvalidTransition, format!("the sandbox is {}", meta.state.as_str()))),
-            State::Review | State::Committing if mode == Mode::Write => {
-                return Err(err(ErrorCode::InvalidTransition, format!("the sandbox is in {}", meta.state.as_str())));
+            State::RecoveryRequired => {
+                let hint = if read_all(&dir, COMMIT)?.is_some() { " (an interrupted commit: operation.recover)" } else { "" };
+                return Err(err(ErrorCode::RecoveryRequired, format!("the sandbox needs recovery before it is used{hint}")));
             }
+            State::Committed | State::Discarded => return Err(err(ErrorCode::InvalidTransition, format!("the sandbox is {}", meta.state.as_str()))),
             _ => {}
         }
         let base = DirHandle::open(&meta.base).map_err(|e| err(ErrorCode::PolicyDenied, format!("the base directory is gone: {}", e.message)))?;
         if base.identity()? != meta.base_id {
             return Err(err(ErrorCode::PolicyDenied, "the base directory was replaced by another one; not opened"));
         }
-        let lock = match mode {
-            Mode::Write => Some(lock_file(&dir)?),
-            Mode::Read => None,
-        };
+        let locked = purpose != Purpose::Read;
+        let lock = if locked { Some(lock_file(&dir)?) } else { None };
+        if locked && meta.state == State::Committing {
+            // The lock is ours, so whoever was committing died: COMMITTING → RECOVERY_REQUIRED.
+            meta.state = State::RecoveryRequired;
+            write_meta(&dir, &meta)?;
+            return Err(err(ErrorCode::RecoveryRequired, "an interrupted commit needs recovery first (operation.recover)"));
+        }
         let journal_dir = dir.open_dir_nofollow(&name(JOURNAL_DIR))?;
         let bytes = read_all(&journal_dir, JOURNAL)?.unwrap_or_default();
         let scan = record::scan(&bytes);
         let recovery = |dir: &DirHandle, meta: &mut Meta, why: &str| -> FcError {
-            if mode == Mode::Write {
+            if locked {
                 meta.state = State::RecoveryRequired;
                 let _ = write_meta(dir, meta);
             }
@@ -520,22 +541,28 @@ impl Store {
                 return Err(recovery(&dir, &mut meta, &why));
             }
         }
-        let journal = match mode {
-            Mode::Read => None,
-            Mode::Write => {
-                let j = journal_dir.open_append(&name(JOURNAL), 0o600)?;
-                if scan.damage == Damage::Tail {
-                    j.set_len(scan.valid_len).and_then(|()| j.sync_all()).map_err(|e| io_error(&e, "cut the torn journal tail"))?;
-                }
-                Some(j)
+        let journal = if locked {
+            let j = journal_dir.open_append(&name(JOURNAL), 0o600)?;
+            if scan.damage == Damage::Tail {
+                j.set_len(scan.valid_len).and_then(|()| j.sync_all()).map_err(|e| io_error(&e, "cut the torn journal tail"))?;
             }
+            Some(j)
+        } else {
+            None
         };
         let journal_len = scan.valid_len;
-        if mode == Mode::Write {
+        if locked {
             clean(&dir, &model)?;
-            meta.state = State::Active;
+            // A plan without COMMITTING is a commit that never began.
+            match dir.unlink(&name(COMMIT)) {
+                Ok(()) => dir.sync()?,
+                Err(e) if e.code == ErrorCode::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            meta.state = if purpose == Purpose::Write { State::Active } else { State::Review };
             write_meta(&dir, &meta)?;
         }
+        let mode = if purpose == Purpose::Write { Mode::Write } else { Mode::Read };
         Sandbox::assemble(meta, mode, dir, base, model, journal, journal_len, lock, self.reserve)
     }
 

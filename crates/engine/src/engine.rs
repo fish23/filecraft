@@ -757,9 +757,16 @@ impl Engine {
             }
             "operation.list" => Ok(self.operations.list()),
             "sandbox.inspect" => self.sandbox_inspect(),
+            "sandbox.list" => self.sandbox_list(),
+            "sandbox.diff" => self.sandbox_diff(p),
+            "sandbox.journal" => self.sandbox_journal(p),
+            "sandbox.validate" => self.sandbox_validate(p),
+            "sandbox.commit" => self.sandbox_commit(p),
+            "sandbox.discard" => self.sandbox_discard(p),
             "operation.recover" if self.in_sandbox() => {
                 Err(FcError::new(ErrorCode::PolicyDenied, "interrupted operations outside the sandbox are recovered only in a normal session"))
             }
+            "operation.recover" if p.contains_key("sandbox") => self.sandbox_recover(p),
             "session.save" | "session.restore" if self.in_sandbox() => {
                 Err(FcError::new(ErrorCode::PolicyDenied, "a sandbox session neither restores nor saves the panels' session"))
             }
