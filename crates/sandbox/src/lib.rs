@@ -93,6 +93,8 @@ const BLOBS: &str = "blobs";
 const STAGING: &str = "staging";
 /// The plan and progress of a commit (§5a.6), next to the journal.
 const COMMIT: &str = "commit.jsonl";
+/// Prefix of a sandbox directory being removed (outside the ID namespace).
+const REMOVING: &str = ".removing-";
 
 /// Why a sandbox is opened: writing and review take the lock, reading does not.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -178,6 +180,9 @@ pub struct Info {
     pub id: SandboxId,
     pub label: Option<String>,
     pub base: RawPath,
+    /// The identity of the base directory when the sandbox was created; whoever checks where the
+    /// base lies opens it in its own way and compares this (a path can pass through a link).
+    pub base_id: FileIdentity,
     pub state: State,
     /// Confirmed changes so far (monotonic).
     pub generation: u64,
@@ -392,7 +397,16 @@ impl Meta {
     }
 
     fn info(&self, generation: u64, used: u64) -> Info {
-        Info { id: self.id, label: self.label.clone(), base: self.base.clone(), state: self.state, generation, quota: self.quota, used }
+        Info {
+            id: self.id,
+            label: self.label.clone(),
+            base: self.base.clone(),
+            base_id: self.base_id,
+            state: self.state,
+            generation,
+            quota: self.quota,
+            used,
+        }
     }
 }
 
@@ -628,10 +642,29 @@ impl Store {
     }
 
     /// Deletes what is left of a committed or discarded sandbox (§5a.3: the only edge out of
-    /// COMMITTED/DISCARDED).
+    /// COMMITTED/DISCARDED); never the base. `busy` while someone holds the sandbox. The
+    /// directory is first renamed out of the ID namespace, so a crash halfway leaves nothing
+    /// that looks like a sandbox; such leftovers are swept by the next removal.
     pub fn remove(&self, id: SandboxId) -> Result<(), FcError> {
-        let _ = id;
-        Err(err(ErrorCode::Unsupported, "not yet"))
+        let dir = self.sandbox_dir(id)?;
+        let lock = lock_file(&dir)?;
+        let meta = read_meta(&dir)?;
+        if !matches!(meta.state, State::Committed | State::Discarded) {
+            return Err(err(
+                ErrorCode::InvalidTransition,
+                format!("the sandbox is {}; only a committed or discarded sandbox is removed", meta.state.as_str()),
+            ));
+        }
+        let gone = name(&format!("{REMOVING}{}", id.as_hex()));
+        self.dir.rename(&name(&id.as_hex()), &self.dir, &gone, false)?;
+        self.dir.sync()?;
+        drop(lock);
+        for e in self.dir.list()? {
+            if e.name.as_bytes().starts_with(REMOVING.as_bytes()) {
+                self.dir.remove_tree(&e.name)?;
+            }
+        }
+        self.dir.sync()
     }
 }
 

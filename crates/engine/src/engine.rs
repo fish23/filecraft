@@ -763,6 +763,7 @@ impl Engine {
             "sandbox.validate" => self.sandbox_validate(p),
             "sandbox.commit" => self.sandbox_commit(p),
             "sandbox.discard" => self.sandbox_discard(p),
+            "sandbox.remove" => self.sandbox_remove_record(p),
             "operation.recover" if self.in_sandbox() => {
                 Err(FcError::new(ErrorCode::PolicyDenied, "interrupted operations outside the sandbox are recovered only in a normal session"))
             }

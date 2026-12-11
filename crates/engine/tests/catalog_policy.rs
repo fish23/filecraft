@@ -129,6 +129,7 @@ const SPEC_IDS: &[&str] = &[
     "sandbox.validate",
     "sandbox.commit",
     "sandbox.discard",
+    "sandbox.remove",
     "review.open",
     "review.close",
     "review.filter_set",

@@ -659,18 +659,24 @@ impl Engine {
     }
 
     /// A restricted owner deals only with sandboxes over a base in its readable area (a sandbox
-    /// never widens the root, AT-FC-AP-05B).
-    fn owner_sees(&self, base: &RawPath) -> bool {
+    /// never widens the root, AT-FC-AP-05B). The path alone proves nothing (it can pass through
+    /// a symbolic link out of the root, SB-T09): the base is opened through this session's scope
+    /// — beneath the pinned root, no symlinks — and must be the very directory the sandbox was
+    /// created over.
+    fn owner_sees(&self, info: &filecraft_sandbox::Info) -> bool {
         match &self.ctx.access {
             None => true,
-            Some(pol) => pol.virtual_of(base).is_some_and(|v| pol.allows(crate::access::Access::Read, &v)),
+            Some(pol) => {
+                pol.virtual_of(&info.base).is_some_and(|v| pol.allows(crate::access::Access::Read, &v))
+                    && self.scope.dir(&info.base, filecraft_platform::Need::Read).and_then(|d| d.identity()).is_ok_and(|id| id == info.base_id)
+            }
         }
     }
 
     fn owned(&self, store: &filecraft_sandbox::Store, p: &Map<String, Value>) -> Result<filecraft_model::SandboxId, FcError> {
         let id = Self::id_param(p)?.ok_or_else(|| invalid("id required"))?;
         let info = store.info(id)?;
-        if !self.owner_sees(&info.base) {
+        if !self.owner_sees(&info) {
             return Err(FcError::new(ErrorCode::PolicyDenied, "the sandbox's base lies outside the root of this session"));
         }
         Ok(id)
@@ -693,7 +699,7 @@ impl Engine {
         let list: Vec<Value> = store
             .list()?
             .into_iter()
-            .filter(|i| self.owner_sees(&i.base))
+            .filter(|i| self.owner_sees(i))
             .map(|i| {
                 let mut v = json!({
                     "id": i.id.as_hex(),
@@ -800,6 +806,16 @@ impl Engine {
         Self::confirmed(p, id)?;
         store.review(id)?.discard()?;
         Ok(json!({"id": id.as_hex(), "state": "discarded"}))
+    }
+
+    /// `sandbox.remove`: what is left of a committed or discarded sandbox goes (§5a.3); a commit
+    /// already freed the overlay, this deletes the record. Never the base.
+    pub(super) fn sandbox_remove_record(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let store = self.store()?;
+        let id = self.owned(&store, p)?;
+        Self::confirmed(p, id)?;
+        store.remove(id)?;
+        Ok(json!({"id": id.as_hex(), "removed": true}))
     }
 
     /// `operation.recover` with `sandbox`: resumes an interrupted commit (§5a.3).

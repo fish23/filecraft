@@ -276,6 +276,7 @@ const CATALOG: &[CommandSpec] = &[
     c("sandbox.validate", Owner, true).with(&[req("id", Str)]),
     c("sandbox.commit", Owner, true).with(&[req("id", Str), req("generation", UInt), req("confirm", Str)]),
     c("sandbox.discard", Owner, true).with(&[req("id", Str), req("confirm", Str)]),
+    c("sandbox.remove", Owner, true).with(&[req("id", Str), req("confirm", Str)]),
     c("review.open", Ui, false),
     c("review.close", Ui, false),
     c("review.filter_set", Ui, false),

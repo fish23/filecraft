@@ -1,0 +1,172 @@
+# FC.08 krok 5 GREEN (2026-12-11) — rustc 1.97.0 (2d8144b78 2026-07-07)
+     Running tests/catalog_policy.rs (target/debug/deps/catalog_policy-4dcedce3c11b93b4)
+test catalog_ids_are_unique_and_cover_the_spec ... ok
+test no_command_fakes_success_when_not_implemented ... ok
+test sandbox_owner_commands_are_denied_to_automation ... ok
+test ui_only_commands_are_unsupported_headless ... ok
+test unknown_command_and_bad_envelope ... ok
+test write_and_launch_scopes_are_denied_by_context_not_by_payload ... ok
+test list_commands_comes_from_the_catalog_and_marks_availability ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/content_api.rs (target/debug/deps/content_api-7ad48f5db5f2df67)
+test automation_reads_and_writes_exactly_what_its_policy_grants ... ok
+test find_by_mask_with_limits_and_archives_on_request ... ok
+test stat_and_ranged_read_text_bytes_and_archives ... ok
+test writes_create_overwrite_stream_and_check_expected ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/edit_open_with.rs (target/debug/deps/edit_open_with-c6ecc770666d0aa8)
+test command_lines_split_like_a_shell_without_one ... ok
+test editing_and_open_with_need_the_launch_capability ... ok
+test files_in_archives_are_not_edited ... ok
+test f4_uses_the_configured_editor_with_the_exact_path ... ok
+test open_with_never_runs_a_program_from_an_archive ... ok
+test the_terminal_editor_comes_from_visual_editor_nano_vi ... ok
+test without_an_editor_setting_the_gui_uses_the_opener ... ok
+test open_with_runs_the_given_program_and_can_remember_it ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+     Running tests/file_ops.rs (target/debug/deps/file_ops-a40b91bf55ffbc27)
+test automation_writes_exactly_where_granted_and_never_directly ... ok
+     Running tests/sandbox_commit.rs (target/debug/deps/sandbox_commit-66c19af4abc7abe7)
+test a_busy_sandbox_cannot_be_reviewed ... ok
+test a_base_reached_through_a_symlink_is_outside_the_root ... ok
+test a_sandbox_session_cannot_remove_sandboxes ... ok
+test a_restricted_owner_commits_only_within_its_write_scope ... ok
+test a_sandbox_session_never_commits_or_discards_itself ... ok
+test conflicts_are_reported_with_reasons_and_refuse_the_commit ... ok
+test discard_needs_the_confirmation_and_keeps_the_base ... ok
+test owner_commands_need_a_store_and_an_id ... ok
+test the_owner_removes_what_is_left_of_a_committed_or_discarded_sandbox ... ok
+test the_owner_reviews_validates_and_commits ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+     Running tests/sandbox_queue.rs (target/debug/deps/sandbox_queue-cbab9d539a510318)
+test a_collision_in_the_sandbox_asks_and_the_answer_is_applied ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+     Running tests/sandbox_session.rs (target/debug/deps/sandbox_session-658afccae31a4660)
+test a_normal_session_has_no_sandbox ... ok
+test archives_in_the_sandbox_are_browsed_and_copied_from ... ok
+test a_hostile_archive_unpacks_only_into_the_overlay ... ok
+test f5_and_f6_inside_the_sandbox ... ok
+test f7_f6_and_f8_change_only_the_overlay ... ok
+test inspect_tells_the_way_back_to_the_owner ... ok
+test hostile_sandbox_locations_and_names_are_refused ... ok
+test multi_rename_and_its_undo_in_the_sandbox ... ok
+test streamed_writes_go_into_the_overlay ... ok
+test the_content_api_works_on_the_overlay ... ok
+test the_panels_show_the_sandbox_and_nothing_else ... ok
+test unpack_and_pack_inside_the_sandbox ... ok
+test nothing_is_ever_launched_in_a_sandbox_session ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+     Running tests/schema.rs (target/debug/deps/schema-1064dc77892e29ba)
+test a_misspelt_parameter_is_refused_and_nothing_happens ... ok
+test list_commands_publishes_the_schema_of_every_implemented_command ... ok
+test parameter_types_are_checked_before_the_handler ... ok
+test unknown_parameters_are_refused_for_every_kind_of_command ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/settings.rs (target/debug/deps/settings-7663b22bf3961544)
+test automation_cannot_change_configuration ... ok
+test session_saves_and_restores_panels_without_running_anything ... ok
+test bookmarks_including_archive_locations ... ok
+test settings_have_defaults_validate_and_persist ... ok
+test unknown_keys_survive_and_a_corrupted_file_is_kept_aside ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/smart_open.rs (target/debug/deps/smart_open-72c74dd6eda7da89)
+     Running tests/hostile.rs (target/debug/deps/hostile-95fbdc84ef5e8ce8)
+test a_source_vanishing_mid_move_gives_a_truthful_partial_report ... ok
+test direct_overwrite_never_writes_through_a_swapped_in_symlink ... ok
+test a_safe_overwrite_never_writes_through_a_swapped_in_symlink ... ok
+test direct_write_never_removes_a_file_it_did_not_create ... ok
+test rename_on_collision_keeps_non_utf8_names_byte_exact ... ok
+test trash_keeps_non_utf8_names_byte_exact ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/moves.rs (target/debug/deps/moves-0da7f81f5c0fe5af)
+test cross_filesystem_move_keeps_the_source_when_anything_failed ... ok
+test cross_filesystem_move_copies_then_removes_the_source ... ok
+test move_collisions_follow_the_policy_and_never_clobber_silently ... ok
+test moving_into_itself_is_refused ... ok
+test rename_in_place_without_clobbering ... ok
+test same_filesystem_move_renames_and_keeps_identity ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/recovery.rs (target/debug/deps/recovery-13d068d3e97cbbba)
+test crash_child ... 
+test crash_child ... test crash_after_a_move_set_the_old_version_aside_restores_it ... ok
+test a_cross_device_copy_that_differs_keeps_both_and_reports ... ok
+test crash_child ... 
+test crash_child ... test crash_after_moving_the_old_version_aside_restores_it ... ok
+test crash_after_writing_trashinfo_removes_the_orphan ... ok
+test crash_child ... ignored, child process of the crash tests
+     Running tests/hostile.rs (target/debug/deps/hostile-c0cfcea3e10d21de)
+test a_directory_swapped_for_a_symlink_before_the_commit_is_a_conflict ... ok
+test a_swap_during_the_commit_never_reaches_outside ... ok
+test hard_links_never_carry_a_change_outside_the_base ... ok
+test names_are_committed_byte_for_byte ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/journal.rs (target/debug/deps/journal-d1d9e417b21471f9)
+test crash_child ... 
+test crash_child ... 
+test crash_child ... 
+test crash_child ... test a_crash_before_the_journal_record_leaves_no_change_and_no_debris ... ok
+test a_crash_after_the_journal_record_keeps_the_change ... ok
+test crash_child ... 
+test crash_child ... test a_crash_while_compacting_the_index_loses_nothing ... ok
+test a_crashed_writer_releases_the_sandbox ... ok
+test a_torn_tail_is_cut_after_the_last_valid_record ... ok
+test a_damaged_index_is_rebuilt_from_the_journal ... ok
+test changes_survive_a_writer_that_never_closed ... ok
+test crash_child ... ignored, child process of the crash tests
+test changes_survive_closing_and_reopening ... ok
+test damage_in_the_middle_requires_recovery_and_deletes_nothing ... ok
+test the_store_lists_sandboxes_and_survives_foreign_entries ... ok
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests/large.rs (target/debug/deps/large-9cff6be422f85d9e)
+test a_large_file_streams_in_out_and_through_the_commit ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.95s
+     Running tests/paths.rs (target/debug/deps/paths-318a0829761304a0)
+test a_symlinked_directory_on_the_way_is_not_entered_even_if_swapped_in_later ... ok
+test only_canonical_relative_paths_are_accepted ... ok
+test non_utf8_names_round_trip ... ok
+test special_files_are_listed_but_never_opened ... ok
+test symlinks_in_the_base_are_listed_but_never_followed ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/platform.rs (target/debug/deps/platform-6f7d15565bccab2b)
+test a_rename_across_a_mount_inside_the_base_is_a_conflict ... ok
+test platform_child ... ignored, child process of the platform tests
+test a_base_on_another_file_system_with_a_mount_inside_commits ... ok
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/quota.rs (target/debug/deps/quota-9699ca8c17490529)
+test a_known_size_larger_than_the_free_space_is_refused_up_front ... ok
+test a_real_enospc_interrupts_a_stream_cleanly ... ok
+test a_stream_outgrowing_the_disk_is_stopped_by_the_block_check ... ok
+test a_known_size_over_the_quota_is_refused_before_anything_is_written ... ok
+test concurrent_reservations_never_exceed_the_quota ... ok
+test enospc_child ... ignored, child process of the ENOSPC tests
+test a_stream_stops_at_the_quota_and_its_reservation_is_released ... ok
+test the_defaults_are_the_approved_ones ... ok
+test used_counts_everything_the_sandbox_keeps_on_disk ... ok
+test writes_leave_the_disk_its_reserve ... ok
+test freed_space_is_counted_back ... ok
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.26s
+     Running tests/retention.rs (target/debug/deps/retention-c7527d0bbd099639)
+test a_recovered_commit_frees_the_overlay_too ... ok
+test a_commit_frees_the_overlay_and_keeps_a_small_record ... ok
+test remove_deletes_only_what_is_left_of_a_committed_or_discarded_sandbox ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/state.rs (target/debug/deps/state-94d85829c29f4660)
+test a_sandbox_whose_base_was_replaced_is_not_opened ... ok
+test a_reader_sees_confirmed_changes_and_cannot_change_anything ... ok
+test create_is_active_close_is_closed_open_is_active_again ... ok
+test ids_are_random_128_bit_and_unknown_ids_are_not_found ... ok
+test one_writer_at_a_time ... ok
+test quota_and_label_are_recorded_and_validated ... ok
+test the_base_must_be_an_existing_absolute_directory ... ok
+test closing_frees_the_writer_lock_even_while_the_process_spawns_children ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+     Running unittests src/lib.rs (target/debug/deps/filecraft_testkit-76858b4d615d54d3)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/filecraft_tests-540cefceaf045402)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/edit_frontend.rs (target/debug/deps/edit_frontend-597b63b26b665d58)
+test f4_in_an_archive_offers_a_copy_in_the_other_panel ... ok
+test f4_edits_with_the_configured_editor ... ok
+test shift_enter_opens_with_a_typed_program_and_can_remember_it ... ok
+
+## Součty: debug 476/0/11, release 476/0/11

@@ -1,7 +1,7 @@
 # FileCraft — HANDOFF
 
 Stav k 2026-12-11, větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
-Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-32), postup `ROADMAP.md`, skutečné výsledky `REPORT.md`, RED/GREEN záznamy `docs/tdd/`.
+Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMAP.md`, skutečné výsledky `REPORT.md`, RED/GREEN záznamy `docs/tdd/`.
 
 ## Kde jsme
 
@@ -24,7 +24,8 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-32), postup `ROADMA
 | parita | Ctrl+L Go to (historie), Ctrl+P/B/K ovládání operace (i v dialogu kolize), zrušená operace hned nenabízí kolizi | `480ffa7` → `127d577` |
 
 - **FC.07 hotové** (D-34): krok 1 TUI myš a Multi-Rename (`bd4b0a9` → `9b126ca`), krok 2 Smart Open (`318b91d` → `c3e535b`), krok 3 prohlížeč po oknech s hexem a krok 4 F4/Open With (`cee7980` → `6c2befd` → `dd2a92f`).
-- **FC.08 SandboxFS rozpracované** (uživatel 2026-12-11: „pokračujme FC.08“). Kroky: 1 jádro `crates/sandbox` ✅ (`c8613df` → `14dd2ec`), 2 kvóta a místo ✅ (`f727512` → `6a6b951`), 3a sandboxová session ✅ (`70e7099` → `da3d134`; oba panely jen v sandboxu, F8 = tombstone bez koše, kořen `rel: "."` — schváleno uživatelem), 3b pack/unpack, Multi-Rename, kolizní dialog, streamované zápisy a `--root` + sandbox ✅ (`1274d70` → `b4d0056`), 4 diff/validate/commit/discard a obnova commitu ✅ (`9248916` → `ae13947`; SB-T06, SB-T07, owner příkazy v enginu, write scope rootu), 5 SB-T09/T10 + dokumenty. Odchylky kroku 1 (`sandbox.json`, `flock`, CRC-32) a 5 bodů kroku 4 (synchronní commit s vlastním `commit.jsonl`, soukromý adresář pro renamy v kořeni base, MODIFIED bez koše, data po commitu zůstávají, lexikální kontrola base vůči rootu) čekají na případnou námitku uživatele (REPORT).
+- **FC.08 SandboxFS hotové** (D-35). Kroky: 1 jádro `crates/sandbox` (`c8613df` → `14dd2ec`), 2 kvóta a místo (`f727512` → `6a6b951`), 3a sandboxová session (`70e7099` → `da3d134`), 3b pack/unpack, Multi-Rename, kolize, streamované zápisy, `--root` + sandbox (`1274d70` → `b4d0056`), 4 diff/validate/commit/discard a obnova commitu (`9248916` → `ae13947`), 5 SB-T09/T10, úklid po commitu + `sandbox.remove`, base podle identity (`dbc969b` → GREEN, viz `git log`). Body kroku 4 rozhodnuty uživatelem 2026-12-11 (D-35). Odchylky kroku 1 (`sandbox.json`, `flock`, CRC-32) bez námitky.
+- **Další: FC.09** (CLI, MCP, SB-T01, SB-T08, AT-FC-AP-06C, FC-DOC-01) — začít až po souhlasu uživatele (D-12). Na konci FC.09 commitnout aktuální release binárku (SYNC).
 
 ## Pracovní pravidla
 
@@ -57,7 +58,7 @@ Součty testů jsou součty řádků `test result` včetně dětských procesů 
 
 ## Architektura, kterou je dobré znát (z revize)
 
-- SandboxFS (`crates/sandbox`, FC.08): `Store` → `Sandbox` (Write = jediný zapisovatel přes `flock`, Read bez zámku). Index `model.rs` drží jen rozdíly proti base (`Dir{from}`/`File{blob}`/`Base{from}`/`Gone`), předkové uzlu mají vždy uzel; `Model::apply` je jediná změna indexu (živě i replay). Diff/Validate/Commit v `review.rs`: identita položky base = cesta v base, `Model::natural` = co by místo ukazovalo bez uzlu; commit = plán ve 3 fázích v `commit.jsonl`, každý krok pozná, že už proběhl (obnova `Store::recover`); `Store::review` = REVIEW se zámkem. Journal `journal/00000001.jsonl`: řádek `<json> <crc32>`, `g` = 1, 2, 3… Body pádu `sandbox.staged`, `sandbox.blob`, `sandbox.journaled`, `sandbox.index_staged`, `sandbox.meta_staged`, `sandbox.commit_planned`, `sandbox.commit_step<i>` (feature `fault-injection`, `FILECRAFT_CRASH_AT`).
+- SandboxFS (`crates/sandbox`, FC.08): `Store` → `Sandbox` (Write = jediný zapisovatel přes `flock`, Read bez zámku). Index `model.rs` drží jen rozdíly proti base (`Dir{from}`/`File{blob}`/`Base{from}`/`Gone`), předkové uzlu mají vždy uzel; `Model::apply` je jediná změna indexu (živě i replay). Diff/Validate/Commit v `review.rs`: identita položky base = cesta v base, `Model::natural` = co by místo ukazovalo bez uzlu; commit = plán ve 3 fázích v `commit.jsonl`, každý krok pozná, že už proběhl (obnova `Store::recover`); `Store::review` = REVIEW se zámkem. Journal `journal/00000001.jsonl`: řádek `<json> <crc32>`, `g` = 1, 2, 3… Po COMMITTED commit uvolní bloby/staging/index, `Store::remove` (`sandbox.remove`) smaže záznam COMMITTED/DISCARDED sandboxu; omezený owner ověřuje base identitou přes svůj scope (`owner_sees`). Testovací hooky `filecraft_sandbox::race::set` v bodech pádu. Body pádu `sandbox.staged`, `sandbox.blob`, `sandbox.journaled`, `sandbox.index_staged`, `sandbox.meta_staged`, `sandbox.commit_planned`, `sandbox.commit_step<i>` (feature `fault-injection`, `FILECRAFT_CRASH_AT`).
 
 - `filecraft-platform`: `DirHandle` (operace relativní k handle, `publish`/`publish_new`, `remove_tree`, `rename` mezi handle), `Confinement` (omezení cestuje s handle: `openat2` beneath, bez symlinků, jen mounty ze startu), `DirChain`, trait `Scope` + `HostScope`.
 - Operace (`ops`, `vfs`) dostávají `Scope` přes `CopyOptions.scope` nebo funkce `*_in` a **otevírají adresáře až když běží** (i ve workeru fronty). Omezená relace: `access::Scope` v enginu.

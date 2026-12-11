@@ -891,6 +891,7 @@ impl Review {
         match (result, changed) {
             (Ok(()), _) => {
                 self.set_state(State::Committed)?;
+                release(&self.sb.dir);
                 Ok(CommitReport {
                     id: self.sb.meta.id,
                     counts,
@@ -950,6 +951,22 @@ impl Drop for Review {
     }
 }
 
+/// After COMMITTED the overlay content lives in the base: blobs, staging and the index go; the
+/// record (state, journal, commit plan) stays until `Store::remove`. Best effort — the commit is
+/// complete either way, and whatever a crash leaves here goes with the removal.
+fn release(dir: &DirHandle) {
+    for sub in [crate::BLOBS, STAGING] {
+        if let Ok(d) = dir.open_dir_nofollow(&name(sub)) {
+            for e in d.list().unwrap_or_default() {
+                let _ = d.remove_tree(&e.name);
+            }
+            let _ = d.sync();
+        }
+    }
+    let _ = dir.unlink(&name(crate::INDEX));
+    let _ = dir.sync();
+}
+
 impl Store {
     /// Enters REVIEW (CLOSED → REVIEW): `busy` while a writer works, `recovery_required` after
     /// an interrupted commit.
@@ -1001,6 +1018,7 @@ impl Store {
             Ok(()) => {
                 meta.state = State::Committed;
                 write_meta(&dir, &meta)?;
+                release(&dir);
                 Ok(CommitReport { id, counts, steps: total, done: total, resumed: true, state: State::Committed })
             }
             Err(e) => {

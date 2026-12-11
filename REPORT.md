@@ -760,6 +760,8 @@ Rozhodnutí uživatele 2026-12-11 (návrhy schváleny): v GUI/TUI s `--sandbox` 
 - **Engine**: `sandbox.list`, `sandbox.diff`, `sandbox.journal` (v sandboxové session vlastní sandbox), `sandbox.validate`, `sandbox.commit`, `sandbox.discard` (owner, potvrzení = opsané ID), `operation.recover {sandbox}`; `Context::with_sandbox_store`, launcher ho dává běžné (ne sandboxové) relaci. Scope `Owner` je v sandboxové session vždy odepřen. Omezený owner: jen sandboxy nad base v čitelné oblasti rootu, každý krok commitu projde write scope (`AccessPolicy::allows(Write)`, deklarovaný grant se nepřesouvá ani nemaže), koš jen uvnitř zapisovatelné oblasti. Nový chybový kód `conflict`.
 
 **Odchylky a body k rozhodnutí uživatele:**
+Rozhodnuto uživatelem 2026-12-11 (D-35): body 1 a 2 schváleny, 3 jen smazané do koše, 4 a 5 vyřešeny v kroku 5.
+
 1. Commit běží v enginu **synchronně** s vlastním journalem commitu (`commit.jsonl` v úložišti sandboxu), ne jako job fronty FC-FS-07; mazání jde přes `filecraft_ops::trash_in` (s journalem koše). Průběh ve frontě a dialog patří k Change Review (FC.10).
 2. Renamy během commitu jdou přes soukromý adresář v **kořeni base** → omezená relace potřebuje zápis do kořene base, jinak Validate hlásí `policy_denied` u `.filecraft-commit-…`.
 3. MODIFIED **nahrazuje původní soubor atomicky bez koše** (koš jen pro DELETED, D-18). Případně lze původní verzi dávat do koše také.
@@ -769,3 +771,30 @@ Rozhodnutí uživatele 2026-12-11 (návrhy schváleny): v GUI/TUI s `--sandbox` 
 **Brány:** fmt, clippy `-D warnings`, testy debug **461 / 0 / 10** a release **461 / 0 / 10** (+29 nových testů, +1 jednotkový, +1 ignorované dítě), `layers`, `fs-audit` (34 souborů), `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` 27/27 — vše PASS. MSRV 1.95 NOT RUN.
 
 **Zbývá z FC.08:** krok 5 — SB-T09 (hostile cesty, TOCTOU, hardlinky, archivy), SB-T10 (velké soubory, platformní rozdíly) a dokumenty. Z kroku 3b dál platí: kolizní dialog v sandboxu bez podmíněných variant, symlinky se do sandboxu nekopírují ani nebalí, Multi-Rename v sandboxu synchronně.
+
+## FC.08 krok 5 — SB-T09, SB-T10, úklid po commitu, base přes symlink (2026-12-11, FC-SB-09/10, D-35)
+
+Rozhodnutí uživatele k bodům kroku 4 (D-35): 1 a 2 schváleno; 3 — do koše jen smazané položky (beze změny); 4 — řešení nechal na Claude; 5 — „pokud je to bloker, teď, jinak na konec FC.09“: RED test ukázal skutečnou mezeru (cesta base přes symlink uvnitř rootu ven z něj → omezený owner sandbox viděl a commitnul by mimo root), a protože patří přímo do SB-T09, je opravená v tomto kroku.
+
+| Testy | RED (`dbc969b`) | GREEN |
+|---|---|---|
+| `crates/sandbox/tests/hostile.rs` (4, SB-T09): adresář v base vyměněný za symlink ven **před** commitem → Validate i commit `conflict`, venku nic; **během** commitu (hook v bodě `sandbox.commit_planned`, po poslední validaci) → commit selže, nikdy COMMITTED, venku nic, do koše nic; hardlinky base ↔ venek: MODIFIED je nový inode (druhé jméno venku i v base drží starý obsah), smazání do koše nezmění venkovní jméno; jména bajt po bajtu (ne-UTF-8, nový řádek, `\:*`, mezery, 255 bajtů, Unicode, rename do ne-UTF-8 adresáře) | 4/4 PASS (chování už bylo správné) | 4/4 |
+| `crates/sandbox/tests/large.rs` (1, SB-T10): 384 MiB proudem do sandboxu, zpět ven, rename jen v metadatech, commit do base; každý bajt ověřen, `VmHWM` procesu naroste < 64 MiB | PASS | PASS |
+| `crates/sandbox/tests/platform.rs` (2 + dítě, SB-T10): base na tmpfs (jiný FS než úložiště) s dalším tmpfs uvnitř, v `unshare -rm` — celý cyklus včetně zápisu na vnitřní mount; rename přes vnitřní mount oběma směry = 2× `cross_device`, commit `conflict`, nic nezměněno | 2/2 PASS | 2/2 |
+| `crates/sandbox/tests/retention.rs` (3, D-35 bod 4): commit uvolní bloby, staging a index, zůstane `sandbox.json` + journal + `commit.jsonl`, `used` < 64 KiB; totéž po `recover` přerušeného commitu; `Store::remove` — writer drží → `busy`, CLOSED → `invalid_transition`, DISCARDED a COMMITTED → adresář pryč, base beze změny, výsledek commitu v base zůstává, podruhé `not_found` | 3 FAILED | 3/3 |
+| engine `sandbox_commit.rs` (+3): **base přes symlink mimo root** — omezený owner ho nevidí v `sandbox.list`, diff/validate/commit/discard/recover `policy_denied`, venku nic, tentýž owner commitne sandbox nad skutečnou cestou v rootu; `sandbox.remove` s potvrzením (CLOSED `invalid_transition`, bez/špatné potvrzení `invalid_params`, po commitu `used` < 64 KiB, `removed: true`, `not_found`, i po discard); sandboxová session `sandbox.remove` `policy_denied` a v `list_commands` nedostupný | 3 FAILED | 3/3 |
+| engine `sandbox_session.rs` (+2, SB-T09): hostile TAR rozbalený v sandboxu (`..`, absolutní jméno, symlink ven a soubor skrz něj, hardlink, FIFO) — v overlay jen `good.txt`/`abs.txt`/…, žádný `..`, symlink ani FIFO, nic skrz link, base a okolí beze změny; hostile umístění (`../`, `/`, `a/../../`, `//`, `./`, koncové `/`) a jména (`..`, `.`, `a/b`, `../up`, prázdné) odmítnuta bez účinku, cizí sandbox `policy_denied` | 2/2 PASS | 2/2 |
+
+**Hotovo:**
+- **Úklid po commitu (D-35 bod 4):** přechodem do COMMITTED (commit i `recover`) sandbox uvolní obsah overlay — bloby, staging, index; obsah už je v base. Úklid je best effort, commit je hotový tak jako tak. Nový `Store::remove` a owner příkaz **`sandbox.remove {id, confirm}`** (potvrzení = opsané ID) smaže záznam COMMITTED/DISCARDED sandboxu: nejdřív zámek (`busy`), pak přejmenování adresáře mimo jmenný prostor ID (`.removing-<id>`), pak smazání; zbytky po pádu uklidí další `remove`. Base nikdy. SPEC §5a.3 a §5a.7 doplněny.
+- **Base podle identity (D-35 bod 5):** `Info` nese `base_id`; omezený owner otevře base přes scope relace (pod připnutým rootem, `openat2` bez symlinků, právo čtení) a porovná identitu s tou, nad kterou sandbox vznikl. Textové porovnání cest (`virtual_of`) zůstává jen jako první síto. Write scope commitu (`may_write`) je pak lexikálně správný, protože cesta base je ověřeně bez symlinků pod rootem.
+- Testovací hooky `filecraft_sandbox::race::{set, clear}` v bodech pádu (jen feature `fault-injection`).
+
+**Změny testů:** `catalog_policy.rs` — seznam příkazů ze SPEC rozšířen o `sandbox.remove` (nový příkaz ve SPEC §5a.7, D-35; rozšíření, ne oslabení). `tests/common` sandboxu má sdílené `TrashEnv` (přidáno, nic nezměněno).
+
+**Omezení:** úklid po COMMITTED nemá vlastní test pádu uprostřed (zbytky řeší `remove`); mezi kontrolou identity base a commitem může base z rootu přesunout jen jiný proces s přístupem k hostiteli (aplikační izolace, §5a.4). Nativní Windows/macOS NOT RUN (O-SB-02, D-18).
+
+**Brány:** fmt, clippy `-D warnings`, testy debug **476 / 0 / 11** a release **476 / 0 / 11** (+15 testů, +1 ignorované dítě), `layers`, `fs-audit` (34 souborů), `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` 27/27 — vše PASS. MSRV 1.95 NOT RUN.
+
+**FC.08 hotové.** Přenáší se dál: kolizní dialog v sandboxu bez podmíněných variant, symlinky se do sandboxu nekopírují ani nebalí, Multi-Rename v sandboxu synchronně, průběh commitu ve frontě a Change Review (FC.10), SB-T01/SB-T08 a FC-DOC-01 (FC.09).
+
