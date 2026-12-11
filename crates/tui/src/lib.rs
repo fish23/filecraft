@@ -12,8 +12,7 @@ use std::time::{Duration, Instant};
 
 use filecraft_engine::{Engine, is_parent_row};
 use filecraft_frontend::{
-    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, ScriptInput, VIEWER_LIMIT, ViewMode, format_size, format_time_in,
-    shortcut,
+    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, ScriptInput, ViewMode, format_size, format_time_in, shortcut,
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
@@ -133,7 +132,6 @@ pub struct Tui {
     table: [TableState; 2],
     /// First visible column in Brief.
     brief_offset: [usize; 2],
-    viewer_scroll: usize,
     /// Focused Multi-Rename field: name mask, extension mask, search, replace.
     rename_field: usize,
     hotlist_cursor: usize,
@@ -166,7 +164,6 @@ impl Tui {
             fe,
             table: [TableState::default(), TableState::default()],
             brief_offset: [0, 0],
-            viewer_scroll: 0,
             rename_field: 0,
             hotlist_cursor: 0,
             policy_scroll: 0,
@@ -210,7 +207,6 @@ impl Tui {
             return;
         }
         let field_before = self.fe.dialog.as_ref().is_some_and(|d| d.clone().field_mut().is_some());
-        let viewer_before = self.fe.viewer.is_some();
         let hotlist_before = self.fe.dialog == Some(Dialog::Hotlist);
         let policy_before = self.fe.dialog == Some(Dialog::AccessPolicy);
         let rename_before = self.fe.multi_rename.is_some();
@@ -219,8 +215,6 @@ impl Tui {
         // What the shared layer left over belongs to the open dialog's own controls.
         if field_before {
             self.edit_dialog(&input);
-        } else if viewer_before && self.fe.viewer.is_some() {
-            self.viewer_scroll = scroll(self.viewer_scroll, &input, self.fe.viewer.as_ref().map_or(0, |v| v.lines.len()));
         } else if hotlist_before && self.fe.dialog == Some(Dialog::Hotlist) {
             self.hotlist_input(&input);
         } else if policy_before && self.fe.dialog == Some(Dialog::AccessPolicy) {
@@ -228,9 +222,6 @@ impl Tui {
             self.policy_scroll = scroll(self.policy_scroll, &input, n);
         } else if rename_before && self.fe.multi_rename.is_some() {
             self.rename_input(&input);
-        }
-        if self.fe.viewer.is_none() {
-            self.viewer_scroll = 0;
         }
     }
 
@@ -248,8 +239,8 @@ impl Tui {
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 let down = m.kind == MouseEventKind::ScrollDown;
                 let step = |pos: usize, n: usize| if down { (pos + 3).min(n.saturating_sub(1)) } else { pos.saturating_sub(3) };
-                if let Some(v) = &self.fe.viewer {
-                    self.viewer_scroll = step(self.viewer_scroll, v.lines.len());
+                if self.fe.viewer.is_some() {
+                    self.fe.viewer_scroll(if down { 3 } else { -3 });
                 } else if let Some(mr) = &self.fe.multi_rename {
                     self.rename_scroll = step(self.rename_scroll, mr.rows.len());
                 } else if !self.modal()
@@ -448,7 +439,8 @@ impl Tui {
         let bar = key_bar(frame, keys);
         self.hits.get_mut().extend(bar.into_iter().map(|(r, a)| (r, Hit::Act(a))));
         self.fe.scroll_to_cursor = false;
-        if self.fe.viewer.is_some() {
+        if let Some(v) = self.fe.viewer.as_mut() {
+            v.set_page(usize::from(area.height.saturating_sub(2)));
             self.viewer(frame, area);
         }
         let marks = if self.fe.dialog == Some(Dialog::Hotlist) { self.fe.bookmarks() } else { Vec::new() };
@@ -693,19 +685,23 @@ impl Tui {
     fn viewer(&self, frame: &mut Frame, area: Rect) {
         let Some(v) = &self.fe.viewer else { return };
         let mut title = format!(" {} ", v.title);
-        if v.truncated {
-            title.push_str(&format!("(first {} MiB) ", VIEWER_LIMIT >> 20));
+        if let Some(size) = v.size {
+            let pct = (v.top().saturating_mul(100)).checked_div(size).unwrap_or(0);
+            title.push_str(&format!("· {} B · {pct}% ", format_size(size)));
         }
-        let block = Block::bordered().title(title).title_bottom(" Esc/F3 close · arrows, PgUp/PgDn scroll ").border_style(Style::new().fg(ACCENT));
+        title.push_str(if v.hex() { "· HEX " } else { "· TEXT " });
+        let help = format!(" Esc/F3 close · F4 {} · arrows, PgUp/PgDn, Home/End, wheel ", if v.hex() { "text" } else { "hex" });
+        let block = Block::bordered().title(title).title_bottom(help).border_style(Style::new().fg(ACCENT));
         let inner = block.inner(area);
         frame.render_widget(Clear, area);
         frame.render_widget(block, area);
+        let rows = v.rows(inner.height as usize);
         let body = if let Some(e) = &v.error {
             Text::styled(e.clone(), Style::new().fg(WARN))
-        } else if v.loading() {
+        } else if rows.is_empty() && v.loading() {
             Text::raw("Loading…")
         } else {
-            Text::from(v.lines.iter().skip(self.viewer_scroll).take(inner.height as usize).map(|l| Line::raw(l.clone())).collect::<Vec<_>>())
+            Text::from(rows.into_iter().map(Line::raw).collect::<Vec<_>>())
         };
         frame.render_widget(Paragraph::new(body), inner);
     }
@@ -754,6 +750,8 @@ impl Tui {
             Dialog::Unpack { dest, subdir } => {
                 ("Unpack", vec![Line::raw(format!("{what} to:")), field(dest), check(*subdir, "Into a subdirectory named after the archive"), ok])
             }
+            // RED: not drawn yet.
+            Dialog::EditCopy { .. } | Dialog::OpenWith { .. } => return,
             Dialog::Execute { what } => (
                 "Run program?",
                 vec![

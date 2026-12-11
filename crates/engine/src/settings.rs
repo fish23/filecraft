@@ -30,6 +30,8 @@ fn known(key: &str) -> Option<Spec> {
         "session.restore" => (json!(true), is_bool),
         // D-34 a: ask before Smart Open runs a program.
         "open.confirm_execute" => (json!(true), is_bool),
+        // D-29: the F4 editor as an argv (`%f` the file); empty = the default.
+        "editor" => (json!([]), |v| v.as_array().is_some_and(|a| a.len() <= 64 && a.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty())))),
         // FC-OPEN-02: user associations, first match wins: `{match, argv}`, `match` a name mask
         // (`*.md`) or a media type (`text/markdown`), `%f` in `argv` the file.
         "associations" => (json!([]), valid_associations),
@@ -46,6 +48,7 @@ pub const KEYS: &[&str] = &[
     "session.restore",
     "open.confirm_execute",
     "associations",
+    "editor",
 ];
 
 /// A list of `{match, argv}`: a non-empty match, a non-empty argv of non-empty strings.

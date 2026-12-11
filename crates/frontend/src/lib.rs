@@ -7,9 +7,10 @@
 
 pub mod keys;
 pub mod state;
+pub mod viewer;
 
 pub use keys::{Action, Binding, Input, InputEvent, KEY_BAR, KEYMAP, KEYS, Key, MENU, Mods, ScriptInput, chord_label, lookup, shortcut};
 pub use state::{
-    AccessRows, CASES, Dialog, Frontend, MultiRename, PAGE, VIEWER_LIMIT, ViewMode, Viewer, format_size, format_time, format_time_in, is_archive,
-    side_name, split_ext, target,
+    AccessRows, CASES, Dialog, Frontend, MultiRename, PAGE, ViewMode, Viewer, format_size, format_time, format_time_in, is_archive, side_name,
+    split_ext, target,
 };

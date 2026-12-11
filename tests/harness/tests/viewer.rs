@@ -113,7 +113,12 @@ fn a_very_long_line_is_shown_in_bounded_rows() {
 #[test]
 fn a_file_larger_than_memory_is_read_by_windows() {
     let t = TempDir::new("viewer-huge");
-    let p = t.file("a/huge.log", b"first line\n");
+    // Text at the start (16 KiB), so the viewer decides for text; then sparse zeros.
+    let mut head = b"first line\n".to_vec();
+    while head.len() < 16 << 10 {
+        head.extend_from_slice(b"filler text line\n");
+    }
+    let p = t.file("a/huge.log", &head);
     {
         // 8 GiB, sparse: no disk space, but reading all of it would take long and need the RAM.
         let mut f = std::fs::OpenOptions::new().write(true).open(&p).unwrap();

@@ -416,6 +416,34 @@ impl Vfs {
         }
     }
 
+    /// Up to `len` bytes of a file from `offset` (FC-VWR-01 windows), and whether that reached
+    /// its end. A local file seeks; an archive entry is read through up to `offset` (its data is
+    /// a stream), still in bounded memory.
+    pub fn read_at(&self, loc: &Location, offset: u64, len: u64) -> Result<(Vec<u8>, bool), FcError> {
+        let io = |e: std::io::Error| archive::io_to_fc(&e, "read");
+        let take = |r: &mut dyn Read| -> Result<(Vec<u8>, bool), FcError> {
+            let mut buf = Vec::new();
+            Read::take(r, len + 1).read_to_end(&mut buf).map_err(io)?;
+            let eof = buf.len() as u64 <= len;
+            buf.truncate(usize::try_from(len).unwrap_or(usize::MAX));
+            Ok((buf, eof))
+        };
+        match loc {
+            Location::Local(path) => {
+                let mut file = self.open_local_file(path)?;
+                std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(offset)).map_err(io)?;
+                take(&mut file)
+            }
+            _ => self.with_reader(loc, u64::MAX, &mut |r| {
+                let skipped = std::io::copy(&mut Read::take(&mut *r, offset), &mut std::io::sink()).map_err(io)?;
+                if skipped < offset {
+                    return Ok((Vec::new(), true));
+                }
+                take(r)
+            }),
+        }
+    }
+
     /// Extracts an archive entry into the directory at `dest_dir` (opened as the user navigates;
     /// see [`Vfs::extract_into`]).
     pub fn extract(&self, loc: &Location, dest_dir: &Path, ctl: &mut dyn ExtractCtl) -> Result<ExtractReport, FcError> {

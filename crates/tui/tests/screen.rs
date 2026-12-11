@@ -209,3 +209,20 @@ fn the_viewer_shows_hex_for_binary_files() {
     term.key(N, Key::F(4));
     assert!(!term.shows("00000000  00 01 02 03"), "F4 shows text");
 }
+
+#[test]
+fn open_with_and_edit_copy_are_drawn() {
+    let t = TempDir::new("tui-openwith");
+    fixture(t.path());
+    let engine = Engine::new(context(t.path()).with_launch(vec!["/bin/true".into()]));
+    let mut term = common::Term::with(engine, t.path(), 100, 30);
+    term.typed("al");
+    term.key(N, Key::Escape);
+    term.key(N, Key::F(9));
+    let (x, y) = term.find("Open with").expect("Open with is in the F9 menu");
+    term.mouse(filecraft_tui::crossterm::event::MouseEventKind::Down(filecraft_tui::crossterm::event::MouseButton::Left), x, y);
+    assert!(term.shows("Open with") && term.shows("alpha.txt"), "{}", term.screen().join("\n"));
+    assert!(term.shows("Always"), "the remember option is shown");
+    term.key(N, Key::Escape);
+    assert!(term.shows("F4 Edit"), "the key bar has F4");
+}

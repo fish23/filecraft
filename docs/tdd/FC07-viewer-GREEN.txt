@@ -1,0 +1,52 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/viewer.rs (target/debug/deps/viewer-832fc2a9e9ed9ce0)
+
+running 6 tests
+test a_binary_file_opens_in_hex_and_f4_switches ... ok
+test a_very_long_line_is_shown_in_bounded_rows ... ok
+test a_file_larger_than_memory_is_read_by_windows ... ok
+test invalid_utf8_in_text_shows_replacement_characters ... ok
+test an_archive_entry_is_viewed_too ... ok
+test text_rows_scroll_by_line_page_and_to_the_ends ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/screen.rs (target/debug/deps/screen-88b19d865fb3cefb)
+
+running 1 test
+test the_viewer_shows_hex_for_binary_files ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.08s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/gui.rs (target/debug/deps/gui-2bf9ce364d575799)
+
+running 24 tests
+test appearance_switches_between_dark_and_light_and_themes_apply ... ok
+test alt_f5_packs_alt_f9_unpacks_and_zip_writing_needs_the_warning ... ok
+test ctrl_d_hotlist_adds_and_opens_saved_directories ... ok
+test collision_dialog_answers_from_the_keyboard ... ok
+test ctrl_t_opens_a_tab_and_ctrl_w_closes_it ... ok
+test ctrl_m_multi_rename_previews_starts_and_undoes ... ok
+test cursor_starts_on_first_entry_and_arrows_move_it ... ok
+test enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on ... ok
+test enter_opens_directory_and_backspace_returns_with_cursor_on_it ... ok
+test enter_opens_a_zip_f3_views_inside_f5_copies_out_and_writes_are_refused ... ok
+test f10_requests_quit ... ok
+test f3_views_text_and_escape_closes ... ok
+test f5_copies_selection_to_the_other_panel ... ok
+test f6_moves_and_escape_cancels_a_dialog ... ok
+test f7_makes_a_directory_from_typed_name ... ok
+test formatting_helpers ... ok
+test f8_trashes_and_shift_f8_deletes_after_confirmation ... ok
+test inter_and_hack_cover_czech_and_the_ui_symbols ... ok
+test insert_selects_and_advances_plus_minus_select_all_and_none ... ok
+test panel_dates_use_the_apps_time_zone ... ok
+test screenshot_multi_rename ... ignored, writes a screenshot; run by hand
+test quick_search_jumps_by_typed_prefix_and_escape_ends_it ... ok
+test sort_and_view_mode_keys ... ok
+test tab_switches_panels_and_ctrl_u_swaps_them ... ok
+
+test result: ok. 23 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.76s
+

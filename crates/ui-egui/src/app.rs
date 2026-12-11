@@ -11,9 +11,7 @@ use filecraft_frontend::{Action, Frontend, Input, KEY_BAR, MENU, Mods, shortcut,
 use filecraft_model::{Entry, EntryKind, Location, RawPath};
 use serde_json::{Value, json};
 
-pub use filecraft_frontend::{
-    AccessRows, CASES, Dialog, KEYS, MultiRename, VIEWER_LIMIT, ViewMode, Viewer, format_size, format_time, format_time_in,
-};
+pub use filecraft_frontend::{AccessRows, CASES, Dialog, KEYS, MultiRename, ViewMode, Viewer, format_size, format_time, format_time_in};
 
 use crate::icons;
 use crate::theme::{self, ModePref, Palette, ThemeInfo};
@@ -1018,6 +1016,8 @@ impl App {
                     ui.checkbox(subdir, "Into a subdirectory named after the archive");
                 }
                 Dialog::Hotlist | Dialog::AccessPolicy => {}
+                // RED: not drawn yet.
+                Dialog::EditCopy { .. } | Dialog::OpenWith { .. } => {}
                 Dialog::Execute { what } => {
                     ui.heading("Run program?");
                     ui.label(format!("Run \"{what}\"? It starts in the background, without a terminal."));
@@ -1171,34 +1171,64 @@ impl App {
     }
 
     fn viewer_window(&mut self, ctx: &egui::Context) {
-        let Some(v) = self.viewer.as_ref() else { return };
+        if self.viewer.is_none() {
+            return;
+        }
         let mut close = false;
+        let mut toggle = false;
+        let mut wheel = 0i64;
+        let Some(v) = self.fe.viewer.as_mut() else { return };
         egui::Modal::new(egui::Id::unique("fc-viewer")).show(ctx, |ui| {
             let size = ctx.content_rect().size() * 0.92;
             ui.set_min_size(size);
             ui.set_max_size(size);
             ui.horizontal(|ui| {
                 ui.heading(&v.title);
-                if v.truncated {
-                    ui.label(format!("(first {} MiB)", VIEWER_LIMIT >> 20));
+                if let Some(total) = v.size {
+                    let pct = (v.top().saturating_mul(100)).checked_div(total).unwrap_or(0);
+                    ui.label(format!("{} B · {pct}%", format_size(total)));
+                }
+                if ui.button(if v.hex() { "Text (F4)" } else { "Hex (F4)" }).clicked() {
+                    toggle = true;
                 }
                 if ui.button("Close (Esc)").clicked() {
                     close = true;
                 }
             });
+            // FC-VWR-01: the shared viewer gives the rows of a window of the file; the page is
+            // what fits, scrolling is the shared keys and the wheel.
+            let row_h = ui.text_style_height(&egui::TextStyle::Monospace) + ui.spacing().item_spacing.y;
+            let page = ((ui.available_height() / row_h).floor() as usize).max(1);
+            v.set_page(page);
             if let Some(e) = &v.error {
                 ui.label(RichText::new(e).color(ui.visuals().error_fg_color));
-            } else if v.loading() {
-                ui.spinner();
             } else {
-                let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
-                egui::ScrollArea::both().auto_shrink([false, false]).show_rows(ui, row_h, v.lines.len(), |ui, range| {
-                    for line in &v.lines[range] {
-                        ui.label(RichText::new(line).monospace());
-                    }
+                let rows = v.rows(page);
+                if rows.is_empty() && v.loading() {
+                    ui.spinner();
+                }
+                let resp = ui
+                    .scope(|ui| {
+                        ui.set_min_size(ui.available_size());
+                        for row in rows {
+                            ui.add(egui::Label::new(RichText::new(row).monospace()).extend());
+                        }
+                    })
+                    .response;
+                let dy: f32 = ui.input(|i| {
+                    i.raw.events.iter().filter_map(|e| if let egui::Event::MouseWheel { delta, .. } = e { Some(delta.y) } else { None }).sum()
                 });
+                if resp.contains_pointer() && dy.abs() > 0.5 {
+                    wheel = if dy < 0.0 { 3 } else { -3 };
+                }
             }
         });
+        if toggle {
+            v.toggle_hex();
+        }
+        if wheel != 0 {
+            self.fe.viewer_scroll(wheel);
+        }
         if close {
             self.viewer = None;
         }

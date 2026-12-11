@@ -7,7 +7,6 @@
 //! goes through engine commands, exactly as CLI/MCP would send them (FC-ARC-10).
 
 use std::path::Path;
-use std::sync::mpsc;
 
 use filecraft_engine::{Engine, Tab, is_parent_row};
 use filecraft_model::{CommandEnvelope, Entry, EntryKind, FcError, Location, RawPath, ResponseEnvelope, put_raw_field};
@@ -15,9 +14,6 @@ use filecraft_platform::TimeZone;
 use serde_json::{Map, Value, json};
 
 use crate::keys::{Action, Input, KEYMAP, Key, Mods};
-
-/// Largest file the M1 viewer loads (the streaming viewer comes in FC.07).
-pub const VIEWER_LIMIT: u64 = 16 << 20;
 
 /// How many rows PgUp/PgDn move.
 pub const PAGE: i64 = 20;
@@ -62,6 +58,16 @@ pub enum Dialog {
     Hotlist,
     /// Ctrl+I or the RESTRICTED SESSION indicator: the session's access policy, read-only (FC-AP-06).
     AccessPolicy,
+    /// F4 on a file inside an archive (D-34 c): copy it to the other panel to edit it there?
+    EditCopy {
+        what: String,
+    },
+    /// Shift+Enter: the program to open the file with (a command line, split without a shell),
+    /// and whether to always open files like it so.
+    OpenWith {
+        command: String,
+        always: bool,
+    },
     /// Smart Open of a program while `open.confirm_execute` is on (D-34 a): run it?
     Execute {
         what: String,
@@ -80,13 +86,13 @@ impl Dialog {
             Dialog::Transfer { dest, .. } | Dialog::Unpack { dest, .. } => Some(dest),
             Dialog::Mkdir { name } | Dialog::Rename { name, .. } | Dialog::Pack { name, .. } => Some(name),
             Dialog::GoTo { path, .. } => Some(path),
-            Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Execute { .. } => None,
+            Dialog::OpenWith { command, .. } => Some(command),
+            Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Execute { .. } | Dialog::EditCopy { .. } => {
+                None
+            }
         }
     }
 }
-
-/// Viewer loader result: the bytes and whether the file was longer than [`VIEWER_LIMIT`].
-type LoadResult = Result<(Vec<u8>, bool), String>;
 
 /// Ctrl+M Multi-Rename (D-30): Total Commander's tool. Every field change previews again; only
 /// Start changes files.
@@ -133,47 +139,7 @@ impl MultiRename {
     }
 }
 
-pub struct Viewer {
-    pub title: String,
-    pub lines: Vec<String>,
-    pub truncated: bool,
-    pub error: Option<String>,
-    rx: Option<mpsc::Receiver<LoadResult>>,
-}
-
-impl Viewer {
-    /// Whether the file is still being read.
-    pub fn loading(&self) -> bool {
-        self.rx.is_some()
-    }
-
-    // RED skeleton of the windowed viewer (FC-VWR-01): still the whole M1 line list.
-
-    /// Hex view (binary files open in it, F4 switches).
-    pub fn hex(&self) -> bool {
-        false
-    }
-
-    /// Byte offset of the first visible row.
-    pub fn top(&self) -> u64 {
-        0
-    }
-
-    /// Bytes of the file held in memory.
-    pub fn window_len(&self) -> usize {
-        self.lines.iter().map(String::len).sum()
-    }
-
-    /// Rows a page has (the frontend sets it from its height).
-    pub fn set_page(&mut self, rows: usize) {
-        let _ = rows;
-    }
-
-    /// The first `n` visible rows.
-    pub fn rows(&self, n: usize) -> Vec<String> {
-        self.lines.iter().take(n).cloned().collect()
-    }
-}
+pub use crate::viewer::Viewer;
 
 /// Rows of the access policy detail: one engine snapshot, formatted once (FC-AP-06).
 pub struct AccessRows {
@@ -440,10 +406,25 @@ impl Frontend {
     /// Keys a mode does not handle stay in `input` (text fields of the frontend get them).
     pub fn handle_input(&mut self, input: &mut dyn Input) {
         const N: Mods = Mods::NONE;
-        if self.viewer.is_some() {
+        if let Some(v) = self.viewer.as_mut() {
             if input.consume(N, Key::Escape) || input.consume(N, Key::F(3)) || input.consume(N, Key::F(10)) {
                 self.viewer = None;
+            } else if input.consume(N, Key::Down) {
+                v.down(1);
+            } else if input.consume(N, Key::Up) {
+                v.up(1);
+            } else if input.consume(N, Key::PageDown) || input.consume(N, Key::Space) {
+                v.down(v.page());
+            } else if input.consume(N, Key::PageUp) {
+                v.up(v.page());
+            } else if input.consume(N, Key::Home) {
+                v.home();
+            } else if input.consume(N, Key::End) {
+                v.end();
+            } else if input.consume(N, Key::F(4)) {
+                v.toggle_hex();
             }
+            input.discard_text();
             return;
         }
         if self.show_keys {
@@ -879,7 +860,8 @@ impl Frontend {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
             }
-            Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
+            // RED: not wired yet.
+            Dialog::Hotlist | Dialog::AccessPolicy | Dialog::EditCopy { .. } | Dialog::OpenWith { .. } => Ok(json!({})),
             Dialog::Execute { .. } => {
                 self.open_file(true);
                 Ok(json!({}))
@@ -1060,21 +1042,20 @@ impl Frontend {
                 return;
             }
         };
-        // Local files and archive entries alike, read off the UI thread (FC-VFS-01).
-        let task = self.engine.read_task(loc, VIEWER_LIMIT);
-        let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(task().map_err(|e| e.message));
-        });
-        self.viewer = Some(Viewer { title: e.name.display_lossy(), lines: Vec::new(), truncated: false, error: None, rx: Some(rx) });
+        // Local files and archive entries alike, by windows read off the UI thread (FC-VWR-01).
+        let size = e.size.known().or_else(|| self.engine.size_of(&loc));
+        self.viewer = Some(Viewer::new(e.name.display_lossy(), size, self.engine.window_reader(loc)));
     }
 
-    /// Scrolls the viewer by `rows` (the mouse wheel). RED: not built yet.
+    /// Scrolls the viewer by `rows` (the mouse wheel; negative is up).
     pub fn viewer_scroll(&mut self, rows: i64) {
-        let _ = rows;
+        if let Some(v) = self.viewer.as_mut() {
+            let n = usize::try_from(rows.unsigned_abs()).unwrap_or(usize::MAX);
+            if rows < 0 { v.up(n) } else { v.down(n) }
+        }
     }
 
-    /// Waits (bounded) for the viewer's loader; for tests and the host's first frame.
+    /// Waits (bounded) until the viewer has the window it needs; for tests and a host's first frame.
     pub fn wait_viewer(&mut self, timeout: std::time::Duration) {
         let deadline = std::time::Instant::now() + timeout;
         while self.viewer.as_ref().is_some_and(Viewer::loading) && std::time::Instant::now() < deadline {
@@ -1084,26 +1065,7 @@ impl Frontend {
     }
 
     fn poll_viewer(&mut self) -> bool {
-        let Some(v) = self.viewer.as_mut() else { return false };
-        let Some(rx) = &v.rx else { return false };
-        match rx.try_recv() {
-            Ok(Ok((bytes, truncated))) => {
-                v.lines = String::from_utf8_lossy(&bytes).lines().map(|l| l.replace('\t', "    ")).collect();
-                v.truncated = truncated;
-                v.rx = None;
-                true
-            }
-            Ok(Err(e)) => {
-                v.error = Some(e);
-                v.rx = None;
-                true
-            }
-            Err(mpsc::TryRecvError::Empty) => false,
-            Err(mpsc::TryRecvError::Disconnected) => {
-                v.rx = None;
-                true
-            }
-        }
+        self.viewer.as_mut().is_some_and(Viewer::poll)
     }
 
     // --- operations and collisions -------------------------------------------------------

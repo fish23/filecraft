@@ -26,6 +26,22 @@ type RenameBatch = (std::path::PathBuf, Vec<(RawPath, RawPath)>);
 
 mod open;
 
+/// The terminal editor from `$VISUAL`, `$EDITOR`, else `nano` or `vi` (D-29). RED stub.
+pub fn default_terminal_editor(visual: Option<&str>, editor: Option<&str>, exists: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let _ = (visual, editor, exists);
+    Vec::new()
+}
+
+/// A typed command line as an argv: whitespace separates, quotes and backslashes group, nothing is
+/// expanded (no shell). RED stub.
+pub fn split_command(line: &str) -> Vec<String> {
+    let _ = line;
+    Vec::new()
+}
+
+/// Reads a window of a file: (offset, length) → (bytes, end reached). See [`Engine::window_reader`].
+pub type WindowReader = Arc<dyn Fn(u64, u64) -> Result<(Vec<u8>, bool), FcError> + Send + Sync>;
+
 pub struct Engine {
     ctx: Context,
     vfs: Arc<Vfs>,
@@ -748,6 +764,8 @@ impl Engine {
             }
             "file.read" => self.file_read(p),
             "file.open" => self.file_open(p),
+            // RED: F4 and Open With are not built yet.
+            "file.edit" | "file.open_with" => Err(FcError::new(ErrorCode::Unimplemented, "F4 and Open With arrive in FC.07")),
             "association.list" | "association.set" | "association.remove" | "association.reset" => self.association(id, p),
             "file.find" => self.file_find(p),
             "file.write" => self.file_write(p),
@@ -1564,6 +1582,18 @@ impl Engine {
     /// The location of entry `name` inside directory location `dir` (local or archive).
     pub fn child_location(&self, dir: &Location, name: &RawPath) -> Result<Location, FcError> {
         self.vfs.child(dir, name)
+    }
+
+    /// A reader of windows of the file at `loc` (offset, length → bytes, end reached), to be
+    /// called off the UI thread (the viewer, FC-VWR-01).
+    pub fn window_reader(&self, loc: Location) -> WindowReader {
+        let vfs = self.vfs.clone();
+        std::sync::Arc::new(move |offset, len| vfs.read_at(&loc, offset, len))
+    }
+
+    /// The size of the file at `loc`, if known.
+    pub fn size_of(&self, loc: &Location) -> Option<u64> {
+        self.vfs.stat(loc).ok().and_then(|e| e.size.known())
     }
 
     /// Reads up to `max` bytes of a file (local or in an archive) on the calling thread: give
