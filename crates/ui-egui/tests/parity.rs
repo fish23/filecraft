@@ -132,16 +132,7 @@ impl Gui {
 
     fn snapshot(&mut self, root: &Path) -> Value {
         let session = self.app.cmd("session.inspect", json!({})).unwrap_or_else(|e| json!({"error": e.message}));
-        let a = &self.app;
-        let shown = Shown {
-            dialog: format!("{:?}", a.dialog),
-            quick: a.quick.clone(),
-            view_mode: format!("{:?}", a.view_mode),
-            status: a.status.clone(),
-            quit: a.quit_requested,
-            multi_rename: a.multi_rename.is_some(),
-            viewer: a.viewer.as_ref().map(|v| v.lines.clone()),
-        };
+        let shown = Shown::of(&self.app);
         snapshot(session, shown, root)
     }
 }

@@ -62,6 +62,11 @@ pub enum Dialog {
     Hotlist,
     /// Ctrl+I or the RESTRICTED SESSION indicator: the session's access policy, read-only (FC-AP-06).
     AccessPolicy,
+    /// Ctrl+L: a path to go to; Up/Down pick from the panel's history (newest first).
+    GoTo {
+        path: String,
+        pick: Option<usize>,
+    },
 }
 
 impl Dialog {
@@ -70,6 +75,7 @@ impl Dialog {
         match self {
             Dialog::Transfer { dest, .. } | Dialog::Unpack { dest, .. } => Some(dest),
             Dialog::Mkdir { name } | Dialog::Rename { name, .. } | Dialog::Pack { name, .. } => Some(name),
+            Dialog::GoTo { path, .. } => Some(path),
             Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy => None,
         }
     }
@@ -582,6 +588,8 @@ impl Frontend {
                 }
             }
             Action::KeysHelp => self.show_keys = true,
+            // RED: not wired yet.
+            Action::GoTo | Action::OpPause | Action::OpBackground | Action::OpCancel => {}
             Action::Quit => self.quit_requested = true,
         }
     }
@@ -786,7 +794,7 @@ impl Frontend {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
             }
-            Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
+            Dialog::Hotlist | Dialog::AccessPolicy | Dialog::GoTo { .. } => Ok(json!({})),
             Dialog::Remove { permanent, .. } => {
                 if permanent {
                     self.cmd("file.delete", json!({"target": t, "confirm": true}))

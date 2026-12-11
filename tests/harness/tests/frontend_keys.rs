@@ -50,6 +50,11 @@ fn the_keymap_is_one_unambiguous_table() {
     assert_eq!(lookup(Mods::CTRL, Key::Tab), Some(Action::TabNext));
     assert_eq!(lookup(Mods::CTRL, Key::F(5)), Some(Action::SortDate));
     assert_eq!(lookup(Mods::CTRL, Key::Char('x')), None);
+    assert_eq!(lookup(Mods::NONE, Key::F(1)), Some(Action::KeysHelp));
+    assert_eq!(lookup(Mods::CTRL, Key::Char('l')), Some(Action::GoTo));
+    assert_eq!(lookup(Mods::CTRL, Key::Char('p')), Some(Action::OpPause));
+    assert_eq!(lookup(Mods::CTRL, Key::Char('b')), Some(Action::OpBackground));
+    assert_eq!(lookup(Mods::CTRL, Key::Char('k')), Some(Action::OpCancel));
     // Menus and the key bar show the keymap's own keys.
     assert_eq!(shortcut(Action::Rename), "Shift+F6");
     assert_eq!(shortcut(Action::TabNew), "Ctrl+T");

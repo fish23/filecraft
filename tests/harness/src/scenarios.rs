@@ -244,6 +244,27 @@ pub fn scenarios() -> Vec<Scenario> {
             check: |_, v| ensure(v["viewer"] == json!(["Hello from FileCraft", "second line"]), || format!("viewer {}", v["viewer"])),
         },
         Scenario {
+            name: "Ctrl+L goes to a directory from the history",
+            setup: none,
+            steps: vec![Step::Text("su"), key(Key::Escape), key(Key::Enter), ctrl('l'), key(Key::Down), key(Key::Enter)],
+            check: |_, v| {
+                ensure(v["dialog"] == "None", || format!("dialog {}", v["dialog"]))?;
+                ensure(location(v, 0) == "<root>/a", || format!("left at {}", location(v, 0)))
+            },
+        },
+        Scenario {
+            name: "operation keys pause, background and cancel the current operation",
+            setup: |root| std::fs::write(root.join("b/alpha.txt"), "old").expect("setup"),
+            steps: vec![Step::Text("al"), key(Key::Escape), key(Key::F(5)), key(Key::Enter), ctrl('p'), ctrl('b'), ctrl('k')],
+            check: |root, v| {
+                let op = &v["operations"][0];
+                ensure(op["state"] == "cancelled", || format!("Ctrl+K cancels: {op}"))?;
+                ensure(op["paused"] == true && op["mode"] == "background", || format!("Ctrl+P paused, Ctrl+B sent to background: {op}"))?;
+                let body = std::fs::read_to_string(root.join("b/alpha.txt")).unwrap_or_default();
+                ensure(body == "old", || format!("nothing overwritten, got {body:?}"))
+            },
+        },
+        Scenario {
             name: "F10 quits",
             setup: none,
             steps: vec![key(Key::F(10))],
@@ -301,6 +322,8 @@ pub struct Shown {
     pub quit: bool,
     pub multi_rename: bool,
     pub viewer: Option<Vec<String>>,
+    /// State, pause and mode of each operation (`operation.list`).
+    pub operations: Vec<Value>,
 }
 
 impl Shown {
@@ -313,6 +336,7 @@ impl Shown {
             quit: fe.quit_requested,
             multi_rename: fe.multi_rename.is_some(),
             viewer: fe.viewer.as_ref().map(|v| v.lines.clone()),
+            operations: fe.operations.iter().map(|o| json!({"state": o["state"], "paused": o["paused"], "mode": o["mode"]})).collect(),
         }
     }
 }
@@ -340,6 +364,7 @@ pub fn snapshot(mut session: Value, shown: Shown, root: &Path) -> Value {
         "quit": shown.quit,
         "multi_rename": shown.multi_rename,
         "viewer": shown.viewer,
+        "operations": shown.operations,
         "files": files,
     });
     serde_json::from_str(&v.to_string().replace(&root.display().to_string(), "<root>")).expect("snapshot stays JSON")

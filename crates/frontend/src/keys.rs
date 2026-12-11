@@ -103,6 +103,14 @@ pub enum Action {
     Recover,
     ZipWrite,
     KeysHelp,
+    /// Ctrl+L: type a path or pick one from the panel's history.
+    GoTo,
+    /// The current operation (the oldest one not finished): pause or resume it,
+    OpPause,
+    /// switch it between foreground and background,
+    OpBackground,
+    /// or cancel it.
+    OpCancel,
     Quit,
 }
 

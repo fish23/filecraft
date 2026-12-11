@@ -971,6 +971,8 @@ impl App {
                     ui.add(egui::TextEdit::singleline(dest).desired_width(f32::INFINITY)).request_focus();
                     ui.checkbox(background, "Run in background");
                 }
+                // RED: not drawn yet.
+                Dialog::GoTo { .. } => {}
                 Dialog::Mkdir { name } => {
                     ui.heading("New directory");
                     ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY)).request_focus();

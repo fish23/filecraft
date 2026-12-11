@@ -567,6 +567,8 @@ impl Tui {
                 vec![Line::raw(format!("{what} to:")), field(dest), check(*background, "Run in background"), ok],
             ),
             Dialog::Mkdir { name } => ("New directory", vec![field(name), ok]),
+            // RED: not drawn yet.
+            Dialog::GoTo { .. } => return,
             Dialog::Rename { name, .. } => ("Rename", vec![field(name), ok]),
             Dialog::Remove { what, .. } if fe.in_archive() => {
                 ("Delete from archive", vec![Line::raw(format!("Delete {what} from the ZIP archive? This cannot be undone.")), ok])

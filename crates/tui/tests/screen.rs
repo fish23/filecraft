@@ -148,3 +148,29 @@ fn tiny_and_resized_terminals_do_not_break_the_drawing() {
         term.key(N, Key::Escape);
     }
 }
+
+#[test]
+fn go_to_lists_the_history_and_operations_show_their_state() {
+    let (mut t, root) = term();
+    t.typed("su");
+    t.key(N, Key::Escape);
+    t.key(N, Key::Enter);
+    t.key(Mods::CTRL, Key::Char('l'));
+    assert!(t.shows("Go to"), "{}", t.screen().join("\n"));
+    let a = root.path().join("a").display().to_string();
+    let tail: String = a.chars().skip(a.chars().count() - 20).collect();
+    assert!(t.shows(&tail), "the history lists the parent directory:\n{}", t.screen().join("\n"));
+    t.key(N, Key::Escape);
+    t.key(N, Key::Backspace);
+    std::fs::write(root.path().join("b/alpha.txt"), "old").unwrap();
+    t.typed("al");
+    t.key(N, Key::Escape);
+    t.key(N, Key::F(5));
+    t.key(N, Key::Enter);
+    t.key(Mods::CTRL, Key::Char('p'));
+    t.key(Mods::CTRL, Key::Char('b'));
+    assert!(t.shows("paused") && t.shows("background"), "the operation line shows pause and mode:\n{}", t.screen().join("\n"));
+    assert!(t.shows("Ctrl+P") && t.shows("Ctrl+K"), "and the keys that control it");
+    t.key(Mods::CTRL, Key::Char('k'));
+    assert!(t.shows("cancelled"), "{}", t.screen().join("\n"));
+}
