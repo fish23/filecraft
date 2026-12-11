@@ -62,6 +62,10 @@ pub enum Dialog {
     Hotlist,
     /// Ctrl+I or the RESTRICTED SESSION indicator: the session's access policy, read-only (FC-AP-06).
     AccessPolicy,
+    /// Smart Open of a program while `open.confirm_execute` is on (D-34 a): run it?
+    Execute {
+        what: String,
+    },
     /// Ctrl+L: a path to go to; Up/Down pick from the panel's history (newest first).
     GoTo {
         path: String,
@@ -76,7 +80,7 @@ impl Dialog {
             Dialog::Transfer { dest, .. } | Dialog::Unpack { dest, .. } => Some(dest),
             Dialog::Mkdir { name } | Dialog::Rename { name, .. } | Dialog::Pack { name, .. } => Some(name),
             Dialog::GoTo { path, .. } => Some(path),
-            Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy => None,
+            Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Execute { .. } => None,
         }
     }
 }
@@ -249,6 +253,8 @@ pub struct Frontend {
     /// Operations cancelled from here: their decision is not offered while the worker winds down.
     cancelling: Vec<u64>,
     pub quit_requested: bool,
+    /// This frontend is a terminal: programs run in it, in the foreground (the TUI sets it).
+    pub terminal: bool,
     /// The cursor moved: the frontend brings it into view on the next frame.
     pub scroll_to_cursor: bool,
     /// Help → Keyboard is open.
@@ -276,6 +282,7 @@ impl Frontend {
             answered: None,
             cancelling: Vec::new(),
             quit_requested: false,
+            terminal: false,
             scroll_to_cursor: true,
             show_keys: false,
             multi_rename: None,
@@ -829,7 +836,8 @@ impl Frontend {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
             }
-            Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
+            // RED: not wired yet.
+            Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Execute { .. } => Ok(json!({})),
             Dialog::GoTo { path, .. } => {
                 let side = self.active();
                 self.goto_typed(side, path.trim());

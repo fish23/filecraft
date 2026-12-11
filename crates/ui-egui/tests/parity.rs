@@ -57,7 +57,11 @@ struct Gui {
 
 impl Gui {
     fn new(root: &Path) -> Gui {
-        let mut app = App::new(Engine::new(context(root)));
+        Gui::with(Engine::new(context(root)), root)
+    }
+
+    fn with(engine: Engine, root: &Path) -> Gui {
+        let mut app = App::new(engine);
         app.open(&root.join("a"), &root.join("b"));
         let mut g = Gui { app, ctx: egui::Context::default() };
         g.settle();
@@ -220,4 +224,30 @@ fn the_gui_menu_bar_is_the_shared_menu_table() {
     for (title, _) in filecraft_frontend::MENU {
         assert!(texts.iter().any(|t| t == title), "menu {title} in the menu bar: {texts:?}");
     }
+}
+
+#[test]
+fn the_gui_asks_before_running_a_program() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TempDir::new("gui-exec");
+    fixture(t.path());
+    let script = t.path().join("a/go.sh");
+    std::fs::write(&script, "#!/bin/sh\ntrue\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut g = Gui::with(Engine::new(context(t.path()).with_launch(vec!["/bin/true".into()])), t.path());
+    g.play(&[Step::Text("go"), Step::Key(Mods::NONE, Key::Escape), Step::Key(Mods::NONE, Key::Enter)]);
+    assert!(matches!(g.app.dialog, Some(filecraft_ui_egui::Dialog::Execute { .. })), "{:?} {:?}", g.app.dialog, g.app.status);
+    let raw = RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..RawInput::default() };
+    let app = &mut g.app;
+    let mut out = g.ctx.run_ui(raw, |ui| app.ui(ui));
+    out.textures_delta.clear();
+    let texts: Vec<String> = out
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect();
+    assert!(texts.iter().any(|t| t == "Run program?"), "{texts:?}");
 }

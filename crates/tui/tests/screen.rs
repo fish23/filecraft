@@ -174,3 +174,21 @@ fn go_to_lists_the_history_and_operations_show_their_state() {
     t.key(Mods::CTRL, Key::Char('k'));
     assert!(t.shows("cancelled"), "{}", t.screen().join("\n"));
 }
+
+#[test]
+fn the_run_program_question_is_drawn() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TempDir::new("tui-exec");
+    fixture(t.path());
+    let s = t.file("a/go.sh", b"#!/bin/sh\ntrue\n");
+    std::fs::set_permissions(&s, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let engine = Engine::new(context(t.path()).with_launch(vec!["/bin/true".into()]));
+    let mut term = common::Term::with(engine, t.path(), 100, 30);
+    term.typed("go");
+    term.key(N, Key::Escape);
+    term.key(N, Key::Enter);
+    assert!(term.shows("Run program?") && term.shows("go.sh"), "{}", term.screen().join("\n"));
+    assert!(term.tui.terminal, "the TUI is a terminal frontend");
+    term.key(N, Key::Enter);
+    assert!(term.tui.engine_mut().take_foreground().is_some(), "confirmed: the TUI runs it in the foreground");
+}

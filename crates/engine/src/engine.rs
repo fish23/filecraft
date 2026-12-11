@@ -742,6 +742,10 @@ impl Engine {
                 Ok(json!({"entry": self.vfs.stat(&loc)?.to_json()}))
             }
             "file.read" => self.file_read(p),
+            // RED: Smart Open is not built yet.
+            "file.open" | "association.list" | "association.set" | "association.remove" | "association.reset" => {
+                Err(FcError::new(ErrorCode::Unimplemented, "Smart Open arrives in FC.07"))
+            }
             "file.find" => self.file_find(p),
             "file.write" => self.file_write(p),
             "file.write_begin" => self.write_begin(p),
@@ -1542,6 +1546,11 @@ impl Engine {
                 panel.tabs[panel.active_tab].location.clone().ok_or_else(|| invalid("the other panel has no location"))
             }
         }
+    }
+
+    /// The program `file.open` left for the frontend to run in its terminal (TUI), taken once.
+    pub fn take_foreground(&mut self) -> Option<filecraft_platform::Launch> {
+        None
     }
 
     /// The location of entry `name` inside directory location `dir` (local or archive).

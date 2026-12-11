@@ -1,0 +1,560 @@
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.22s
+     Running tests/smart_open.rs (target/debug/deps/smart_open-056a503215e8392c)
+
+running 10 tests
+test a_broken_program_reports_a_readable_error ... FAILED
+test a_document_goes_to_the_opener_with_its_exact_path ... FAILED
+test a_missing_program_is_a_readable_error ... FAILED
+test a_program_asks_first_by_default_and_runs_once_confirmed ... FAILED
+test a_user_association_wins_over_the_system_opener ... FAILED
+test in_a_terminal_the_program_is_handed_to_the_frontend ... FAILED
+test launching_is_a_capability_of_its_own ... FAILED
+test nothing_runs_from_an_archive_and_documents_open_as_a_private_copy ... FAILED
+test text_with_the_executable_bit_and_elf_without_it_are_documents ... FAILED
+test with_confirmation_off_a_program_runs_at_once ... FAILED
+
+failures:
+
+---- a_broken_program_reports_a_readable_error stdout ----
+
+thread 'a_broken_program_reports_a_readable_error' (14471) panicked at crates/engine/tests/smart_open.rs:24:5:
+assertion `left == right` failed: settings.set: {"error":{"code":"invalid_params","message":"unknown setting open.confirm_execute","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open::ok
+             at ./tests/smart_open.rs:24:5
+   5: smart_open::fixture
+             at ./tests/smart_open.rs:90:9
+   6: smart_open::a_broken_program_reports_a_readable_error
+             at ./tests/smart_open.rs:170:18
+   7: smart_open::a_broken_program_reports_a_readable_error::{closure#0}
+             at ./tests/smart_open.rs:169:47
+   8: <smart_open::a_broken_program_reports_a_readable_error::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_document_goes_to_the_opener_with_its_exact_path stdout ----
+
+thread 'a_document_goes_to_the_opener_with_its_exact_path' (14472) panicked at crates/engine/tests/smart_open.rs:110:9:
+assertion `left == right` failed: notes.txt: {"error":{"code":"unimplemented","message":"Smart Open arrives in FC.07","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open::a_document_goes_to_the_opener_with_its_exact_path
+             at ./tests/smart_open.rs:110:9
+   5: smart_open::a_document_goes_to_the_opener_with_its_exact_path::{closure#0}
+             at ./tests/smart_open.rs:105:55
+   6: <smart_open::a_document_goes_to_the_opener_with_its_exact_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_missing_program_is_a_readable_error stdout ----
+
+thread 'a_missing_program_is_a_readable_error' (14473) panicked at crates/engine/tests/smart_open.rs:24:5:
+assertion `left == right` failed: association.set: {"error":{"code":"unimplemented","message":"Smart Open arrives in FC.07","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open::ok
+             at ./tests/smart_open.rs:24:5
+   5: smart_open::a_missing_program_is_a_readable_error
+             at ./tests/smart_open.rs:202:5
+   6: smart_open::a_missing_program_is_a_readable_error::{closure#0}
+             at ./tests/smart_open.rs:200:43
+   7: <smart_open::a_missing_program_is_a_readable_error::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_program_asks_first_by_default_and_runs_once_confirmed stdout ----
+
+thread 'a_program_asks_first_by_default_and_runs_once_confirmed' (14474) panicked at crates/engine/tests/smart_open.rs:138:5:
+assertion `left == right` failed: D-34: open.confirm_execute is on by default: {"error":{"code":"unimplemented","message":"Smart Open arrives in FC.07","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: Null
+ right: "execute"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open::a_program_asks_first_by_default_and_runs_once_confirmed
+             at ./tests/smart_open.rs:138:5
+   5: smart_open::a_program_asks_first_by_default_and_runs_once_confirmed::{closure#0}
+             at ./tests/smart_open.rs:134:61
+   6: <smart_open::a_program_asks_first_by_default_and_runs_once_confirmed::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_user_association_wins_over_the_system_opener stdout ----
+
+thread 'a_user_association_wins_over_the_system_opener' (14475) panicked at crates/engine/tests/smart_open.rs:24:5:
+assertion `left == right` failed: association.set: {"error":{"code":"unimplemented","message":"Smart Open arrives in FC.07","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open::ok
+             at ./tests/smart_open.rs:24:5
+   5: smart_open::a_user_association_wins_over_the_system_opener
+             at ./tests/smart_open.rs:181:5
+   6: smart_open::a_user_association_wins_over_the_system_opener::{closure#0}
+             at ./tests/smart_open.rs:177:52
+   7: <smart_open::a_user_association_wins_over_the_system_opener::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- in_a_terminal_the_program_is_handed_to_the_frontend stdout ----
+
+thread 'in_a_terminal_the_program_is_handed_to_the_frontend' (14476) panicked at crates/engine/tests/smart_open.rs:24:5:
+assertion `left == right` failed: settings.set: {"error":{"code":"invalid_params","message":"unknown setting open.confirm_execute","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open::ok
+             at ./tests/smart_open.rs:24:5
+   5: smart_open::fixture
+             at ./tests/smart_open.rs:90:9
+   6: smart_open::in_a_terminal_the_program_is_handed_to_the_frontend
+             at ./tests/smart_open.rs:157:18
+   7: smart_open::in_a_terminal_the_program_is_handed_to_the_frontend::{closure#0}
+             at ./tests/smart_open.rs:156:57
+   8: <smart_open::in_a_terminal_the_program_is_handed_to_the_frontend::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- launching_is_a_capability_of_its_own stdout ----
+
+thread 'launching_is_a_capability_of_its_own' (14477) panicked at crates/engine/tests/smart_open.rs:250:5:
+assertion `left == right` failed
+  left: "unimplemented"
+ right: "policy_denied"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<alloc::string::String, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open::launching_is_a_capability_of_its_own
+             at ./tests/smart_open.rs:250:5
+   5: smart_open::launching_is_a_capability_of_its_own::{closure#0}
+             at ./tests/smart_open.rs:235:42
+   6: <smart_open::launching_is_a_capability_of_its_own::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- nothing_runs_from_an_archive_and_documents_open_as_a_private_copy stdout ----
+
+thread 'nothing_runs_from_an_archive_and_documents_open_as_a_private_copy' (14481) panicked at crates/engine/tests/smart_open.rs:24:5:
+assertion `left == right` failed: settings.set: {"error":{"code":"invalid_params","message":"unknown setting open.confirm_execute","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open::ok
+             at ./tests/smart_open.rs:24:5
+   5: smart_open::fixture
+             at ./tests/smart_open.rs:90:9
+   6: smart_open::nothing_runs_from_an_archive_and_documents_open_as_a_private_copy
+             at ./tests/smart_open.rs:210:18
+   7: smart_open::nothing_runs_from_an_archive_and_documents_open_as_a_private_copy::{closure#0}
+             at ./tests/smart_open.rs:209:71
+   8: <smart_open::nothing_runs_from_an_archive_and_documents_open_as_a_private_copy::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- text_with_the_executable_bit_and_elf_without_it_are_documents stdout ----
+
+thread 'text_with_the_executable_bit_and_elf_without_it_are_documents' (14482) panicked at crates/engine/tests/smart_open.rs:128:9:
+assertion `left == right` failed: text-with-x.txt is opened, not run: {"error":{"code":"unimplemented","message":"Smart Open arrives in FC.07","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: Null
+ right: "launched"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open::text_with_the_executable_bit_and_elf_without_it_are_documents
+             at ./tests/smart_open.rs:128:9
+   5: smart_open::text_with_the_executable_bit_and_elf_without_it_are_documents::{closure#0}
+             at ./tests/smart_open.rs:123:67
+   6: <smart_open::text_with_the_executable_bit_and_elf_without_it_are_documents::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- with_confirmation_off_a_program_runs_at_once stdout ----
+
+thread 'with_confirmation_off_a_program_runs_at_once' (14483) panicked at crates/engine/tests/smart_open.rs:24:5:
+assertion `left == right` failed: settings.set: {"error":{"code":"invalid_params","message":"unknown setting open.confirm_execute","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open::ok
+             at ./tests/smart_open.rs:24:5
+   5: smart_open::fixture
+             at ./tests/smart_open.rs:90:9
+   6: smart_open::with_confirmation_off_a_program_runs_at_once
+             at ./tests/smart_open.rs:149:18
+   7: smart_open::with_confirmation_off_a_program_runs_at_once::{closure#0}
+             at ./tests/smart_open.rs:148:50
+   8: <smart_open::with_confirmation_off_a_program_runs_at_once::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_broken_program_reports_a_readable_error
+    a_document_goes_to_the_opener_with_its_exact_path
+    a_missing_program_is_a_readable_error
+    a_program_asks_first_by_default_and_runs_once_confirmed
+    a_user_association_wins_over_the_system_opener
+    in_a_terminal_the_program_is_handed_to_the_frontend
+    launching_is_a_capability_of_its_own
+    nothing_runs_from_an_archive_and_documents_open_as_a_private_copy
+    text_with_the_executable_bit_and_elf_without_it_are_documents
+    with_confirmation_off_a_program_runs_at_once
+
+test result: FAILED. 0 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+error: test failed, to rerun pass `-p filecraft-engine --test smart_open`
+error: 1 target failed:
+    `-p filecraft-engine --test smart_open`
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.98s
+     Running tests/smart_open_frontend.rs (target/debug/deps/smart_open_frontend-6b719517cf49123f)
+
+running 5 tests
+test enter_on_a_program_asks_and_runs_once_confirmed ... FAILED
+test in_a_terminal_frontend_the_program_waits_for_the_frontend ... FAILED
+test with_confirmation_off_enter_runs_the_program_at_once ... FAILED
+test without_the_launch_capability_enter_views_the_file ... ok
+test enter_on_a_document_goes_to_the_opener ... FAILED
+
+failures:
+
+---- enter_on_a_program_asks_and_runs_once_confirmed stdout ----
+
+thread 'enter_on_a_program_asks_and_runs_once_confirmed' (15485) panicked at tests/harness/tests/smart_open_frontend.rs:68:5:
+asks first: None None
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: smart_open_frontend::enter_on_a_program_asks_and_runs_once_confirmed
+             at ./tests/smart_open_frontend.rs:68:5
+   3: smart_open_frontend::enter_on_a_program_asks_and_runs_once_confirmed::{closure#0}
+             at ./tests/smart_open_frontend.rs:64:53
+   4: <smart_open_frontend::enter_on_a_program_asks_and_runs_once_confirmed::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- in_a_terminal_frontend_the_program_waits_for_the_frontend stdout ----
+
+thread 'in_a_terminal_frontend_the_program_waits_for_the_frontend' (15494) panicked at tests/harness/tests/smart_open_frontend.rs:93:87:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting open.confirm_execute", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<serde_json::value::Value, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: smart_open_frontend::in_a_terminal_frontend_the_program_waits_for_the_frontend
+             at ./tests/smart_open_frontend.rs:93:87
+   5: smart_open_frontend::in_a_terminal_frontend_the_program_waits_for_the_frontend::{closure#0}
+             at ./tests/smart_open_frontend.rs:90:63
+   6: <smart_open_frontend::in_a_terminal_frontend_the_program_waits_for_the_frontend::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- with_confirmation_off_enter_runs_the_program_at_once stdout ----
+
+thread 'with_confirmation_off_enter_runs_the_program_at_once' (15498) panicked at tests/harness/tests/smart_open_frontend.rs:82:87:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting open.confirm_execute", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<serde_json::value::Value, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: smart_open_frontend::with_confirmation_off_enter_runs_the_program_at_once
+             at ./tests/smart_open_frontend.rs:82:87
+   5: smart_open_frontend::with_confirmation_off_enter_runs_the_program_at_once::{closure#0}
+             at ./tests/smart_open_frontend.rs:80:58
+   6: <smart_open_frontend::with_confirmation_off_enter_runs_the_program_at_once::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- enter_on_a_document_goes_to_the_opener stdout ----
+
+thread 'enter_on_a_document_goes_to_the_opener' (15484) panicked at tests/harness/tests/smart_open_frontend.rs:105:5:
+assertion `left == right` failed
+  left: None
+ right: Some("/tmp/filecraft-test-fe-open-15483-0-1796971771173860521/a/notes.txt\n")
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<core::option::Option<alloc::string::String>, core::option::Option<alloc::string::String>>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: smart_open_frontend::enter_on_a_document_goes_to_the_opener
+             at ./tests/smart_open_frontend.rs:105:5
+   5: smart_open_frontend::enter_on_a_document_goes_to_the_opener::{closure#0}
+             at ./tests/smart_open_frontend.rs:101:44
+   6: <smart_open_frontend::enter_on_a_document_goes_to_the_opener::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    enter_on_a_document_goes_to_the_opener
+    enter_on_a_program_asks_and_runs_once_confirmed
+    in_a_terminal_frontend_the_program_waits_for_the_frontend
+    with_confirmation_off_enter_runs_the_program_at_once
+
+test result: FAILED. 1 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.01s
+
+error: test failed, to rerun pass `-p filecraft-tests --test smart_open_frontend`
+error: 1 target failed:
+    `-p filecraft-tests --test smart_open_frontend`
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.28s
+     Running tests/screen.rs (target/debug/deps/screen-a35fcb49e3b224ee)
+
+running 11 tests
+test collision_dialog_lists_numbered_options ... ok
+test f9_menu_reaches_actions_without_a_key ... ok
+test dialogs_show_and_their_field_takes_typing ... ok
+test hotlist_and_multi_rename_are_drawn ... ok
+test go_to_lists_the_history_and_operations_show_their_state ... ok
+test quick_search_status_and_key_help ... ok
+test restricted_session_shows_the_indicator ... ok
+test tiny_and_resized_terminals_do_not_break_the_drawing ... ok
+test two_panels_with_paths_entries_and_the_key_bar ... ok
+test the_run_program_question_is_drawn ... FAILED
+test viewer_shows_the_file_and_scrolls ... ok
+
+failures:
+
+---- the_run_program_question_is_drawn stdout ----
+
+thread 'the_run_program_question_is_drawn' (16689) panicked at crates/tui/tests/screen.rs:190:5:
+┌ go.sh ───────────────────────────────────────────────────────────────────────────────────────────┐
+│#!/bin/sh                                                                                         │
+│true                                                                                              │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+└ Esc/F3 close · arrows, PgUp/PgDn scroll ─────────────────────────────────────────────────────────┘
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::panic_display::<alloc::string::String>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:259:5
+   3: screen::the_run_program_question_is_drawn
+             at ./tests/screen.rs:190:5
+   4: screen::the_run_program_question_is_drawn::{closure#0}
+             at ./tests/screen.rs:179:39
+   5: <screen::the_run_program_question_is_drawn::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    the_run_program_question_is_drawn
+
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+error: test failed, to rerun pass `-p filecraft-tui --test screen`
+error: 1 target failed:
+    `-p filecraft-tui --test screen`
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-ui-egui v0.0.0 (/home/claude/filecraft/crates/ui-egui)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.65s
+     Running tests/parity.rs (target/debug/deps/parity-050fd47e0b121b01)
+
+running 5 tests
+test shared_scenarios_pass_in_the_gui_and_match_headless ... ok
+test the_gui_asks_before_running_a_program ... FAILED
+test the_gui_menu_bar_is_the_shared_menu_table ... ok
+test the_gui_reports_every_key_of_the_shared_keymap ... ok
+test every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless ... ok
+
+failures:
+
+---- the_gui_asks_before_running_a_program stdout ----
+
+thread 'the_gui_asks_before_running_a_program' (18222) panicked at crates/ui-egui/tests/parity.rs:239:5:
+None None
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: parity::the_gui_asks_before_running_a_program
+             at ./tests/parity.rs:239:5
+   3: parity::the_gui_asks_before_running_a_program::{closure#0}
+             at ./tests/parity.rs:230:43
+   4: <parity::the_gui_asks_before_running_a_program::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    the_gui_asks_before_running_a_program
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.28s
+
+error: test failed, to rerun pass `-p filecraft-ui-egui --test parity`
+error: 1 target failed:
+    `-p filecraft-ui-egui --test parity`

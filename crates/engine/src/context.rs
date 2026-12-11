@@ -11,6 +11,8 @@ pub struct Context {
     pub(crate) headless: bool,
     pub(crate) allow_write: bool,
     pub(crate) allow_launch: bool,
+    /// The system opener (`xdg-open`) for documents without a user association (FC-OPEN-02).
+    pub(crate) opener: Vec<std::ffi::OsString>,
     pub(crate) owner: bool,
     /// Listing runs in background workers and completes through [`crate::Engine::pump`].
     pub(crate) asynchronous: bool,
@@ -79,6 +81,15 @@ impl Context {
         self
     }
 
+    /// Lets this session start programs (FC-OPEN-05: a capability of its own, never implied by
+    /// read or write access): `opener` opens documents without a user association. A restricted
+    /// session never launches, whatever is set here.
+    pub fn with_launch(mut self, opener: Vec<std::ffi::OsString>) -> Context {
+        self.allow_launch = true;
+        self.opener = opener;
+        self
+    }
+
     pub fn with_spool_dir(mut self, dir: PathBuf) -> Context {
         self.spool_dir = Some(dir);
         self
@@ -106,6 +117,7 @@ impl Context {
             headless: true,
             allow_write: true,
             allow_launch: false,
+            opener: Vec::new(),
             owner: true,
             asynchronous: false,
             automation: false,
@@ -132,6 +144,7 @@ impl Context {
             headless: true,
             allow_write: policy.writes_anything(),
             allow_launch: false,
+            opener: Vec::new(),
             owner: false,
             asynchronous: false,
             automation: true,
@@ -153,6 +166,7 @@ impl Context {
             headless: false,
             allow_write: true,
             allow_launch: false,
+            opener: Vec::new(),
             owner: true,
             asynchronous: true,
             automation: false,

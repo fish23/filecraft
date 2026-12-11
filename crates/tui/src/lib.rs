@@ -751,6 +751,8 @@ impl Tui {
             Dialog::Unpack { dest, subdir } => {
                 ("Unpack", vec![Line::raw(format!("{what} to:")), field(dest), check(*subdir, "Into a subdirectory named after the archive"), ok])
             }
+            // RED: not drawn yet.
+            Dialog::Execute { .. } => return,
             Dialog::ZipWrite => (
                 "Allow writing into ZIP archives?",
                 vec![
