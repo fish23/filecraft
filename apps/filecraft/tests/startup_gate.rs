@@ -65,3 +65,26 @@ fn valid_restricted_session_passes_the_gate() {
     assert!(!data.join("out").exists(), "nothing is created at start");
     assert!(!home.join("state/filecraft/session.json").exists(), "a restricted session saves no session");
 }
+
+/// FC.08 (§5a.8): a sandbox that cannot be opened ends with exit 2 before any interface starts;
+/// a sandbox session does not combine with --root yet (step 3b).
+#[test]
+fn bad_sandbox_launches_exit_2() {
+    let t = TempDir::new("gate-sandbox");
+    let home = t.dir("home");
+    let data = t.dir("data");
+    let missing = t.path().join("missing");
+    let file = t.file("data/f.txt", b"x");
+    for (args, needle) in [
+        (vec!["--tui", "--sandbox", missing.to_str().unwrap()], "not_found"),
+        (vec!["--tui", "--sandbox", file.to_str().unwrap()], "not_a_directory"),
+        (vec!["--tui", "--sandbox-open", "0123456789abcdef0123456789abcdef"], "not_found"),
+        (vec!["--tui", "--root", data.to_str().unwrap(), "--sandbox", data.to_str().unwrap()], "--root"),
+        (vec!["--tui", "--sandbox", data.to_str().unwrap(), "--quota", "1MiB"], "quota"),
+        (vec!["--tui", "--review", "0123456789abcdef0123456789abcdef"], "FC.10"),
+    ] {
+        let (code, err) = run(&home, &args);
+        assert_eq!(code, Some(2), "{args:?}: {err}");
+        assert!(err.contains(needle), "{args:?}: {err}");
+    }
+}

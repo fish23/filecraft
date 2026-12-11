@@ -1,5 +1,6 @@
-//! Virtual filesystem (SPEC §5): one interface over local directories and archives (FC.05,
-//! [`archive`]), SandboxFS (FC.08) later. Reads are confined to automation roots when set.
+//! Virtual filesystem (SPEC §5): one interface over local directories, archives (FC.05,
+//! [`archive`]) and the session's sandbox (FC.08, `filecraft-sandbox`). Reads are confined to
+//! the access policy of a restricted session when set.
 
 pub mod archive;
 
@@ -90,8 +91,27 @@ pub struct Vfs {
 
 static SPOOL_SEQ: AtomicU64 = AtomicU64::new(0);
 
-fn unsupported_kind() -> FcError {
-    FcError::new(ErrorCode::Unimplemented, "SandboxFS arrives in FC.08")
+/// Local reads in a sandbox session: none (FC-SB-09, the panels show only the sandbox).
+pub struct NoLocal;
+
+impl ReadScope for NoLocal {
+    fn open_dir(&self, _: &RawPath) -> Result<ScopedDir, FcError> {
+        Err(outside_sandbox())
+    }
+    fn open_file(&self, _: &RawPath) -> Result<File, FcError> {
+        Err(outside_sandbox())
+    }
+    fn stat(&self, _: &RawPath) -> Result<Entry, FcError> {
+        Err(outside_sandbox())
+    }
+}
+
+pub fn outside_sandbox() -> FcError {
+    FcError::new(ErrorCode::PolicyDenied, "outside the sandbox: a sandbox session reaches nothing else")
+}
+
+fn vpath(rel: &RawPath) -> Result<filecraft_sandbox::VPath, FcError> {
+    filecraft_sandbox::VPath::from_rel(rel)
 }
 
 impl Vfs {
@@ -111,7 +131,7 @@ impl Vfs {
         Vfs { scope: Some(scope), ..Vfs::unrestricted() }
     }
 
-    /// Serves `Location::Sandbox` of this sandbox (RED scaffold: not yet).
+    /// Serves `Location::Sandbox` of this sandbox; any other sandbox is refused.
     pub fn with_sandbox(mut self, sandbox: Arc<filecraft_sandbox::Shared>) -> Vfs {
         self.sandbox = Some(sandbox);
         self
@@ -136,6 +156,20 @@ impl Vfs {
 
     pub fn archive_limits(&self) -> &ArchiveLimits {
         &self.limits
+    }
+
+    /// The session's sandbox when `id` is it; `PolicyDenied` otherwise.
+    fn sandbox(&self, id: &filecraft_model::SandboxId) -> Result<&Arc<filecraft_sandbox::Shared>, FcError> {
+        match &self.sandbox {
+            Some(s) if s.id() == *id => Ok(s),
+            _ => Err(FcError::new(ErrorCode::PolicyDenied, "not the sandbox of this session")),
+        }
+    }
+
+    /// Opens a sandbox file for reading.
+    fn sandbox_file(&self, id: &filecraft_model::SandboxId, rel: &RawPath) -> Result<File, FcError> {
+        let p = vpath(rel)?;
+        self.sandbox(id)?.with(|s| s.open_read(&p))
     }
 
     fn cache(&self) -> std::sync::MutexGuard<'_, Cache> {
@@ -177,7 +211,10 @@ impl Vfs {
                 let dir = archive::dir_path(entry.as_bytes())?;
                 Ok(index.children(&dir)?.into_iter().map(entry_of).collect())
             }
-            Location::Sandbox { .. } => Err(unsupported_kind()),
+            Location::Sandbox { id, rel } => {
+                let p = vpath(rel)?;
+                self.sandbox(id)?.with(|s| s.list(&p))
+            }
         }
     }
 
@@ -228,7 +265,7 @@ impl Vfs {
                             Location::Archive { entry, .. } => {
                                 entry.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec()))
                             }
-                            Location::Sandbox { .. } => None,
+                            Location::Sandbox { rel, .. } => rel.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec())),
                         }
                         .unwrap_or_else(|| RawPath::from_bytes(b"/".to_vec()));
                         Ok(Entry {
@@ -242,7 +279,10 @@ impl Vfs {
                     }
                 }
             }
-            Location::Sandbox { .. } => Err(unsupported_kind()),
+            Location::Sandbox { id, rel } => {
+                let p = vpath(rel)?;
+                self.sandbox(id)?.with(|s| s.stat(&p))
+            }
         }
     }
 
@@ -263,7 +303,7 @@ impl Vfs {
                 p.extend_from_slice(n);
                 Ok(Location::Archive { container: container.clone(), entry: RawPath::from_bytes(p) })
             }
-            Location::Sandbox { .. } => Err(unsupported_kind()),
+            Location::Sandbox { id, rel } => Ok(Location::Sandbox { id: *id, rel: vpath(rel)?.join(name.as_bytes())?.to_rel() }),
         }
     }
 
@@ -283,7 +323,11 @@ impl Vfs {
                 };
                 Some((Location::Archive { container: container.clone(), entry: RawPath::from_bytes(up) }, RawPath::from_bytes(name)))
             }
-            Location::Sandbox { .. } => None,
+            Location::Sandbox { id, rel } => {
+                let p = vpath(rel).ok()?;
+                let (parent, name) = p.split()?;
+                Some((Location::Sandbox { id: *id, rel: parent.to_rel() }, RawPath::from_bytes(name.to_vec())))
+            }
         }
     }
 
@@ -331,7 +375,12 @@ impl Vfs {
                 c.spools.push((key.clone(), file.clone(), size));
                 Ok((file, key))
             }
-            Location::Sandbox { .. } => Err(unsupported_kind()),
+            Location::Sandbox { id, rel } => {
+                let f = self.sandbox_file(id, rel)?;
+                let m = f.metadata().map_err(|e| filecraft_platform::io_error(&e, "stat archive"))?;
+                let key = Key::Local(m.dev(), m.ino(), m.size(), i128::from(m.mtime()) * 1_000_000_000 + i128::from(m.mtime_nsec()));
+                Ok((Arc::new(f), key))
+            }
         }
     }
 
@@ -421,7 +470,10 @@ impl Vfs {
                 let max = max.min(self.limits.max_entry_bytes);
                 archive::read_item(&file, item, &self.limits, max, Some(self.limits.max_total_bytes), f)
             }
-            Location::Sandbox { .. } => Err(unsupported_kind()),
+            Location::Sandbox { id, rel } => {
+                let mut file = self.sandbox_file(id, rel)?;
+                f(&mut file)
+            }
         }
     }
 
@@ -440,6 +492,11 @@ impl Vfs {
         match loc {
             Location::Local(path) => {
                 let mut file = self.open_local_file(path)?;
+                std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(offset)).map_err(io)?;
+                take(&mut file)
+            }
+            Location::Sandbox { id, rel } => {
+                let mut file = self.sandbox_file(id, rel)?;
                 std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(offset)).map_err(io)?;
                 take(&mut file)
             }

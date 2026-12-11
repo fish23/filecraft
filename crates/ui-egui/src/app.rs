@@ -483,6 +483,12 @@ impl App {
                         act = Some(Action::AccessPolicy);
                     }
                 });
+            } else if let Some(label) = self.engine().sandbox_label() {
+                // FC.08: a sandbox session says so permanently; nothing in it reaches the originals.
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    let text = RichText::new(format!("SANDBOX {label}")).font(theme::strong_font(12.0)).color(self.palette.warn);
+                    ui.add(egui::Label::new(text)).on_hover_text("Changes stay in the sandbox until its owner commits them");
+                });
             }
         });
         if let Some(a) = act {

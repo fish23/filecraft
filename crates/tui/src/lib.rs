@@ -469,6 +469,13 @@ impl Tui {
             let ind = " RESTRICTED SESSION (Ctrl+I) ";
             spans.push(Span::raw(" ".repeat(w.saturating_sub(used + ind.len()))));
             spans.push(Span::styled(ind, Style::new().fg(Color::Black).bg(WARN).add_modifier(Modifier::BOLD)));
+        } else if let Some(label) = self.fe.engine().sandbox_label() {
+            // FC.08: a sandbox session says so permanently; nothing in it reaches the originals.
+            let w = area.width as usize;
+            let used: usize = spans.iter().map(Span::width).sum();
+            let ind = format!(" SANDBOX {label} ");
+            spans.push(Span::raw(" ".repeat(w.saturating_sub(used + ind.chars().count()))));
+            spans.push(Span::styled(ind, Style::new().fg(Color::Black).bg(WARN).add_modifier(Modifier::BOLD)));
         }
         frame.render_widget(Line::from(spans), area);
     }

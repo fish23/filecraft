@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FC.06b TUI smoke test in a real pseudo-terminal (D-28).
+"""FC.06b TUI smoke test in a real pseudo-terminal (D-28), with a sandbox session (FC.08).
 
 Starts the binary the way a user does - with --tui, and without any flag in a terminal that has
 no graphical session - reads the screen it draws, presses keys (F7, a name, Enter; F10) and
@@ -224,4 +224,91 @@ check("mouse click on F10 quits", status is not None and os.WIFEXITED(status) an
 check("mouse capture switched on and off", b"\x1b[?1000h" in out and b"\x1b[?1000l" in out)
 first, out, status, made = run(["--tui", "--soft"], [], {})
 check("tui rejects GUI renderer options", status is not None and os.WEXITSTATUS(status) == 2)
+
+
+def pty_run(argv, cwd, env, keys, pause=0.4):
+    """Runs argv in a 100x30 pseudo-terminal, sends keys, returns (first screen, all output, exit status)."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.chdir(cwd)
+        os.execve(BIN, [BIN] + argv, env)
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+    out = b""
+
+    def read_for(seconds):
+        nonlocal out
+        end = time.time() + seconds
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.05)
+            if r:
+                try:
+                    chunk = os.read(fd, 65536)
+                except OSError:
+                    return
+                if not chunk:
+                    return
+                out += chunk
+
+    read_for(1.5)
+    first = out
+    for k in keys:
+        os.write(fd, k)
+        read_for(pause)
+    deadline = time.time() + 10
+    status = None
+    while time.time() < deadline:
+        read_for(0.1)
+        done, st = os.waitpid(pid, os.WNOHANG)
+        if done:
+            status = st
+            break
+    if status is None:
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+    return first, out, status
+
+
+def screen(b):
+    import re
+    return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", b.decode("utf-8", "replace"))
+
+
+# FC.08: a sandbox session. F7 makes a directory in the overlay only; Enter on a script shows it
+# in the viewer, nothing runs; F10 leaves the sandbox CLOSED; --sandbox-open continues it.
+def sandbox_session():
+    import json
+    work = tempfile.mkdtemp(prefix="fc-tui-sandbox-")
+    os.mkdir(os.path.join(work, "a"))
+    open(os.path.join(work, "a", "hello.txt"), "w").write("hi\n")
+    marker = os.path.join(work, "ran.txt")
+    open(os.path.join(work, "a", "zz.sh"), "w").write("#!/bin/sh\ntouch '%s'\n" % marker)
+    os.chmod(os.path.join(work, "a", "zz.sh"), 0o755)
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    env.update({"TERM": "xterm-256color", "HOME": work, "XDG_STATE_HOME": os.path.join(work, "state"),
+                "XDG_CONFIG_HOME": os.path.join(work, "config"), "XDG_CACHE_HOME": os.path.join(work, "cache")})
+    END, ESC = b"\x1b[F", b"\x1b"
+    first, out, status = pty_run(["--tui", "--sandbox", "a", "--label", "smoke"], work, env,
+                                 [F7, b"made", ENTER, END, ENTER, ESC, F10], pause=0.6)
+    text = screen(first)
+    ok = "SANDBOX smoke" in text and "hello.txt" in text
+    check("sandbox: indicator and the base in the panels", ok, "" if ok else text[-300:])
+    check("sandbox: F10 exits 0", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
+    check("sandbox: F7 changed only the overlay", not os.path.exists(os.path.join(work, "a", "made")))
+    check("sandbox: Enter on a script ran nothing", not os.path.exists(marker))
+    store = os.path.join(work, "state", "filecraft", "sandboxes")
+    ids = os.listdir(store) if os.path.isdir(store) else []
+    meta = json.load(open(os.path.join(store, ids[0], "sandbox.json"))) if len(ids) == 1 else {}
+    check("sandbox: closed on exit", meta.get("state") == "closed", str(meta.get("state")))
+    if len(ids) == 1:
+        first, out, status = pty_run(["--tui", "--sandbox-open", ids[0]], work, env, [F10])
+        text = screen(first)
+        ok = "SANDBOX smoke" in text and "made" in text
+        check("sandbox: --sandbox-open continues it", ok, "" if ok else text[-300:])
+        check("sandbox: second F10 exits 0", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
+    first, out, status = pty_run(["--tui", "--sandbox", "missing"], work, env, [])
+    check("sandbox: a missing base exits 2", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 2, str(status))
+    shutil.rmtree(work, ignore_errors=True)
+
+
+sandbox_session()
 sys.exit(fail)

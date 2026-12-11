@@ -270,5 +270,5 @@ fn a_sandbox_session_shows_its_indicator() {
     let texts = g.texts();
     assert!(texts.iter().any(|x| x.starts_with("SANDBOX night-01")), "{texts:?}");
     assert!(!texts.iter().any(|x| x == INDICATOR));
-    assert!(texts.iter().any(|x| x == "notes.txt"), "{texts:?}");
+    assert!(texts.iter().any(|x| x == "notes"), "the sandbox in the panel (name and extension are columns): {texts:?}");
 }

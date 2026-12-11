@@ -118,7 +118,9 @@ fn the_panels_show_the_sandbox_and_nothing_else() {
     let _ = run(&mut s.e, "nav.parent", json!({}));
     let _ = run(&mut s.e, "nav.parent", json!({}));
     let here = ok(&mut s.e, "nav.list", json!({}));
-    assert_eq!(here["location"], s.loc("."), "the parent of the sandbox root is not reachable");
+    let mut names: Vec<&str> = here["entries"].as_array().unwrap().iter().filter_map(|e| e["name"].as_str()).filter(|n| *n != "..").collect();
+    names.sort_unstable();
+    assert_eq!(names, ["a.txt", "docs", "run.sh", "z.zip"], "the parent of the sandbox root is not reachable");
     let outside = s.t.path().join("base");
     assert_eq!(code(&run(&mut s.e, "nav.goto", json!({"location": local(&outside)}))), "policy_denied", "LIVE is not reachable");
     assert_eq!(code(&run(&mut s.e, "file.read", json!({"location": local(&outside.join("a.txt"))}))), "policy_denied");

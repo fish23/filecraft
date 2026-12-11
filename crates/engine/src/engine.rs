@@ -25,6 +25,7 @@ const MAX_PAGE: u64 = 10_000;
 type RenameBatch = (std::path::PathBuf, Vec<(RawPath, RawPath)>);
 
 mod open;
+mod sandbox;
 
 /// The terminal editor from `$VISUAL`, `$EDITOR`, else `nano` or `vi` (D-29); `exists` tells
 /// whether a program is installed.
@@ -171,13 +172,15 @@ fn opt_bool(p: &Map<String, Value>, key: &str) -> Result<Option<bool>, FcError> 
 
 impl Engine {
     pub fn new(mut ctx: Context) -> Engine {
-        let scope: Arc<dyn filecraft_platform::Scope> = match &ctx.access {
-            Some(policy) => Arc::new(crate::access::Scope(policy.clone())),
-            None => Arc::new(filecraft_platform::HostScope),
+        let scope: Arc<dyn filecraft_platform::Scope> = match (&ctx.sandbox, &ctx.access) {
+            (Some(_), _) => Arc::new(sandbox::NoHost),
+            (None, Some(policy)) => Arc::new(crate::access::Scope(policy.clone())),
+            (None, None) => Arc::new(filecraft_platform::HostScope),
         };
-        let mut vfs = match &ctx.access {
-            Some(policy) => Vfs::scoped(Arc::new(crate::access::Scope(policy.clone()))),
-            None => Vfs::unrestricted(),
+        let mut vfs = match (&ctx.sandbox, &ctx.access) {
+            (Some(sb), _) => Vfs::scoped(Arc::new(filecraft_vfs::NoLocal)).with_sandbox(sb.clone()),
+            (None, Some(policy)) => Vfs::scoped(Arc::new(crate::access::Scope(policy.clone()))),
+            (None, None) => Vfs::unrestricted(),
         }
         .with_archive_limits(ctx.archive_limits);
         if let Some(d) = &ctx.spool_dir {
@@ -442,6 +445,11 @@ impl Engine {
             Some(spec) => self
                 .ctx
                 .check(spec)
+                .and_then(|()| match &self.ctx.sandbox {
+                    // FC-SB-09: a request names nothing outside the session's sandbox.
+                    Some(sb) => sandbox::check_locations(&env.params, &sb.id().as_hex()),
+                    None => Ok(()),
+                })
                 .and_then(|()| catalog::validate(spec, obj(&env.params), self.ctx.automation))
                 .and_then(|()| self.dispatch(spec.id, obj(&env.params))),
         };
@@ -456,7 +464,6 @@ impl Engine {
 
     // --- ADDON Access Policy: boundary and guards (AP.B) ------------------------------------
 
-    /// The session's access policy (restricted session), for frontends and the indicator.
     /// The sandbox of a sandbox session.
     pub fn sandbox(&self) -> Option<&Arc<filecraft_sandbox::Shared>> {
         self.ctx.sandbox.as_ref()
@@ -469,15 +476,24 @@ impl Engine {
 
     /// What the sandbox indicator shows: the label, else the short ID.
     pub fn sandbox_label(&self) -> Option<String> {
-        None
+        let sb = self.sandbox()?;
+        Some(sb.label().map_or_else(|| sb.id().as_hex()[..8].to_owned(), str::to_owned))
     }
 
+    /// The session's access policy (restricted session), for frontends and the indicator.
     pub fn access_policy(&self) -> Option<&Arc<AccessPolicy>> {
         self.ctx.access.as_ref()
     }
 
     /// How a frontend shows a location: virtual in a restricted session.
     pub fn display_location(&self, loc: &Location) -> String {
+        if self.in_sandbox() {
+            return match loc {
+                Location::Sandbox { rel, .. } => Self::sandbox_display(rel),
+                Location::Archive { container, entry } => format!("{}::{}", self.display_location(container), entry.display_lossy()),
+                Location::Local(_) => "?".to_owned(),
+            };
+        }
         let Some(p) = self.access_policy() else { return loc.display() };
         match loc {
             Location::Local(raw) => p.virtual_of(raw).map_or_else(|| "?".to_owned(), |v| v.to_string()),
@@ -508,6 +524,9 @@ impl Engine {
 
     /// A location typed by the user (address bar, dialogs): virtual in a restricted session.
     pub fn user_location(&self, text: &str) -> Result<Location, FcError> {
+        if self.in_sandbox() {
+            return self.sandbox_user_location(text);
+        }
         match self.access_policy() {
             None => Ok(Location::Local(filecraft_platform::path_to_raw(std::path::Path::new(text)))),
             Some(p) => Ok(Location::Local(p.host_of(&VirtualPath::parse(text.as_bytes())?))),
@@ -727,6 +746,13 @@ impl Engine {
                 Ok(json!({}))
             }
             "operation.list" => Ok(self.operations.list()),
+            "sandbox.inspect" => self.sandbox_inspect(),
+            "operation.recover" if self.in_sandbox() => {
+                Err(FcError::new(ErrorCode::PolicyDenied, "interrupted operations outside the sandbox are recovered only in a normal session"))
+            }
+            "session.save" | "session.restore" if self.in_sandbox() => {
+                Err(FcError::new(ErrorCode::PolicyDenied, "a sandbox session neither restores nor saves the panels' session"))
+            }
             "operation.recover" if self.ctx.access.is_some() => Err(FcError::new(
                 ErrorCode::PolicyDenied,
                 "interrupted operations are recovered only in an unrestricted session (they may lie outside this root)",
@@ -872,7 +898,7 @@ impl Engine {
         match loc {
             Location::Local(p) => Ok(filecraft_platform::raw_to_path(p)),
             Location::Archive { .. } => Err(FcError::new(ErrorCode::Unsupported, "archives are read-only; copy entries out with F5 (FC-VFS-04)")),
-            Location::Sandbox { .. } => Err(FcError::new(ErrorCode::Unimplemented, "SandboxFS arrives in FC.08")),
+            Location::Sandbox { .. } => Err(FcError::new(ErrorCode::Unsupported, "not available in a sandbox yet (FC.08 step 3b)")),
         }
     }
 
@@ -883,6 +909,9 @@ impl Engine {
         };
         let name = raw_field(p, "name")?;
         let target = self.vfs.child(&parent, &name)?;
+        if matches!(target, Location::Sandbox { .. }) {
+            return self.sandbox_mkdir(&target);
+        }
         self.guard_new(&target)?;
         filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
         if let Location::Archive { entry, .. } = &target {
@@ -923,6 +952,9 @@ impl Engine {
             return Err(invalid("permanent delete needs confirm=true"));
         }
         let sources = self.copy_sources(p)?;
+        if self.in_sandbox() {
+            return self.sandbox_remove(&sources);
+        }
         for s in &sources {
             self.guard_change(s)?;
         }
@@ -1129,6 +1161,10 @@ impl Engine {
 
     /// FC-FILE-02: writes a whole file at once (`text` or `bytes_hex`), `mode` create or overwrite.
     fn file_write(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        if self.in_sandbox() {
+            let loc = Location::from_json(p.get("location").ok_or_else(|| invalid("location required"))?)?;
+            return self.sandbox_file_write(p, &loc);
+        }
         let h = self.write_begin(p)?["handle"].as_str().unwrap_or_default().to_owned();
         let mut chunk = p.clone();
         chunk.insert("handle".into(), json!(h));
@@ -1633,7 +1669,7 @@ impl Engine {
 
     /// Whether this session may start programs (FC-OPEN-05); without it Enter views a file.
     pub fn can_launch(&self) -> bool {
-        self.ctx.allow_launch && self.ctx.access.is_none()
+        self.ctx.allow_launch && self.ctx.access.is_none() && self.ctx.sandbox.is_none()
     }
 
     /// The program `file.open` left for the frontend to run in its terminal (TUI), taken once.
@@ -1682,6 +1718,9 @@ impl Engine {
             }
         };
         let new_name = raw_field(p, "new_name")?;
+        if self.in_sandbox() {
+            return self.sandbox_rename(p, &source, &new_name);
+        }
         if let Some((parent, _)) = self.vfs.parent(&source) {
             self.guard_change(&source)?;
             self.guard_new(&self.vfs.child(&parent, &new_name)?)?;
@@ -1732,6 +1771,9 @@ impl Engine {
                 panel.tabs[panel.active_tab].location.clone().ok_or_else(|| invalid("the other panel has no location"))?
             }
         };
+        if self.in_sandbox() {
+            return self.sandbox_transfer(&sources, &dest, policy, moving);
+        }
         for s in &sources {
             if moving { self.guard_change(s)? } else { self.guard_read(s)? }
         }

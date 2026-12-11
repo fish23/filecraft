@@ -51,9 +51,12 @@ impl Context {
         self
     }
 
-    /// Makes this a sandbox session (set once by the trusted launcher; RED scaffold).
+    /// Makes this a sandbox session (FC-SB-01): only the trusted launcher calls this, with a
+    /// sandbox it opened from its own argv. Nothing outside the sandbox is reachable and nothing
+    /// is ever launched, whatever else is set (FC-SB-04).
     pub fn with_sandbox(mut self, sandbox: std::sync::Arc<filecraft_sandbox::Shared>) -> Context {
         self.sandbox = Some(sandbox);
+        self.allow_launch = false;
         self
     }
 
@@ -202,7 +205,8 @@ impl Context {
         let denied = match spec.scope {
             Scope::Write => !self.allow_write,
             // A restricted session never launches: the program would not be confined (ADDON §137).
-            Scope::Launch => !self.allow_launch || self.access.is_some(),
+            // Nor does a sandbox session, whatever was offered (FC-SB-04).
+            Scope::Launch => !self.allow_launch || self.access.is_some() || self.sandbox.is_some(),
             Scope::Owner => !self.owner,
             Scope::Config => self.automation,
             Scope::Session | Scope::Read | Scope::Ui => false,
