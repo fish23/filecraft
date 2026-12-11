@@ -694,11 +694,14 @@ name = "filecraft-mcp"
 version = "0.0.0"
 dependencies = [
  "filecraft-engine",
+ "filecraft-frontend",
  "filecraft-mcp-adapter",
  "filecraft-model",
  "filecraft-sandbox",
  "filecraft-testkit",
+ "filecraft-tests",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

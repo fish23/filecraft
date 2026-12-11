@@ -19,4 +19,6 @@ workspace = true
 
 [dev-dependencies]
 filecraft-testkit.workspace = true
-serde_json.workspace = true
+filecraft-frontend.workspace = true
+filecraft-tests = { path = "../../tests/harness" }
+zip.workspace = true
