@@ -127,6 +127,16 @@ fn state_dir() -> Option<PathBuf> {
         .map(|p| p.join("filecraft"))
 }
 
+/// `$XDG_CACHE_HOME/filecraft` (D-30 b): private copies of archive entries opened by another
+/// program (FC-OPEN-04) and the spool of nested archives (D-25).
+fn cache_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .map(|p| p.join("filecraft"))
+}
+
 fn config_dir() -> Option<PathBuf> {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -241,6 +251,16 @@ fn main() -> ExitCode {
     let mut ctx = Context::desktop();
     if let Some(policy) = policy {
         ctx = ctx.with_access(std::sync::Arc::new(policy));
+    } else {
+        // Smart Open (FC-OPEN-02): documents without a user association go to the desktop's
+        // opener. A restricted session gets no launch capability (the engine refuses it anyway).
+        ctx = ctx.with_launch(vec!["xdg-open".into()]);
+    }
+    if let Some(dir) = cache_dir() {
+        use std::os::unix::fs::DirBuilderExt;
+        if std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).is_ok() {
+            ctx = ctx.with_spool_dir(dir);
+        }
     }
     if let Some(dir) = state_dir().map(|d| d.join("journal")) {
         use std::os::unix::fs::DirBuilderExt;

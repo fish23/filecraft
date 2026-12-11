@@ -7,7 +7,7 @@ pub mod launch;
 pub mod scope;
 mod tz;
 pub use caps::Capabilities;
-pub use launch::Launch;
+pub use launch::{Launch, run_foreground, spawn_detached};
 pub use scope::{DirChain, EntryNeed, HostScope, Need, Scope};
 pub use tz::{PosixTz, TimeZone, civil};
 

@@ -604,3 +604,30 @@ Výstupy: `docs/tdd/FC07-tui-mouse-RED.txt`, `docs/tdd/FC07-tui-mouse-GREEN.txt`
 **Oprava testu z RED:** test čekal po PgDn řádek `f3…`, ale stránka má 20 řádků, takže je vidět `f17`–`f29`. Očekávání opraveno na `f20.dat`, chování je správné.
 
 **Brány:** fmt, clippy `-D warnings`, testy debug **325 / 0 / 7** a release **325 / 0 / 7**, `layers`, `fs-audit`, `gui-smoke` 6/6, `tui-smoke` 11/11 — vše PASS.
+
+## FC.07 krok 2 — Smart Open, asociace, schopnost spouštět (2026-12-11, D-34 a)
+
+| Testy | RED (`318b91d`) | GREEN |
+|---|---|---|
+| engine `smart_open.rs` (10): přesné argv (mezery, Unicode, `--help; rm -rf x`); text s `x` a ELF bez `x` jsou dokumenty; program se ve výchozím stavu ptá, spustí se po potvrzení nebo hned s vypnutým `open.confirm_execute`; terminálový režim předá program frontendu; čitelné chyby (rozbitý ELF, chybějící program); uživatelská asociace má přednost před openerem (maska bez ohledu na velikost písmen, `%f`, set/list/remove/reset, prázdné argv odmítnuto); z archivu se nic nespouští a dokument se otevře jako soukromá kopie jen pro čtení; spouštění je samostatná schopnost (CLI, desktop bez openeru, omezená relace, automatizace nemění asociace) | 10 FAILED | 10/10 |
+| harness `smart_open_frontend.rs` (5): Enter na programu se zeptá, Esc nespustí, Enter spustí; s vypnutým potvrzením hned; v terminálovém frontendu čeká na TUI; dokument jde do openeru; bez schopnosti spouštět vestavěný prohlížeč | 4 FAILED, 1 prošel (dosavadní chování) | 5/5 |
+| TUI `screen` (+1), GUI `parity` (+1): dialog „Run program?“ | FAILED | PASS |
+| platform `launch` (1): prázdné argv, chybějící program, exit kód na popředí | — | 1/1 |
+| `scripts/tui-smoke.py` (+3): ve skutečném pseudoterminálu Enter na skriptu zobrazí dotaz, Enter skript spustí v terminálu (výstup je vidět), Enter vrátí do FileCraftu a F10 skončí s 0 | — | 14/14 |
+
+Výstupy: `docs/tdd/FC07-open-RED.txt`, `docs/tdd/FC07-open-GREEN.txt`. Testy nikdy nespouštějí `xdg-open`: opener i asociace jsou skripty, které zapíšou své argv.
+
+**Hotovo**
+- `platform::launch`: `Launch {argv, cwd}`, `spawn_detached` (bez shellu, stdio na /dev/null, vlastní skupina procesů, takže Ctrl+C v TUI ho nezasáhne; potomka sklízí vlákno) a `run_foreground`.
+- Engine `file.open` (dispatcher Enteru, SPEC §11): adresář, `..` a archiv → `nav.enter`. Program = právo `x` a zároveň ELF hlavička (`fc-sniff`) nebo `#!` (čte se nejvýš 4 KiB). Pokud je `open.confirm_execute` zapnuté (výchozí `true`, D-34 a), engine bez `confirmed` vrátí `{confirm}`. S `terminal` program uloží pro frontend (`take_foreground`), jinak ho spustí na pozadí. Dokument jde na první uživatelskou asociaci (maska jména, nebo MIME, když `match` obsahuje `/`), jinak na opener (launcher: `xdg-open`). Argument `%f` je cesta, bez `%f` se cesta přidá na konec.
+- `association.list/set/remove/reset` (Config, automatizace je nesmí měnit); nastavení `associations` s validací.
+- FC-OPEN-04: program uvnitř archivu → `policy_denied`; dokument → kopie (nejvýš 512 MiB) v `$XDG_CACHE_HOME/filecraft/open/<unikátní adresář 0700>/jméno`, práva 0444, žádný zápis zpět.
+- Schopnost spouštět: `Context::with_launch(opener)`. V omezené relaci se nespouští nikdy, protože externí program není omezený rootem (ADDON „external launch: samostatná capability“). Konzervativní volba, při potřebě k rozhodnutí uživatele.
+- Frontend: Enter na souboru → `file.open`, s dialogem „Run program?“ (Enter spustí, Esc zruší). Bez schopnosti spouštět, tedy v testech a v omezené relaci, otevře Enter jako dřív vestavěný prohlížeč. TUI (`terminal = true`) program spustí v terminálu na popředí jako MC: uloží obrazovku, ukáže `$ příkaz`, po skončení „Press Enter to return to FileCraft“ a obnoví TUI včetně myši. GUI spouští na pozadí.
+- Launcher: neomezená relace dostane `with_launch(["xdg-open"])` a `$XDG_CACHE_HOME/filecraft` (0700) jako spool.
+
+**Nalezeno smoke testem v pseudoterminálu:** po návratu z programu `terminal.clear()` čekal na odpověď terminálu na dotaz o pozici kurzoru a FileCraft skončil chybou. Volání je odstraněné, nový terminál vykreslí celou obrazovku sám.
+
+**Zatím chybí (další kroky FC.07):** UI pro Open With / Always Open With (příkazy asociací už existují), plný prohlížeč (hex, velké soubory po oknech, D-34 b) a F4 editor (D-29, D-34 c).
+
+**Brány:** fmt, clippy `-D warnings`, testy debug **343 / 0 / 7** a release **343 / 0 / 7**, `layers`, `fs-audit` (po přesunu zdůvodnění nad volání), `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` **14/14** — vše PASS.

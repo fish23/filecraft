@@ -159,8 +159,11 @@ impl DerefMut for Tui {
 
 impl Tui {
     pub fn new(engine: Engine) -> Tui {
+        let mut fe = Frontend::new(engine);
+        // Programs started with Enter run here, in the foreground (D-34 a).
+        fe.terminal = true;
         Tui {
-            fe: Frontend::new(engine),
+            fe,
             table: [TableState::default(), TableState::default()],
             brief_offset: [0, 0],
             viewer_scroll: 0,
@@ -751,8 +754,13 @@ impl Tui {
             Dialog::Unpack { dest, subdir } => {
                 ("Unpack", vec![Line::raw(format!("{what} to:")), field(dest), check(*subdir, "Into a subdirectory named after the archive"), ok])
             }
-            // RED: not drawn yet.
-            Dialog::Execute { .. } => return,
+            Dialog::Execute { what } => (
+                "Run program?",
+                vec![
+                    Line::raw(format!("Run \"{what}\"? It runs in this terminal; FileCraft comes back when it ends.")),
+                    Line::styled("Enter Run · Esc Cancel", Style::new().fg(MUTED)),
+                ],
+            ),
             Dialog::ZipWrite => (
                 "Allow writing into ZIP archives?",
                 vec![
@@ -1013,6 +1021,35 @@ fn menu(frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {
         .collect()
 }
 
+/// Hands the terminal to a program (as MC does): FileCraft's screen is put away, the program runs
+/// with the terminal, and after a key FileCraft comes back.
+fn run_in_terminal(terminal: ratatui::DefaultTerminal, l: &filecraft_platform::Launch, tui: &mut Tui) -> std::io::Result<ratatui::DefaultTerminal> {
+    use ratatui::crossterm::event;
+    use std::io::Write;
+    drop(terminal);
+    let _ = ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture);
+    ratatui::restore();
+    let shown = l.argv.iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ");
+    println!("$ {shown}");
+    match filecraft_platform::run_foreground(l) {
+        Ok(st) if !st.success() => println!("\n[{shown}: {st}]"),
+        Ok(_) => {}
+        Err(e) => {
+            tui.status = Some(format!("cannot start {shown}: {e}"));
+            println!("cannot start {shown}: {e}");
+        }
+    }
+    print!("\nPress Enter to return to FileCraft");
+    std::io::stdout().flush()?;
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    // A fresh terminal draws the whole (fresh, alternate) screen on its first frame; no clear,
+    // which would ask the terminal for the cursor position.
+    let terminal = ratatui::try_init()?;
+    ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
+    Ok(terminal)
+}
+
 /// Runs the TUI in the real terminal until the user quits; the session is saved on the way out.
 pub fn run(mut tui: Tui) -> std::io::Result<()> {
     use ratatui::crossterm::event;
@@ -1032,6 +1069,9 @@ pub fn run(mut tui: Tui) -> std::io::Result<()> {
                 while event::poll(Duration::ZERO)? {
                     tui.event(event::read()?);
                 }
+            }
+            if let Some(l) = tui.engine_mut().take_foreground() {
+                terminal = run_in_terminal(terminal, &l, &mut tui)?;
             }
         }
     })();

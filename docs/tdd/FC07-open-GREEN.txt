@@ -1,0 +1,61 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.76s
+     Running tests/smart_open.rs (target/debug/deps/smart_open-8f027f7fbdcc8dca)
+
+running 10 tests
+test a_broken_program_reports_a_readable_error ... ok
+test a_missing_program_is_a_readable_error ... ok
+test a_document_goes_to_the_opener_with_its_exact_path ... ok
+test a_user_association_wins_over_the_system_opener ... ok
+test a_program_asks_first_by_default_and_runs_once_confirmed ... ok
+test launching_is_a_capability_of_its_own ... ok
+test nothing_runs_from_an_archive_and_documents_open_as_a_private_copy ... ok
+test in_a_terminal_the_program_is_handed_to_the_frontend ... ok
+test text_with_the_executable_bit_and_elf_without_it_are_documents ... ok
+test with_confirmation_off_a_program_runs_at_once ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/smart_open_frontend.rs (target/debug/deps/smart_open_frontend-d7426b3ce8290e82)
+
+running 5 tests
+test enter_on_a_document_goes_to_the_opener ... ok
+test in_a_terminal_frontend_the_program_waits_for_the_frontend ... ok
+test with_confirmation_off_enter_runs_the_program_at_once ... ok
+test without_the_launch_capability_enter_views_the_file ... ok
+test enter_on_a_program_asks_and_runs_once_confirmed ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.87s
+     Running tests/screen.rs (target/debug/deps/screen-88b19d865fb3cefb)
+
+running 11 tests
+test collision_dialog_lists_numbered_options ... ok
+test f9_menu_reaches_actions_without_a_key ... ok
+test dialogs_show_and_their_field_takes_typing ... ok
+test hotlist_and_multi_rename_are_drawn ... ok
+test go_to_lists_the_history_and_operations_show_their_state ... ok
+test quick_search_status_and_key_help ... ok
+test restricted_session_shows_the_indicator ... ok
+test the_run_program_question_is_drawn ... ok
+test two_panels_with_paths_entries_and_the_key_bar ... ok
+test tiny_and_resized_terminals_do_not_break_the_drawing ... ok
+test viewer_shows_the_file_and_scrolls ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/parity.rs (target/debug/deps/parity-c1d0dd3c0d4fddf0)
+
+running 5 tests
+test shared_scenarios_pass_in_the_gui_and_match_headless ... ok
+test the_gui_asks_before_running_a_program ... ok
+test the_gui_menu_bar_is_the_shared_menu_table ... ok
+test the_gui_reports_every_key_of_the_shared_keymap ... ok
+test every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.83s
+

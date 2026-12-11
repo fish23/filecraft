@@ -24,6 +24,8 @@ const MAX_PAGE: u64 = 10_000;
 /// A Multi-Rename batch: the directory and old → new names.
 type RenameBatch = (std::path::PathBuf, Vec<(RawPath, RawPath)>);
 
+mod open;
+
 pub struct Engine {
     ctx: Context,
     vfs: Arc<Vfs>,
@@ -49,6 +51,8 @@ pub struct Engine {
     /// How every operation reaches the filesystem when it runs (review P1): the access policy of
     /// a restricted session, else the user's view of the host.
     scope: Arc<dyn filecraft_platform::Scope>,
+    /// A program `file.open` left for a terminal frontend to run in the foreground.
+    foreground: Option<filecraft_platform::Launch>,
 }
 
 /// The frontend of a synchronous run (CLI/MCP): no questions (the policy must decide), no
@@ -158,6 +162,7 @@ impl Engine {
             writes: std::collections::HashMap::new(),
             last_rename: Arc::default(),
             scope,
+            foreground: None,
         }
     }
 
@@ -742,10 +747,8 @@ impl Engine {
                 Ok(json!({"entry": self.vfs.stat(&loc)?.to_json()}))
             }
             "file.read" => self.file_read(p),
-            // RED: Smart Open is not built yet.
-            "file.open" | "association.list" | "association.set" | "association.remove" | "association.reset" => {
-                Err(FcError::new(ErrorCode::Unimplemented, "Smart Open arrives in FC.07"))
-            }
+            "file.open" => self.file_open(p),
+            "association.list" | "association.set" | "association.remove" | "association.reset" => self.association(id, p),
             "file.find" => self.file_find(p),
             "file.write" => self.file_write(p),
             "file.write_begin" => self.write_begin(p),
@@ -1548,9 +1551,14 @@ impl Engine {
         }
     }
 
+    /// Whether this session may start programs (FC-OPEN-05); without it Enter views a file.
+    pub fn can_launch(&self) -> bool {
+        self.ctx.allow_launch && self.ctx.access.is_none()
+    }
+
     /// The program `file.open` left for the frontend to run in its terminal (TUI), taken once.
     pub fn take_foreground(&mut self) -> Option<filecraft_platform::Launch> {
-        None
+        self.foreground.take()
     }
 
     /// The location of entry `name` inside directory location `dir` (local or archive).

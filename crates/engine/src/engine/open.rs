@@ -1,0 +1,203 @@
+//! Smart Open (FC-OPEN-01–05, D-34 a): what Enter does with a file, and user associations.
+//!
+//! A program (the executable bit and an ELF header or a `#!` line) runs, after a question while
+//! `open.confirm_execute` is on; anything else is a document for the first matching user
+//! association, else the system opener. Every launch is an exact argv without a shell. Nothing
+//! is ever run from inside an archive; a document there opens as a read-only private copy.
+
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
+use std::path::{Path, PathBuf};
+
+use filecraft_model::{EntryKind, ErrorCode, FcError, Location, RawPath};
+use filecraft_platform::Launch;
+use serde_json::{Map, Value, json};
+
+use super::{Engine, glob, invalid, is_parent_row};
+
+/// Bytes read to tell a program from a document.
+const HEAD: u64 = 4096;
+
+/// Largest archive entry copied out to be opened by another program.
+const COPY_LIMIT: u64 = 512 << 20;
+
+fn is_program(head: &[u8]) -> bool {
+    head.starts_with(b"#!") || fc_sniff::identify(head) == Some(fc_sniff::Kind::Elf)
+}
+
+fn denied(msg: impl Into<String>) -> FcError {
+    FcError::new(ErrorCode::PolicyDenied, msg)
+}
+
+fn launch_error(argv0: &OsString, e: &std::io::Error) -> FcError {
+    let what = Path::new(argv0).display();
+    let code = if e.kind() == std::io::ErrorKind::NotFound { ErrorCode::NotFound } else { ErrorCode::Io };
+    FcError::new(code, format!("cannot start {what}: {e}"))
+}
+
+impl Engine {
+    pub(super) fn file_open(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let confirmed = p.get("confirmed").and_then(Value::as_bool).unwrap_or(false);
+        let terminal = p.get("terminal").and_then(Value::as_bool).unwrap_or(false);
+        let loc = match p.get("location") {
+            Some(v) => Location::from_json(v)?,
+            None => {
+                let name = self.tab(p)?.cursor.clone().ok_or_else(|| invalid("no entry under the cursor"))?;
+                let entry = self.tab(p)?.entries.iter().find(|e| e.name == name).cloned();
+                // Directories, `..` and archives are entered: Enter dispatches (SPEC §11).
+                let archive = crate::archive_format(name.as_bytes());
+                if is_parent_row(&name) || entry.as_ref().is_some_and(|e| matches!(e.kind, EntryKind::Dir | EntryKind::Symlink) || archive) {
+                    self.enter(p)?;
+                    return Ok(json!({"opened": "navigate"}));
+                }
+                self.vfs.child(&self.current(p)?, &name)?
+            }
+        };
+        let name = match &loc {
+            Location::Local(raw) => RawPath::from_bytes(raw.as_bytes().rsplit(|b| *b == b'/').next().unwrap_or_default().to_vec()),
+            Location::Archive { entry, .. } => RawPath::from_bytes(entry.as_bytes().rsplit(|b| *b == b'/').next().unwrap_or_default().to_vec()),
+            #[allow(unreachable_patterns)]
+            _ => return Err(denied("only local files and archive entries can be opened")),
+        };
+        let (head, _) = self.read_task(loc.clone(), HEAD)()?;
+        match &loc {
+            Location::Archive { .. } => {
+                // FC-OPEN-04: never run from an archive, whatever the entry says about itself.
+                if is_program(&head) {
+                    return Err(denied(format!(
+                        "{} is a program inside an archive; programs are never run from archives, extract it first",
+                        name.display_lossy()
+                    )));
+                }
+                let copy = self.private_copy(&loc, &name)?;
+                self.launch_document(&copy, &name, &head)
+            }
+            Location::Local(raw) => {
+                let entry = self.vfs.stat(&loc)?;
+                if entry.kind == EntryKind::Dir {
+                    return Err(invalid("a directory is entered, not opened"));
+                }
+                let path = filecraft_platform::raw_to_path(raw);
+                let executable = entry.mode.known().is_some_and(|m| m & 0o111 != 0);
+                if executable && is_program(&head) {
+                    let ask = self.settings.get("open.confirm_execute").ok().and_then(|v| v.as_bool()).unwrap_or(true);
+                    if ask && !confirmed {
+                        return Ok(json!({"confirm": {"kind": "execute", "name": name.display_lossy(), "path": path.display().to_string()}}));
+                    }
+                    let l = Launch { argv: vec![path.clone().into_os_string()], cwd: path.parent().map(Path::to_path_buf) };
+                    if terminal {
+                        self.foreground = Some(l);
+                        return Ok(json!({"opened": "run_here"}));
+                    }
+                    filecraft_platform::spawn_detached(&l).map_err(|e| launch_error(&l.argv[0], &e))?;
+                    return Ok(json!({"opened": "executed"}));
+                }
+                self.launch_document(&path, &name, &head)
+            }
+            #[allow(unreachable_patterns)]
+            _ => Err(denied("only local files and archive entries can be opened")),
+        }
+    }
+
+    /// The first user association whose mask (name) or media type (header) matches, else the
+    /// system opener; `%f` arguments become the path, without one the path is appended.
+    fn launch_document(&mut self, path: &Path, name: &RawPath, head: &[u8]) -> Result<Value, FcError> {
+        let lower: Vec<char> = name.display_lossy().to_lowercase().chars().collect();
+        let mime = fc_sniff::identify(head).map(|k| k.mime_type());
+        let rules = self.settings.get("associations").ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+        let rule = rules.iter().find(|r| {
+            let m = r["match"].as_str().unwrap_or("").trim().to_lowercase();
+            if m.contains('/') { Some(m.as_str()) == mime } else { glob(&m.chars().collect::<Vec<char>>(), &lower) }
+        });
+        let mut argv: Vec<OsString> = match rule {
+            Some(r) => r["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).map(OsString::from).collect(),
+            None => self.ctx.opener.clone(),
+        };
+        if argv.is_empty() {
+            return Err(denied("no program is set up to open documents"));
+        }
+        let file = path.as_os_str().to_owned();
+        if argv.iter().skip(1).any(|a| a == "%f") {
+            for a in argv.iter_mut().skip(1) {
+                if a == "%f" {
+                    a.clone_from(&file);
+                }
+            }
+        } else {
+            argv.push(file);
+        }
+        let l = Launch { argv, cwd: path.parent().map(Path::to_path_buf) };
+        filecraft_platform::spawn_detached(&l).map_err(|e| launch_error(&l.argv[0], &e))?;
+        Ok(json!({"opened": "launched", "program": Path::new(&l.argv[0]).display().to_string()}))
+    }
+
+    /// FC-OPEN-04: one archive entry copied to a fresh private directory in the cache, read-only
+    /// (nothing is written back into the archive).
+    fn private_copy(&self, loc: &Location, name: &RawPath) -> Result<PathBuf, FcError> {
+        let spool = self.ctx.spool_dir.clone().ok_or_else(|| denied("no private cache directory for opening archive entries"))?;
+        let (bytes, truncated) = self.read_task(loc.clone(), COPY_LIMIT)()?;
+        if truncated {
+            return Err(FcError::new(
+                ErrorCode::LimitExceeded,
+                format!("{} is larger than {} MiB; extract it first", name.display_lossy(), COPY_LIMIT >> 20),
+            ));
+        }
+        let io = |e: std::io::Error| FcError::new(ErrorCode::Io, format!("private copy: {e}"));
+        let base = spool.join("open");
+        // fs-audit: allow (private copy of one archive entry in the cache, FC-OPEN-04)
+        std::fs::create_dir_all(&base).map_err(io)?;
+        let dir = tempdir_in(&base).map_err(io)?;
+        let safe = name.as_bytes().iter().copied().filter(|b| *b != b'/' && *b != 0).collect::<Vec<u8>>();
+        let file = dir.join(std::ffi::OsString::from_vec(if safe.is_empty() { b"file".to_vec() } else { safe }));
+        // fs-audit: allow (private copy of one archive entry in the cache, FC-OPEN-04)
+        std::fs::write(&file, &bytes).map_err(io)?;
+        // fs-audit: allow (private copy of one archive entry in the cache, FC-OPEN-04)
+        std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o444)).map_err(io)?;
+        Ok(file)
+    }
+
+    pub(super) fn association(&mut self, id: &str, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let mut rules = self.settings.get("associations")?.as_array().cloned().unwrap_or_default();
+        let key = |p: &Map<String, Value>| {
+            p.get("match").and_then(Value::as_str).map(|m| m.trim().to_owned()).filter(|m| !m.is_empty()).ok_or_else(|| invalid("match required"))
+        };
+        match id {
+            "association.list" => return Ok(json!({"associations": rules})),
+            "association.set" => {
+                let m = key(p)?;
+                let rule = json!({"match": m, "argv": p.get("argv").cloned().unwrap_or(Value::Null)});
+                if !crate::settings::valid_associations(&json!([rule.clone()])) {
+                    return Err(invalid("argv must be a non-empty list of non-empty strings (no shell: each item is one argument)"));
+                }
+                match rules.iter_mut().find(|r| r["match"] == m.as_str()) {
+                    Some(r) => *r = rule,
+                    None => rules.push(rule),
+                }
+            }
+            "association.remove" => {
+                let m = key(p)?;
+                rules.retain(|r| r["match"] != m.as_str());
+            }
+            _ => rules.clear(),
+        }
+        self.settings.set("associations", Value::Array(rules))?;
+        Ok(json!({}))
+    }
+}
+
+/// A new directory with a unique name under `base`, private to the user.
+fn tempdir_in(base: &Path) -> std::io::Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    for n in 0..1000u32 {
+        let dir = base.join(format!("{}-{nanos}-{n}", std::process::id()));
+        // fs-audit: allow (private copy of one archive entry in the cache, FC-OPEN-04)
+        match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
+            // fs-audit: allow (private copy of one archive entry in the cache, FC-OPEN-04)
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "no free private directory name"))
+}

@@ -679,8 +679,24 @@ impl Frontend {
                 self.run("nav.enter", json!({"target": t}));
                 self.scroll_to_cursor = true;
             }
+            // Smart Open (FC-OPEN-01); without the launch capability the internal viewer.
+            Some(_) if self.engine.can_launch() => self.open_file(false),
             Some(_) => self.open_viewer(),
             None => {}
+        }
+    }
+
+    /// `file.open` of the entry under the cursor: a program asks first while
+    /// `open.confirm_execute` is on (D-34 a); a terminal frontend runs programs itself.
+    pub fn open_file(&mut self, confirmed: bool) {
+        let t = target(self.active());
+        match self.cmd("file.open", json!({"target": t, "confirmed": confirmed, "terminal": self.terminal})) {
+            Ok(v) if v["confirm"].is_object() => {
+                let what = v["confirm"]["name"].as_str().unwrap_or("").to_owned();
+                self.dialog = Some(Dialog::Execute { what });
+            }
+            Ok(_) => {}
+            Err(e) => self.status = Some(e.message),
         }
     }
 
@@ -836,8 +852,11 @@ impl Frontend {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
             }
-            // RED: not wired yet.
-            Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Execute { .. } => Ok(json!({})),
+            Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
+            Dialog::Execute { .. } => {
+                self.open_file(true);
+                Ok(json!({}))
+            }
             Dialog::GoTo { path, .. } => {
                 let side = self.active();
                 self.goto_typed(side, path.trim());

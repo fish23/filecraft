@@ -1018,8 +1018,11 @@ impl App {
                     ui.checkbox(subdir, "Into a subdirectory named after the archive");
                 }
                 Dialog::Hotlist | Dialog::AccessPolicy => {}
-                // RED: not drawn yet.
-                Dialog::Execute { .. } => {}
+                Dialog::Execute { what } => {
+                    ui.heading("Run program?");
+                    ui.label(format!("Run \"{what}\"? It starts in the background, without a terminal."));
+                    ui.label(RichText::new("Settings: open.confirm_execute turns this question off.").small());
+                }
                 Dialog::ZipWrite => {
                     ui.heading("Allow writing into ZIP archives?");
                     ui.label(

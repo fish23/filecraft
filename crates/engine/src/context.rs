@@ -189,7 +189,8 @@ impl Context {
         }
         let denied = match spec.scope {
             Scope::Write => !self.allow_write,
-            Scope::Launch => !self.allow_launch,
+            // A restricted session never launches: the program would not be confined (ADDON §137).
+            Scope::Launch => !self.allow_launch || self.access.is_some(),
             Scope::Owner => !self.owner,
             Scope::Config => self.automation,
             Scope::Session | Scope::Read | Scope::Ui => false,

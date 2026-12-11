@@ -10,3 +10,49 @@ pub struct Launch {
     /// Working directory; `None` keeps the caller's.
     pub cwd: Option<PathBuf>,
 }
+
+fn command(l: &Launch) -> std::io::Result<std::process::Command> {
+    let (program, args) = l.argv.split_first().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "empty argv"))?;
+    let mut c = std::process::Command::new(program);
+    c.args(args);
+    if let Some(d) = &l.cwd {
+        c.current_dir(d);
+    }
+    Ok(c)
+}
+
+/// Starts `l` in the background: no shell, no terminal (stdin/stdout/stderr are /dev/null), in
+/// a process group of its own (Ctrl+C in a terminal frontend does not reach it). A thread waits
+/// for it, so it never lingers as a zombie. Returns the process id.
+pub fn spawn_detached(l: &Launch) -> std::io::Result<u32> {
+    use std::os::unix::process::CommandExt;
+    use std::process::Stdio;
+    let mut c = command(l)?;
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+    let mut child = c.spawn()?;
+    let id = child.id();
+    std::thread::Builder::new().name("filecraft-reap".into()).spawn(move || {
+        let _ = child.wait();
+    })?;
+    Ok(id)
+}
+
+/// Runs `l` in the caller's terminal and waits for it (a terminal frontend that has handed the
+/// terminal over first).
+pub fn run_foreground(l: &Launch) -> std::io::Result<std::process::ExitStatus> {
+    command(l)?.status()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_argv_is_refused_and_a_missing_program_named() {
+        assert!(spawn_detached(&Launch { argv: Vec::new(), cwd: None }).is_err());
+        let e = spawn_detached(&Launch { argv: vec!["/nonexistent/prog".into()], cwd: None }).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::NotFound);
+        let st = run_foreground(&Launch { argv: vec!["/bin/sh".into(), "-c".into(), "exit 3".into()], cwd: None }).unwrap();
+        assert_eq!(st.code(), Some(3));
+    }
+}

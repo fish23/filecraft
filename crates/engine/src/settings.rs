@@ -28,11 +28,39 @@ fn known(key: &str) -> Option<Spec> {
         "archives.max_depth" => (json!(5), |v| v.as_u64().is_some_and(|d| (1..=10).contains(&d))),
         "terminal.always_tui" => (json!(false), is_bool),
         "session.restore" => (json!(true), is_bool),
+        // D-34 a: ask before Smart Open runs a program.
+        "open.confirm_execute" => (json!(true), is_bool),
+        // FC-OPEN-02: user associations, first match wins: `{match, argv}`, `match` a name mask
+        // (`*.md`) or a media type (`text/markdown`), `%f` in `argv` the file.
+        "associations" => (json!([]), valid_associations),
         _ => return None,
     })
 }
 
-pub const KEYS: &[&str] = &["appearance", "theme", "archives.zip_write", "archives.max_depth", "terminal.always_tui", "session.restore"];
+pub const KEYS: &[&str] = &[
+    "appearance",
+    "theme",
+    "archives.zip_write",
+    "archives.max_depth",
+    "terminal.always_tui",
+    "session.restore",
+    "open.confirm_execute",
+    "associations",
+];
+
+/// A list of `{match, argv}`: a non-empty match, a non-empty argv of non-empty strings.
+pub fn valid_associations(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| {
+        a.len() <= 1000
+            && a.iter().all(|r| {
+                r["match"].as_str().is_some_and(|m| !m.trim().is_empty() && m.len() <= 256)
+                    && r["argv"]
+                        .as_array()
+                        .is_some_and(|argv| !argv.is_empty() && argv.len() <= 64 && argv.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty())))
+                    && r.as_object().is_some_and(|o| o.len() == 2)
+            })
+    })
+}
 
 pub struct Settings {
     path: Option<PathBuf>,
