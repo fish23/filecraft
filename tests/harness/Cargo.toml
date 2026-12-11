@@ -14,6 +14,7 @@ filecraft-model.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+fc-zip.workspace = true
 filecraft-testkit.workspace = true
 
 [lints]

@@ -322,8 +322,9 @@ fn f3_views_text_and_escape_closes() {
     g.app.wait_viewer(Duration::from_secs(5));
     g.frame(Vec::new());
     let v = g.app.viewer.as_ref().expect("viewer open");
-    assert_eq!(v.lines, vec!["Hello from FileCraft", "second line"]);
-    assert!(!v.truncated);
+    // FC-VWR-01: the viewer shows rows of a window of the file (was: all lines, up to 16 MiB).
+    assert_eq!(v.rows(20), vec!["Hello from FileCraft", "second line"]);
+    assert!(!v.hex(), "text opens as text");
     g.key(Key::Escape);
     assert!(g.app.viewer.is_none());
 }
@@ -441,7 +442,7 @@ fn enter_opens_a_zip_f3_views_inside_f5_copies_out_and_writes_are_refused() {
     g.key(Key::F3);
     g.app.wait_viewer(Duration::from_secs(5));
     g.frame(Vec::new());
-    assert_eq!(g.app.viewer.as_ref().expect("viewer").lines, vec!["from the archive"]);
+    assert_eq!(g.app.viewer.as_ref().expect("viewer").rows(20), vec!["from the archive"]);
     g.key(Key::Escape);
     g.key(Key::F5);
     g.key(Key::Enter);

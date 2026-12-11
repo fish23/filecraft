@@ -335,7 +335,7 @@ impl Shown {
             status: fe.status.clone(),
             quit: fe.quit_requested,
             multi_rename: fe.multi_rename.is_some(),
-            viewer: fe.viewer.as_ref().map(|v| v.lines.clone()),
+            viewer: fe.viewer.as_ref().map(|v| v.rows(20)),
             operations: fe.operations.iter().map(|o| json!({"state": o["state"], "paused": o["paused"], "mode": o["mode"]})).collect(),
         }
     }

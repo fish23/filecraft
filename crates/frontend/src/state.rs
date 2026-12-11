@@ -146,6 +146,33 @@ impl Viewer {
     pub fn loading(&self) -> bool {
         self.rx.is_some()
     }
+
+    // RED skeleton of the windowed viewer (FC-VWR-01): still the whole M1 line list.
+
+    /// Hex view (binary files open in it, F4 switches).
+    pub fn hex(&self) -> bool {
+        false
+    }
+
+    /// Byte offset of the first visible row.
+    pub fn top(&self) -> u64 {
+        0
+    }
+
+    /// Bytes of the file held in memory.
+    pub fn window_len(&self) -> usize {
+        self.lines.iter().map(String::len).sum()
+    }
+
+    /// Rows a page has (the frontend sets it from its height).
+    pub fn set_page(&mut self, rows: usize) {
+        let _ = rows;
+    }
+
+    /// The first `n` visible rows.
+    pub fn rows(&self, n: usize) -> Vec<String> {
+        self.lines.iter().take(n).cloned().collect()
+    }
 }
 
 /// Rows of the access policy detail: one engine snapshot, formatted once (FC-AP-06).
@@ -1040,6 +1067,11 @@ impl Frontend {
             let _ = tx.send(task().map_err(|e| e.message));
         });
         self.viewer = Some(Viewer { title: e.name.display_lossy(), lines: Vec::new(), truncated: false, error: None, rx: Some(rx) });
+    }
+
+    /// Scrolls the viewer by `rows` (the mouse wheel). RED: not built yet.
+    pub fn viewer_scroll(&mut self, rows: i64) {
+        let _ = rows;
     }
 
     /// Waits (bounded) for the viewer's loader; for tests and the host's first frame.

@@ -192,3 +192,20 @@ fn the_run_program_question_is_drawn() {
     term.key(N, Key::Enter);
     assert!(term.tui.engine_mut().take_foreground().is_some(), "confirmed: the TUI runs it in the foreground");
 }
+
+#[test]
+fn the_viewer_shows_hex_for_binary_files() {
+    let t = TempDir::new("tui-hex");
+    fixture(t.path());
+    t.file("a/blob.bin", &(0..=255u8).collect::<Vec<u8>>());
+    let mut term = common::Term::new(t.path());
+    term.typed("blo");
+    term.key(N, Key::Escape);
+    term.key(N, Key::F(3));
+    term.tui.wait_viewer(std::time::Duration::from_secs(5));
+    term.settle();
+    assert!(term.shows("00000000  00 01 02 03"), "{}", term.screen().join("\n"));
+    assert!(term.shows("F4"), "the viewer names the key that switches to text");
+    term.key(N, Key::F(4));
+    assert!(!term.shows("00000000  00 01 02 03"), "F4 shows text");
+}
