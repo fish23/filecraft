@@ -21,7 +21,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-32), postup `ROADMA
 |---|---|---|
 | audit + vendor | `ratatui` 0.30.2 (bez default features, jen `crossterm`) + `crossterm` 0.29.0, vendor 109.7 → 118.6 MiB | `b33fdc6` |
 | TUI | `crates/tui` (`Tui` nad `Frontend`, ratatui kreslení, `run()`), launcher `--tui`/`--gui` + automatika, F1, sdílené `MENU`, `xtask layers` GUI↔TUI, `scripts/tui-smoke.py` | `fb0a15c` → `6071f31` |
-| parita | Ctrl+L Go to (historie), Ctrl+P/B/K ovládání operace (i v dialogu kolize), zrušená operace hned nenabízí kolizi | `480ffa7` → GREEN po něm |
+| parita | Ctrl+L Go to (historie), Ctrl+P/B/K ovládání operace (i v dialogu kolize), zrušená operace hned nenabízí kolizi | `480ffa7` → `127d577` |
 
 Další podle ROADMAP je **FC.07** (od něj každá funkce do GUI i TUI současně). **Před startem se zeptat uživatele (D-12)** a nechat potvrdit D-33.
 
