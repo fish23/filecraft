@@ -1,0 +1,22 @@
+# FC.09 krok 2 RED (2026-12-11) — rustc 1.97.0 (2d8144b78 2026-07-07)
+     Running unittests src/main.rs (target/debug/deps/filecraft_mcp-951acbd3737961fe)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/protocol.rs (target/debug/deps/protocol-d785bff0d7eca1c4)
+test jsonrpc_errors_are_apart_from_tool_errors_and_the_server_keeps_going ... FAILED
+test batch_is_ordered_with_an_explicit_error_policy ... FAILED
+test legacy_initialize_handshake ... FAILED
+test modern_discover_list_and_call ... FAILED
+test operations_are_handles_with_status_and_cancel ... FAILED
+test start_needs_a_root_or_a_sandbox_and_bad_flags_exit_2 ... FAILED
+test warnings_go_to_stderr_and_stdout_stays_protocol ... FAILED
+test unsupported_versions_and_requests_without_a_version ... FAILED
+thread 'jsonrpc_errors_are_apart_from_tool_errors_and_the_server_keeps_going' (12514) panicked at apps/filecraft-mcp/tests/common/mod.rs:90:52:
+thread 'batch_is_ordered_with_an_explicit_error_policy' (12513) panicked at apps/filecraft-mcp/tests/common/mod.rs:75:32:
+thread 'legacy_initialize_handshake' (12521) panicked at apps/filecraft-mcp/tests/common/mod.rs:75:32:
+thread 'modern_discover_list_and_call' (12523) panicked at apps/filecraft-mcp/tests/common/mod.rs:90:52:
+thread 'operations_are_handles_with_status_and_cancel' (12529) panicked at apps/filecraft-mcp/tests/common/mod.rs:90:52:
+thread 'start_needs_a_root_or_a_sandbox_and_bad_flags_exit_2' (12530) panicked at apps/filecraft-mcp/tests/protocol.rs:36:9:
+thread 'warnings_go_to_stderr_and_stdout_stays_protocol' (12537) panicked at apps/filecraft-mcp/tests/common/mod.rs:75:32:
+thread 'unsupported_versions_and_requests_without_a_version' (12535) panicked at apps/filecraft-mcp/tests/common/mod.rs:90:52:
+test result: FAILED. 0 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+error: test failed, to rerun pass `-p filecraft-mcp --test protocol`
