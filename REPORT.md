@@ -722,7 +722,7 @@ Rozhodnutí uživatele 2026-12-11 (návrhy schváleny): v GUI/TUI s `--sandbox` 
 
 ## FC.08 krok 3b — dávkový rename, streamované zápisy, pack/unpack, Multi-Rename, kolize, root + sandbox (2026-12-11, AT-FC-AP-05B)
 
-| Testy | RED (`1274d70`) | GREEN |
+| Testy | RED (`1274d70`) | GREEN (`b4d0056`) |
 |---|---|---|
 | `crates/sandbox/tests/batch.rs` (8): prohození dvou jmen jako jedna změna bez dočasných jmen (i po znovuotevření); cyklus s adresářem a novým jménem; odmítnuté dávky (cíl dvakrát, zdroj dvakrát, cíl, který zůstává, chybějící zdroj, cíl uvnitř zdroje, chybějící rodič) beze změny generace, prázdná dávka nic nezapíše; streamovaný zápis neviditelný do commitu, jedna změna, rezervace vrácena, `staging/` prázdný; zahozený zápis nezanechá nic; begin i commit kontrolují cíl (create nikdy nepřepíše, co mezitím vzniklo; rodič zmizel → `not_found`; odmítnutý commit uklidí); zápis umí `seek` jako soubor; proud zastaví kvóta (`io::ErrorKind::QuotaExceeded`) | 8 FAILED | 8/8 |
 | engine `sandbox_session.rs` (+3): `file.write_begin/chunk/commit/abort` do overlay (neviditelné do commitu, `already_exists`, abort, `expected` → `stale_generation` když se soubor mezitím změnil); `archive.unpack` ZIP do podadresáře a `archive.pack` ZIP i TAR.GZ uvnitř sandboxu (čitelné jako archiv, existující cíl `already_exists`), base beze změny; Multi-Rename (`rename.preview/apply`) jako jedna změna a jeho undo | 3 FAILED | 3/3 |
