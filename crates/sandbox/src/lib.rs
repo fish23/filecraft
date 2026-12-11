@@ -15,6 +15,7 @@
 
 mod model;
 mod record;
+mod review;
 mod vpath;
 
 use std::fs::File;
@@ -27,6 +28,7 @@ use filecraft_model::{Entry, EntryKind, ErrorCode, FcError, Field, FileIdentity,
 use filecraft_platform::{DirHandle, FileStamp, io_error, kind_of_mode};
 use model::{Model, Node};
 use record::{Damage, hex, unhex};
+pub use review::{Change, ChangeKind, CommitEnv, CommitReport, Conflict, Counts, DiffPage, Filter, Review, Validation};
 use serde_json::{Map, Value, json};
 pub use vpath::VPath;
 use vpath::join_bytes;

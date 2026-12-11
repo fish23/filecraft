@@ -49,6 +49,7 @@ error_codes! {
     NoSpace => "no_space", false;
     RecoveryRequired => "recovery_required", false;
     QuotaExceeded => "quota_exceeded", false;
+    Conflict => "conflict", false;
     Busy => "busy", true;
     Io => "io", true;
 }

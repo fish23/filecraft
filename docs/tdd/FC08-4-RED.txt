@@ -1,0 +1,875 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/commit.rs (target/debug/deps/commit-46c13bf1243b1490)
+
+running 15 tests
+
+running 1 test
+test commit_child ... 
+thread 'commit_child' (18405) panicked at crates/sandbox/tests/commit.rs:374:22:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::commit_child
+             at ./tests/commit.rs:374:22
+   5: commit::commit_child::{closure#0}
+             at ./tests/commit.rs:366:18
+   6: <commit::commit_child::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+
+failures:
+
+failures:
+    commit_child
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.10s
+
+test a_commit_makes_the_base_what_the_sandbox_shows ... FAILED
+test a_crash_before_the_first_change_leaves_the_base_and_the_sandbox ... FAILED
+test a_discard_removes_the_overlay_and_never_the_base ... FAILED
+
+running 1 test
+test commit_child ... 
+thread 'commit_child' (18410) panicked at crates/sandbox/tests/commit.rs:374:22:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+test a_failure_after_the_first_change_is_never_success_and_recovers ... FAILED
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::commit_child
+             at ./tests/commit.rs:374:22
+test a_failure_before_the_first_change_returns_to_review ... FAILED
+   5: commit::commit_child::{closure#0}
+             at ./tests/commit.rs:366:18
+   6: <commit::commit_child::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+test an_empty_commit_changes_nothing ... FAILED
+test commit_child ... ignored, child process of the commit crash tests
+test conflicts_are_refused_and_change_nothing ... FAILED
+test modified_files_keep_the_sandbox_mode_and_time ... FAILED
+test review_and_writer_exclude_each_other_and_generations_are_checked ... FAILED
+test swaps_and_cycles_commit_without_losing_anything ... FAILED
+test the_store_is_never_inside_the_committed_base ... FAILED
+test the_write_scope_and_the_trash_are_checked_before_anything_changes ... FAILED
+test unrelated_base_changes_are_no_conflict_and_survive ... FAILED
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+
+failures:
+
+failures:
+    commit_child
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.09s
+
+test a_crash_in_the_middle_of_a_commit_is_resumed ... FAILED
+
+failures:
+
+---- a_commit_makes_the_base_what_the_sandbox_shows stdout ----
+
+thread 'a_commit_makes_the_base_what_the_sandbox_shows' (18402) panicked at crates/sandbox/tests/commit.rs:137:42:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::a_commit_makes_the_base_what_the_sandbox_shows
+             at ./tests/commit.rs:137:42
+   5: commit::a_commit_makes_the_base_what_the_sandbox_shows::{closure#0}
+             at ./tests/commit.rs:132:52
+   6: <commit::a_commit_makes_the_base_what_the_sandbox_shows::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_crash_before_the_first_change_leaves_the_base_and_the_sandbox stdout ----
+
+thread 'a_crash_before_the_first_change_leaves_the_base_and_the_sandbox' (18403) panicked at crates/sandbox/tests/commit.rs:413:5:
+assertion `left == right` failed
+  left: Closed
+ right: Committing
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<filecraft_sandbox::State, filecraft_sandbox::State>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: commit::a_crash_before_the_first_change_leaves_the_base_and_the_sandbox
+             at ./tests/commit.rs:413:5
+   5: commit::a_crash_before_the_first_change_leaves_the_base_and_the_sandbox::{closure#0}
+             at ./tests/commit.rs:408:69
+   6: <commit::a_crash_before_the_first_change_leaves_the_base_and_the_sandbox::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_discard_removes_the_overlay_and_never_the_base stdout ----
+
+thread 'a_discard_removes_the_overlay_and_never_the_base' (18407) panicked at crates/sandbox/tests/commit.rs:306:25:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::a_discard_removes_the_overlay_and_never_the_base
+             at ./tests/commit.rs:306:25
+   5: commit::a_discard_removes_the_overlay_and_never_the_base::{closure#0}
+             at ./tests/commit.rs:299:54
+   6: <commit::a_discard_removes_the_overlay_and_never_the_base::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_failure_after_the_first_change_is_never_success_and_recovers stdout ----
+
+thread 'a_failure_after_the_first_change_is_never_success_and_recovers' (18408) panicked at crates/sandbox/tests/commit.rs:343:42:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::a_failure_after_the_first_change_is_never_success_and_recovers
+             at ./tests/commit.rs:343:42
+   5: commit::a_failure_after_the_first_change_is_never_success_and_recovers::{closure#0}
+             at ./tests/commit.rs:336:68
+   6: <commit::a_failure_after_the_first_change_is_never_success_and_recovers::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_failure_before_the_first_change_returns_to_review stdout ----
+
+thread 'a_failure_before_the_first_change_returns_to_review' (18411) panicked at crates/sandbox/tests/commit.rs:327:42:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::a_failure_before_the_first_change_returns_to_review
+             at ./tests/commit.rs:327:42
+   5: commit::a_failure_before_the_first_change_returns_to_review::{closure#0}
+             at ./tests/commit.rs:319:57
+   6: <commit::a_failure_before_the_first_change_returns_to_review::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- an_empty_commit_changes_nothing stdout ----
+
+thread 'an_empty_commit_changes_nothing' (18412) panicked at crates/sandbox/tests/commit.rs:293:33:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::an_empty_commit_changes_nothing
+             at ./tests/commit.rs:293:33
+   5: commit::an_empty_commit_changes_nothing::{closure#0}
+             at ./tests/commit.rs:289:37
+   6: <commit::an_empty_commit_changes_nothing::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- conflicts_are_refused_and_change_nothing stdout ----
+
+thread 'conflicts_are_refused_and_change_nothing' (18413) panicked at crates/sandbox/tests/commit.rs:184:38:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::conflict_codes
+             at ./tests/commit.rs:184:38
+   5: commit::conflicts_are_refused_and_change_nothing
+             at ./tests/commit.rs:205:9
+   6: commit::conflicts_are_refused_and_change_nothing::{closure#0}
+             at ./tests/commit.rs:193:46
+   7: <commit::conflicts_are_refused_and_change_nothing::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- modified_files_keep_the_sandbox_mode_and_time stdout ----
+
+thread 'modified_files_keep_the_sandbox_mode_and_time' (18414) panicked at crates/sandbox/tests/commit.rs:178:25:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::modified_files_keep_the_sandbox_mode_and_time
+             at ./tests/commit.rs:178:25
+   5: commit::modified_files_keep_the_sandbox_mode_and_time::{closure#0}
+             at ./tests/commit.rs:172:51
+   6: <commit::modified_files_keep_the_sandbox_mode_and_time::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- review_and_writer_exclude_each_other_and_generations_are_checked stdout ----
+
+thread 'review_and_writer_exclude_each_other_and_generations_are_checked' (18415) panicked at crates/sandbox/tests/commit.rs:265:5:
+assertion `left == right` failed: ACTIVE → REVIEW is forbidden
+  left: Unimplemented
+ right: Busy
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<filecraft_model::error::ErrorCode, filecraft_model::error::ErrorCode>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: commit::review_and_writer_exclude_each_other_and_generations_are_checked
+             at ./tests/commit.rs:265:5
+   5: commit::review_and_writer_exclude_each_other_and_generations_are_checked::{closure#0}
+             at ./tests/commit.rs:260:70
+   6: <commit::review_and_writer_exclude_each_other_and_generations_are_checked::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- swaps_and_cycles_commit_without_losing_anything stdout ----
+
+thread 'swaps_and_cycles_commit_without_losing_anything' (18416) panicked at crates/sandbox/tests/commit.rs:166:42:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::swaps_and_cycles_commit_without_losing_anything
+             at ./tests/commit.rs:166:42
+   5: commit::swaps_and_cycles_commit_without_losing_anything::{closure#0}
+             at ./tests/commit.rs:160:53
+   6: <commit::swaps_and_cycles_commit_without_losing_anything::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_store_is_never_inside_the_committed_base stdout ----
+
+thread 'the_store_is_never_inside_the_committed_base' (18417) panicked at crates/sandbox/tests/commit.rs:426:25:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::the_store_is_never_inside_the_committed_base
+             at ./tests/commit.rs:426:25
+   5: commit::the_store_is_never_inside_the_committed_base::{closure#0}
+             at ./tests/commit.rs:423:50
+   6: <commit::the_store_is_never_inside_the_committed_base::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_write_scope_and_the_trash_are_checked_before_anything_changes stdout ----
+
+thread 'the_write_scope_and_the_trash_are_checked_before_anything_changes' (18418) panicked at crates/sandbox/tests/commit.rs:246:42:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::the_write_scope_and_the_trash_are_checked_before_anything_changes
+             at ./tests/commit.rs:246:42
+   5: commit::the_write_scope_and_the_trash_are_checked_before_anything_changes::{closure#0}
+             at ./tests/commit.rs:235:71
+   6: <commit::the_write_scope_and_the_trash_are_checked_before_anything_changes::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- unrelated_base_changes_are_no_conflict_and_survive stdout ----
+
+thread 'unrelated_base_changes_are_no_conflict_and_survive' (18419) panicked at crates/sandbox/tests/commit.rs:184:38:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::Review, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: commit::conflict_codes
+             at ./tests/commit.rs:184:38
+   5: commit::unrelated_base_changes_are_no_conflict_and_survive
+             at ./tests/commit.rs:228:13
+   6: commit::unrelated_base_changes_are_no_conflict_and_survive::{closure#0}
+             at ./tests/commit.rs:221:56
+   7: <commit::unrelated_base_changes_are_no_conflict_and_survive::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_crash_in_the_middle_of_a_commit_is_resumed stdout ----
+
+thread 'a_crash_in_the_middle_of_a_commit_is_resumed' (18406) panicked at crates/sandbox/tests/commit.rs:395:5:
+assertion `left == right` failed: the crash left COMMITTING
+  left: Closed
+ right: Committing
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<filecraft_sandbox::State, filecraft_sandbox::State>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: commit::a_crash_in_the_middle_of_a_commit_is_resumed
+             at ./tests/commit.rs:395:5
+   5: commit::a_crash_in_the_middle_of_a_commit_is_resumed::{closure#0}
+             at ./tests/commit.rs:391:50
+   6: <commit::a_crash_in_the_middle_of_a_commit_is_resumed::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_commit_makes_the_base_what_the_sandbox_shows
+    a_crash_before_the_first_change_leaves_the_base_and_the_sandbox
+    a_crash_in_the_middle_of_a_commit_is_resumed
+    a_discard_removes_the_overlay_and_never_the_base
+    a_failure_after_the_first_change_is_never_success_and_recovers
+    a_failure_before_the_first_change_returns_to_review
+    an_empty_commit_changes_nothing
+    conflicts_are_refused_and_change_nothing
+    modified_files_keep_the_sandbox_mode_and_time
+    review_and_writer_exclude_each_other_and_generations_are_checked
+    swaps_and_cycles_commit_without_losing_anything
+    the_store_is_never_inside_the_committed_base
+    the_write_scope_and_the_trash_are_checked_before_anything_changes
+    unrelated_base_changes_are_no_conflict_and_survive
+
+test result: FAILED. 0 passed; 14 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+error: test failed, to rerun pass `-p filecraft-sandbox --test commit`
+     Running tests/diff.rs (target/debug/deps/diff-553f5b83fe08cec3)
+
+running 8 tests
+test a_new_sandbox_has_no_changes_and_all_lists_the_base_unchanged ... FAILED
+test a_removed_directory_is_one_change_even_with_a_child_moved_out ... FAILED
+test chains_of_renames_compose ... FAILED
+test create_then_delete_cancels ... FAILED
+test modified_inside_a_renamed_directory_names_its_base_path ... FAILED
+test every_kind_of_change_once ... FAILED
+test replacing_and_swapping ... FAILED
+test pages_totals_and_readers ... FAILED
+
+failures:
+
+---- a_new_sandbox_has_no_changes_and_all_lists_the_base_unchanged stdout ----
+
+thread 'a_new_sandbox_has_no_changes_and_all_lists_the_base_unchanged' (18421) panicked at crates/sandbox/tests/diff.rs:18:52:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::DiffPage, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: diff::changes
+             at ./tests/diff.rs:18:52
+   5: diff::a_new_sandbox_has_no_changes_and_all_lists_the_base_unchanged
+             at ./tests/diff.rs:32:13
+   6: diff::a_new_sandbox_has_no_changes_and_all_lists_the_base_unchanged::{closure#0}
+             at ./tests/diff.rs:29:67
+   7: <diff::a_new_sandbox_has_no_changes_and_all_lists_the_base_unchanged::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_removed_directory_is_one_change_even_with_a_child_moved_out stdout ----
+
+thread 'a_removed_directory_is_one_change_even_with_a_child_moved_out' (18422) panicked at crates/sandbox/tests/diff.rs:18:52:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::DiffPage, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: diff::changes
+             at ./tests/diff.rs:18:52
+   5: diff::a_removed_directory_is_one_change_even_with_a_child_moved_out
+             at ./tests/diff.rs:154:23
+   6: diff::a_removed_directory_is_one_change_even_with_a_child_moved_out::{closure#0}
+             at ./tests/diff.rs:148:67
+   7: <diff::a_removed_directory_is_one_change_even_with_a_child_moved_out::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- chains_of_renames_compose stdout ----
+
+thread 'chains_of_renames_compose' (18423) panicked at crates/sandbox/tests/diff.rs:18:52:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::DiffPage, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: diff::changes
+             at ./tests/diff.rs:18:52
+   5: diff::chains_of_renames_compose
+             at ./tests/diff.rs:109:23
+   6: diff::chains_of_renames_compose::{closure#0}
+             at ./tests/diff.rs:99:31
+   7: <diff::chains_of_renames_compose::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- create_then_delete_cancels stdout ----
+
+thread 'create_then_delete_cancels' (18424) panicked at crates/sandbox/tests/diff.rs:18:52:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::DiffPage, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: diff::changes
+             at ./tests/diff.rs:18:52
+   5: diff::create_then_delete_cancels
+             at ./tests/diff.rs:93:13
+   6: diff::create_then_delete_cancels::{closure#0}
+             at ./tests/diff.rs:84:32
+   7: <diff::create_then_delete_cancels::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- modified_inside_a_renamed_directory_names_its_base_path stdout ----
+
+thread 'modified_inside_a_renamed_directory_names_its_base_path' (18426) panicked at crates/sandbox/tests/diff.rs:118:49:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::DiffPage, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: diff::modified_inside_a_renamed_directory_names_its_base_path
+             at ./tests/diff.rs:118:49
+   5: diff::modified_inside_a_renamed_directory_names_its_base_path::{closure#0}
+             at ./tests/diff.rs:113:61
+   6: <diff::modified_inside_a_renamed_directory_names_its_base_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- every_kind_of_change_once stdout ----
+
+thread 'every_kind_of_change_once' (18425) panicked at crates/sandbox/tests/diff.rs:18:52:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::DiffPage, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: diff::changes
+             at ./tests/diff.rs:18:52
+   5: diff::every_kind_of_change_once
+             at ./tests/diff.rs:56:16
+   6: diff::every_kind_of_change_once::{closure#0}
+             at ./tests/diff.rs:44:31
+   7: <diff::every_kind_of_change_once::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- replacing_and_swapping stdout ----
+
+thread 'replacing_and_swapping' (18428) panicked at crates/sandbox/tests/diff.rs:18:52:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::DiffPage, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: diff::changes
+             at ./tests/diff.rs:18:52
+   5: diff::replacing_and_swapping
+             at ./tests/diff.rs:138:16
+   6: diff::replacing_and_swapping::{closure#0}
+             at ./tests/diff.rs:125:28
+   7: <diff::replacing_and_swapping::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- pages_totals_and_readers stdout ----
+
+thread 'pages_totals_and_readers' (18427) panicked at crates/sandbox/tests/diff.rs:165:49:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "FC.08 step 4", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::review::DiffPage, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: diff::pages_totals_and_readers
+             at ./tests/diff.rs:165:49
+   5: diff::pages_totals_and_readers::{closure#0}
+             at ./tests/diff.rs:158:30
+   6: <diff::pages_totals_and_readers::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_new_sandbox_has_no_changes_and_all_lists_the_base_unchanged
+    a_removed_directory_is_one_change_even_with_a_child_moved_out
+    chains_of_renames_compose
+    create_then_delete_cancels
+    every_kind_of_change_once
+    modified_inside_a_renamed_directory_names_its_base_path
+    pages_totals_and_readers
+    replacing_and_swapping
+
+test result: FAILED. 0 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+error: test failed, to rerun pass `-p filecraft-sandbox --test diff`
+error: 2 targets failed:
+    `-p filecraft-sandbox --test commit`
+    `-p filecraft-sandbox --test diff`
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/sandbox_commit.rs (target/debug/deps/sandbox_commit-4ffa57775f337c9d)
+
+running 7 tests
+test a_busy_sandbox_cannot_be_reviewed ... FAILED
+test a_restricted_owner_commits_only_within_its_write_scope ... FAILED
+test conflicts_are_reported_with_reasons_and_refuse_the_commit ... FAILED
+test a_sandbox_session_never_commits_or_discards_itself ... FAILED
+test owner_commands_need_a_store_and_an_id ... FAILED
+test discard_needs_the_confirmation_and_keeps_the_base ... FAILED
+test the_owner_reviews_validates_and_commits ... FAILED
+
+failures:
+
+---- a_busy_sandbox_cannot_be_reviewed stdout ----
+
+thread 'a_busy_sandbox_cannot_be_reviewed' (18435) panicked at crates/engine/tests/sandbox_commit.rs:216:5:
+assertion `left == right` failed
+  left: "unimplemented"
+ right: "busy"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<alloc::string::String, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_commit::a_busy_sandbox_cannot_be_reviewed
+             at ./tests/sandbox_commit.rs:216:5
+   5: sandbox_commit::a_busy_sandbox_cannot_be_reviewed::{closure#0}
+             at ./tests/sandbox_commit.rs:210:39
+   6: <sandbox_commit::a_busy_sandbox_cannot_be_reviewed::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_restricted_owner_commits_only_within_its_write_scope stdout ----
+
+thread 'a_restricted_owner_commits_only_within_its_write_scope' (18436) panicked at crates/engine/tests/sandbox_commit.rs:25:5:
+assertion `left == right` failed: sandbox.validate: {"error":{"code":"unimplemented","message":"sandbox.validate is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_commit::ok
+             at ./tests/sandbox_commit.rs:25:5
+   5: sandbox_commit::a_restricted_owner_commits_only_within_its_write_scope
+             at ./tests/sandbox_commit.rs:257:15
+   6: sandbox_commit::a_restricted_owner_commits_only_within_its_write_scope::{closure#0}
+             at ./tests/sandbox_commit.rs:234:60
+   7: <sandbox_commit::a_restricted_owner_commits_only_within_its_write_scope::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- conflicts_are_reported_with_reasons_and_refuse_the_commit stdout ----
+
+thread 'conflicts_are_reported_with_reasons_and_refuse_the_commit' (18438) panicked at crates/engine/tests/sandbox_commit.rs:25:5:
+assertion `left == right` failed: sandbox.validate: {"error":{"code":"unimplemented","message":"sandbox.validate is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_commit::ok
+             at ./tests/sandbox_commit.rs:25:5
+   5: sandbox_commit::conflicts_are_reported_with_reasons_and_refuse_the_commit
+             at ./tests/sandbox_commit.rs:136:15
+   6: sandbox_commit::conflicts_are_reported_with_reasons_and_refuse_the_commit::{closure#0}
+             at ./tests/sandbox_commit.rs:128:63
+   7: <sandbox_commit::conflicts_are_reported_with_reasons_and_refuse_the_commit::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_sandbox_session_never_commits_or_discards_itself stdout ----
+
+thread 'a_sandbox_session_never_commits_or_discards_itself' (18437) panicked at crates/engine/tests/sandbox_commit.rs:25:5:
+assertion `left == right` failed: sandbox.diff: {"error":{"code":"unimplemented","message":"sandbox.diff is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_commit::ok
+             at ./tests/sandbox_commit.rs:25:5
+   5: sandbox_commit::a_sandbox_session_never_commits_or_discards_itself
+             at ./tests/sandbox_commit.rs:168:16
+   6: sandbox_commit::a_sandbox_session_never_commits_or_discards_itself::{closure#0}
+             at ./tests/sandbox_commit.rs:162:56
+   7: <sandbox_commit::a_sandbox_session_never_commits_or_discards_itself::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- owner_commands_need_a_store_and_an_id stdout ----
+
+thread 'owner_commands_need_a_store_and_an_id' (18440) panicked at crates/engine/tests/sandbox_commit.rs:200:5:
+assertion `left == right` failed
+  left: "unimplemented"
+ right: "unsupported_context"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<alloc::string::String, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_commit::owner_commands_need_a_store_and_an_id
+             at ./tests/sandbox_commit.rs:200:5
+   5: sandbox_commit::owner_commands_need_a_store_and_an_id::{closure#0}
+             at ./tests/sandbox_commit.rs:197:43
+   6: <sandbox_commit::owner_commands_need_a_store_and_an_id::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- discard_needs_the_confirmation_and_keeps_the_base stdout ----
+
+thread 'discard_needs_the_confirmation_and_keeps_the_base' (18439) panicked at crates/engine/tests/sandbox_commit.rs:153:5:
+assertion `left == right` failed
+  left: "unimplemented"
+ right: "invalid_params"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<alloc::string::String, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_commit::discard_needs_the_confirmation_and_keeps_the_base
+             at ./tests/sandbox_commit.rs:153:5
+   5: sandbox_commit::discard_needs_the_confirmation_and_keeps_the_base::{closure#0}
+             at ./tests/sandbox_commit.rs:148:55
+   6: <sandbox_commit::discard_needs_the_confirmation_and_keeps_the_base::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_owner_reviews_validates_and_commits stdout ----
+
+thread 'the_owner_reviews_validates_and_commits' (18441) panicked at crates/engine/tests/sandbox_commit.rs:25:5:
+assertion `left == right` failed: sandbox.list: {"error":{"code":"unimplemented","message":"sandbox.list is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<serde_json::value::Value, &str>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: sandbox_commit::ok
+             at ./tests/sandbox_commit.rs:25:5
+   5: sandbox_commit::the_owner_reviews_validates_and_commits
+             at ./tests/sandbox_commit.rs:94:16
+   6: sandbox_commit::the_owner_reviews_validates_and_commits::{closure#0}
+             at ./tests/sandbox_commit.rs:89:45
+   7: <sandbox_commit::the_owner_reviews_validates_and_commits::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_busy_sandbox_cannot_be_reviewed
+    a_restricted_owner_commits_only_within_its_write_scope
+    a_sandbox_session_never_commits_or_discards_itself
+    conflicts_are_reported_with_reasons_and_refuse_the_commit
+    discard_needs_the_confirmation_and_keeps_the_base
+    owner_commands_need_a_store_and_an_id
+    the_owner_reviews_validates_and_commits
+
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+error: test failed, to rerun pass `-p filecraft-engine --test sandbox_commit`

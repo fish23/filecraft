@@ -40,6 +40,8 @@ pub struct Context {
     /// Sandbox session (FC-SB-01, §5a): the panels show only this sandbox; nothing outside it is
     /// reachable and nothing is ever launched (FC-SB-04).
     pub(crate) sandbox: Option<std::sync::Arc<filecraft_sandbox::Shared>>,
+    /// The sandbox store the owner reviews, commits and discards in (§5a.4, §5a.7).
+    pub(crate) sandbox_store: Option<PathBuf>,
 }
 
 impl Context {
@@ -61,6 +63,13 @@ impl Context {
     pub fn with_sandbox(mut self, sandbox: std::sync::Arc<filecraft_sandbox::Shared>) -> Context {
         self.sandbox = Some(sandbox);
         self.allow_launch = false;
+        self
+    }
+
+    /// The sandbox store (`$XDG_STATE_HOME/filecraft/sandboxes`) for the owner's commands
+    /// (`sandbox.list`, `diff`, `validate`, `commit`, `discard`, recovery of a commit).
+    pub fn with_sandbox_store(mut self, dir: PathBuf) -> Context {
+        self.sandbox_store = Some(dir);
         self
     }
 
@@ -147,6 +156,7 @@ impl Context {
             state_dir: None,
             access: None,
             sandbox: None,
+            sandbox_store: None,
         }
     }
 
@@ -175,6 +185,7 @@ impl Context {
             state_dir: None,
             access: Some(policy),
             sandbox: None,
+            sandbox_store: None,
         })
     }
 
@@ -198,6 +209,7 @@ impl Context {
             state_dir: None,
             access: None,
             sandbox: None,
+            sandbox_store: None,
         }
     }
 
