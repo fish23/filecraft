@@ -264,3 +264,76 @@ fn a_normal_session_has_no_sandbox() {
     let mut e = e;
     assert_eq!(code(&run(&mut e, "sandbox.inspect", json!({}))), "unsupported_context");
 }
+
+// --- FC.08 step 3b ------------------------------------------------------------------------------
+
+#[test]
+fn streamed_writes_go_into_the_overlay() {
+    let mut s = session("sbe-stream", false);
+    let w = s.loc("docs/big.txt");
+    let h = ok(&mut s.e, "file.write_begin", json!({"location": w.clone()}))["handle"].as_str().unwrap().to_owned();
+    ok(&mut s.e, "file.write_chunk", json!({"handle": h, "text": "one "}));
+    ok(&mut s.e, "file.write_chunk", json!({"handle": h, "text": "two"}));
+    assert_eq!(code(&run(&mut s.e, "file.stat", json!({"location": w.clone()}))), "not_found", "invisible before commit");
+    let r = ok(&mut s.e, "file.write_commit", json!({"handle": h}));
+    assert_eq!(r["written"], 7);
+    assert_eq!(s.read("docs/big.txt"), "one two");
+    assert_eq!(code(&run(&mut s.e, "file.write_begin", json!({"location": w.clone()}))), "already_exists");
+    let gone = s.loc("gone.txt");
+    let h = ok(&mut s.e, "file.write_begin", json!({"location": gone.clone()}))["handle"].as_str().unwrap().to_owned();
+    ok(&mut s.e, "file.write_chunk", json!({"handle": h, "text": "x"}));
+    ok(&mut s.e, "file.write_abort", json!({"handle": h}));
+    assert_eq!(code(&run(&mut s.e, "file.stat", json!({"location": gone}))), "not_found");
+    let st = ok(&mut s.e, "file.stat", json!({"location": w.clone()}))["entry"].clone();
+    let expected = json!({"size": 7, "modified_ns": st["modified_ns"]["known"]});
+    let h = ok(&mut s.e, "file.write_begin", json!({"location": w.clone(), "mode": "overwrite", "expected": expected}))["handle"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(&mut s.e, "file.write_chunk", json!({"handle": h, "text": "new"}));
+    ok(&mut s.e, "file.write", json!({"location": w.clone(), "text": "someone else", "mode": "overwrite"}));
+    assert_eq!(code(&run(&mut s.e, "file.write_commit", json!({"handle": h}))), "stale_generation", "the file changed since begin");
+    assert_eq!(s.read("docs/big.txt"), "someone else");
+    assert!(!s.base().join("docs/big.txt").exists());
+}
+
+#[test]
+fn unpack_and_pack_inside_the_sandbox() {
+    let mut s = session("sbe-pack", false);
+    let before = digest(&s.base());
+    let (zip, root) = (s.loc("z.zip"), s.loc("."));
+    let r = ok(&mut s.e, "archive.unpack", json!({"source": zip, "dest": root, "subdir": true}));
+    assert_eq!(r["state"], "completed", "{r}");
+    assert_eq!(s.read("z/in/x.txt"), "from the zip");
+    let (docs, a, root) = (s.loc("docs"), s.loc("a.txt"), s.loc("."));
+    let r = ok(&mut s.e, "archive.pack", json!({"sources": [docs, a], "dest": root, "name": "out.zip"}));
+    assert_eq!(r["state"], "completed", "{r}");
+    let inside = json!({"kind": "archive", "container": s.loc("out.zip"), "entry": "/docs/readme.md"});
+    assert_eq!(ok(&mut s.e, "file.read", json!({"location": inside}))["text"], "# readme");
+    let (docs, root) = (s.loc("docs"), s.loc("."));
+    let r = ok(&mut s.e, "archive.pack", json!({"sources": [docs], "dest": root, "name": "out.tar.gz"}));
+    assert_eq!(r["state"], "completed", "{r}");
+    let inside = json!({"kind": "archive", "container": s.loc("out.tar.gz"), "entry": "/docs/readme.md"});
+    assert_eq!(ok(&mut s.e, "file.read", json!({"location": inside}))["text"], "# readme");
+    let (docs, root) = (s.loc("docs"), s.loc("."));
+    assert_eq!(code(&run(&mut s.e, "archive.pack", json!({"sources": [docs], "dest": root, "name": "out.zip"}))), "already_exists");
+    assert_eq!(digest(&s.base()), before);
+}
+
+#[test]
+fn multi_rename_and_its_undo_in_the_sandbox() {
+    let mut s = session("sbe-mren", false);
+    let before = digest(&s.base());
+    s.names(".");
+    let p = ok(&mut s.e, "rename.preview", json!({"names": ["a.txt", "run.sh"], "spec": {"search": "a", "replace": "b"}}));
+    assert_eq!(p["valid"], 2, "{p}");
+    let r = ok(&mut s.e, "rename.apply", json!({"token": p["token"]}));
+    assert_eq!(r["state"], "completed", "{r}");
+    assert_eq!(s.names("."), ["b.txt", "docs", "run.sh", "z.zip"], "run.sh has no a and keeps its name");
+    assert_eq!(s.read("b.txt"), "alpha");
+    let i = ok(&mut s.e, "sandbox.inspect", json!({}));
+    assert_eq!(i["generation"], 1, "one batch, one change");
+    ok(&mut s.e, "rename.apply", json!({"undo": true}));
+    assert_eq!(s.names("."), ["a.txt", "docs", "run.sh", "z.zip"]);
+    assert_eq!(digest(&s.base()), before);
+}

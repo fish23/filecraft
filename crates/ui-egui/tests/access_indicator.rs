@@ -272,3 +272,25 @@ fn a_sandbox_session_shows_its_indicator() {
     assert!(!texts.iter().any(|x| x == INDICATOR));
     assert!(texts.iter().any(|x| x == "notes"), "the sandbox in the panel (name and extension are columns): {texts:?}");
 }
+
+/// AT-FC-AP-05B: an explicit root and a sandbox together show both indicators, independently
+/// (ADDON §5: Safe Mode, SandboxFS and UNSAFE indicators stay separate).
+#[test]
+fn a_sandbox_under_a_root_shows_both_indicators() {
+    let t = TempDir::new("ind-sb-root");
+    t.file("base/notes.txt", b"n");
+    let store = filecraft_sandbox::Store::open(&t.path().join("state"))
+        .unwrap()
+        .with_disk_reserve(filecraft_sandbox::DiskReserve { min_bytes: 0, percent: 0 });
+    let base = filecraft_model::RawPath::from_bytes(t.path().join("base").as_os_str().as_encoded_bytes().to_vec());
+    let sb = filecraft_sandbox::Shared::new(store.create(&base, &filecraft_sandbox::CreateOptions::default()).unwrap());
+    let ctx = Context::desktop().with_sandbox(sb).with_access(Arc::new(policy(t.path(), &[])));
+    let mut app = App::new(Engine::new(ctx));
+    let root = app.engine().sandbox_root().unwrap();
+    app.open_locations(&root, &root);
+    let mut g = Gui { app, ctx: egui::Context::default(), size: egui::vec2(1200.0, 800.0) };
+    g.settle();
+    let texts = g.texts();
+    assert!(texts.iter().any(|x| x == INDICATOR), "{texts:?}");
+    assert!(texts.iter().any(|x| x.starts_with("SANDBOX ")), "{texts:?}");
+}

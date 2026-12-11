@@ -67,7 +67,7 @@ fn valid_restricted_session_passes_the_gate() {
 }
 
 /// FC.08 (§5a.8): a sandbox that cannot be opened ends with exit 2 before any interface starts;
-/// a sandbox session does not combine with --root yet (step 3b).
+/// with an explicit root the base must lie in its readable area (AT-FC-AP-05B, intersection).
 #[test]
 fn bad_sandbox_launches_exit_2() {
     let t = TempDir::new("gate-sandbox");
@@ -75,14 +75,24 @@ fn bad_sandbox_launches_exit_2() {
     let data = t.dir("data");
     let missing = t.path().join("missing");
     let file = t.file("data/f.txt", b"x");
+    let outside = t.dir("outside");
     for (args, needle) in [
         (vec!["--tui", "--sandbox", missing.to_str().unwrap()], "not_found"),
         (vec!["--tui", "--sandbox", file.to_str().unwrap()], "not_a_directory"),
         (vec!["--tui", "--sandbox-open", "0123456789abcdef0123456789abcdef"], "not_found"),
-        (vec!["--tui", "--root", data.to_str().unwrap(), "--sandbox", data.to_str().unwrap()], "--root"),
+        (vec!["--tui", "--root", data.to_str().unwrap(), "--sandbox", outside.to_str().unwrap()], "policy_denied"),
         (vec!["--tui", "--sandbox", data.to_str().unwrap(), "--quota", "1MiB"], "quota"),
         (vec!["--tui", "--review", "0123456789abcdef0123456789abcdef"], "FC.10"),
     ] {
+        let (code, err) = run(&home, &args);
+        assert_eq!(code, Some(2), "{args:?}: {err}");
+        assert!(err.contains(needle), "{args:?}: {err}");
+    }
+    // A sandbox made earlier over `outside` cannot be continued under a root that excludes it.
+    let store = filecraft_sandbox::Store::open(&home.join("state/filecraft/sandboxes")).unwrap();
+    let raw = filecraft_model::RawPath::from_bytes(outside.as_os_str().as_encoded_bytes().to_vec());
+    let id = store.create(&raw, &filecraft_sandbox::CreateOptions::default()).unwrap().id().as_hex();
+    for (args, needle) in [(vec!["--tui", "--root", data.to_str().unwrap(), "--sandbox-open", id.as_str()], "policy_denied")] {
         let (code, err) = run(&home, &args);
         assert_eq!(code, Some(2), "{args:?}: {err}");
         assert!(err.contains(needle), "{args:?}: {err}");

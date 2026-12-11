@@ -305,6 +305,13 @@ def sandbox_session():
         ok = "SANDBOX smoke" in text and "made" in text
         check("sandbox: --sandbox-open continues it", ok, "" if ok else text[-300:])
         check("sandbox: second F10 exits 0", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
+    # AT-FC-AP-05B: under an explicit (read-only) root: both indicators, F7 into the overlay.
+    first, out, status = pty_run(["--tui", "--root", work, "--sandbox", "a"], work, env, [F7, b"rooted", ENTER, F10], pause=0.6)
+    text = screen(first)
+    ok = "RESTRICTED SESSION" in text and "SANDBOX" in text
+    check("sandbox under a root: both indicators", ok, "" if ok else text[-300:])
+    check("sandbox under a root: F10 exits 0", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
+    check("sandbox under a root: F7 only in the overlay", not os.path.exists(os.path.join(work, "a", "rooted")))
     first, out, status = pty_run(["--tui", "--sandbox", "missing"], work, env, [])
     check("sandbox: a missing base exits 2", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 2, str(status))
     shutil.rmtree(work, ignore_errors=True)

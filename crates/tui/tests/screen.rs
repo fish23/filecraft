@@ -165,6 +165,33 @@ fn sandbox_session_shows_the_indicator_and_views_instead_of_running() {
     assert!(!t.path().join("ran").exists(), "nothing ran");
 }
 
+/// AT-FC-AP-05B: a sandbox under an explicit read-only root: both indicators; the overlay still
+/// takes changes (the root's write scope matters for the commit, not for the overlay).
+#[test]
+fn sandbox_under_a_read_only_root_shows_both_indicators_and_takes_changes() {
+    let t = TempDir::new("tui-sandbox-root");
+    t.file("base/notes.txt", b"n");
+    let store = filecraft_sandbox::Store::open(&t.path().join("state"))
+        .unwrap()
+        .with_disk_reserve(filecraft_sandbox::DiskReserve { min_bytes: 0, percent: 0 });
+    let base = filecraft_model::RawPath::from_bytes(t.path().join("base").as_os_str().as_encoded_bytes().to_vec());
+    let sb = filecraft_sandbox::Shared::new(store.create(&base, &filecraft_sandbox::CreateOptions::default()).unwrap());
+    let (access, _) = AccessArgs::extract(vec!["--root".into(), t.path().into()]).unwrap();
+    let policy = AccessPolicy::resolve(&access, t.path(), LaunchKind::Local).unwrap().unwrap();
+    let engine = Engine::new(context(t.path()).with_sandbox(sb).with_access(std::sync::Arc::new(policy)));
+    let mut term = Term::with(engine, t.path(), 100, 30);
+    let root = term.tui.engine().sandbox_root().unwrap();
+    term.tui.open_locations(&root, &root);
+    term.settle();
+    assert!(term.shows("RESTRICTED SESSION") && term.shows("SANDBOX"), "{}", term.screen().join("\n"));
+    term.key(N, Key::F(7));
+    term.typed("made");
+    term.key(N, Key::Enter);
+    term.settle();
+    assert!(term.shows("made"), "F7 into the overlay: {}", term.screen().join("\n"));
+    assert!(!t.path().join("base/made").exists());
+}
+
 #[test]
 fn tiny_and_resized_terminals_do_not_break_the_drawing() {
     let t = TempDir::new("tui-tiny");

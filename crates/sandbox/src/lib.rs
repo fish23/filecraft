@@ -1122,6 +1122,23 @@ impl Sandbox {
         self.commit(json!({"op": "rename", "from": hex(from.as_bytes()), "to": hex(to.as_bytes()), "kind": kind, "fp": fp}), res, 0)
     }
 
+    /// Renames several entries as one change (one journal record): a permutation such as a
+    /// swap needs no temporary names. Targets must be free or among the sources (RED scaffold).
+    pub fn rename_batch(&mut self, _pairs: &[(VPath, VPath)]) -> Result<(), FcError> {
+        Err(err(ErrorCode::Unimplemented, "RED scaffold"))
+    }
+
+    /// Starts a streamed write (`file.write_begin`): the data goes to a private staging file
+    /// within the quota; nothing is visible before [`Sandbox::commit_write`] (RED scaffold).
+    pub fn begin_write(&mut self, _path: &VPath, _opts: &WriteOptions) -> Result<Staged, FcError> {
+        Err(err(ErrorCode::Unimplemented, "RED scaffold"))
+    }
+
+    /// Publishes a streamed write as one change; returns its size (RED scaffold).
+    pub fn commit_write(&mut self, _staged: Staged) -> Result<u64, FcError> {
+        Err(err(ErrorCode::Unimplemented, "RED scaffold"))
+    }
+
     /// Ends writing: compacts the index and leaves the sandbox CLOSED (the lock goes with it).
     pub fn close(mut self) -> Result<(), FcError> {
         if self.mode == Mode::Read {
@@ -1178,5 +1195,37 @@ impl Shared {
 impl Drop for Shared {
     fn drop(&mut self) {
         let _ = self.close();
+    }
+}
+
+/// A streamed write in progress (RED scaffold).
+pub struct Staged {
+    path: VPath,
+    written: u64,
+}
+
+impl Staged {
+    pub fn path(&self) -> &VPath {
+        &self.path
+    }
+
+    pub fn written(&self) -> u64 {
+        self.written
+    }
+}
+
+impl Write for Staged {
+    fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("RED scaffold"))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl std::io::Seek for Staged {
+    fn seek(&mut self, _pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        Err(std::io::Error::other("RED scaffold"))
     }
 }
