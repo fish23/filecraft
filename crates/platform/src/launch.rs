@@ -43,6 +43,17 @@ pub fn run_foreground(l: &Launch) -> std::io::Result<std::process::ExitStatus> {
     command(l)?.status()
 }
 
+/// The first `name` in `$PATH` that is an executable file (`name` with a `/` is taken as is).
+pub fn find_program(name: &str) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let runnable = |p: &std::path::Path| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    if name.contains('/') {
+        let p = std::path::PathBuf::from(name);
+        return runnable(&p).then_some(p);
+    }
+    std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|d| d.join(name)).find(|p| runnable(p)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

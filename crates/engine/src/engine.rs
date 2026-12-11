@@ -26,17 +26,64 @@ type RenameBatch = (std::path::PathBuf, Vec<(RawPath, RawPath)>);
 
 mod open;
 
-/// The terminal editor from `$VISUAL`, `$EDITOR`, else `nano` or `vi` (D-29). RED stub.
+/// The terminal editor from `$VISUAL`, `$EDITOR`, else `nano` or `vi` (D-29); `exists` tells
+/// whether a program is installed.
 pub fn default_terminal_editor(visual: Option<&str>, editor: Option<&str>, exists: &dyn Fn(&str) -> bool) -> Vec<String> {
-    let _ = (visual, editor, exists);
-    Vec::new()
+    for v in [visual, editor].into_iter().flatten() {
+        let argv = split_command(v);
+        if !argv.is_empty() {
+            return argv;
+        }
+    }
+    vec![if exists("nano") { "nano" } else { "vi" }.to_owned()]
 }
 
-/// A typed command line as an argv: whitespace separates, quotes and backslashes group, nothing is
-/// expanded (no shell). RED stub.
+/// A typed command line as an argv: whitespace separates, `'…'`, `"…"` and `\` group, nothing
+/// is expanded and nothing runs it through a shell.
 pub fn split_command(line: &str) -> Vec<String> {
-    let _ = line;
-    Vec::new()
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut started = false;
+    let mut quote: Option<char> = None;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some('"'), '\\') => match chars.next() {
+                Some(n @ ('"' | '\\')) => cur.push(n),
+                Some(n) => {
+                    cur.push('\\');
+                    cur.push(n);
+                }
+                None => cur.push('\\'),
+            },
+            (Some(_), c) => cur.push(c),
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                started = true;
+            }
+            (None, '\\') => {
+                if let Some(n) = chars.next() {
+                    cur.push(n);
+                }
+                started = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if started {
+                    out.push(std::mem::take(&mut cur));
+                    started = false;
+                }
+            }
+            (None, c) => {
+                cur.push(c);
+                started = true;
+            }
+        }
+    }
+    if started {
+        out.push(cur);
+    }
+    out
 }
 
 /// Reads a window of a file: (offset, length) → (bytes, end reached). See [`Engine::window_reader`].
@@ -764,8 +811,8 @@ impl Engine {
             }
             "file.read" => self.file_read(p),
             "file.open" => self.file_open(p),
-            // RED: F4 and Open With are not built yet.
-            "file.edit" | "file.open_with" => Err(FcError::new(ErrorCode::Unimplemented, "F4 and Open With arrive in FC.07")),
+            "file.edit" => self.file_edit(p),
+            "file.open_with" => self.file_open_with(p),
             "association.list" | "association.set" | "association.remove" | "association.reset" => self.association(id, p),
             "file.find" => self.file_find(p),
             "file.write" => self.file_write(p),

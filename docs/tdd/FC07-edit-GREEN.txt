@@ -1,0 +1,62 @@
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.60s
+     Running tests/edit_open_with.rs (target/debug/deps/edit_open_with-b847a24a126ff366)
+
+running 8 tests
+test command_lines_split_like_a_shell_without_one ... ok
+test editing_and_open_with_need_the_launch_capability ... ok
+test files_in_archives_are_not_edited ... ok
+test f4_uses_the_configured_editor_with_the_exact_path ... ok
+test open_with_never_runs_a_program_from_an_archive ... ok
+test the_terminal_editor_comes_from_visual_editor_nano_vi ... ok
+test without_an_editor_setting_the_gui_uses_the_opener ... ok
+test open_with_runs_the_given_program_and_can_remember_it ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.52s
+     Running tests/edit_frontend.rs (target/debug/deps/edit_frontend-974e850033c839f7)
+
+running 3 tests
+test f4_in_an_archive_offers_a_copy_in_the_other_panel ... ok
+test f4_edits_with_the_configured_editor ... ok
+test shift_enter_opens_with_a_typed_program_and_can_remember_it ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.83s
+     Running tests/screen.rs (target/debug/deps/screen-88b19d865fb3cefb)
+
+running 13 tests
+test collision_dialog_lists_numbered_options ... ok
+test dialogs_show_and_their_field_takes_typing ... ok
+test f9_menu_reaches_actions_without_a_key ... ok
+test hotlist_and_multi_rename_are_drawn ... ok
+test go_to_lists_the_history_and_operations_show_their_state ... ok
+test open_with_and_edit_copy_are_drawn ... ok
+test restricted_session_shows_the_indicator ... ok
+test quick_search_status_and_key_help ... ok
+test the_run_program_question_is_drawn ... ok
+test the_viewer_shows_hex_for_binary_files ... ok
+test two_panels_with_paths_entries_and_the_key_bar ... ok
+test tiny_and_resized_terminals_do_not_break_the_drawing ... ok
+test viewer_shows_the_file_and_scrolls ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+

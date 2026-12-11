@@ -1016,8 +1016,18 @@ impl App {
                     ui.checkbox(subdir, "Into a subdirectory named after the archive");
                 }
                 Dialog::Hotlist | Dialog::AccessPolicy => {}
-                // RED: not drawn yet.
-                Dialog::EditCopy { .. } | Dialog::OpenWith { .. } => {}
+                Dialog::EditCopy { what } => {
+                    ui.heading("Edit a copy?");
+                    ui.label(format!(
+                        "\"{what}\" is inside an archive, which is not edited here. Copy it to the other panel and edit the copy there?"
+                    ));
+                }
+                Dialog::OpenWith { command, always } => {
+                    ui.heading("Open with");
+                    ui.label(format!("Open {what} with (program and arguments, %f is the file):"));
+                    ui.add(egui::TextEdit::singleline(command).desired_width(f32::INFINITY)).request_focus();
+                    ui.checkbox(always, "Always open files like this with it");
+                }
                 Dialog::Execute { what } => {
                     ui.heading("Run program?");
                     ui.label(format!("Run \"{what}\"? It starts in the background, without a terminal."));

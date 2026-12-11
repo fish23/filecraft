@@ -631,3 +631,31 @@ Výstupy: `docs/tdd/FC07-open-RED.txt`, `docs/tdd/FC07-open-GREEN.txt`. Testy ni
 **Zatím chybí (další kroky FC.07):** UI pro Open With / Always Open With (příkazy asociací už existují), plný prohlížeč (hex, velké soubory po oknech, D-34 b) a F4 editor (D-29, D-34 c).
 
 **Brány:** fmt, clippy `-D warnings`, testy debug **343 / 0 / 7** a release **343 / 0 / 7**, `layers`, `fs-audit` (po přesunu zdůvodnění nad volání), `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` **14/14** — vše PASS.
+
+## FC.07 krok 3 — prohlížeč po oknech s hexem (2026-12-11, FC-VWR-01, D-34 b)
+
+| Testy | RED (`cee7980`) | GREEN (`6c2befd`) |
+|---|---|---|
+| harness `viewer.rs` (6): text po řádcích, PgDn/PgUp/Home/End a kolečko; binární soubor rovnou v hexu (offsety, ASCII), F4 přepíná; neplatné UTF-8 jako U+FFFD; řádek o 100 KB v omezených řádcích; 8GiB řídký soubor: End na poslední řádek pod 5 s, v paměti nejvýš 512 KiB; zavření během načítání; položka v archivu | 5 FAILED, neplatné UTF-8 prošlo (ztrátové dekódování zůstává) | 6/6 |
+| TUI `screen` (+1): hex vykreslený, F4 přepne | FAILED | PASS |
+
+**Hotovo:** `vfs::read_at` (lokální soubor seek, archiv průchodem), `Engine::window_reader`/`size_of` a modul `frontend::viewer`. V paměti je jen okno 256 KiB kolem zobrazeného místa, čtené mimo UI vlákno. Textové řádky končí u `\n` nebo po 2 KiB. Binární soubor se pozná podle NUL, nebo když je v prvních 8 KiB víc než 10 % neplatných či řídicích bajtů, a otevře se v hexu. Ovládání (šipky, PgUp/PgDn, mezerník, Home/End, F4, kolečko) je sdílené, GUI i TUI kreslí `rows(page)`. Limit 16 MiB z M1 (`VIEWER_LIMIT`) je pryč.
+
+**Změny testů:** dva testy GUI četly odstraněný seznam `lines`, teď čtou `rows(20)`; očekávané řádky se nezměnily. Test 8GiB souboru z RED měl soubor skoro celý z NUL bajtů, který automatická detekce otevře v hexu, a to je správně. Začátek souboru je teď 16 KiB textu, aby šlo ověřit textový režim.
+
+## FC.07 krok 4 — F4 editor, Open With (2026-12-11, FC-VWR-02, FC-OPEN-02, D-29, D-34 c)
+
+| Testy | RED (`6c2befd`) | GREEN |
+|---|---|---|
+| engine `edit_open_with.rs` (8): nastavený editor s přesnou cestou (`%f`), v terminálu na popředí; bez nastavení GUI použije opener; výběr terminálového editoru `$VISUAL` → `$EDITOR` → `nano` → `vi`; v archivu odmítnuto s radou zkopírovat; Open With jednou a „Always“ (asociace `*.txt`, další Enter ji použije); program z archivu ani přes Open With, dokument jako soukromá kopie; bez schopnosti spouštět odmítnuto; dělení příkazové řádky bez shellu (uvozovky, `\`, nic se nerozvine) | 7 FAILED, test schopnosti prošel (kontrola scope už existovala) | 8/8 |
+| harness `edit_frontend.rs` (3): F4 s nastaveným editorem, v terminálovém frontendu na popředí; F4 v archivu nabídne „Edit a copy?“ a Enter zkopíruje do druhého panelu; Shift+Enter Open With s „Always“ | 3 FAILED | 3/3 |
+| TUI `screen` (+1): Open With z F9 menu s volbou Always, F4 v liště kláves | FAILED | PASS |
+| `scripts/tui-smoke.py` (+2): F4 spustí `$EDITOR` na souboru ve skutečném pseudoterminálu a FileCraft se vrátí | — | 16/16 |
+
+**Hotovo:** `file.edit` a `file.open_with` (Launch scope). F4 vezme nastavení `editor` (argv); v TUI pak `$VISUAL`, `$EDITOR`, `nano` (když je v `PATH`), jinak `vi`, vše na popředí v terminálu. V GUI bez nastavení použije opener (`xdg-open`), tedy aplikaci podle typu souboru; pevný editor jde nastavit přes `editor`. F4 v archivu otevře dialog „Edit a copy?“ a Enter zkopíruje soubor do druhého panelu se zprávou, že se edituje tam (D-34 c, nic se nezapisuje zpět). Shift+Enter (a menu File → „Open with…“) otevře dialog s příkazem, který se rozdělí jako v shellu, ale bez shellu, a s volbou „Always“, která uloží asociaci `*.přípona`, nebo přesné jméno u souboru bez přípony. Nová vazba F4 = Edit; F10 v keymapě stojí před Alt+F4, aby menu a lišta ukazovaly F10. Lišta kláves má „F4 Edit“.
+
+**Omezení:** výchozí editor v GUI je `xdg-open`, ne přímo aplikace XDG pro `text/plain`: soubor typu HTML se tak otevře v prohlížeči. Vyřeší to nastavení `editor`; přímé hledání aplikace XDG pro `text/plain` přes `.desktop` soubory zůstává otevřené.
+
+**Brány (kroky 3 a 4):** fmt, clippy `-D warnings` (po přesunu `find_program` nad testovací modul), testy debug **362 / 0 / 7** a release **362 / 0 / 7**, `layers`, `fs-audit`, `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` **16/16** — vše PASS. MSRV 1.95 NOT RUN.
+
+**Stav FC.07:** brána ROADMAP (security a streaming testy) splněná. Otevřené zůstávají výchozí editor GUI přes aplikaci XDG pro `text/plain` (viz omezení) a Quick View (FC-VIEW-01, panelový režim; sdílí `frontend::viewer`).

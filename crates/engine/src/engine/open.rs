@@ -13,7 +13,7 @@ use filecraft_model::{EntryKind, ErrorCode, FcError, Location, RawPath};
 use filecraft_platform::Launch;
 use serde_json::{Map, Value, json};
 
-use super::{Engine, glob, invalid, is_parent_row};
+use super::{Engine, default_terminal_editor, glob, invalid, is_parent_row};
 
 /// Bytes read to tell a program from a document.
 const HEAD: u64 = 4096;
@@ -36,6 +36,134 @@ fn launch_error(argv0: &OsString, e: &std::io::Error) -> FcError {
 }
 
 impl Engine {
+    /// `location`, else the entry under the cursor (no directories).
+    fn file_location(&self, p: &Map<String, Value>) -> Result<(Location, RawPath), FcError> {
+        let loc = match p.get("location") {
+            Some(v) => Location::from_json(v)?,
+            None => {
+                let name = self.tab(p)?.cursor.clone().ok_or_else(|| invalid("no entry under the cursor"))?;
+                if is_parent_row(&name) {
+                    return Err(invalid("`..` is not a file"));
+                }
+                self.vfs.child(&self.current(p)?, &name)?
+            }
+        };
+        let name = match &loc {
+            Location::Local(raw) => RawPath::from_bytes(raw.as_bytes().rsplit(|b| *b == b'/').next().unwrap_or_default().to_vec()),
+            Location::Archive { entry, .. } => RawPath::from_bytes(entry.as_bytes().rsplit(|b| *b == b'/').next().unwrap_or_default().to_vec()),
+            #[allow(unreachable_patterns)]
+            _ => return Err(denied("only local files and archive entries can be opened")),
+        };
+        if self.vfs.stat(&loc).is_ok_and(|e| e.kind == EntryKind::Dir) {
+            return Err(invalid("a directory is entered, not opened"));
+        }
+        Ok((loc, name))
+    }
+
+    /// Replaces `%f` arguments by `file`, or appends it.
+    fn with_file(mut argv: Vec<OsString>, file: &Path) -> Vec<OsString> {
+        let file = file.as_os_str().to_owned();
+        if argv.iter().skip(1).any(|a| a == "%f") {
+            for a in argv.iter_mut().skip(1) {
+                if a == "%f" {
+                    a.clone_from(&file);
+                }
+            }
+        } else {
+            argv.push(file);
+        }
+        argv
+    }
+
+    /// Runs `argv` in the terminal frontend (foreground) or in the background.
+    fn start(&mut self, argv: Vec<OsString>, cwd: Option<PathBuf>, terminal: bool) -> Result<Value, FcError> {
+        let l = Launch { argv, cwd };
+        if terminal {
+            self.foreground = Some(l);
+            return Ok(json!({"opened": "run_here"}));
+        }
+        filecraft_platform::spawn_detached(&l).map_err(|e| launch_error(&l.argv[0], &e))?;
+        Ok(json!({"opened": "launched", "program": Path::new(&l.argv[0]).display().to_string()}))
+    }
+
+    /// F4 (FC-VWR-02, D-29, D-34 c): the `editor` setting, else in a terminal `$VISUAL`,
+    /// `$EDITOR`, `nano`, `vi`, else the desktop's application for the file. Never in an archive.
+    pub(super) fn file_edit(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let terminal = p.get("terminal").and_then(Value::as_bool).unwrap_or(false);
+        let (loc, name) = self.file_location(p)?;
+        let Location::Local(raw) = &loc else {
+            return Err(denied(format!(
+                "{} is inside an archive; archives are not edited here, copy it out (F5) and edit the copy",
+                name.display_lossy()
+            )));
+        };
+        let path = filecraft_platform::raw_to_path(raw);
+        let configured: Vec<OsString> = self
+            .settings
+            .get("editor")
+            .ok()
+            .and_then(|v| v.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(Value::as_str)
+            .map(OsString::from)
+            .collect();
+        let argv = if !configured.is_empty() {
+            configured
+        } else if terminal {
+            let env = |k: &str| std::env::var(k).ok();
+            default_terminal_editor(env("VISUAL").as_deref(), env("EDITOR").as_deref(), &|n| filecraft_platform::find_program(n).is_some())
+                .into_iter()
+                .map(OsString::from)
+                .collect()
+        } else {
+            self.ctx.opener.clone()
+        };
+        if argv.is_empty() {
+            return Err(denied("no editor is set up (settings: editor)"));
+        }
+        let argv = Self::with_file(argv, &path);
+        self.start(argv, path.parent().map(Path::to_path_buf), terminal)
+    }
+
+    /// Open With / Always Open With (FC-OPEN-02): the given argv for this file; `always` keeps
+    /// it as the association for the file's extension (or exact name).
+    pub(super) fn file_open_with(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let terminal = p.get("terminal").and_then(Value::as_bool).unwrap_or(false);
+        let argv: Vec<String> = p.get("argv").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+        if argv.is_empty() || argv.iter().any(String::is_empty) {
+            return Err(invalid("argv must be a non-empty list of non-empty strings (no shell: each item is one argument)"));
+        }
+        let (loc, name) = self.file_location(p)?;
+        let (head, _) = self.read_task(loc.clone(), HEAD)()?;
+        let path = match &loc {
+            Location::Archive { .. } if is_program(&head) => {
+                return Err(denied(format!(
+                    "{} is a program inside an archive; programs are never run from archives, extract it first",
+                    name.display_lossy()
+                )));
+            }
+            Location::Archive { .. } => self.private_copy(&loc, &name)?,
+            Location::Local(raw) => filecraft_platform::raw_to_path(raw),
+            #[allow(unreachable_patterns)]
+            _ => return Err(denied("only local files and archive entries can be opened")),
+        };
+        if p.get("always").and_then(Value::as_bool).unwrap_or(false) {
+            let shown = name.display_lossy();
+            let mask = match shown.rfind('.') {
+                Some(i) if i > 0 && i + 1 < shown.len() => format!("*{}", shown[i..].to_lowercase()),
+                _ => shown.clone(),
+            };
+            let mut q = Map::new();
+            q.insert("match".into(), json!(mask));
+            q.insert("argv".into(), json!(argv));
+            self.association("association.set", &q)?;
+        }
+        let argv = Self::with_file(argv.into_iter().map(OsString::from).collect(), &path);
+        let cwd = path.parent().map(Path::to_path_buf);
+        self.start(argv, cwd, terminal)
+    }
+
     pub(super) fn file_open(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let confirmed = p.get("confirmed").and_then(Value::as_bool).unwrap_or(false);
         let terminal = p.get("terminal").and_then(Value::as_bool).unwrap_or(false);

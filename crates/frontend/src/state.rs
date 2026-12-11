@@ -635,6 +635,14 @@ impl Frontend {
                 }
             }
             Action::KeysHelp => self.show_keys = true,
+            Action::Edit => self.start_edit(),
+            Action::OpenWith => {
+                if !self.engine.can_launch() {
+                    self.status = Some("Opening files with other programs is not available in this session.".into());
+                } else if self.cursor_entry().is_some_and(|e| e.kind == EntryKind::File) {
+                    self.dialog = Some(Dialog::OpenWith { command: String::new(), always: false });
+                }
+            }
             Action::GoTo => {
                 let path = self.tab(side).location.as_ref().map(|l| self.engine.display_location(l)).unwrap_or_default();
                 self.dialog = Some(Dialog::GoTo { path, pick: None });
@@ -691,6 +699,20 @@ impl Frontend {
             Some(_) if self.engine.can_launch() => self.open_file(false),
             Some(_) => self.open_viewer(),
             None => {}
+        }
+    }
+
+    /// F4 (D-29, D-34 c): the external editor; a file in an archive offers a copy instead.
+    fn start_edit(&mut self) {
+        let Some(e) = self.cursor_entry().filter(|e| e.kind == EntryKind::File) else { return };
+        if !self.engine.can_launch() {
+            self.status = Some("Editing with an external editor is not available in this session.".into());
+        } else if self.in_archive() {
+            self.dialog = Some(Dialog::EditCopy { what: e.name.display_lossy() });
+        } else {
+            let t = target(self.active());
+            let r = self.cmd("file.edit", json!({"target": t, "terminal": self.terminal}));
+            self.report(r);
         }
     }
 
@@ -860,8 +882,28 @@ impl Frontend {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
             }
-            // RED: not wired yet.
-            Dialog::Hotlist | Dialog::AccessPolicy | Dialog::EditCopy { .. } | Dialog::OpenWith { .. } => Ok(json!({})),
+            Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
+            Dialog::EditCopy { what } => {
+                // D-34 c: a copy in the other panel, edited there (nothing is written back).
+                match self.other_location() {
+                    Some(dest) => {
+                        let r = self.cmd("file.copy", json!({"target": t, "dest": dest.to_json(), "mode": "foreground"}));
+                        if r.is_ok() {
+                            self.status = Some(format!("\"{what}\" is copied to the other panel; edit it there with F4."));
+                        }
+                        r
+                    }
+                    None => Ok(json!({})),
+                }
+            }
+            Dialog::OpenWith { command, always } => {
+                let argv = filecraft_engine::split_command(&command);
+                if argv.is_empty() {
+                    Ok(json!({}))
+                } else {
+                    self.cmd("file.open_with", json!({"target": t, "argv": argv, "always": always, "terminal": self.terminal}))
+                }
+            }
             Dialog::Execute { .. } => {
                 self.open_file(true);
                 Ok(json!({}))

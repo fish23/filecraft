@@ -23,7 +23,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-32), postup `ROADMA
 | TUI | `crates/tui` (`Tui` nad `Frontend`, ratatui kreslení, `run()`), launcher `--tui`/`--gui` + automatika, F1, sdílené `MENU`, `xtask layers` GUI↔TUI, `scripts/tui-smoke.py` | `fb0a15c` → `6071f31` |
 | parita | Ctrl+L Go to (historie), Ctrl+P/B/K ovládání operace (i v dialogu kolize), zrušená operace hned nenabízí kolizi | `480ffa7` → `127d577` |
 
-Další podle ROADMAP je **FC.07** (od něj každá funkce do GUI i TUI současně). **Před startem se zeptat uživatele (D-12)** a nechat potvrdit D-33.
+- **FC.07 hotové** (D-34): krok 1 TUI myš a Multi-Rename (`bd4b0a9` → `9b126ca`), krok 2 Smart Open (`318b91d` → `c3e535b`), krok 3 prohlížeč po oknech s hexem a krok 4 F4/Open With (`cee7980` → `6c2befd` → GREEN po něm). Další podle ROADMAP je **FC.08** (zeptat se, D-12).
 
 ## Pracovní pravidla
 
@@ -42,7 +42,7 @@ Pinovaný Rust 1.95.0 v tomto prostředí nejde stáhnout → vše běží na **
 export RUSTUP_TOOLCHAIN=stable
 cargo fmt -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
-cargo test --workspace --locked --offline            # 320 passed / 0 failed / 7 ignored
+cargo test --workspace --locked --offline            # viz poslední řádek „Brány“ v REPORT.md
 cargo test --workspace --release --locked --offline  # totéž
 cargo xtask layers
 cargo xtask fs-audit        # v ops/vfs/engine/ui-egui žádné cestové FS volání bez `// fs-audit: allow (…)`

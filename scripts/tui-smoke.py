@@ -151,13 +151,74 @@ def run_program():
     return asked, ran, status
 
 
+# F4 (D-29): $EDITOR runs in this terminal on the file under the cursor, then FileCraft returns.
+def edit_file():
+    work = tempfile.mkdtemp(prefix="fc-tui-edit-")
+    os.mkdir(os.path.join(work, "a"))
+    open(os.path.join(work, "a", "note.txt"), "w").write("x\n")
+    marker = os.path.join(work, "edited.txt")
+    editor = os.path.join(work, "ed.sh")
+    open(editor, "w").write("#!/bin/sh\necho \"editing $1\"\nprintf '%%s' \"$1\" > '%s'\n" % marker)
+    os.chmod(editor, 0o755)
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "VISUAL")}
+    env.update({"TERM": "xterm-256color", "HOME": work, "EDITOR": editor, "XDG_STATE_HOME": os.path.join(work, "state"),
+                "XDG_CONFIG_HOME": os.path.join(work, "config"), "XDG_CACHE_HOME": os.path.join(work, "cache")})
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.chdir(work)
+        os.execve(BIN, [BIN, "--tui", os.path.join(work, "a")], env)
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+    out = b""
+
+    def read_for(seconds):
+        nonlocal out
+        end = time.time() + seconds
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.05)
+            if r:
+                try:
+                    chunk = os.read(fd, 65536)
+                except OSError:
+                    return
+                if not chunk:
+                    return
+                out += chunk
+
+    read_for(1.5)
+    for k in [b"note", b"\x1b", b"\x1bOS"]:
+        os.write(fd, k)
+        read_for(0.6)
+    edited = open(marker).read() if os.path.exists(marker) else ""
+    os.write(fd, b"\r")
+    read_for(1.0)
+    os.write(fd, F10)
+    deadline = time.time() + 10
+    status = None
+    while time.time() < deadline:
+        read_for(0.1)
+        done, st = os.waitpid(pid, os.WNOHANG)
+        if done:
+            status = st
+            break
+    if status is None:
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+    shutil.rmtree(work, ignore_errors=True)
+    return edited.endswith("/a/note.txt"), status
+
+
+edited, status = edit_file()
+check("F4 runs $EDITOR on the file in the terminal", edited)
+check("back from the editor, F10 exits 0", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
+
 asked, ran, status = run_program()
 check("Enter on a program asks first", asked)
 check("the program runs in the terminal and FileCraft waits", ran)
 check("back in FileCraft, F10 exits 0", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
 
-# A real mouse click (SGR report) on "F10 Quit" in the key bar: bottom row, column 59 (0-based 58).
-CLICK_F10 = b"\x1b[<0;60;30M\x1b[<0;60;30m"
+# A real mouse click (SGR report) on "F10 Quit" in the key bar: bottom row; "F10" starts at
+# column 67 (0-based 66) after "F3 View F4 Edit F5 Copy F6 Move F7 MkDir F8 Trash Shift+F8 Delete ".
+CLICK_F10 = b"\x1b[<0;68;30M\x1b[<0;68;30m"
 first, out, status, made = run(["--tui"], [CLICK_F10], {})
 check("mouse click on F10 quits", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
 check("mouse capture switched on and off", b"\x1b[?1000h" in out and b"\x1b[?1000l" in out)

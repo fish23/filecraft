@@ -103,6 +103,10 @@ pub enum Action {
     Recover,
     ZipWrite,
     KeysHelp,
+    /// F4: edit with the external editor (D-29).
+    Edit,
+    /// Shift+Enter: open with a program typed in (Open With / Always Open With).
+    OpenWith,
     /// Ctrl+L: type a path or pick one from the panel's history.
     GoTo,
     /// The current operation (the oldest one not finished): pause or resume it,
@@ -140,6 +144,7 @@ pub const KEYMAP: &[Binding] = &[
     b(N, Key::PageDown, Action::PageDown),
     b(N, Key::Home, Action::CursorFirst),
     b(N, Key::End, Action::CursorLast),
+    b(S, Key::Enter, Action::OpenWith),
     b(N, Key::Enter, Action::Enter),
     b(N, Key::Backspace, Action::Parent),
     b(A, Key::Left, Action::Back),
@@ -173,6 +178,10 @@ pub const KEYMAP: &[Binding] = &[
     b(C, Key::F(6), Action::SortSize),
     b(N, Key::F(1), Action::KeysHelp),
     b(N, Key::F(3), Action::View),
+    // F10 first: menus and the key bar show the first key of an action.
+    b(N, Key::F(10), Action::Quit),
+    b(A, Key::F(4), Action::Quit),
+    b(N, Key::F(4), Action::Edit),
     b(A, Key::F(5), Action::Pack),
     b(A, Key::F(9), Action::Unpack),
     b(N, Key::F(5), Action::Copy),
@@ -183,8 +192,6 @@ pub const KEYMAP: &[Binding] = &[
     b(S, Key::Delete, Action::Delete),
     b(N, Key::F(8), Action::Trash),
     b(N, Key::Delete, Action::Trash),
-    b(N, Key::F(10), Action::Quit),
-    b(A, Key::F(4), Action::Quit),
 ];
 
 /// The action a key pressed with `mods` triggers in the panels.
@@ -233,7 +240,9 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Ctrl+F1 / Ctrl+F2", "Brief / Full"),
     ("Ctrl+F3 … Ctrl+F6", "sort by name, extension, date, size"),
     ("F1", "this key reference"),
-    ("F3", "view"),
+    ("F3", "view (F4 in the viewer: hex/text)"),
+    ("F4", "edit with the external editor"),
+    ("Shift+Enter", "open with…"),
     ("F5 / F6 / Shift+F6", "copy / move / rename"),
     ("F7", "new directory"),
     ("F8 / Shift+F8", "trash / delete permanently"),
@@ -253,6 +262,8 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("New tab", Action::TabNew),
             ("Close tab", Action::TabClose),
             ("View", Action::View),
+            ("Edit", Action::Edit),
+            ("Open with…", Action::OpenWith),
             ("Copy…", Action::Copy),
             ("Move…", Action::Move),
             ("Rename…", Action::Rename),
@@ -308,6 +319,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
 /// The key bar at the bottom of the window (and of the terminal).
 pub const KEY_BAR: &[(&str, &str, Action)] = &[
     ("F3", "View", Action::View),
+    ("F4", "Edit", Action::Edit),
     ("F5", "Copy", Action::Copy),
     ("F6", "Move", Action::Move),
     ("F7", "MkDir", Action::Mkdir),

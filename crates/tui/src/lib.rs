@@ -328,6 +328,7 @@ impl Tui {
                     *name = format!("{stem}{}", if *zip { ".zip" } else { ".tar.gz" });
                 }
                 Dialog::Unpack { subdir, .. } => *subdir = !*subdir,
+                Dialog::OpenWith { always, .. } => *always = !*always,
                 _ => {}
             }
         }
@@ -750,8 +751,30 @@ impl Tui {
             Dialog::Unpack { dest, subdir } => {
                 ("Unpack", vec![Line::raw(format!("{what} to:")), field(dest), check(*subdir, "Into a subdirectory named after the archive"), ok])
             }
-            // RED: not drawn yet.
-            Dialog::EditCopy { .. } | Dialog::OpenWith { .. } => return,
+            Dialog::EditCopy { what } => (
+                "Edit a copy?",
+                vec![
+                    Line::raw(format!(
+                        "\"{what}\" is inside an archive, which is not edited here. Copy it to the other panel and edit the copy there?"
+                    )),
+                    Line::styled("Enter Copy · Esc Cancel", Style::new().fg(MUTED)),
+                ],
+            ),
+            Dialog::OpenWith { command, always } => {
+                let mask = fe.cursor_entry().map(|e| e.name.display_lossy()).map_or(String::new(), |n| match n.rfind('.') {
+                    Some(i) if i > 0 && i + 1 < n.len() => format!("*{}", n[i..].to_lowercase()),
+                    _ => n,
+                });
+                (
+                    "Open with",
+                    vec![
+                        Line::raw(format!("Open {what} with (program and arguments, %f is the file):")),
+                        field(command),
+                        check(*always, &format!("Always open {mask} like this")),
+                        ok,
+                    ],
+                )
+            }
             Dialog::Execute { what } => (
                 "Run program?",
                 vec![
