@@ -662,7 +662,7 @@ Výstupy: `docs/tdd/FC07-open-RED.txt`, `docs/tdd/FC07-open-GREEN.txt`. Testy ni
 
 ## FC.08 krok 1 — jádro SandboxFS (2026-12-11, §5a, D-16–D-18)
 
-| Testy | RED (`c8613df`) | GREEN |
+| Testy | RED (`c8613df`) | GREEN (`14dd2ec`) |
 |---|---|---|
 | `cow.rs` (8, SB-T02): nový sandbox ukáže base a nic nekopíruje (base 4 MiB, sandbox < 64 KiB); zápis, přepsání, mkdir, smazání souboru i adresáře, rename adresáře a souboru, zápis do přesunutého adresáře — otisk base (typ, velikost, mode, mtime, inode, počet odkazů, obsah) beze změny; druhé jméno hardlinku si drží obsah; nezměněné položky se čtou živě z base (není to snímek), smazané zůstanou smazané i po znovuvytvoření v base; rename adresáře se 4 MiB obsahu jen v metadatech (O-SB-04); složené renamy, mkdir na místě smazaného adresáře neukáže starý obsah; metadata overlay položek, žádné `identity` hostitele; odmítnuté změny bez účinku a beze změny generace; úložiště a base se nesmí obsahovat | 8 FAILED | 8/8 |
 | `journal.rs` (10 + dítě, SB-T03): změny přežijí zavření i neukončeného zapisovatele; kill (`abort()` v dětském procesu) po `staging` a po přesunu blobu → změna není, staging prázdný, sirotčí blob pryč (test nejdřív ověří, že pád smetí opravdu nechal); kill po zápisu do journalu → změna je (zápis i rename); kill nečinného zapisovatele → zámek uvolní OS, stav ACTIVE na disku, otevření ho obnoví; kill při kompaktaci indexu → nic se neztratí; utržený konec se ořízne přesně za posledním platným záznamem; poškození uprostřed → `recovery_required`, stav RECOVERY_REQUIRED, nic se nesmaže ani nezmění; poškozený index se postaví znovu z journalu; seznam sandboxů ignoruje cizí položky | 10 FAILED | 10/10 |
