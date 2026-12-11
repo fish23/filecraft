@@ -776,7 +776,7 @@ Rozhodnuto uživatelem 2026-12-11 (D-35): body 1 a 2 schváleny, 3 jen smazané 
 
 Rozhodnutí uživatele k bodům kroku 4 (D-35): 1 a 2 schváleno; 3 — do koše jen smazané položky (beze změny); 4 — řešení nechal na Claude; 5 — „pokud je to bloker, teď, jinak na konec FC.09“: RED test ukázal skutečnou mezeru (cesta base přes symlink uvnitř rootu ven z něj → omezený owner sandbox viděl a commitnul by mimo root), a protože patří přímo do SB-T09, je opravená v tomto kroku.
 
-| Testy | RED (`dbc969b`) | GREEN |
+| Testy | RED (`dbc969b`) | GREEN (`505aaf2`) |
 |---|---|---|
 | `crates/sandbox/tests/hostile.rs` (4, SB-T09): adresář v base vyměněný za symlink ven **před** commitem → Validate i commit `conflict`, venku nic; **během** commitu (hook v bodě `sandbox.commit_planned`, po poslední validaci) → commit selže, nikdy COMMITTED, venku nic, do koše nic; hardlinky base ↔ venek: MODIFIED je nový inode (druhé jméno venku i v base drží starý obsah), smazání do koše nezmění venkovní jméno; jména bajt po bajtu (ne-UTF-8, nový řádek, `\:*`, mezery, 255 bajtů, Unicode, rename do ne-UTF-8 adresáře) | 4/4 PASS (chování už bylo správné) | 4/4 |
 | `crates/sandbox/tests/large.rs` (1, SB-T10): 384 MiB proudem do sandboxu, zpět ven, rename jen v metadatech, commit do base; každý bajt ověřen, `VmHWM` procesu naroste < 64 MiB | PASS | PASS |
