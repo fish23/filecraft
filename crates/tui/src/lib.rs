@@ -1,15 +1,124 @@
-//! FileCraft terminal frontend (FC.06b, D-28). RED skeleton: the API the tests drive.
+//! FileCraft terminal frontend (FC.06b, D-28): two panels in the Norton/Midnight Commander
+//! style over the same engine and the same frontend layer as the GUI.
+//!
+//! [`Tui`] draws [`Frontend`]'s state with ratatui and turns crossterm events into frames of
+//! [`Input`]: the shared keymap and modal rules decide what a key does, exactly as in the GUI.
+//! Only presentation is the TUI's own: scroll offsets, the focused Multi-Rename field, the F9
+//! menu and editing a dialog's text field (the GUI has text widgets for that).
 
 use std::ops::{Deref, DerefMut};
+use std::time::Duration;
 
-use filecraft_engine::Engine;
-use filecraft_frontend::Frontend;
+use filecraft_engine::{Engine, is_parent_row};
+use filecraft_frontend::{
+    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, ScriptInput, VIEWER_LIMIT, ViewMode, format_size, format_time_in,
+    shortcut,
+};
+use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
 pub use ratatui::crossterm;
-use ratatui::crossterm::event::Event;
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span, Text};
+use ratatui::widgets::{Block, BorderType, Cell, Clear, Paragraph, Row, Table, TableState, Wrap};
+
+const ACCENT: Color = Color::Cyan;
+const MARKED: Color = Color::Yellow;
+const WARN: Color = Color::LightRed;
+const MUTED: Color = Color::DarkGray;
+
+/// The terminal events of one key press, as the shared frontend reads them: a printable key is
+/// both a key and typed text (as in egui), BackTab is Shift+Tab.
+pub fn input_of(ev: &Event) -> ScriptInput {
+    let mut input = ScriptInput::default();
+    match ev {
+        Event::Key(KeyEvent { code, modifiers, kind, .. }) if *kind != KeyEventKind::Release => {
+            let mods = Mods {
+                ctrl: modifiers.contains(KeyModifiers::CONTROL),
+                shift: modifiers.contains(KeyModifiers::SHIFT),
+                alt: modifiers.contains(KeyModifiers::ALT),
+            };
+            input.mods = mods;
+            let key = match code {
+                KeyCode::Up => Some(Key::Up),
+                KeyCode::Down => Some(Key::Down),
+                KeyCode::Left => Some(Key::Left),
+                KeyCode::Right => Some(Key::Right),
+                KeyCode::PageUp => Some(Key::PageUp),
+                KeyCode::PageDown => Some(Key::PageDown),
+                KeyCode::Home => Some(Key::Home),
+                KeyCode::End => Some(Key::End),
+                KeyCode::Enter => Some(Key::Enter),
+                KeyCode::Esc => Some(Key::Escape),
+                KeyCode::Backspace => Some(Key::Backspace),
+                KeyCode::Tab => Some(Key::Tab),
+                KeyCode::BackTab => {
+                    input.mods.shift = true;
+                    Some(Key::Tab)
+                }
+                KeyCode::Insert => Some(Key::Insert),
+                KeyCode::Delete => Some(Key::Delete),
+                KeyCode::F(n) => Some(Key::F(*n)),
+                KeyCode::Char(' ') => Some(Key::Space),
+                KeyCode::Char('+') => Some(Key::Plus),
+                KeyCode::Char('-') => Some(Key::Minus),
+                KeyCode::Char('*') => Some(Key::NumpadMultiply),
+                KeyCode::Char(c) if c.is_ascii_alphanumeric() => Some(Key::Char(c.to_ascii_lowercase())),
+                _ => None,
+            };
+            if let Some(k) = key {
+                input.events.push(InputEvent::Key(input.mods, k));
+            }
+            if let KeyCode::Char(c) = code
+                && !mods.ctrl
+                && !mods.alt
+            {
+                input.events.push(InputEvent::Text(c.to_string()));
+            }
+        }
+        Event::Paste(s) => input.events.push(InputEvent::Text(s.clone())),
+        _ => {}
+    }
+    input
+}
+
+fn left_over_key(input: &ScriptInput, mods: Mods, key: Key) -> bool {
+    input.events.iter().any(|e| matches!(e, InputEvent::Key(m, k) if *k == key && m.matches_logically(mods)))
+}
+
+fn left_over_text(input: &ScriptInput) -> String {
+    input
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            InputEvent::Text(t) => Some(t.as_str()),
+            InputEvent::Key(..) => None,
+        })
+        .collect()
+}
+
+/// The F9 menu: every menu item in one sheet, a cursor over the flat list.
+struct Menu {
+    item: usize,
+}
+
+fn menu_items() -> Vec<(&'static str, &'static str, Action)> {
+    MENU.iter().flat_map(|(title, items)| items.iter().map(move |(label, a)| (*title, *label, *a))).collect()
+}
 
 pub struct Tui {
     fe: Frontend,
+    /// Rows scrolled away per panel (the cursor stays visible).
+    table: [TableState; 2],
+    /// First visible column in Brief.
+    brief_offset: [usize; 2],
+    viewer_scroll: usize,
+    /// Focused Multi-Rename field: name mask, extension mask, search, replace.
+    rename_field: usize,
+    hotlist_cursor: usize,
+    policy_scroll: usize,
+    menu: Option<Menu>,
 }
 
 impl Deref for Tui {
@@ -27,22 +136,710 @@ impl DerefMut for Tui {
 
 impl Tui {
     pub fn new(engine: Engine) -> Tui {
-        Tui { fe: Frontend::new(engine) }
+        Tui {
+            fe: Frontend::new(engine),
+            table: [TableState::default(), TableState::default()],
+            brief_offset: [0, 0],
+            viewer_scroll: 0,
+            rename_field: 0,
+            hotlist_cursor: 0,
+            policy_scroll: 0,
+            menu: None,
+        }
+    }
+
+    pub fn frontend(&self) -> &Frontend {
+        &self.fe
+    }
+
+    pub fn frontend_mut(&mut self) -> &mut Frontend {
+        &mut self.fe
+    }
+
+    fn modal(&self) -> bool {
+        let fe = &self.fe;
+        fe.viewer.is_some() || fe.show_keys || fe.multi_rename.is_some() || fe.dialog.is_some() || fe.pending_decision().is_some()
     }
 
     /// One terminal event is one frame of input.
     pub fn event(&mut self, ev: Event) {
-        let _ = ev;
+        let mut input = input_of(&ev);
+        if input.events.is_empty() {
+            return;
+        }
+        // The F9 menu is the TUI's own (the GUI has a menu bar).
+        if self.menu.is_some() {
+            self.menu_input(&input);
+            return;
+        }
+        if !self.modal() && self.fe.quick.is_none() && left_over_key(&input, Mods::NONE, Key::F(9)) {
+            self.menu = Some(Menu { item: 0 });
+            return;
+        }
+        let field_before = self.fe.dialog.as_ref().is_some_and(|d| d.clone().field_mut().is_some());
+        let viewer_before = self.fe.viewer.is_some();
+        let hotlist_before = self.fe.dialog == Some(Dialog::Hotlist);
+        let policy_before = self.fe.dialog == Some(Dialog::AccessPolicy);
+        let rename_before = self.fe.multi_rename.is_some();
+        self.fe.handle_input(&mut input);
+        self.fe.tick();
+        // What the shared layer left over belongs to the open dialog's own controls.
+        if field_before {
+            self.edit_dialog(&input);
+        } else if viewer_before && self.fe.viewer.is_some() {
+            self.viewer_scroll = scroll(self.viewer_scroll, &input, self.fe.viewer.as_ref().map_or(0, |v| v.lines.len()));
+        } else if hotlist_before && self.fe.dialog == Some(Dialog::Hotlist) {
+            self.hotlist_input(&input);
+        } else if policy_before && self.fe.dialog == Some(Dialog::AccessPolicy) {
+            let n = self.fe.access_rows().map_or(0, |r| r.rows.len());
+            self.policy_scroll = scroll(self.policy_scroll, &input, n);
+        } else if rename_before && self.fe.multi_rename.is_some() {
+            self.rename_input(&input);
+        }
+        if self.fe.viewer.is_none() {
+            self.viewer_scroll = 0;
+        }
     }
+
+    fn menu_input(&mut self, input: &ScriptInput) {
+        let items = menu_items();
+        let Some(menu) = self.menu.as_mut() else { return };
+        let n = items.len();
+        if left_over_key(input, Mods::NONE, Key::Escape) || left_over_key(input, Mods::NONE, Key::F(9)) {
+            self.menu = None;
+        } else if left_over_key(input, Mods::NONE, Key::Up) {
+            menu.item = (menu.item + n - 1) % n;
+        } else if left_over_key(input, Mods::NONE, Key::Down) {
+            menu.item = (menu.item + 1) % n;
+        } else if left_over_key(input, Mods::NONE, Key::Home) {
+            menu.item = 0;
+        } else if left_over_key(input, Mods::NONE, Key::End) {
+            menu.item = n - 1;
+        } else if left_over_key(input, Mods::NONE, Key::Enter) {
+            let action = items[menu.item].2;
+            self.menu = None;
+            self.fe.act(action);
+            self.fe.scroll_to_cursor = true;
+        }
+    }
+
+    /// Typing, Backspace and F2 (the option) in a dialog with a text field.
+    fn edit_dialog(&mut self, input: &ScriptInput) {
+        let typed = left_over_text(input);
+        let back = left_over_key(input, Mods::NONE, Key::Backspace);
+        let toggle = left_over_key(input, Mods::NONE, Key::F(2));
+        let Some(d) = self.fe.dialog.as_mut() else { return };
+        if toggle {
+            match d {
+                Dialog::Transfer { background, .. } => *background = !*background,
+                Dialog::Pack { zip, name } => {
+                    *zip = !*zip;
+                    let stem = name.strip_suffix(".zip").or_else(|| name.strip_suffix(".tar.gz")).unwrap_or(name).to_owned();
+                    *name = format!("{stem}{}", if *zip { ".zip" } else { ".tar.gz" });
+                }
+                Dialog::Unpack { subdir, .. } => *subdir = !*subdir,
+                _ => {}
+            }
+        }
+        if let Some(field) = d.field_mut() {
+            if back {
+                field.pop();
+            }
+            field.push_str(&typed);
+        }
+    }
+
+    fn hotlist_input(&mut self, input: &ScriptInput) {
+        let n = self.fe.bookmarks().len();
+        if left_over_key(input, Mods::NONE, Key::Delete) {
+            if let Some(id) = self.fe.bookmarks().get(self.hotlist_cursor).and_then(|b| b["id"].as_str().map(str::to_owned)) {
+                self.fe.remove_bookmark(&id);
+            }
+        } else if left_over_key(input, Mods::NONE, Key::Enter) {
+            let i = self.hotlist_cursor;
+            self.fe.open_bookmark(i);
+        } else {
+            self.hotlist_cursor = scroll(self.hotlist_cursor, input, n);
+        }
+        let n = self.fe.bookmarks().len();
+        self.hotlist_cursor = self.hotlist_cursor.min(n.saturating_sub(1));
+    }
+
+    /// Multi-Rename: Tab moves between the text fields, typing edits the focused one; Enter is
+    /// Start!, Ctrl+Z Undo, F2 RegEx, F4 upper/lowercase match, F5 the case conversion.
+    fn rename_input(&mut self, input: &ScriptInput) {
+        if left_over_key(input, Mods::SHIFT, Key::Tab) {
+            self.rename_field = (self.rename_field + 3) % 4;
+        } else if left_over_key(input, Mods::NONE, Key::Tab) {
+            self.rename_field = (self.rename_field + 1) % 4;
+        }
+        if left_over_key(input, Mods::NONE, Key::Enter) {
+            self.fe.rename_start();
+            return;
+        }
+        if left_over_key(input, Mods::CTRL, Key::Char('z')) {
+            self.fe.rename_undo();
+            return;
+        }
+        let typed = left_over_text(input);
+        let back = left_over_key(input, Mods::NONE, Key::Backspace);
+        let field = self.rename_field;
+        let Some(m) = self.fe.multi_rename.as_mut() else { return };
+        if left_over_key(input, Mods::NONE, Key::F(2)) {
+            m.regex = !m.regex;
+        }
+        if left_over_key(input, Mods::NONE, Key::F(4)) {
+            m.case_sensitive = !m.case_sensitive;
+        }
+        if left_over_key(input, Mods::NONE, Key::F(5)) {
+            let i = CASES.iter().position(|c| c.0 == m.case).unwrap_or(0);
+            m.case = CASES[(i + 1) % CASES.len()].0;
+        }
+        let text = match field {
+            0 => &mut m.name_mask,
+            1 => &mut m.ext_mask,
+            2 => &mut m.search,
+            _ => &mut m.replace,
+        };
+        if back {
+            text.pop();
+        }
+        text.push_str(&typed);
+        self.fe.tick();
+    }
+
+    // --- drawing -------------------------------------------------------------------------
 
     /// Draws the whole screen.
     pub fn draw(&mut self, frame: &mut Frame) {
-        let _ = frame;
+        let area = frame.area();
+        if area.width < 4 || area.height < 4 {
+            frame.render_widget(Paragraph::new("FileCraft"), area);
+            return;
+        }
+        let ops = self.fe.operations.len().min(3) as u16;
+        let [title, panels, ops_area, status, keys] =
+            Layout::vertical([Constraint::Length(1), Constraint::Fill(1), Constraint::Length(ops), Constraint::Length(1), Constraint::Length(1)])
+                .areas(area);
+        self.title_bar(frame, title);
+        let [left, right] = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)]).areas(panels);
+        self.panel(frame, left, 0);
+        self.panel(frame, right, 1);
+        self.operations(frame, ops_area);
+        self.status_line(frame, status);
+        key_bar(frame, keys);
+        self.fe.scroll_to_cursor = false;
+        if self.fe.viewer.is_some() {
+            self.viewer(frame, area);
+        }
+        let marks = if self.fe.dialog == Some(Dialog::Hotlist) { self.fe.bookmarks() } else { Vec::new() };
+        self.dialog(frame, area, &marks);
+        self.collision(frame, area);
+        if self.fe.multi_rename.is_some() {
+            self.multi_rename(frame, area);
+        }
+        if self.fe.show_keys {
+            key_help(frame, area);
+        }
+        if let Some(m) = &self.menu {
+            menu(frame, area, m.item);
+        }
+    }
+
+    fn title_bar(&self, frame: &mut Frame, area: Rect) {
+        let mut spans =
+            vec![Span::styled(" FileCraft ", Style::new().fg(Color::Black).bg(ACCENT)), Span::styled("  F9 menu  F1 keys", Style::new().fg(MUTED))];
+        if self.fe.engine().access_policy().is_some() {
+            // FC-AP-06: permanent indicator in every restricted session; Ctrl+I shows the policy.
+            let w = area.width as usize;
+            let used: usize = spans.iter().map(Span::width).sum();
+            let ind = " RESTRICTED SESSION (Ctrl+I) ";
+            spans.push(Span::raw(" ".repeat(w.saturating_sub(used + ind.len()))));
+            spans.push(Span::styled(ind, Style::new().fg(Color::Black).bg(WARN).add_modifier(Modifier::BOLD)));
+        }
+        frame.render_widget(Line::from(spans), area);
+    }
+
+    fn panel(&mut self, frame: &mut Frame, area: Rect, side: usize) {
+        let fe = &self.fe;
+        let active = fe.active() == side;
+        let tab = fe.tab(side);
+        let path = tab.location.as_ref().map(|l| fe.engine().display_location(l)).unwrap_or_default();
+        let rights = tab.location.as_ref().and_then(|l| fe.engine().access_label(l));
+        let tabs = &fe.engine().session().panels[side];
+        let mut title = vec![Span::raw(" ")];
+        if let Some(tag) = rights {
+            title.push(Span::styled(format!("[{tag}] "), Style::new().fg(if tag == "RW" { MUTED } else { WARN })));
+        }
+        // Long paths lose their beginning, not the directory the panel shows (as in MC).
+        let room = (area.width as usize).saturating_sub(4 + title.iter().map(Span::width).sum::<usize>());
+        title.push(Span::styled(elide_left(&path, room), if active { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() }));
+        title.push(Span::raw(" "));
+        if tabs.tabs.len() > 1 {
+            title.push(Span::styled(format!("[tab {}/{}] ", tabs.active_tab + 1, tabs.tabs.len()), Style::new().fg(MUTED)));
+        }
+        if tab.pending.is_some() {
+            title.push(Span::styled("loading… ", Style::new().fg(MUTED)));
+        }
+        let border = if active { Style::new().fg(ACCENT) } else { Style::new().fg(MUTED) };
+        let block = Block::bordered().border_type(BorderType::Rounded).border_style(border).title(Line::from(title));
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+        let rows = tab.rows(fe.engine().parent_row());
+        let cursor = tab.cursor.clone();
+        let selection = tab.selection.clone();
+        let sort = tab.sort;
+        let tz = fe.time_zone().clone();
+        let cur_idx = rows.iter().position(|e| Some(&e.name) == cursor.as_ref());
+        let style_of = |is_sel: bool, is_cursor: bool, dir: bool| {
+            let mut s = Style::new();
+            if dir {
+                s = s.add_modifier(Modifier::BOLD);
+            }
+            if is_sel {
+                s = s.fg(MARKED);
+            }
+            if is_cursor && active {
+                s = s.fg(Color::Black).bg(if is_sel { MARKED } else { ACCENT });
+            } else if is_cursor {
+                s = s.add_modifier(Modifier::UNDERLINED);
+            }
+            s
+        };
+        let shown = |name: &str, kind: EntryKind, up: bool| {
+            if up {
+                "..".to_owned()
+            } else if kind == EntryKind::Dir {
+                format!("/{name}")
+            } else {
+                name.to_owned()
+            }
+        };
+        if fe.view_mode[side] == ViewMode::Full {
+            let arrow = if sort.descending { "↓" } else { "↑" };
+            let head = |label: &str, key: &str| if sort.key.as_str() == key { format!("{label}{arrow}") } else { label.to_owned() };
+            let wide = inner.width >= 44;
+            let widths: Vec<Constraint> = if wide {
+                vec![Constraint::Fill(1), Constraint::Length(9), Constraint::Length(16)]
+            } else {
+                vec![Constraint::Fill(1), Constraint::Length(9)]
+            };
+            let mut header = vec![Cell::from(head("Name", "name")), Cell::from(Line::from(head("Size", "size")).right_aligned())];
+            if wide {
+                header.push(Cell::from(head("Date", "modified")));
+            }
+            let body: Vec<Row> = rows
+                .iter()
+                .enumerate()
+                .map(|(i, e)| {
+                    let name = e.name.display_lossy();
+                    let up = is_parent_row(&e.name);
+                    let size = match e.kind {
+                        _ if up => "<UP>".to_owned(),
+                        EntryKind::Dir => "<DIR>".to_owned(),
+                        _ => e.size.known().map(format_size).unwrap_or_default(),
+                    };
+                    let mut cells = vec![Cell::from(shown(&name, e.kind, up)), Cell::from(Line::from(size).right_aligned())];
+                    if wide {
+                        cells.push(Cell::from(e.modified_ns.known().map(|ns| format_time_in(ns, &tz)).unwrap_or_default()));
+                    }
+                    Row::new(cells).style(style_of(selection.contains(&e.name), Some(i) == cur_idx, e.kind == EntryKind::Dir))
+                })
+                .collect();
+            let table =
+                Table::new(body, widths).header(Row::new(header).style(Style::new().fg(ACCENT).add_modifier(Modifier::BOLD))).column_spacing(1);
+            let state = &mut self.table[side];
+            state.select(cur_idx);
+            frame.render_stateful_widget(table, inner, state);
+        } else {
+            // Brief: names in columns, column-major, like TC and MC.
+            let h = inner.height.max(1) as usize;
+            let col_w: u16 = 22;
+            let ncols = (inner.width / col_w).max(1) as usize;
+            let cur_col = cur_idx.unwrap_or(0) / h;
+            let off = &mut self.brief_offset[side];
+            if cur_col < *off {
+                *off = cur_col;
+            } else if cur_col >= *off + ncols {
+                *off = cur_col + 1 - ncols;
+            }
+            let off = *off;
+            for c in 0..ncols {
+                let x = inner.x + (c as u16) * col_w;
+                let w = col_w.min(inner.right().saturating_sub(x));
+                if w == 0 {
+                    break;
+                }
+                let lines: Vec<Line> = rows
+                    .iter()
+                    .enumerate()
+                    .skip((off + c) * h)
+                    .take(h)
+                    .map(|(i, e)| {
+                        let up = is_parent_row(&e.name);
+                        Line::styled(
+                            shown(&e.name.display_lossy(), e.kind, up),
+                            style_of(selection.contains(&e.name), Some(i) == cur_idx, e.kind == EntryKind::Dir),
+                        )
+                    })
+                    .collect();
+                frame.render_widget(Paragraph::new(lines), Rect::new(x, inner.y, w.saturating_sub(1), inner.height));
+            }
+        }
+    }
+
+    fn operations(&self, frame: &mut Frame, area: Rect) {
+        let lines: Vec<Line> = self
+            .fe
+            .operations
+            .iter()
+            .take(area.height as usize)
+            .map(|op| {
+                let pr = &op["progress"];
+                let done = pr["done_bytes"].as_u64().unwrap_or(0);
+                let total = pr["total_bytes"].as_u64().unwrap_or(0);
+                let pct = (done.saturating_mul(100)).checked_div(total).unwrap_or(0);
+                let mut l = format!(
+                    "#{} {} [{}] {pct:>3}% {} / {} B",
+                    op["id"].as_u64().unwrap_or(0),
+                    op["kind"].as_str().unwrap_or(""),
+                    op["state"].as_str().unwrap_or(""),
+                    format_size(done),
+                    format_size(total)
+                );
+                if let Some(f) = op["report"]["failures"].as_array().filter(|f| !f.is_empty()) {
+                    l.push_str(&format!("  {} failed: {}", f.len(), f[0]["error"]["message"].as_str().unwrap_or("")));
+                }
+                Line::raw(l)
+            })
+            .collect();
+        frame.render_widget(Paragraph::new(lines).style(Style::new().fg(MUTED)), area);
+    }
+
+    fn status_line(&self, frame: &mut Frame, area: Rect) {
+        let fe = &self.fe;
+        let tab = fe.tab(fe.active());
+        let total = tab.view().len();
+        let sel = tab.selection.len();
+        let bytes: u64 = tab.entries.iter().filter(|e| tab.selection.contains(&e.name)).filter_map(|e| e.size.known()).sum();
+        let mut spans = vec![Span::styled(format!(" {sel} / {total} selected, {} B", format_size(bytes)), Style::new().fg(MUTED))];
+        if let Some(q) = &fe.quick {
+            spans.push(Span::raw("  Search: "));
+            spans.push(Span::styled(format!("{q}_"), Style::new().add_modifier(Modifier::BOLD)));
+        }
+        if let Some(s) = &fe.status {
+            spans.push(Span::raw("  "));
+            spans.push(Span::styled(s.clone(), Style::new().fg(WARN)));
+        }
+        frame.render_widget(Line::from(spans), area);
+    }
+
+    fn viewer(&self, frame: &mut Frame, area: Rect) {
+        let Some(v) = &self.fe.viewer else { return };
+        let mut title = format!(" {} ", v.title);
+        if v.truncated {
+            title.push_str(&format!("(first {} MiB) ", VIEWER_LIMIT >> 20));
+        }
+        let block = Block::bordered().title(title).title_bottom(" Esc/F3 close · arrows, PgUp/PgDn scroll ").border_style(Style::new().fg(ACCENT));
+        let inner = block.inner(area);
+        frame.render_widget(Clear, area);
+        frame.render_widget(block, area);
+        let body = if let Some(e) = &v.error {
+            Text::styled(e.clone(), Style::new().fg(WARN))
+        } else if v.loading() {
+            Text::raw("Loading…")
+        } else {
+            Text::from(v.lines.iter().skip(self.viewer_scroll).take(inner.height as usize).map(|l| Line::raw(l.clone())).collect::<Vec<_>>())
+        };
+        frame.render_widget(Paragraph::new(body), inner);
+    }
+
+    fn dialog(&self, frame: &mut Frame, area: Rect, marks: &[serde_json::Value]) {
+        let fe = &self.fe;
+        let Some(d) = &fe.dialog else { return };
+        let what = fe.selection_label().unwrap_or_default();
+        let field = |text: &str| Line::from(vec![Span::raw("> "), Span::styled(format!("{text}_"), Style::new().add_modifier(Modifier::UNDERLINED))]);
+        let check = |on: bool, label: &str| Line::raw(format!("[{}] {label} (F2)", if on { "x" } else { " " }));
+        let ok = Line::styled("Enter OK · Esc Cancel", Style::new().fg(MUTED));
+        let (title, lines): (&str, Vec<Line>) = match d {
+            Dialog::Transfer { moving, dest, background } => (
+                if *moving { "Move" } else { "Copy" },
+                vec![Line::raw(format!("{what} to:")), field(dest), check(*background, "Run in background"), ok],
+            ),
+            Dialog::Mkdir { name } => ("New directory", vec![field(name), ok]),
+            Dialog::Rename { name, .. } => ("Rename", vec![field(name), ok]),
+            Dialog::Remove { what, .. } if fe.in_archive() => {
+                ("Delete from archive", vec![Line::raw(format!("Delete {what} from the ZIP archive? This cannot be undone.")), ok])
+            }
+            Dialog::Remove { permanent: true, what } => ("Delete permanently", vec![Line::raw(format!("Delete {what}? This cannot be undone.")), ok]),
+            Dialog::Remove { permanent: false, what } => ("Move to trash", vec![Line::raw(format!("Move {what} to the trash?")), ok]),
+            Dialog::Pack { name, zip } => (
+                "Pack",
+                vec![
+                    Line::raw(format!("{what} into a new archive in the other panel:")),
+                    field(name),
+                    Line::raw(format!("Format: {} (F2 switches)", if *zip { "ZIP" } else { "TAR.GZ" })),
+                    ok,
+                ],
+            ),
+            Dialog::Unpack { dest, subdir } => {
+                ("Unpack", vec![Line::raw(format!("{what} to:")), field(dest), check(*subdir, "Into a subdirectory named after the archive"), ok])
+            }
+            Dialog::ZipWrite => (
+                "Allow writing into ZIP archives?",
+                vec![
+                    Line::raw(
+                        "Every change rewrites the whole archive next to the original and then replaces it. Large archives take time and need \
+                         free space for a full copy. TAR, TAR.GZ and archives inside archives stay read-only.",
+                    ),
+                    ok,
+                ],
+            ),
+            Dialog::Hotlist => {
+                return popup(frame, area, "Directory hotlist", self.bookmark_lines(marks), 70);
+            }
+            Dialog::AccessPolicy => {
+                let Some(rows) = fe.access_rows() else { return };
+                let mut lines = vec![
+                    Line::raw(format!("ROOT              {}", rows.root)),
+                    Line::raw(format!("READ              {}", rows.read_mode)),
+                    Line::raw(format!("WRITE             {}", rows.write_mode)),
+                    Line::raw(format!("RESTRICTIVE ROOT  {}", if rows.restrictive { "TRUE" } else { "FALSE" })),
+                    Line::styled("Write implies read. The policy is fixed for this session.", Style::new().fg(MUTED)),
+                ];
+                for (kind, path, note) in rows.rows.iter().skip(self.policy_scroll).take(12) {
+                    let mut l = vec![Span::styled(format!("{kind:<6}"), Style::new().fg(MUTED)), Span::raw(path.clone())];
+                    if !note.is_empty() {
+                        l.push(Span::styled(format!(" [{note}]"), Style::new().fg(WARN)));
+                    }
+                    lines.push(Line::from(l));
+                }
+                lines.push(Line::styled("Esc close · arrows scroll", Style::new().fg(MUTED)));
+                return popup(frame, area, "Access Policy", lines, 76);
+            }
+        };
+        popup(frame, area, title, lines, 72);
+    }
+
+    fn bookmark_lines(&self, list: &[serde_json::Value]) -> Vec<Line<'static>> {
+        let mut lines = Vec::new();
+        if list.is_empty() {
+            lines.push(Line::styled("No saved directories yet.", Style::new().fg(MUTED)));
+        }
+        for (i, b) in list.iter().enumerate() {
+            let key = if i < 9 { format!("{} ", i + 1) } else { "  ".to_owned() };
+            let path = Location::from_json(&b["location"]).map(|l| self.fe.engine().display_location(&l)).unwrap_or_default();
+            let style = if i == self.hotlist_cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+            lines.push(Line::from(vec![
+                Span::styled(key, Style::new().add_modifier(Modifier::BOLD)),
+                Span::styled(format!("{}   {path}", b["label"].as_str().unwrap_or("?")), style),
+            ]));
+        }
+        lines.push(Line::styled("1-9/Enter open · A add current · Del remove · Esc close", Style::new().fg(MUTED)));
+        lines
+    }
+
+    fn collision(&self, frame: &mut Frame, area: Rect) {
+        let Some(op) = self.fe.pending_decision() else { return };
+        let d = &op["decision"];
+        let mut lines = Vec::new();
+        if let Ok(l) = Location::from_json(&d["subject"]) {
+            lines.push(Line::styled(self.fe.engine().display_location(&l), Style::new().add_modifier(Modifier::BOLD)));
+        }
+        lines.push(Line::raw(d["message"].as_str().unwrap_or("").to_owned()));
+        for (i, o) in d["options"].as_array().into_iter().flatten().enumerate() {
+            lines.push(Line::raw(format!("{} {}", i + 1, o["label"].as_str().unwrap_or("?"))));
+        }
+        if d["apply_to_rest"].as_bool().unwrap_or(false) {
+            lines.push(Line::raw(format!("[{}] Apply to all remaining (A)", if self.fe.apply_to_rest { "x" } else { " " })));
+        }
+        popup(frame, area, "Target exists", lines, 72);
+    }
+
+    fn multi_rename(&self, frame: &mut Frame, area: Rect) {
+        let Some(m) = &self.fe.multi_rename else { return };
+        let r = area.inner(ratatui::layout::Margin::new(2, 1));
+        let block = Block::bordered().title(" Multi-Rename Tool ").border_style(Style::new().fg(ACCENT));
+        let inner = block.inner(r);
+        frame.render_widget(Clear, r);
+        frame.render_widget(block, r);
+        let field = |i: usize, label: &str, text: &str| {
+            let focus = i == self.rename_field;
+            Line::from(vec![
+                Span::styled(format!("{label:<14}"), Style::new().fg(if focus { ACCENT } else { MUTED })),
+                Span::styled(
+                    format!("{text}{}", if focus { "_" } else { "" }),
+                    if focus { Style::new().add_modifier(Modifier::UNDERLINED) } else { Style::new() },
+                ),
+            ])
+        };
+        let case = CASES.iter().find(|c| c.0 == m.case).map_or("Unchanged", |c| c.1);
+        let mut lines = vec![
+            field(0, "Name mask", &m.name_mask),
+            field(1, "Extension", &m.ext_mask),
+            field(2, "Search for", &m.search),
+            field(3, "Replace with", &m.replace),
+            Line::styled(
+                format!(
+                    "F2 RegEx [{}]  F4 Aa [{}]  F5 case: {case}  counter [C]: {} step {} digits {}  · masks [N] [N1-3] [E] [C] [YMD] [hms]",
+                    if m.regex { "x" } else { " " },
+                    if m.case_sensitive { "x" } else { " " },
+                    m.counter_start,
+                    m.counter_step,
+                    m.counter_digits
+                ),
+                Style::new().fg(MUTED),
+            ),
+            Line::styled(format!("{:<32} {}", "Old name", "New name"), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
+        ];
+        let room = (inner.height as usize).saturating_sub(lines.len() + 3);
+        for row in m.rows.iter().take(room) {
+            let old = row["old"].as_str().unwrap_or("");
+            match row["new"].as_str() {
+                Some(n) => lines.push(Line::raw(format!("{old:<32} {n}"))),
+                None => lines.push(Line::from(vec![
+                    Span::raw(format!("{old:<32} ")),
+                    Span::styled(row["error"]["message"].as_str().unwrap_or("?").to_owned(), Style::new().fg(WARN)),
+                ])),
+            }
+        }
+        if m.rows.len() > room {
+            lines.push(Line::styled(format!("… {} more", m.rows.len() - room), Style::new().fg(MUTED)));
+        }
+        lines.push(Line::raw(m.status.clone()));
+        let undo = if self.fe.engine().rename_undo_available() { " · Ctrl+Z Undo" } else { "" };
+        lines.push(Line::styled(format!("Tab next field · Enter Start!{undo} · Esc Close"), Style::new().fg(MUTED)));
+        frame.render_widget(Paragraph::new(lines), inner);
     }
 }
 
-/// Runs the TUI in the real terminal until the user quits.
-pub fn run(tui: Tui) -> std::io::Result<()> {
-    let _ = tui;
-    Ok(())
+/// `text` cut to at most `room` characters from the left, marked with `…`.
+pub fn elide_left(text: &str, room: usize) -> String {
+    let n = text.chars().count();
+    if n <= room {
+        return text.to_owned();
+    }
+    if room == 0 {
+        return String::new();
+    }
+    let tail: String = text.chars().skip(n - (room - 1)).collect();
+    format!("…{tail}")
+}
+
+/// Up/Down/PgUp/PgDn/Home/End over `n` rows.
+fn scroll(pos: usize, input: &ScriptInput, n: usize) -> usize {
+    let max = n.saturating_sub(1);
+    let page = 20;
+    let k = |key| left_over_key(input, Mods::NONE, key);
+    let p = if k(Key::Down) {
+        pos + 1
+    } else if k(Key::Up) {
+        pos.saturating_sub(1)
+    } else if k(Key::PageDown) {
+        pos + page
+    } else if k(Key::PageUp) {
+        pos.saturating_sub(page)
+    } else if k(Key::Home) {
+        0
+    } else if k(Key::End) {
+        max
+    } else {
+        pos
+    };
+    p.min(max)
+}
+
+/// A centred, bordered window with `lines`, at most `width` columns wide.
+fn popup(frame: &mut Frame, area: Rect, title: &str, lines: Vec<Line>, width: u16) {
+    let w = width.min(area.width.saturating_sub(2)).max(1);
+    let inner_w = w.saturating_sub(2).max(1) as usize;
+    let rows: usize = lines.iter().map(|l| l.width().max(1).div_ceil(inner_w)).sum();
+    let h = (rows as u16 + 2).min(area.height.saturating_sub(2)).max(1);
+    let r = Rect::new(area.x + (area.width.saturating_sub(w)) / 2, area.y + (area.height.saturating_sub(h)) / 2, w, h);
+    let block = Block::bordered().border_type(BorderType::Rounded).title(format!(" {title} ")).border_style(Style::new().fg(ACCENT));
+    frame.render_widget(Clear, r);
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).block(block), r);
+}
+
+fn key_bar(frame: &mut Frame, area: Rect) {
+    let mut spans = Vec::new();
+    for (k, label, _) in KEY_BAR {
+        spans.push(Span::styled(*k, Style::new().fg(Color::Black).bg(ACCENT)));
+        spans.push(Span::raw(format!(" {label} ")));
+    }
+    frame.render_widget(Line::from(spans), area);
+}
+
+fn key_help(frame: &mut Frame, area: Rect) {
+    let mut lines: Vec<Line> = KEYS
+        .iter()
+        .map(|(k, what)| Line::from(vec![Span::styled(format!("{k:<30}"), Style::new().add_modifier(Modifier::BOLD)), Span::raw(*what)]))
+        .collect();
+    lines.push(Line::from(vec![
+        Span::styled(format!("{:<30}", "F9"), Style::new().add_modifier(Modifier::BOLD)),
+        Span::raw("menu with every command"),
+    ]));
+    lines.push(Line::styled("Esc close", Style::new().fg(MUTED)));
+    popup(frame, area, "Keyboard", lines, 76);
+}
+
+fn menu(frame: &mut Frame, area: Rect, item: usize) {
+    // Every menu at once, in columns; Up/Down walk the items in menu order.
+    let mut cols: Vec<Vec<Line>> = vec![Vec::new()];
+    let col_h = area.height.saturating_sub(4).max(4) as usize;
+    let mut i = 0;
+    for (title, items) in MENU {
+        if cols.last().is_some_and(|c| !c.is_empty() && c.len() + items.len() + 2 > col_h) {
+            cols.push(Vec::new());
+        }
+        let col = cols.last_mut().expect("one column at least");
+        if !col.is_empty() {
+            col.push(Line::raw(""));
+        }
+        col.push(Line::styled(*title, Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)));
+        for (label, action) in *items {
+            let style = if i == item { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+            col.push(Line::styled(format!(" {label:<32}{:>10}", shortcut(*action)), style));
+            i += 1;
+        }
+    }
+    let w = (cols.len() as u16 * 45).min(area.width);
+    let h = (cols.iter().map(Vec::len).max().unwrap_or(1) as u16 + 3).min(area.height);
+    let r = Rect::new(area.x + area.width.saturating_sub(w) / 2, area.y + area.height.saturating_sub(h) / 2, w, h);
+    let block = Block::bordered().title(" Menu ").title_bottom(" ↑↓ choose · Enter run · Esc close ").border_style(Style::new().fg(ACCENT));
+    let inner = block.inner(r);
+    frame.render_widget(Clear, r);
+    frame.render_widget(block, r);
+    let n = cols.len().max(1) as u16;
+    let cw = inner.width / n;
+    for (c, lines) in cols.into_iter().enumerate() {
+        let x = inner.x + c as u16 * cw;
+        frame.render_widget(Paragraph::new(lines), Rect::new(x, inner.y, cw, inner.height));
+    }
+}
+
+/// Runs the TUI in the real terminal until the user quits; the session is saved on the way out.
+pub fn run(mut tui: Tui) -> std::io::Result<()> {
+    use ratatui::crossterm::event;
+    let mut terminal = ratatui::try_init()?;
+    let result = (|| -> std::io::Result<()> {
+        loop {
+            tui.pump();
+            tui.tick();
+            terminal.draw(|f| tui.draw(f))?;
+            if tui.quit_requested {
+                return Ok(());
+            }
+            let wait = if tui.busy() { Duration::from_millis(50) } else { Duration::from_millis(250) };
+            if event::poll(wait)? {
+                tui.event(event::read()?);
+                while event::poll(Duration::ZERO)? {
+                    tui.event(event::read()?);
+                }
+            }
+        }
+    })();
+    ratatui::restore();
+    tui.before_exit();
+    result
 }

@@ -9,7 +9,9 @@
 //!
 //! - FC-ARC-01/10: model, platform, vfs, ops, engine, frontend (D-32 P8), mcp-adapter, cli, mcp binary and the test
 //!   harness have no GUI, renderer, windowing or TUI package anywhere in their dependency tree;
-//! - no crate below `filecraft-ui-egui` depends on it.
+//! - no crate below `filecraft-ui-egui` depends on it;
+//! - the two interactive frontends stay apart (FC.06b): `filecraft-tui` has no GUI package,
+//!   `filecraft-ui-egui` no terminal package.
 //!
 //! Uses `cargo metadata --offline` (vendored sources), no extra dependencies.
 
@@ -160,9 +162,15 @@ fn fs_audit() -> ExitCode {
 
 /// Minimal extraction from `cargo metadata` JSON without a JSON dependency would be fragile, so
 /// the check uses `cargo tree` per core package, which prints one package per line.
+/// Terminal UI packages: forbidden in the GUI crate, the only UI packages the TUI may use.
+const TERMINAL: &[&str] = &["ratatui", "ratatui-core", "ratatui-widgets", "ratatui-crossterm", "crossterm", "termion", "filecraft-tui"];
+
 fn layers() -> ExitCode {
+    let gui_only: Vec<&str> = FORBIDDEN.iter().copied().filter(|p| !TERMINAL.contains(p)).collect();
+    let rules: [(&[&str], Vec<&str>); 3] =
+        [(CORE, FORBIDDEN.iter().chain(TERMINAL).copied().collect()), (&["filecraft-tui"], gui_only), (&["filecraft-ui-egui"], TERMINAL.to_vec())];
     let mut failures = BTreeMap::<&str, BTreeSet<String>>::new();
-    for pkg in CORE {
+    for (pkg, forbidden) in rules.iter().flat_map(|(pkgs, f)| pkgs.iter().map(move |p| (*p, f))) {
         let out = Command::new(env!("CARGO"))
             .args(["tree", "--locked", "--offline", "-p", pkg, "-e", "normal,build", "--prefix", "none", "--target", "all"])
             .output();
@@ -179,14 +187,18 @@ fn layers() -> ExitCode {
         };
         for line in String::from_utf8_lossy(&out.stdout).lines() {
             if let Some(name) = line.split_whitespace().next()
-                && FORBIDDEN.contains(&name)
+                && forbidden.contains(&name)
+                && name != pkg
             {
                 failures.entry(pkg).or_default().insert(name.to_owned());
             }
         }
     }
     if failures.is_empty() {
-        println!("layers: PASS ({} core packages free of GUI/renderer/windowing/TUI dependencies)", CORE.len());
+        println!(
+            "layers: PASS ({} core packages free of GUI/renderer/windowing/TUI dependencies; TUI without GUI packages, GUI without terminal packages)",
+            CORE.len()
+        );
         ExitCode::SUCCESS
     } else {
         for (pkg, bad) in failures {

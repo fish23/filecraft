@@ -21,7 +21,11 @@ const N: Mods = Mods::NONE;
 fn two_panels_with_paths_entries_and_the_key_bar() {
     let (t, root) = term();
     let a = root.path().join("a").display().to_string();
-    assert!(t.shows(&a), "left panel title shows its path:\n{}", t.screen().join("\n"));
+    // 100 columns: a long path keeps its end (the directory shown), the beginning is elided.
+    let tail: String = a.chars().skip(a.chars().count() - 20).collect();
+    assert!(t.shows(&a) || t.shows(&tail) && t.shows("…"), "left panel title ends with its directory:\n{}", t.screen().join("\n"));
+    let wide = Term::with(Engine::new(context(root.path())), root.path(), 240, 30);
+    assert!(wide.shows(&a), "a wide terminal shows the whole path:\n{}", wide.screen().join("\n"));
     for name in ["alpha.txt", "beta.log", "readme.md", "sub", ".."] {
         assert!(t.shows(name), "{name} listed:\n{}", t.screen().join("\n"));
     }

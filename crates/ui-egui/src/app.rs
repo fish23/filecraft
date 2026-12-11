@@ -7,7 +7,7 @@ use std::ops::{Deref, DerefMut};
 
 use egui::{Align, Modifiers, RichText, Sense, Ui};
 use filecraft_engine::{Engine, is_parent_row};
-use filecraft_frontend::{Action, Frontend, Input, KEY_BAR, Mods, shortcut, split_ext, target};
+use filecraft_frontend::{Action, Frontend, Input, KEY_BAR, MENU, Mods, shortcut, split_ext, target};
 use filecraft_model::{Entry, EntryKind, Location, RawPath};
 use serde_json::{Value, json};
 
@@ -431,81 +431,50 @@ impl App {
                     act = Some(action);
                 }
             };
-            ui.menu_button("File", |ui| {
-                item(ui, "New tab", Action::TabNew);
-                item(ui, "Close tab", Action::TabClose);
-                ui.separator();
-                item(ui, "View", Action::View);
-                item(ui, "Copy…", Action::Copy);
-                item(ui, "Move…", Action::Move);
-                item(ui, "Rename…", Action::Rename);
-                item(ui, "New directory…", Action::Mkdir);
-                item(ui, "Pack…", Action::Pack);
-                item(ui, "Unpack…", Action::Unpack);
-                item(ui, "Move to trash…", Action::Trash);
-                item(ui, "Delete permanently…", Action::Delete);
-                ui.separator();
-                item(ui, "Quit", Action::Quit);
-            });
-            ui.menu_button("Edit", |ui| {
-                item(ui, "Select all", Action::SelectAll);
-                item(ui, "Select none", Action::SelectNone);
-                item(ui, "Invert selection", Action::SelectInvert);
-            });
-            ui.menu_button("View", |ui| {
-                item(ui, "Brief", Action::ViewBrief);
-                item(ui, "Full", Action::ViewFull);
-                item(ui, "Show hidden files", Action::ToggleHidden);
-                ui.separator();
-                item(ui, "Sort by name", Action::SortName);
-                item(ui, "Sort by extension", Action::SortExtension);
-                item(ui, "Sort by date", Action::SortDate);
-                item(ui, "Sort by size", Action::SortSize);
-                ui.separator();
-                ui.menu_button("Appearance", |ui| {
-                    for (mode, label) in [(ModePref::System, "Follow system"), (ModePref::Dark, "Dark"), (ModePref::Light, "Light")] {
-                        if ui.radio(self.mode == mode, label).clicked() {
-                            self.mode = mode;
-                            save_look = true;
+            // The menus are the shared table (the TUI's F9 menu shows the same); separators
+            // where the item group changes, Appearance and Theme are the GUI's own.
+            let zip_on = self.fe.engine().zip_write();
+            let restricted = self.fe.engine().access_policy().is_some();
+            for (title, items) in MENU {
+                ui.menu_button(*title, |ui| {
+                    for (label, action) in *items {
+                        match action {
+                            Action::AccessPolicy if !restricted => continue,
+                            Action::View | Action::Quit | Action::SortName | Action::OtherPanel if *title != "Help" && *title != "Bookmarks" => {
+                                ui.separator();
+                            }
+                            _ => {}
                         }
+                        let label = if *action == Action::ZipWrite && zip_on { "✓ Writing into ZIP archives" } else { label };
+                        item(ui, label, *action);
+                    }
+                    if *title == "View" {
+                        ui.separator();
+                        ui.menu_button("Appearance", |ui| {
+                            for (mode, label) in [(ModePref::System, "Follow system"), (ModePref::Dark, "Dark"), (ModePref::Light, "Light")] {
+                                if ui.radio(self.mode == mode, label).clicked() {
+                                    self.mode = mode;
+                                    save_look = true;
+                                }
+                            }
+                        });
+                        ui.menu_button("Theme", |ui| {
+                            let dark = self.palette.dark;
+                            for t in &self.themes {
+                                let label =
+                                    if t.has(dark) { t.name.clone() } else { format!("{} ({} only)", t.name, if dark { "light" } else { "dark" }) };
+                                if ui.add_enabled(t.has(dark), egui::Button::selectable(t.id == self.theme_id, label)).clicked() {
+                                    self.theme_id = t.id.clone();
+                                    save_look = true;
+                                }
+                            }
+                        });
+                    }
+                    if *title == "Help" {
+                        ui.label(format!("FileCraft {}", env!("CARGO_PKG_VERSION")));
                     }
                 });
-                ui.menu_button("Theme", |ui| {
-                    let dark = self.palette.dark;
-                    for t in &self.themes {
-                        let label = if t.has(dark) { t.name.clone() } else { format!("{} ({} only)", t.name, if dark { "light" } else { "dark" }) };
-                        if ui.add_enabled(t.has(dark), egui::Button::selectable(t.id == self.theme_id, label)).clicked() {
-                            self.theme_id = t.id.clone();
-                            save_look = true;
-                        }
-                    }
-                });
-            });
-            ui.menu_button("Go", |ui| {
-                item(ui, "Back", Action::Back);
-                item(ui, "Forward", Action::Forward);
-                item(ui, "Up", Action::Parent);
-                item(ui, "Home", Action::Home);
-                item(ui, "Refresh", Action::Refresh);
-                ui.separator();
-                item(ui, "Other panel", Action::OtherPanel);
-                item(ui, "Swap panels", Action::SwapPanels);
-            });
-            ui.menu_button("Bookmarks", |ui| {
-                item(ui, "Directory hotlist…", Action::Hotlist);
-                item(ui, "Home", Action::Home);
-            });
-            ui.menu_button("Tools", |ui| {
-                item(ui, "Swap panels", Action::SwapPanels);
-                item(ui, "Multi-Rename…", Action::MultiRename);
-                item(ui, "Recover interrupted operations", Action::Recover);
-                let on = self.engine().zip_write();
-                item(ui, if on { "✓ Writing into ZIP archives" } else { "Allow writing into ZIP archives…" }, Action::ZipWrite);
-            });
-            ui.menu_button("Help", |ui| {
-                item(ui, "Keyboard", Action::KeysHelp);
-                ui.label(format!("FileCraft {}", env!("CARGO_PKG_VERSION")));
-            });
+            }
             // FC-AP-06: one compact, permanent, clickable indicator in every restricted session
             // (also with restrictive_root=false). Detail with Ctrl+I.
             if self.engine().access_policy().is_some() {

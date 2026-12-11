@@ -1,8 +1,10 @@
 //! FileCraft desktop binary (D-13 launcher rules).
 //!
-//! `filecraft [--gui] [--hw | --soft] [--safe-mode] [ACCESS] [LEFT_DIR [RIGHT_DIR]]`
-//! `--gui` is the default: GL with automatic CPU fallback. `--hw` insists on GL, `--soft` and
-//! `--safe-mode` never touch GL. `--tui` is the terminal frontend of FC.06b (D-28).
+//! `filecraft [--gui | --tui] [--hw | --soft] [--safe-mode] [ACCESS] [LEFT_DIR [RIGHT_DIR]]`
+//! The GUI: GL with automatic CPU fallback; `--hw` insists on GL, `--soft` and `--safe-mode`
+//! never touch GL. `--tui` is the terminal interface (FC.06b, D-28); without `--gui`/`--tui` the
+//! TUI starts when stdin and stdout are terminals and there is no graphical session, or when the
+//! setting `terminal.always_tui` says so for terminals.
 //!
 //! ACCESS (ADDON Access Policy, D-31) is checked first, before the journal, settings, session,
 //! workers or any window: a bad configuration ends with exit code 2 and nothing touched.
@@ -14,14 +16,16 @@ use filecraft_engine::access::{AccessArgs, AccessPolicy, LaunchKind, VirtualPath
 use filecraft_engine::{Context, Engine};
 use filecraft_ui_egui::{App, HostOptions, ModePref, Renderer};
 
-const USAGE: &str = "usage: filecraft [--gui] [--hw | --soft] [--safe-mode] [LEFT_DIR [RIGHT_DIR]]
-  --gui        graphical interface (default): OpenGL, CPU renderer if GL fails
+const USAGE: &str = "usage: filecraft [--gui | --tui] [--hw | --soft] [--safe-mode] [LEFT_DIR [RIGHT_DIR]]
+  --gui        graphical interface: OpenGL, CPU renderer if GL fails
+  --tui        terminal interface
+               neither: the terminal interface in a terminal without a graphical session
+               (or always in a terminal with the setting terminal.always_tui), else the GUI
   --hw         OpenGL only; fail instead of falling back
   --soft       CPU renderer only
   --safe-mode  CPU renderer, no GPU code at all
   --appearance=system|dark|light   colour mode (default: follow the system)
   --theme=ID   colour theme: filecraft (default) or a Craft theme (pro, adwaita, nord, tokyo-night, …)
-  --tui        terminal interface (FC.06b, not built yet)
   --version    print the version
 
 restricted session (ADDON Access Policy):
@@ -55,6 +59,8 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
     let mut only_paths = false;
     let mut mode = ModePref::System;
     let mut theme = None;
+    let mut ui = None;
+    let mut gui_only: Option<String> = None;
     for a in args {
         let s = a.to_str().unwrap_or("");
         if only_paths || !s.starts_with("--") {
@@ -63,17 +69,28 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
         }
         match s {
             "--" => only_paths = true,
-            "--gui" => {}
+            "--gui" | "--tui" => {
+                let want = if s == "--gui" { Ui::Gui } else { Ui::Tui };
+                if ui.is_some_and(|u| u != want) {
+                    return Err("--gui and --tui exclude each other".into());
+                }
+                ui = Some(want);
+            }
             "--hw" | "--soft" => {
+                gui_only = Some(s.to_owned());
                 if renderer_flag.is_some_and(|f| f != s) {
                     return Err("--hw and --soft exclude each other".into());
                 }
                 renderer_flag = Some(if s == "--hw" { "--hw" } else { "--soft" });
                 opts.renderer = if s == "--hw" { Renderer::Hw } else { Renderer::Soft };
             }
-            "--safe-mode" => opts.safe_mode = true,
+            "--safe-mode" => {
+                gui_only = Some(s.to_owned());
+                opts.safe_mode = true;
+            }
             "--exit-after-frames" => return Err("--exit-after-frames needs =N".into()),
             s if s.starts_with("--exit-after-frames=") => {
+                gui_only = Some("--exit-after-frames".to_owned());
                 opts.exit_after_frames = Some(s["--exit-after-frames=".len()..].parse().map_err(|_| "bad frame count")?);
             }
             s if s.starts_with("--appearance=") => {
@@ -85,11 +102,13 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
                 };
             }
             s if s.starts_with("--theme=") => theme = Some(s["--theme=".len()..].to_owned()),
-            "--tui" => return Err("the terminal interface arrives with FC.06b (D-28); it is not built yet".into()),
             "--version" => return Err(format!("filecraft {}", env!("CARGO_PKG_VERSION"))),
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown option {other}\n{USAGE}")),
         }
+    }
+    if let (Some(Ui::Tui), Some(flag)) = (ui, &gui_only) {
+        return Err(format!("{flag} is a GUI renderer option; --tui draws in the terminal"));
     }
     if opts.safe_mode && opts.renderer == Renderer::Hw {
         return Err("--safe-mode never uses the GPU; drop --hw".into());
@@ -97,7 +116,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
     if dirs.len() > 2 {
         return Err("at most two directories (left, right)".into());
     }
-    Ok(Args { ui: None, opts, dirs, mode, theme })
+    Ok(Args { ui, opts, dirs, mode, theme })
 }
 
 fn state_dir() -> Option<PathBuf> {
@@ -147,9 +166,35 @@ fn start_dirs(policy: Option<&AccessPolicy>, dirs: &[PathBuf], cwd: &std::path::
 /// D-28: the TUI when asked for, or without a flag when stdin and stdout are terminals and there
 /// is no graphical session (`always_tui`: the setting "in a terminal always TUI").
 fn wants_tui(flag: Option<Ui>, stdin_tty: bool, stdout_tty: bool, graphical: bool, always_tui: bool) -> bool {
-    // RED: not decided yet.
-    let _ = (flag, stdin_tty, stdout_tty, graphical, always_tui);
-    false
+    match flag {
+        Some(ui) => ui == Ui::Tui,
+        None => stdin_tty && stdout_tty && (!graphical || always_tui),
+    }
+}
+
+/// Whether a graphical session is reachable (X11 or Wayland).
+fn graphical_session() -> bool {
+    ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|s| !s.is_empty()))
+}
+
+/// Recovery, then the saved session or the start directories: the same for GUI and TUI.
+fn prepare(fe: &mut filecraft_frontend::Frontend, restricted: bool, safe: bool, start: Option<(PathBuf, PathBuf)>, cwd: &std::path::Path) {
+    // Finish or roll back what an earlier crash left behind (FC-FS-05) before anything else.
+    // Not in a restricted session: those jobs may lie outside its root (ADDON §4).
+    let recovered = if restricted { Ok(serde_json::json!({})) } else { fe.cmd("operation.recover", serde_json::json!({})) };
+    match recovered {
+        Ok(r) if r["reports"].as_array().is_some_and(|a| !a.is_empty()) => {
+            fe.status = Some(format!("recovered {} interrupted operation(s) from the journal", r["reports"].as_array().map_or(0, Vec::len)));
+        }
+        Ok(_) => {}
+        Err(e) => fe.status = Some(format!("recovery: {}", e.message)),
+    }
+    let restore = !safe && start.is_none() && fe.engine().setting("session.restore").and_then(|v| v.as_bool()).unwrap_or(true);
+    let restored = restore && fe.cmd("session.restore", serde_json::json!({})).ok().and_then(|r| r["restored_tabs"].as_u64()).unwrap_or(0) > 0;
+    if !restored {
+        let (left, right) = start.unwrap_or_else(|| (cwd.to_path_buf(), cwd.to_path_buf()));
+        fe.open(&left, &right);
+    }
 }
 
 /// Access flags first (ADDON §1): exit 2 on any error, before anything else starts.
@@ -213,7 +258,23 @@ fn main() -> ExitCode {
             ctx = ctx.with_state_dir(dir);
         }
     }
-    let mut app = App::new(Engine::new(ctx));
+    let engine = Engine::new(ctx);
+    let always_tui = engine.setting("terminal.always_tui").and_then(|v| v.as_bool()).unwrap_or(false);
+    {
+        use std::io::IsTerminal;
+        if wants_tui(args.ui, std::io::stdin().is_terminal(), std::io::stdout().is_terminal(), graphical_session(), always_tui) {
+            let mut tui = filecraft_tui::Tui::new(engine);
+            prepare(&mut tui, restricted, safe, start, &cwd);
+            return match filecraft_tui::run(tui) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("filecraft: terminal: {e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+    }
+    let mut app = App::new(engine);
     app.load_look_settings();
     if args.mode != filecraft_ui_egui::ModePref::System {
         app.set_mode(args.mode);
@@ -230,22 +291,7 @@ fn main() -> ExitCode {
             }
         }
     }
-    // Finish or roll back what an earlier crash left behind (FC-FS-05) before anything else.
-    // Not in a restricted session: those jobs may lie outside its root (ADDON §4).
-    let recovered = if restricted { Ok(serde_json::json!({})) } else { app.cmd("operation.recover", serde_json::json!({})) };
-    match recovered {
-        Ok(r) if r["reports"].as_array().is_some_and(|a| !a.is_empty()) => {
-            app.status = Some(format!("recovered {} interrupted operation(s) from the journal", r["reports"].as_array().map_or(0, Vec::len)));
-        }
-        Ok(_) => {}
-        Err(e) => app.status = Some(format!("recovery: {}", e.message)),
-    }
-    let restore = !safe && start.is_none() && app.engine().setting("session.restore").and_then(|v| v.as_bool()).unwrap_or(true);
-    let restored = restore && app.cmd("session.restore", serde_json::json!({})).ok().and_then(|r| r["restored_tabs"].as_u64()).unwrap_or(0) > 0;
-    if !restored {
-        let (left, right) = start.unwrap_or_else(|| (cwd.clone(), cwd.clone()));
-        app.open(&left, &right);
-    }
+    prepare(&mut app, restricted, safe, start, &cwd);
     match filecraft_ui_egui::run(app, args.opts) {
         Ok(report) => {
             if std::env::var_os("FILECRAFT_REPORT").is_some() {

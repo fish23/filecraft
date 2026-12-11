@@ -545,3 +545,29 @@ Výstupy: `docs/tdd/REV4-frontend-RED.txt`, `docs/tdd/REV4-frontend-GREEN.txt`. 
 - Cargo.lock: +56 balíků, žádná existující verze se nezměnila. Lock je nezávislý na platformě: závislosti Windows/wasm a vypnutých features (16 nových) jsou ve vendoru jen stuby (Cargo.toml + licence).
 - Vendor 109.7 → 118.6 MiB. Licence MIT / MIT OR Apache-2.0 / Apache-2.0 OR BSL-1.0, žádná MPL-only. Zkušební binárka s jedním oknem ratatui má 0.8 MB (0.63 MB po strip).
 - Brány: `verify-vendor` PASS, offline build `--locked` PASS, `cargo xtask layers` PASS (ratatui/crossterm dál zakázané v 10 core balíčcích). `filecraft-tui` je zatím kostra.
+
+## FC.06b — TUI, první část (2026-12-11, D-28)
+
+| Testy | RED (`fb0a15c`) | GREEN |
+|---|---|---|
+| `crates/tui/tests/screen.rs` (9): panely a lišta kláves, dialogy s editací pole, kolize s číslovanými volbami, prohlížeč se scrollem, rychlé hledání + F1, hotlist, Multi-Rename (editace masky, Start), F9 menu, indikátor RESTRICTED SESSION + Ctrl+I, malé terminály | 8 FAILED, malé terminály prošly naprázdno (nic se nekreslilo) | 9/9 |
+| `crates/tui/tests/parity.rs` (2): 13 sdílených scénářů a 44 vazeb keymapy, které terminál umí poslat, TUI ↔ headless | 2 FAILED | 2/2, 5× za sebou |
+| `apps/filecraft` launcher (2 nové/změněné): `--tui`/`--gui`, volba podle D-28 | 2 FAILED | 4/4 |
+| GUI `parity` (+1): menu GUI je sdílená tabulka `MENU` | — | 4/4 |
+
+Výstupy: `docs/tdd/FC06b-tui-RED.txt`, `docs/tdd/FC06b-tui-GREEN.txt`.
+
+**Hotovo**
+- `filecraft-tui`: `Tui` nad sdíleným `Frontend` (stejně jako egui `App`). Každá událost crossterm je jeden snímek vstupu (`input_of`): tisknutelná klávesa je klávesa i text (jako v egui) a BackTab je Shift+Tab. Co sdílená vrstva nechá, patří ovládacím prvkům otevřeného okna: pole dialogu, F2 přepínač (pozadí / ZIP↔TAR.GZ / podadresář), scroll prohlížeče a access policy, hotlist (šipky, Enter, Del), Multi-Rename (Tab mezi poli, Enter Start!, Ctrl+Z Undo, F2 RegEx, F4 Aa, F5 velikost písmen).
+- Vykreslení ve stylu MC: titulek s indikátorem omezené relace, dva panely (Full: Name/Size/Date se šipkou řazení, Brief: sloupce), štítky [RW]/[RO], počítadlo tabů, dlouhá cesta zkrácená zleva, kurzor a výběr, řádky operací, stavový řádek s rychlým hledáním a lišta kláves. Popupy: dialogy, kolize, prohlížeč, hotlist, access policy, nápověda kláves, Multi-Rename a F9 menu (všechny položky sdílené tabulky `MENU` v jednom listu).
+- `run()`: ratatui `try_init` (raw režim, alternativní obrazovka, obnovení i při panice), smyčka pump → draw → poll (50 ms při práci, jinak 250 ms), při ukončení `restore` a `session.save`.
+- Sdílená vrstva: **F1 = nápověda kláves** (nová vazba, platí i v GUI) a `MENU`. Menu GUI se staví ze stejné tabulky (Appearance a Theme zůstávají jen v GUI; „Access policy…“ se ukáže jen v omezené relaci).
+- Launcher: `--tui`, `--gui` (navzájem se vylučují); `--hw/--soft/--safe-mode/--exit-after-frames` s `--tui` → exit 2. Bez přepínače se spustí TUI, když jsou stdin i stdout terminál a není `DISPLAY`/`WAYLAND_DISPLAY`, nebo v terminálu vždy s nastavením `terminal.always_tui`. Obnova z journalu a relace je společná funkce `prepare` pro GUI i TUI.
+- `xtask layers`: `filecraft-tui` nesmí mít GUI balíky, `filecraft-ui-egui` nesmí mít terminálové.
+- `scripts/tui-smoke.py`: skutečná binárka ve skutečném pseudoterminálu (100×30), s `--tui` i bez přepínače v terminálu bez grafiky. Ověřuje vykreslení, F7 + jméno + Enter vytvoří adresář, F10 skončí s exit 0 a obnoví terminál; `--tui --soft` skončí s exit 2.
+
+**Změna očekávání:** launcher test „`--tui` → chyba FC.06b“ (zachycoval stav před TUI) nahrazen „`--tui` spustí TUI“. Test panelu z RED čekal celou cestu v titulku 100sloupcového terminálu. Cesta v testu má přes 50 znaků a panel 48, takže nově se na úzkém terminálu kontroluje konec cesty s „…“ a na 240 sloupcích celá cesta. Výchozí ořez zprava schovával právě jméno adresáře, a to byla skutečná vada.
+
+**Mezery v paritě (doplní se v další části FC.06b):** zadání cesty a historie (v GUI pole cesty) a ovládání běžících operací (Pause/Resume, Cancel, Background; v GUI tlačítka). V TUI zatím chybí myš a v Multi-Rename editace čítače.
+
+**Brány:** fmt PASS, clippy `-D warnings` PASS, testy debug **319 / 0 / 7**, release **319 / 0 / 7**, `layers` PASS, `fs-audit` PASS, `verify-vendor` PASS, `gui-smoke` (release) 6/6, `tui-smoke` (release) **9/9**. Release binárka `filecraft` (GUI + TUI) má 20.6 MB bez strip. MSRV 1.95 NOT RUN.

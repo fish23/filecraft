@@ -208,3 +208,25 @@ fn the_gui_reports_every_key_of_the_shared_keymap() {
     }
     assert_eq!(filecraft_ui_egui::app::egui_mods(Mods::CTRL_SHIFT), Modifiers::COMMAND | Modifiers::SHIFT);
 }
+
+#[test]
+fn the_gui_menu_bar_is_the_shared_menu_table() {
+    let t = TempDir::new("parity-menu");
+    fixture(t.path());
+    let mut g = Gui::new(t.path());
+    let raw = RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..RawInput::default() };
+    let app = &mut g.app;
+    let mut out = g.ctx.run_ui(raw, |ui| app.ui(ui));
+    out.textures_delta.clear();
+    let texts: Vec<String> = out
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect();
+    for (title, _) in filecraft_frontend::MENU {
+        assert!(texts.iter().any(|t| t == title), "menu {title} in the menu bar: {texts:?}");
+    }
+}

@@ -159,6 +159,7 @@ pub const KEYMAP: &[Binding] = &[
     b(C, Key::F(4), Action::SortExtension),
     b(C, Key::F(5), Action::SortDate),
     b(C, Key::F(6), Action::SortSize),
+    b(N, Key::F(1), Action::KeysHelp),
     b(N, Key::F(3), Action::View),
     b(A, Key::F(5), Action::Pack),
     b(A, Key::F(9), Action::Unpack),
@@ -217,6 +218,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Ctrl+R / Ctrl+H", "refresh / hidden files"),
     ("Ctrl+F1 / Ctrl+F2", "Brief / Full"),
     ("Ctrl+F3 … Ctrl+F6", "sort by name, extension, date, size"),
+    ("F1", "this key reference"),
     ("F3", "view"),
     ("F5 / F6 / Shift+F6", "copy / move / rename"),
     ("F7", "new directory"),
@@ -226,6 +228,65 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Ctrl+D", "directory hotlist"),
     ("1-9, A", "collision dialog: option, apply to all"),
     ("F10", "quit"),
+];
+
+/// The menus: title and items (label, action). The GUI adds Appearance and Theme to View; a
+/// menu shows each item's key from [`shortcut`].
+pub const MENU: &[(&str, &[(&str, Action)])] = &[
+    (
+        "File",
+        &[
+            ("New tab", Action::TabNew),
+            ("Close tab", Action::TabClose),
+            ("View", Action::View),
+            ("Copy…", Action::Copy),
+            ("Move…", Action::Move),
+            ("Rename…", Action::Rename),
+            ("New directory…", Action::Mkdir),
+            ("Pack…", Action::Pack),
+            ("Unpack…", Action::Unpack),
+            ("Move to trash…", Action::Trash),
+            ("Delete permanently…", Action::Delete),
+            ("Quit", Action::Quit),
+        ],
+    ),
+    ("Edit", &[("Select all", Action::SelectAll), ("Select none", Action::SelectNone), ("Invert selection", Action::SelectInvert)]),
+    (
+        "View",
+        &[
+            ("Brief", Action::ViewBrief),
+            ("Full", Action::ViewFull),
+            ("Show hidden files", Action::ToggleHidden),
+            ("Sort by name", Action::SortName),
+            ("Sort by extension", Action::SortExtension),
+            ("Sort by date", Action::SortDate),
+            ("Sort by size", Action::SortSize),
+        ],
+    ),
+    (
+        "Go",
+        &[
+            ("Back", Action::Back),
+            ("Forward", Action::Forward),
+            ("Up", Action::Parent),
+            ("Home", Action::Home),
+            ("Refresh", Action::Refresh),
+            ("Other panel", Action::OtherPanel),
+            ("Swap panels", Action::SwapPanels),
+        ],
+    ),
+    ("Bookmarks", &[("Directory hotlist…", Action::Hotlist), ("Home", Action::Home)]),
+    (
+        "Tools",
+        &[
+            ("Swap panels", Action::SwapPanels),
+            ("Multi-Rename…", Action::MultiRename),
+            ("Recover interrupted operations", Action::Recover),
+            ("Allow writing into ZIP archives…", Action::ZipWrite),
+            ("Access policy…", Action::AccessPolicy),
+        ],
+    ),
+    ("Help", &[("Keyboard", Action::KeysHelp)]),
 ];
 
 /// The key bar at the bottom of the window (and of the terminal).
