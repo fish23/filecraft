@@ -698,3 +698,24 @@ Výstupy: `docs/tdd/FC07-open-RED.txt`, `docs/tdd/FC07-open-GREEN.txt`. Testy ni
 **Brány:** fmt, clippy `-D warnings`, testy debug **405 / 0 / 9** a release **405 / 0 / 9**, `layers`, `fs-audit`, `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` 16/16 — vše PASS. MSRV 1.95 NOT RUN.
 
 **Omezení:** souběžnost je zatím jen na úrovni kvóty (rezervace z více vláken); zápis do sandboxu drží `&mut Sandbox`, takže workery enginu (krok 3) se na zápisu řadí. ENOSPC přímo při zápisu záznamu journalu je ošetřený (oříznutí zpět na předchozí délku), ale bez vlastního testu.
+
+## FC.08 krok 3a — sandboxová session (2026-12-11, FC-SB-01/04/09/12, §5a.4, §5a.8)
+
+Rozhodnutí uživatele 2026-12-11 (návrhy schváleny): v GUI/TUI s `--sandbox` jsou **oba panely jen v sandboxu**; **F8 i Shift+F8** v sandboxu = tombstone v overlay bez koše, s běžným potvrzením (koš až při commitu, D-18); kořen sandboxu v JSON `Location` je **`"rel": "."`**. Krok 3 rozdělen na 3a (tento) a 3b (pack/unpack, Multi-Rename, kolizní dialog, streamované zápisy, průnik s `--root` = AT-FC-AP-05B).
+
+| Testy | RED (`70e7099`) | GREEN |
+|---|---|---|
+| engine `sandbox_session.rs` (8): panely jen v sandboxu (zobrazení `/`, `/docs`, rodič kořene nedosažitelný); LIVE, archiv na LIVE a cizí sandbox `policy_denied`, F5 ven `policy_denied`; F7/F2/F8/Shift+F8 jen v overlay, base beze změny, koš nepoužit; F5 souboru i stromu, F6 jako rename, kolize `already_exists` / `skip`; archiv v sandboxu procházet, číst, F5 z něj; `file.write` create/overwrite/`not_found`, `file.stat`, `size_of` pro prohlížeč; **SB-T04**: `can_launch` false a `file.open`/`edit`/`open_with` nedostupné i když session dostala opener (obě pořadí), skript nic nespustil; `sandbox.inspect` s `review_command` (FC-SB-12); normální session bez sandboxu | 8 FAILED | 8/8 |
+| TUI `screen` (+1): indikátor „SANDBOX night-01“, base v panelu, Enter na skriptu otevře interní prohlížeč, nic neběží | FAILED | PASS |
+| GUI `access_indicator` (+1): trvalý indikátor „SANDBOX night-01“ místo RESTRICTED, sandbox v panelu | FAILED | PASS |
+| launcher (+1): `--sandbox DIR [--quota SIZE] [--label TEXT]`, `--sandbox=DIR`, `--sandbox-open ID`, velikosti (`2GiB`, `64MiB`, `1G`, bajty), chyby (chybějící hodnota, obě volby, `--quota`/`--label` bez `--sandbox`, špatné ID, adresáře panelů se sandboxem), `--review` → FC.10 | FAILED | PASS |
+| `startup_gate` (+1, **přidáno během GREEN, bez RED**): chybějící base, soubor místo adresáře, neznámé ID, `--root` se sandboxem, kvóta pod minimem, `--review` → exit 2 s kódem | — | PASS |
+| `scripts/tui-smoke.py` (+8, **přidáno během GREEN, bez RED**): skutečný pseudoterminál: indikátor a base, F7 jen v overlay, Enter na skriptu nic nespustí, F10 exit 0 a sandbox CLOSED, `--sandbox-open` pokračuje (vidí `made`), chybějící base exit 2 | — | 24/24 |
+
+**Hotovo:** VFS obsluhuje `Location::Sandbox` session (list, stat, child, parent, čtení, okna prohlížeče, archivy uvnitř sandboxu jako kontejner); `NoLocal` odmítne každé lokální čtení. `Context::with_sandbox` (jen launcher): engine má `NoHost` scope (žádná hostitelská cesta), každý požadavek se před handlerem projde na umístění mimo sandbox, `Launch` je zakázaný i po pozdějším `with_launch`. Modul `engine/sandbox.rs`: mkdir, odstranění, rename, F5/F6 (kopie streamuje se známou velikostí do kvóty, přesun = rename), `file.write`, `sandbox.inspect`, Ctrl+L jako cesta v sandboxu. `operation.recover` a `session.save/restore` v sandboxové session odmítnuty. `filecraft-sandbox::Shared` (zámek na volání, zavření při konci session → CLOSED). Launcher otevře/vytvoří sandbox před čímkoli dalším (ID vypíše na stderr), panely na kořen, bez recovery a relace.
+
+**Změny testů (chyby testů z RED):** `nav.list` nevrací `location` — test teď porovná výpis po `nav.parent` s kořenem; GUI kreslí jméno a příponu ve zvláštních sloupcích — test hledá `notes` místo `notes.txt`.
+
+**Omezení (3b):** kolize v sandboxu bez dialogu (jen `skip`/`overwrite`/selhání), `file.write_begin…` (streamované zápisy, MCP) ani pack/unpack/Multi-Rename v sandboxu zatím nejsou (`unsupported`), symlinky se do sandboxu nekopírují, kombinace s `--root` končí exit 2.
+
+**Brány:** fmt, clippy `-D warnings`, testy debug **417 / 0 / 9** a release **417 / 0 / 9**, `layers`, `fs-audit`, `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` **24/24** — vše PASS. MSRV 1.95 NOT RUN.
