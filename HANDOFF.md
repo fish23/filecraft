@@ -23,7 +23,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-32), postup `ROADMA
 | TUI | `crates/tui` (`Tui` nad `Frontend`, ratatui kreslení, `run()`), launcher `--tui`/`--gui` + automatika, F1, sdílené `MENU`, `xtask layers` GUI↔TUI, `scripts/tui-smoke.py` | `fb0a15c` → `6071f31` |
 | parita | Ctrl+L Go to (historie), Ctrl+P/B/K ovládání operace (i v dialogu kolize), zrušená operace hned nenabízí kolizi | `480ffa7` → `127d577` |
 
-- **FC.07 hotové** (D-34): krok 1 TUI myš a Multi-Rename (`bd4b0a9` → `9b126ca`), krok 2 Smart Open (`318b91d` → `c3e535b`), krok 3 prohlížeč po oknech s hexem a krok 4 F4/Open With (`cee7980` → `6c2befd` → GREEN po něm). Další podle ROADMAP je **FC.08** (zeptat se, D-12).
+- **FC.07 hotové** (D-34): krok 1 TUI myš a Multi-Rename (`bd4b0a9` → `9b126ca`), krok 2 Smart Open (`318b91d` → `c3e535b`), krok 3 prohlížeč po oknech s hexem a krok 4 F4/Open With (`cee7980` → `6c2befd` → `dd2a92f`). Další podle ROADMAP je **FC.08** (zeptat se, D-12).
 
 ## Pracovní pravidla
 
