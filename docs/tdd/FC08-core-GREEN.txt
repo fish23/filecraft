@@ -1,0 +1,85 @@
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.52s
+     Running unittests src/lib.rs (target/debug/deps/filecraft_sandbox-d3651a93ffbc4da7)
+
+running 2 tests
+test record::tests::crc32_check_value ... ok
+test record::tests::records_round_trip_and_damage_is_classified ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cow.rs (target/debug/deps/cow-6babcef460cd5bab)
+
+running 8 tests
+test a_new_sandbox_shows_the_base_and_copies_nothing ... ok
+test every_kind_of_change_lands_in_the_overlay_and_never_in_the_base ... ok
+test refused_changes_have_no_effect ... ok
+test overlay_entries_carry_their_metadata ... ok
+test renamed_and_deleted_paths_compose ... ok
+test the_store_and_the_base_must_not_contain_each_other ... ok
+test renaming_a_base_directory_copies_no_content ... ok
+test unchanged_entries_are_read_live_from_the_base ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/journal.rs (target/debug/deps/journal-65cfa5b2969b24fa)
+
+running 11 tests
+
+running 1 test
+test crash_child ... 
+running 1 test
+test crash_child ... 
+running 1 test
+test crash_child ... 
+running 1 test
+test crash_child ... test a_crash_after_the_journal_record_keeps_the_change ... ok
+test a_crash_before_the_journal_record_leaves_no_change_and_no_debris ... ok
+
+running 1 test
+test crash_child ... 
+running 1 test
+test crash_child ... test a_crash_while_compacting_the_index_loses_nothing ... ok
+test a_crashed_writer_releases_the_sandbox ... ok
+test a_damaged_index_is_rebuilt_from_the_journal ... ok
+test a_torn_tail_is_cut_after_the_last_valid_record ... ok
+test changes_survive_a_writer_that_never_closed ... ok
+test crash_child ... ignored, child process of the crash tests
+test changes_survive_closing_and_reopening ... ok
+test damage_in_the_middle_requires_recovery_and_deletes_nothing ... ok
+test the_store_lists_sandboxes_and_survives_foreign_entries ... ok
+
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/paths.rs (target/debug/deps/paths-17a3394bc4ae4a71)
+
+running 5 tests
+test a_symlinked_directory_on_the_way_is_not_entered_even_if_swapped_in_later ... ok
+test non_utf8_names_round_trip ... ok
+test only_canonical_relative_paths_are_accepted ... ok
+test special_files_are_listed_but_never_opened ... ok
+test symlinks_in_the_base_are_listed_but_never_followed ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/state.rs (target/debug/deps/state-08e1fcf618cc64f2)
+
+running 8 tests
+test a_sandbox_whose_base_was_replaced_is_not_opened ... ok
+test a_reader_sees_confirmed_changes_and_cannot_change_anything ... ok
+test create_is_active_close_is_closed_open_is_active_again ... ok
+test ids_are_random_128_bit_and_unknown_ids_are_not_found ... ok
+test one_writer_at_a_time ... ok
+test quota_and_label_are_recorded_and_validated ... ok
+test the_base_must_be_an_existing_absolute_directory ... ok
+test closing_frees_the_writer_lock_even_while_the_process_spawns_children ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+   Doc-tests filecraft_sandbox
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

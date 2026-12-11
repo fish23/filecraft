@@ -1,0 +1,31 @@
+# FC.08 krok 1: závod zámku s fork (nalezeno v release běhu). Výstup s vypnutým explicitním unlock v WriterLock::drop.
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+    Finished `release` profile [optimized] target(s) in 2.27s
+     Running tests/state.rs (target/release/deps/state-a97309b1cd04979d)
+
+running 1 test
+test closing_frees_the_writer_lock_even_while_the_process_spawns_children ... FAILED
+
+failures:
+
+---- closing_frees_the_writer_lock_even_while_the_process_spawns_children stdout ----
+
+thread 'closing_frees_the_writer_lock_even_while_the_process_spawns_children' (32670) panicked at crates/sandbox/tests/state.rs:125:5:
+assertion `left == right` failed: the lock outlived close() 158 times
+  left: 158
+ right: 0
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: core::panicking::assert_failed_inner
+   3: core::panicking::assert_failed::<i32, i32>
+   4: <state::closing_frees_the_writer_lock_even_while_the_process_spawns_children::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    closing_frees_the_writer_lock_even_while_the_process_spawns_children
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.32s
+
+error: test failed, to rerun pass `-p filecraft-sandbox --test state`

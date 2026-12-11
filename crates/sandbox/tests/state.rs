@@ -96,3 +96,31 @@ fn a_sandbox_whose_base_was_replaced_is_not_opened() {
     let e = fx.store.open_sandbox(id, Mode::Write).err().expect("another directory under the same path");
     assert_eq!(e.code, ErrorCode::PolicyDenied);
 }
+
+/// Found in the release run of step 1: another thread spawning processes holds a copy of the
+/// lock's descriptor between `fork` and `exec`; closing the sandbox must still free it at once.
+#[test]
+fn closing_frees_the_writer_lock_even_while_the_process_spawns_children() {
+    let fx = fixture("sbs-fork");
+    let id = create(&fx).id();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let spawner = {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = std::process::Command::new("true").status();
+            }
+        })
+    };
+    let mut busy = 0;
+    for _ in 0..400 {
+        match fx.store.open_sandbox(id, Mode::Write) {
+            Ok(sb) => sb.close().unwrap(),
+            Err(e) if e.code == ErrorCode::Busy => busy += 1,
+            Err(e) => panic!("{e:?}"),
+        }
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    spawner.join().unwrap();
+    assert_eq!(busy, 0, "the lock outlived close() {busy} times");
+}

@@ -108,6 +108,8 @@ fn a_crash_before_the_journal_record_leaves_no_change_and_no_debris() {
         let dir = fx.store.path().join(id.as_hex());
         let blobs = files(&dir.join("blobs"));
         crash(&fx, id, "write", at);
+        let debris = if at == "sandbox.staged" { files(&dir.join("staging")) } else { files(&dir.join("blobs")) };
+        assert!(debris.len() > usize::from(at == "sandbox.blob") * blobs.len(), "{at}: the crash left debris: {debris:?}");
         let sb = fx.store.open_sandbox(id, Mode::Write).unwrap();
         assert_eq!(kind(&sb, "crash.txt"), None, "{at}: an unconfirmed change is not there");
         assert_eq!(read(&sb, "first.txt"), b"first", "{at}");
@@ -152,6 +154,7 @@ fn a_crash_while_compacting_the_index_loses_nothing() {
         write(&mut sb, "second.txt", b"2");
     }
     crash(&fx, id, "close", "sandbox.index_staged");
+    assert!(fx.store.path().join(id.as_hex()).join(".index.json.tmp").exists(), "the crash hit the staged index");
     let sb = fx.store.open_sandbox(id, Mode::Write).unwrap();
     assert_eq!(read(&sb, "first.txt"), b"first");
     assert_eq!(read(&sb, "second.txt"), b"2");

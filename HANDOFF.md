@@ -23,13 +23,15 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-32), postup `ROADMA
 | TUI | `crates/tui` (`Tui` nad `Frontend`, ratatui kreslení, `run()`), launcher `--tui`/`--gui` + automatika, F1, sdílené `MENU`, `xtask layers` GUI↔TUI, `scripts/tui-smoke.py` | `fb0a15c` → `6071f31` |
 | parita | Ctrl+L Go to (historie), Ctrl+P/B/K ovládání operace (i v dialogu kolize), zrušená operace hned nenabízí kolizi | `480ffa7` → `127d577` |
 
-- **FC.07 hotové** (D-34): krok 1 TUI myš a Multi-Rename (`bd4b0a9` → `9b126ca`), krok 2 Smart Open (`318b91d` → `c3e535b`), krok 3 prohlížeč po oknech s hexem a krok 4 F4/Open With (`cee7980` → `6c2befd` → `dd2a92f`). Další podle ROADMAP je **FC.08** (zeptat se, D-12).
+- **FC.07 hotové** (D-34): krok 1 TUI myš a Multi-Rename (`bd4b0a9` → `9b126ca`), krok 2 Smart Open (`318b91d` → `c3e535b`), krok 3 prohlížeč po oknech s hexem a krok 4 F4/Open With (`cee7980` → `6c2befd` → `dd2a92f`).
+- **FC.08 SandboxFS rozpracované** (uživatel 2026-12-11: „pokračujme FC.08“). Kroky: 1 jádro `crates/sandbox` ✅ (`c8613df` → GREEN), 2 kvóta a místo (SB-T05), 3 zapojení do VFS/enginu, `--sandbox`/`--sandbox-open` v GUI i TUI, No Execution (SB-T04), AP.C (AT-FC-AP-05B), `sandbox.*` v katalogu, 4 diff/validate/commit/discard (SB-T06/T07), 5 SB-T09/T10 + dokumenty. Odchylky kroku 1 (`sandbox.json`, `flock`, CRC-32) čekají na případnou námitku uživatele (REPORT).
 
 ## Pracovní pravidla
 
 - **SYNC (uživatel, 2026-12-11):** binárka v repu je buď aktuální, nebo tam není. **Do konce FC.09 v repu žádná binárka není** (`.gitignore`: `/filecraft`, `/bin/`); na konci FC.09 se commitne aktuální release binárka, další až po G.03. Kdo spouští FileCraft lokálně, sestaví si ho: `cargo build --release -p filecraft` → `target/release/filecraft`.
 
 - D-12: před každým krokem, který není výslovně odsouhlasený, zastavit a zeptat se.
+- Dlouhé buildy a testy pouštět na pozadí a stav kontrolovat po ~90 s (`sleep 90`), ne po 540 s (uživatel, 2026-12-11).
 - Striktní TDD: RED testy v samostatném commitu, výstupy do `docs/tdd/`, pak GREEN. Neoslabovat dřívější testy; každou změnu očekávání zdůvodnit v REPORT.
 - Nespustitelné = NOT RUN/BLOCKED, nikdy PASS.
 - Žádná nová závislost bez schválení (testkit používá jen `rustix`, který už je v grafu).
@@ -54,6 +56,8 @@ python3 -I scripts/tui-smoke.py target/release/filecraft   # skutečný pseudote
 Součty testů jsou součty řádků `test result` včetně dětských procesů (crash, mount, `nobody`).
 
 ## Architektura, kterou je dobré znát (z revize)
+
+- SandboxFS (`crates/sandbox`, FC.08): `Store` → `Sandbox` (Write = jediný zapisovatel přes `flock`, Read bez zámku). Index `model.rs` drží jen rozdíly proti base (`Dir{from}`/`File{blob}`/`Base{from}`/`Gone`), předkové uzlu mají vždy uzel; `Model::apply` je jediná změna indexu (živě i replay). Journal `journal/00000001.jsonl`: řádek `<json> <crc32>`, `g` = 1, 2, 3… Body pádu `sandbox.staged`, `sandbox.blob`, `sandbox.journaled`, `sandbox.index_staged`, `sandbox.meta_staged` (feature `fault-injection`, `FILECRAFT_CRASH_AT`).
 
 - `filecraft-platform`: `DirHandle` (operace relativní k handle, `publish`/`publish_new`, `remove_tree`, `rename` mezi handle), `Confinement` (omezení cestuje s handle: `openat2` beneath, bez symlinků, jen mounty ze startu), `DirChain`, trait `Scope` + `HostScope`.
 - Operace (`ops`, `vfs`) dostávají `Scope` přes `CopyOptions.scope` nebo funkce `*_in` a **otevírají adresáře až když běží** (i ve workeru fronty). Omezená relace: `access::Scope` v enginu.

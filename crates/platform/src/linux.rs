@@ -428,6 +428,21 @@ impl DirHandle {
         Ok(std::fs::File::from(fd))
     }
 
+    /// Opens the regular file `name` for appending, creating it (`mode`) when missing; a symlink
+    /// is never followed and anything but a regular file is refused (append-only journals).
+    pub fn open_append(&self, name: &RawPath, mode: u32) -> Result<std::fs::File, FcError> {
+        let flags = OFlags::WRONLY | OFlags::APPEND | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+        let fd = rustix::fs::openat(&self.fd, single_name(name)?, flags, Mode::from_raw_mode(mode))
+            .map_err(|e| if e == Errno::LOOP { symlink_not_followed() } else { errno_error(e, "open for append") })?;
+        let st = rustix::fs::fstat(&fd).map_err(|e| errno_error(e, "fstat"))?;
+        if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
+            return Err(not_regular());
+        }
+        let fl = rustix::fs::fcntl_getfl(&fd).map_err(|e| errno_error(e, "fcntl"))?;
+        rustix::fs::fcntl_setfl(&fd, fl - OFlags::NONBLOCK).map_err(|e| errno_error(e, "fcntl"))?;
+        Ok(std::fs::File::from(fd))
+    }
+
     /// Publishes the finished file `stage` under `name` without ever replacing an existing entry
     /// (`linkat`, falling back to `renameat2(RENAME_NOREPLACE)` where hard links are not
     /// supported), then removes the staging name. An existing `name` is `AlreadyExists`.
