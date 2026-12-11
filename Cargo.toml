@@ -23,6 +23,7 @@ filecraft-frontend = { path = "crates/frontend" }
 filecraft-mcp-adapter = { path = "crates/mcp" }
 filecraft-ui-egui = { path = "crates/ui-egui" }
 filecraft-tui = { path = "crates/tui" }
+filecraft-sandbox = { path = "crates/sandbox" }
 filecraft-testkit = { path = "crates/testkit" }
 
 # Harvested (third_party/, see DEPENDENCIES.md)

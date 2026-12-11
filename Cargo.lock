@@ -732,6 +732,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "filecraft-sandbox"
+version = "0.0.0"
+dependencies = [
+ "filecraft-model",
+ "filecraft-platform",
+ "filecraft-sandbox",
+ "filecraft-testkit",
+ "serde_json",
+]
+
+[[package]]
 name = "filecraft-testkit"
 version = "0.0.0"
 dependencies = [

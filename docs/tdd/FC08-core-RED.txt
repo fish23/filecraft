@@ -1,0 +1,887 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/lib.rs (target/debug/deps/filecraft_sandbox-d3651a93ffbc4da7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cow.rs (target/debug/deps/cow-6babcef460cd5bab)
+
+running 8 tests
+test every_kind_of_change_lands_in_the_overlay_and_never_in_the_base ... FAILED
+test a_new_sandbox_shows_the_base_and_copies_nothing ... FAILED
+test refused_changes_have_no_effect ... FAILED
+test overlay_entries_carry_their_metadata ... FAILED
+test renamed_and_deleted_paths_compose ... FAILED
+test the_store_and_the_base_must_not_contain_each_other ... FAILED
+test unchanged_entries_are_read_live_from_the_base ... FAILED
+test renaming_a_base_directory_copies_no_content ... FAILED
+
+failures:
+
+---- every_kind_of_change_lands_in_the_overlay_and_never_in_the_base stdout ----
+
+thread 'every_kind_of_change_lands_in_the_overlay_and_never_in_the_base' (12451) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: cow::common::create
+             at ./tests/common/mod.rs:43:64
+   5: cow::every_kind_of_change_lands_in_the_overlay_and_never_in_the_base
+             at ./tests/cow.rs:29:18
+   6: cow::every_kind_of_change_lands_in_the_overlay_and_never_in_the_base::{closure#0}
+             at ./tests/cow.rs:26:69
+   7: <cow::every_kind_of_change_lands_in_the_overlay_and_never_in_the_base::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_new_sandbox_shows_the_base_and_copies_nothing stdout ----
+
+thread 'a_new_sandbox_shows_the_base_and_copies_nothing' (12450) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: cow::common::create
+             at ./tests/common/mod.rs:43:64
+   5: cow::a_new_sandbox_shows_the_base_and_copies_nothing
+             at ./tests/cow.rs:15:14
+   6: cow::a_new_sandbox_shows_the_base_and_copies_nothing::{closure#0}
+             at ./tests/cow.rs:12:53
+   7: <cow::a_new_sandbox_shows_the_base_and_copies_nothing::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- refused_changes_have_no_effect stdout ----
+
+thread 'refused_changes_have_no_effect' (12453) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: cow::common::create
+             at ./tests/common/mod.rs:43:64
+   5: cow::refused_changes_have_no_effect
+             at ./tests/cow.rs:116:18
+   6: cow::refused_changes_have_no_effect::{closure#0}
+             at ./tests/cow.rs:114:36
+   7: <cow::refused_changes_have_no_effect::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- overlay_entries_carry_their_metadata stdout ----
+
+thread 'overlay_entries_carry_their_metadata' (12452) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: cow::common::create
+             at ./tests/common/mod.rs:43:64
+   5: cow::overlay_entries_carry_their_metadata
+             at ./tests/cow.rs:101:18
+   6: cow::overlay_entries_carry_their_metadata::{closure#0}
+             at ./tests/cow.rs:99:42
+   7: <cow::overlay_entries_carry_their_metadata::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- renamed_and_deleted_paths_compose stdout ----
+
+thread 'renamed_and_deleted_paths_compose' (12454) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: cow::common::create
+             at ./tests/common/mod.rs:43:64
+   5: cow::renamed_and_deleted_paths_compose
+             at ./tests/cow.rs:86:18
+   6: cow::renamed_and_deleted_paths_compose::{closure#0}
+             at ./tests/cow.rs:84:39
+   7: <cow::renamed_and_deleted_paths_compose::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_store_and_the_base_must_not_contain_each_other stdout ----
+
+thread 'the_store_and_the_base_must_not_contain_each_other' (12456) panicked at crates/sandbox/tests/cow.rs:138:5:
+assertion `left == right` failed
+  left: Unimplemented
+ right: PolicyDenied
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<filecraft_model::error::ErrorCode, filecraft_model::error::ErrorCode>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: cow::the_store_and_the_base_must_not_contain_each_other
+             at ./tests/cow.rs:138:5
+   5: cow::the_store_and_the_base_must_not_contain_each_other::{closure#0}
+             at ./tests/cow.rs:134:56
+   6: <cow::the_store_and_the_base_must_not_contain_each_other::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- unchanged_entries_are_read_live_from_the_base stdout ----
+
+thread 'unchanged_entries_are_read_live_from_the_base' (12457) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: cow::common::create
+             at ./tests/common/mod.rs:43:64
+   5: cow::unchanged_entries_are_read_live_from_the_base
+             at ./tests/cow.rs:58:18
+   6: cow::unchanged_entries_are_read_live_from_the_base::{closure#0}
+             at ./tests/cow.rs:56:51
+   7: <cow::unchanged_entries_are_read_live_from_the_base::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- renaming_a_base_directory_copies_no_content stdout ----
+
+thread 'renaming_a_base_directory_copies_no_content' (12455) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: cow::common::create
+             at ./tests/common/mod.rs:43:64
+   5: cow::renaming_a_base_directory_copies_no_content
+             at ./tests/cow.rs:73:18
+   6: cow::renaming_a_base_directory_copies_no_content::{closure#0}
+             at ./tests/cow.rs:69:49
+   7: <cow::renaming_a_base_directory_copies_no_content::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_new_sandbox_shows_the_base_and_copies_nothing
+    every_kind_of_change_lands_in_the_overlay_and_never_in_the_base
+    overlay_entries_carry_their_metadata
+    refused_changes_have_no_effect
+    renamed_and_deleted_paths_compose
+    renaming_a_base_directory_copies_no_content
+    the_store_and_the_base_must_not_contain_each_other
+    unchanged_entries_are_read_live_from_the_base
+
+test result: FAILED. 0 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+error: test failed, to rerun pass `-p filecraft-sandbox --test cow`
+     Running tests/journal.rs (target/debug/deps/journal-65cfa5b2969b24fa)
+
+running 11 tests
+test a_crash_before_the_journal_record_leaves_no_change_and_no_debris ... FAILED
+test a_crash_after_the_journal_record_keeps_the_change ... FAILED
+test a_crash_while_compacting_the_index_loses_nothing ... FAILED
+test a_crashed_writer_releases_the_sandbox ... FAILED
+test a_damaged_index_is_rebuilt_from_the_journal ... FAILED
+test changes_survive_a_writer_that_never_closed ... FAILED
+test a_torn_tail_is_cut_after_the_last_valid_record ... FAILED
+test crash_child ... ignored, child process of the crash tests
+test damage_in_the_middle_requires_recovery_and_deletes_nothing ... FAILED
+test changes_survive_closing_and_reopening ... FAILED
+test the_store_lists_sandboxes_and_survives_foreign_entries ... FAILED
+
+failures:
+
+---- a_crash_before_the_journal_record_leaves_no_change_and_no_debris stdout ----
+
+thread 'a_crash_before_the_journal_record_leaves_no_change_and_no_debris' (12460) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: journal::common::create
+             at ./tests/common/mod.rs:43:64
+   5: journal::prepared
+             at ./tests/journal.rs:50:18
+   6: journal::a_crash_before_the_journal_record_leaves_no_change_and_no_debris
+             at ./tests/journal.rs:107:18
+   7: journal::a_crash_before_the_journal_record_leaves_no_change_and_no_debris::{closure#0}
+             at ./tests/journal.rs:104:70
+   8: <journal::a_crash_before_the_journal_record_leaves_no_change_and_no_debris::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_crash_after_the_journal_record_keeps_the_change stdout ----
+
+thread 'a_crash_after_the_journal_record_keeps_the_change' (12459) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: journal::common::create
+             at ./tests/common/mod.rs:43:64
+   5: journal::prepared
+             at ./tests/journal.rs:50:18
+   6: journal::a_crash_after_the_journal_record_keeps_the_change
+             at ./tests/journal.rs:122:14
+   7: journal::a_crash_after_the_journal_record_keeps_the_change::{closure#0}
+             at ./tests/journal.rs:120:55
+   8: <journal::a_crash_after_the_journal_record_keeps_the_change::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_crash_while_compacting_the_index_loses_nothing stdout ----
+
+thread 'a_crash_while_compacting_the_index_loses_nothing' (12461) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: journal::common::create
+             at ./tests/common/mod.rs:43:64
+   5: journal::prepared
+             at ./tests/journal.rs:50:18
+   6: journal::a_crash_while_compacting_the_index_loses_nothing
+             at ./tests/journal.rs:149:14
+   7: journal::a_crash_while_compacting_the_index_loses_nothing::{closure#0}
+             at ./tests/journal.rs:147:54
+   8: <journal::a_crash_while_compacting_the_index_loses_nothing::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_crashed_writer_releases_the_sandbox stdout ----
+
+thread 'a_crashed_writer_releases_the_sandbox' (12462) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: journal::common::create
+             at ./tests/common/mod.rs:43:64
+   5: journal::prepared
+             at ./tests/journal.rs:50:18
+   6: journal::a_crashed_writer_releases_the_sandbox
+             at ./tests/journal.rs:137:14
+   7: journal::a_crashed_writer_releases_the_sandbox::{closure#0}
+             at ./tests/journal.rs:135:43
+   8: <journal::a_crashed_writer_releases_the_sandbox::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_damaged_index_is_rebuilt_from_the_journal stdout ----
+
+thread 'a_damaged_index_is_rebuilt_from_the_journal' (12463) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: journal::common::create
+             at ./tests/common/mod.rs:43:64
+   5: journal::prepared
+             at ./tests/journal.rs:50:18
+   6: journal::a_damaged_index_is_rebuilt_from_the_journal
+             at ./tests/journal.rs:207:14
+   7: journal::a_damaged_index_is_rebuilt_from_the_journal::{closure#0}
+             at ./tests/journal.rs:205:49
+   8: <journal::a_damaged_index_is_rebuilt_from_the_journal::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- changes_survive_a_writer_that_never_closed stdout ----
+
+thread 'changes_survive_a_writer_that_never_closed' (12465) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: journal::common::create
+             at ./tests/common/mod.rs:43:64
+   5: journal::changes_survive_a_writer_that_never_closed
+             at ./tests/journal.rs:95:18
+   6: journal::changes_survive_a_writer_that_never_closed::{closure#0}
+             at ./tests/journal.rs:93:48
+   7: <journal::changes_survive_a_writer_that_never_closed::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_torn_tail_is_cut_after_the_last_valid_record stdout ----
+
+thread 'a_torn_tail_is_cut_after_the_last_valid_record' (12464) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: journal::common::create
+             at ./tests/common/mod.rs:43:64
+   5: journal::prepared
+             at ./tests/journal.rs:50:18
+   6: journal::a_torn_tail_is_cut_after_the_last_valid_record
+             at ./tests/journal.rs:163:14
+   7: journal::a_torn_tail_is_cut_after_the_last_valid_record::{closure#0}
+             at ./tests/journal.rs:161:52
+   8: <journal::a_torn_tail_is_cut_after_the_last_valid_record::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- damage_in_the_middle_requires_recovery_and_deletes_nothing stdout ----
+
+thread 'damage_in_the_middle_requires_recovery_and_deletes_nothing' (12467) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: journal::common::create
+             at ./tests/common/mod.rs:43:64
+   5: journal::damage_in_the_middle_requires_recovery_and_deletes_nothing
+             at ./tests/journal.rs:179:18
+   6: journal::damage_in_the_middle_requires_recovery_and_deletes_nothing::{closure#0}
+             at ./tests/journal.rs:177:64
+   7: <journal::damage_in_the_middle_requires_recovery_and_deletes_nothing::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- changes_survive_closing_and_reopening stdout ----
+
+thread 'changes_survive_closing_and_reopening' (12466) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: journal::common::create
+             at ./tests/common/mod.rs:43:64
+   5: journal::changes_survive_closing_and_reopening
+             at ./tests/journal.rs:76:18
+   6: journal::changes_survive_closing_and_reopening::{closure#0}
+             at ./tests/journal.rs:74:43
+   7: <journal::changes_survive_closing_and_reopening::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_store_lists_sandboxes_and_survives_foreign_entries stdout ----
+
+thread 'the_store_lists_sandboxes_and_survives_foreign_entries' (12468) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: journal::common::create
+             at ./tests/common/mod.rs:43:64
+   5: journal::prepared
+             at ./tests/journal.rs:50:18
+   6: journal::the_store_lists_sandboxes_and_survives_foreign_entries
+             at ./tests/journal.rs:217:13
+   7: journal::the_store_lists_sandboxes_and_survives_foreign_entries::{closure#0}
+             at ./tests/journal.rs:215:60
+   8: <journal::the_store_lists_sandboxes_and_survives_foreign_entries::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   9: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_crash_after_the_journal_record_keeps_the_change
+    a_crash_before_the_journal_record_leaves_no_change_and_no_debris
+    a_crash_while_compacting_the_index_loses_nothing
+    a_crashed_writer_releases_the_sandbox
+    a_damaged_index_is_rebuilt_from_the_journal
+    a_torn_tail_is_cut_after_the_last_valid_record
+    changes_survive_a_writer_that_never_closed
+    changes_survive_closing_and_reopening
+    damage_in_the_middle_requires_recovery_and_deletes_nothing
+    the_store_lists_sandboxes_and_survives_foreign_entries
+
+test result: FAILED. 0 passed; 10 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+error: test failed, to rerun pass `-p filecraft-sandbox --test journal`
+     Running tests/paths.rs (target/debug/deps/paths-17a3394bc4ae4a71)
+
+running 5 tests
+test non_utf8_names_round_trip ... FAILED
+test a_symlinked_directory_on_the_way_is_not_entered_even_if_swapped_in_later ... FAILED
+test only_canonical_relative_paths_are_accepted ... FAILED
+test special_files_are_listed_but_never_opened ... FAILED
+test symlinks_in_the_base_are_listed_but_never_followed ... FAILED
+
+failures:
+
+---- non_utf8_names_round_trip stdout ----
+
+thread 'non_utf8_names_round_trip' (12471) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: paths::common::create
+             at ./tests/common/mod.rs:43:64
+   5: paths::non_utf8_names_round_trip
+             at ./tests/paths.rs:80:18
+   6: paths::non_utf8_names_round_trip::{closure#0}
+             at ./tests/paths.rs:76:31
+   7: <paths::non_utf8_names_round_trip::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_symlinked_directory_on_the_way_is_not_entered_even_if_swapped_in_later stdout ----
+
+thread 'a_symlinked_directory_on_the_way_is_not_entered_even_if_swapped_in_later' (12470) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: paths::common::create
+             at ./tests/common/mod.rs:43:64
+   5: paths::a_symlinked_directory_on_the_way_is_not_entered_even_if_swapped_in_later
+             at ./tests/paths.rs:58:14
+   6: paths::a_symlinked_directory_on_the_way_is_not_entered_even_if_swapped_in_later::{closure#0}
+             at ./tests/paths.rs:54:78
+   7: <paths::a_symlinked_directory_on_the_way_is_not_entered_even_if_swapped_in_later::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- only_canonical_relative_paths_are_accepted stdout ----
+
+thread 'only_canonical_relative_paths_are_accepted' (12472) panicked at crates/sandbox/tests/paths.rs:18:59:
+"/etc" accepted
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: paths::only_canonical_relative_paths_are_accepted::{closure#0}
+             at ./tests/paths.rs:18:59
+   3: <core::option::Option<filecraft_model::error::FcError>>::unwrap_or_else::<paths::only_canonical_relative_paths_are_accepted::{closure#0}>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/option.rs:1064:21
+   4: paths::only_canonical_relative_paths_are_accepted
+             at ./tests/paths.rs:18:41
+   5: paths::only_canonical_relative_paths_are_accepted::{closure#0}
+             at ./tests/paths.rs:16:48
+   6: <paths::only_canonical_relative_paths_are_accepted::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- special_files_are_listed_but_never_opened stdout ----
+
+thread 'special_files_are_listed_but_never_opened' (12473) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: paths::common::create
+             at ./tests/common/mod.rs:43:64
+   5: paths::special_files_are_listed_but_never_opened
+             at ./tests/paths.rs:69:14
+   6: paths::special_files_are_listed_but_never_opened::{closure#0}
+             at ./tests/paths.rs:66:47
+   7: <paths::special_files_are_listed_but_never_opened::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- symlinks_in_the_base_are_listed_but_never_followed stdout ----
+
+thread 'symlinks_in_the_base_are_listed_but_never_followed' (12474) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: paths::common::create
+             at ./tests/common/mod.rs:43:64
+   5: paths::symlinks_in_the_base_are_listed_but_never_followed
+             at ./tests/paths.rs:35:18
+   6: paths::symlinks_in_the_base_are_listed_but_never_followed::{closure#0}
+             at ./tests/paths.rs:28:56
+   7: <paths::symlinks_in_the_base_are_listed_but_never_followed::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_symlinked_directory_on_the_way_is_not_entered_even_if_swapped_in_later
+    non_utf8_names_round_trip
+    only_canonical_relative_paths_are_accepted
+    special_files_are_listed_but_never_opened
+    symlinks_in_the_base_are_listed_but_never_followed
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p filecraft-sandbox --test paths`
+     Running tests/state.rs (target/debug/deps/state-08e1fcf618cc64f2)
+
+running 7 tests
+test a_sandbox_whose_base_was_replaced_is_not_opened ... FAILED
+test a_reader_sees_confirmed_changes_and_cannot_change_anything ... FAILED
+test create_is_active_close_is_closed_open_is_active_again ... FAILED
+test ids_are_random_128_bit_and_unknown_ids_are_not_found ... FAILED
+test one_writer_at_a_time ... FAILED
+test quota_and_label_are_recorded_and_validated ... FAILED
+test the_base_must_be_an_existing_absolute_directory ... FAILED
+
+failures:
+
+---- a_sandbox_whose_base_was_replaced_is_not_opened stdout ----
+
+thread 'a_sandbox_whose_base_was_replaced_is_not_opened' (12477) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: state::common::create
+             at ./tests/common/mod.rs:43:64
+   5: state::a_sandbox_whose_base_was_replaced_is_not_opened
+             at ./tests/state.rs:91:14
+   6: state::a_sandbox_whose_base_was_replaced_is_not_opened::{closure#0}
+             at ./tests/state.rs:89:53
+   7: <state::a_sandbox_whose_base_was_replaced_is_not_opened::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- a_reader_sees_confirmed_changes_and_cannot_change_anything stdout ----
+
+thread 'a_reader_sees_confirmed_changes_and_cannot_change_anything' (12476) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: state::common::create
+             at ./tests/common/mod.rs:43:64
+   5: state::a_reader_sees_confirmed_changes_and_cannot_change_anything
+             at ./tests/state.rs:39:17
+   6: state::a_reader_sees_confirmed_changes_and_cannot_change_anything::{closure#0}
+             at ./tests/state.rs:37:64
+   7: <state::a_reader_sees_confirmed_changes_and_cannot_change_anything::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- create_is_active_close_is_closed_open_is_active_again stdout ----
+
+thread 'create_is_active_close_is_closed_open_is_active_again' (12478) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: state::common::create
+             at ./tests/common/mod.rs:43:64
+   5: state::create_is_active_close_is_closed_open_is_active_again
+             at ./tests/state.rs:14:14
+   6: state::create_is_active_close_is_closed_open_is_active_again::{closure#0}
+             at ./tests/state.rs:12:59
+   7: <state::create_is_active_close_is_closed_open_is_active_again::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- ids_are_random_128_bit_and_unknown_ids_are_not_found stdout ----
+
+thread 'ids_are_random_128_bit_and_unknown_ids_are_not_found' (12479) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: state::common::create
+             at ./tests/common/mod.rs:43:64
+   5: state::ids_are_random_128_bit_and_unknown_ids_are_not_found
+             at ./tests/state.rs:55:13
+   6: state::ids_are_random_128_bit_and_unknown_ids_are_not_found::{closure#0}
+             at ./tests/state.rs:53:58
+   7: <state::ids_are_random_128_bit_and_unknown_ids_are_not_found::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- one_writer_at_a_time stdout ----
+
+thread 'one_writer_at_a_time' (12480) panicked at crates/sandbox/tests/common/mod.rs:43:64:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: state::common::create
+             at ./tests/common/mod.rs:43:64
+   5: state::one_writer_at_a_time
+             at ./tests/state.rs:28:14
+   6: state::one_writer_at_a_time::{closure#0}
+             at ./tests/state.rs:26:26
+   7: <state::one_writer_at_a_time::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- quota_and_label_are_recorded_and_validated stdout ----
+
+thread 'quota_and_label_are_recorded_and_validated' (12481) panicked at crates/sandbox/tests/state.rs:67:123:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "SandboxFS: RED scaffold", retryable: false, operation_id: None, details: Null, subject: None }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<filecraft_sandbox::Sandbox, filecraft_model::error::FcError>>::unwrap
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1233:23
+   4: state::quota_and_label_are_recorded_and_validated
+             at ./tests/state.rs:67:123
+   5: state::quota_and_label_are_recorded_and_validated::{closure#0}
+             at ./tests/state.rs:65:48
+   6: <state::quota_and_label_are_recorded_and_validated::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- the_base_must_be_an_existing_absolute_directory stdout ----
+
+thread 'the_base_must_be_an_existing_absolute_directory' (12482) panicked at crates/sandbox/tests/state.rs:83:5:
+assertion `left == right` failed
+  left: Some(Unimplemented)
+ right: Some(InvalidParams)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:439:17
+   3: core::panicking::assert_failed::<core::option::Option<filecraft_model::error::ErrorCode>, core::option::Option<filecraft_model::error::ErrorCode>>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: state::the_base_must_be_an_existing_absolute_directory
+             at ./tests/state.rs:83:5
+   5: state::the_base_must_be_an_existing_absolute_directory::{closure#0}
+             at ./tests/state.rs:80:53
+   6: <state::the_base_must_be_an_existing_absolute_directory::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    a_reader_sees_confirmed_changes_and_cannot_change_anything
+    a_sandbox_whose_base_was_replaced_is_not_opened
+    create_is_active_close_is_closed_open_is_active_again
+    ids_are_random_128_bit_and_unknown_ids_are_not_found
+    one_writer_at_a_time
+    quota_and_label_are_recorded_and_validated
+    the_base_must_be_an_existing_absolute_directory
+
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p filecraft-sandbox --test state`
+   Doc-tests filecraft_sandbox
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 4 targets failed:
+    `-p filecraft-sandbox --test cow`
+    `-p filecraft-sandbox --test journal`
+    `-p filecraft-sandbox --test paths`
+    `-p filecraft-sandbox --test state`

@@ -1,0 +1,24 @@
+[package]
+name = "filecraft-sandbox"
+description = "SandboxFS (SPEC §5a): copy-on-write overlay over a base directory, persistent journal, recovery, writer lock."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+filecraft-model.workspace = true
+filecraft-platform.workspace = true
+serde_json.workspace = true
+
+[features]
+# Test-only crash points (FILECRAFT_CRASH_AT); never enabled in shipped builds.
+fault-injection = []
+
+[dev-dependencies]
+filecraft-testkit.workspace = true
+filecraft-sandbox = { path = ".", features = ["fault-injection"] }
+
+[lints]
+workspace = true
