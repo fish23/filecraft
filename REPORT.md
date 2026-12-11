@@ -687,7 +687,7 @@ Výstupy: `docs/tdd/FC07-open-RED.txt`, `docs/tdd/FC07-open-GREEN.txt`. Testy ni
 
 ## FC.08 krok 2 — kvóta a místo na disku (2026-12-11, FC-SB-05, §5a.5, D-18)
 
-| Testy | RED (`f727512`) | GREEN |
+| Testy | RED (`f727512`) | GREEN (`6a6b951`) |
 |---|---|---|
 | `quota.rs` (10 + dítě, SB-T05): `used` pokryje vše, co sandbox drží na disku (bloby, journal, index, metadata), živě i po zavření a znovuotevření; známá velikost nad kvótou odmítnuta před čtením dat (`quota_exceeded` s `quota`/`used`/`needed`), beze změny generace, blobů i `staging/`; proud bez velikosti se zastaví do jednoho 4MiB bloku od kvóty, rezervace uvolněna, místo hned znovu k dispozici; uvolněné místo (smazání, přepsání) se odečte; 16 vláken rezervuje souběžně a dostane přesně tolik, kolik se vejde; rezerva disku max(1 GiB, 5 %) — zápis i záznam bez dat odmítnuty s `insufficient_space` (`needed`/`free`/`reserve`), čtení dál funguje; výchozí hodnoty podle D-18; skutečný ENOSPC na 16MiB tmpfs v `unshare -rm`: (a) jiný zapisovatel zaplní disk mezi dvěma kontrolami → `no_space`, `staging/` prázdný, nic rezervováno, další zápis projde, sandbox se znovu otevře; (b) proud přerůstající disk zastaví kontrola po blocích dřív než jádro; (c) známá velikost větší než volné místo odmítnuta předem | 6 FAILED; prošly 2: skutečný ENOSPC (úklid `staging/` byl už z kroku 1) a odečet uvolněného místa (ve scaffoldu triviálně, `used` = 0) | 10/10 |
 
