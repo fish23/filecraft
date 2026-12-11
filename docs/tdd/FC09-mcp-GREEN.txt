@@ -1,0 +1,11 @@
+# FC.09 krok 2 GREEN (2026-12-11) — rustc 1.97.0 (2d8144b78 2026-07-07)
+     Running tests/protocol.rs (target/debug/deps/protocol-8e66131c8c6f4c7c)
+test batch_is_ordered_with_an_explicit_error_policy ... ok
+test jsonrpc_errors_are_apart_from_tool_errors_and_the_server_keeps_going ... ok
+test modern_discover_list_and_call ... ok
+test operations_are_handles_with_status_and_cancel ... ok
+test start_needs_a_root_or_a_sandbox_and_bad_flags_exit_2 ... ok
+test unsupported_versions_and_requests_without_a_version ... ok
+test warnings_go_to_stderr_and_stdout_stays_protocol ... ok
+test legacy_initialize_handshake ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s

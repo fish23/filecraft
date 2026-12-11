@@ -42,6 +42,9 @@ pub struct Context {
     pub(crate) sandbox: Option<std::sync::Arc<filecraft_sandbox::Shared>>,
     /// The sandbox store the owner reviews, commits and discards in (§5a.4, §5a.7).
     pub(crate) sandbox_store: Option<PathBuf>,
+    /// File operations run as background jobs and answer with a handle (`operation.status`,
+    /// `cancel`, `resolve_collision`) although listing stays synchronous: MCP (FC-MCP-02).
+    pub(crate) background_operations: bool,
 }
 
 impl Context {
@@ -70,6 +73,13 @@ impl Context {
     /// (`sandbox.list`, `diff`, `validate`, `commit`, `discard`, recovery of a commit).
     pub fn with_sandbox_store(mut self, dir: PathBuf) -> Context {
         self.sandbox_store = Some(dir);
+        self
+    }
+
+    /// File operations answer with a handle and run in the background (FC-MCP-02); the client
+    /// follows them with `operation.status` and may cancel them or answer their questions.
+    pub fn with_background_operations(mut self) -> Context {
+        self.background_operations = true;
         self
     }
 
@@ -157,6 +167,7 @@ impl Context {
             access: None,
             sandbox: None,
             sandbox_store: None,
+            background_operations: false,
         }
     }
 
@@ -186,7 +197,35 @@ impl Context {
             access: Some(policy),
             sandbox: None,
             sandbox_store: None,
+            background_operations: false,
         })
+    }
+
+    /// The agent of a sandbox (§5a.4 `sandbox-agent`, FC-SB-08): automation inside one sandbox,
+    /// bound by the trusted launcher. It reads and writes the sandbox's merged view only; no
+    /// configuration changes, no owner commands, no launching, no host paths, no direct writes.
+    pub fn sandbox_agent(sandbox: std::sync::Arc<filecraft_sandbox::Shared>) -> Context {
+        Context {
+            headless: true,
+            allow_write: true,
+            allow_launch: false,
+            opener: Vec::new(),
+            owner: false,
+            asynchronous: false,
+            automation: true,
+            trash_dir: None,
+            journal_dir: None,
+            parent_row: false,
+            archive_limits: filecraft_vfs::ArchiveLimits::default(),
+            spool_dir: None,
+            zip_write: false,
+            config_dir: None,
+            state_dir: None,
+            access: None,
+            sandbox: Some(sandbox),
+            sandbox_store: None,
+            background_operations: false,
+        }
     }
 
     /// Interactive desktop session (FC.04 host).
@@ -210,6 +249,7 @@ impl Context {
             access: None,
             sandbox: None,
             sandbox_store: None,
+            background_operations: false,
         }
     }
 

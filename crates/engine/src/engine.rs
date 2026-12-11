@@ -421,6 +421,12 @@ impl Engine {
         self.watcher.as_ref().map(|w| w.usage())
     }
 
+    /// File operations run as background jobs with a handle: the desktop (async listing) and MCP
+    /// (FC-MCP-02); the CLI waits for each operation instead.
+    fn background(&self) -> bool {
+        self.listing.is_some() || self.ctx.background_operations
+    }
+
     /// Whether panels show the `..` row ([`Tab::rows`]).
     pub fn parent_row(&self) -> bool {
         self.ctx.parent_row
@@ -1011,7 +1017,7 @@ impl Engine {
             self.guard_trash(&trash)?;
         }
         filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
-        if self.listing.is_some() {
+        if self.background() {
             let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
             let kind = if permanent { Kind::Delete } else { Kind::Trash };
             let id = self.operations.submit(kind, paths, trash, filecraft_ops::CollisionPolicy::Fail, false, mode, Lane::Now);
@@ -1063,7 +1069,7 @@ impl Engine {
             return Err(invalid("copy archive entries and local files in separate operations"));
         }
         let dest_path = Self::local_path(dest)?;
-        if self.listing.is_some() {
+        if self.background() {
             let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
             let lane = match p.get("start").and_then(Value::as_str).unwrap_or("now") {
                 "now" => Lane::Now,
@@ -1391,7 +1397,7 @@ impl Engine {
             *last.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((RenameDir::Local(dir), applied.done.clone()));
             Ok(applied)
         };
-        if self.listing.is_some() {
+        if self.background() {
             let job: crate::queue::JobFn = Box::new(move |_ui| {
                 run().map(|a| filecraft_ops::Report {
                     state: filecraft_model::OpState::Completed,
@@ -1577,7 +1583,7 @@ impl Engine {
     ) -> Result<Value, FcError> {
         let _ = p;
         let max = self.vfs.archive_limits().max_entries;
-        if self.listing.is_some() {
+        if self.background() {
             let mut paths = delete_after.clone();
             paths.push(zip.clone());
             let dest = zip.clone();
@@ -1618,7 +1624,7 @@ impl Engine {
         let out = Self::local_path(&dest)?.join(filecraft_platform::raw_to_path(&name));
         self.guard_new(&Location::Local(filecraft_platform::path_to_raw(&out)))?;
         filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
-        if self.listing.is_some() {
+        if self.background() {
             let mut paths = sources.clone();
             paths.push(out.clone());
             let target = out.clone();
@@ -1675,7 +1681,7 @@ impl Engine {
         };
         let interactive = self.listing.is_some();
         let policy = match p.get("on_collision").and_then(Value::as_str).unwrap_or(if interactive { "ask" } else { "fail" }) {
-            "ask" if !interactive => return Err(invalid("on_collision=ask needs an interactive frontend")),
+            "ask" if !self.background() => return Err(invalid("on_collision=ask needs an interactive frontend")),
             s => filecraft_ops::CollisionPolicy::parse(s).ok_or_else(|| invalid(format!("unknown on_collision {s}")))?,
         };
         let journal = self.ctx.journal_dir.clone();
@@ -1801,7 +1807,7 @@ impl Engine {
         let interactive = self.listing.is_some();
         let default_policy = if interactive { "ask" } else { "fail" };
         let policy = match p.get("on_collision").and_then(Value::as_str).unwrap_or(default_policy) {
-            "ask" if !interactive => return Err(invalid("on_collision=ask needs an interactive frontend")),
+            "ask" if !self.background() => return Err(invalid("on_collision=ask needs an interactive frontend")),
             s => filecraft_ops::CollisionPolicy::parse(s).ok_or_else(|| invalid(format!("unknown on_collision {s}")))?,
         };
         let sources = self.copy_sources(p)?;
@@ -1838,7 +1844,7 @@ impl Engine {
         // FC-FS-09: only by an explicit human choice, never for automation.
         // Human-only by the schema (refused for automation before the handler runs).
         let direct = opt_bool(p, "direct")?.unwrap_or(false);
-        if self.listing.is_some() {
+        if self.background() {
             // Desktop: never on the UI thread; foreground/background and queue (FC-FS-10).
             let mode = Mode::parse(p.get("mode").and_then(Value::as_str).unwrap_or("foreground")).ok_or_else(|| invalid("mode"))?;
             let lane = match p.get("start").and_then(Value::as_str).unwrap_or("now") {

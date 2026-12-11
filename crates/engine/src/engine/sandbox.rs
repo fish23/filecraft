@@ -193,7 +193,7 @@ impl Engine {
         if self.vfs.stat(dest)?.kind != EntryKind::Dir {
             return Err(FcError::new(ErrorCode::NotADirectory, "the destination is not a directory"));
         }
-        if self.listing.is_some() {
+        if self.background() {
             let f: crate::queue::JobFn = Box::new(move |ui| Ok(job.run(ui)));
             let id = self.operations.submit_job(if moving { "move" } else { "copy" }, Vec::new(), std::path::PathBuf::new(), f);
             return Ok(json!({"accepted": true, "operation_id": id}));
@@ -337,7 +337,7 @@ impl Engine {
             report.located = located;
             Ok(report)
         };
-        if self.listing.is_some() {
+        if self.background() {
             let f: crate::queue::JobFn = Box::new(move |ui| run(ui));
             let id = self.operations.submit_job("pack", Vec::new(), std::path::PathBuf::new(), f);
             return Ok(json!({"accepted": true, "operation_id": id}));
@@ -369,7 +369,7 @@ impl Engine {
         }
         let interactive = self.listing.is_some();
         let policy = match p.get("on_collision").and_then(Value::as_str).unwrap_or(if interactive { "ask" } else { "fail" }) {
-            "ask" if !interactive => return Err(invalid("on_collision=ask needs an interactive frontend")),
+            "ask" if !self.background() => return Err(invalid("on_collision=ask needs an interactive frontend")),
             s => CollisionPolicy::parse(s).ok_or_else(|| invalid(format!("unknown on_collision {s}")))?,
         };
         let root = Location::Archive { container: Box::new(source), entry: RawPath::from_bytes(b"/".to_vec()) };

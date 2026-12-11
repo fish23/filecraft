@@ -821,3 +821,23 @@ Krok odsouhlasený uživatelem 2026-12-11 („pokročíš dál? Další je FC.09
 3. **K rozhodnutí:** potvrzení owner akcí = opsat celé ID na terminálu; neinteraktivní cesta (např. `--yes`) záměrně není (§5a.4).
 
 **Brány:** testy debug **487 / 0 / 11**, release **487 / 0 / 11** (+11), clippy `-D warnings`, fmt, `layers`, `fs-audit` (35 souborů) — PASS. Úplná sada bran (gui/tui smoke, verify-vendor) na konci kroku 2.
+
+## FC.09 krok 2 — `filecraft-mcp` (2026-12-11, FC-MCP-01/02, FC-SEC-05, ADDON FC-AP-01)
+
+**Verze protokolu (ověřeno 2026-12-11 na modelcontextprotocol.io):** aktuální revize MCP je **2026-07-28** — bezstavová, bez `initialize`, každý požadavek nese v `_meta` `io.modelcontextprotocol/protocolVersion`, `clientInfo` a `clientCapabilities`, server musí umět `server/discover`, nepodporovanou verzi hlásí `-32022` se seznamem podporovaných, výsledky nesou `resultType`, `tools/list` navíc `ttlMs` a `cacheScope`. Starší revize se zahajují `initialize`. FileCraft je **dual-era**: 2026-07-28 bezstavově a 2025-11-25 / 2025-06-18 po `initialize` (zbytek procesu).
+
+| Testy | RED (`80e3bbf`) | GREEN |
+|---|---|---|
+| `apps/filecraft-mcp/tests/protocol.rs` (8, skutečný stdio klient `tests/common`): start jen s rootem nebo sandboxem (jinak exit 2, nic nevytvořeno, nic na stdout), `--help`, konec stdin = exit 0; `server/discover` (verze, schopnosti, `serverInfo` v `_meta`, instrukce), `tools/list` (4 nástroje abecedně, `inputSchema`, `ttlMs`/`cacheScope`), `list_commands` (samotný root nedává MCP zápis, žádné spouštění ani konfigurace), `execute` ve virtuálních cestách, `inspect_state` bez hostitelské cesty; neznámá verze `-32022` s `supported`/`requested`, starší verze v `_meta` taky, požadavek bez verze a bez `initialize` `-32600` se seznamem verzí; `initialize` 2025-06-18 (starý tvar výsledku, `notifications/initialized` bez odpovědi, `ping`), neznámá starší verze → 2025-11-25; JSON-RPC chyby zvlášť od chyb nástroje (`-32700`, dávka JSON-RPC `-32600`, `jsonrpc` 1.0, `-32601`, neznámý nástroj a špatné argumenty `-32602`, chyba enginu = `isError` se strukturovanou chybou), zpráva > 8 MiB a hloubka 200 odmítnuty a server běží dál; `batch` v pořadí, stop-on-error s `stopped_at`, `on_error: continue`, bez rollbacku, max 100; **operace jako handle** (kopie 8 MiB → `operation_id` → `completed`; kolize s `on_collision: ask` čeká na rozhodnutí, agent odpoví `operation.resolve_collision`; zrušení během čekání nic nezmění; `operation.list` jen joby relace); varování pending grantu na stderr, stdout jen protokol | 8 FAILED | 8/8 |
+
+**Hotovo:**
+- **`filecraft-mcp-adapter`** (`crates/mcp`): JSON-RPC 2.0 nad engine bez MCP SDK (bez nové závislosti). Nástroje `list_commands`, `execute` (`{command, params?, request_id?}` → envelope; `isError` = `status: error`), `batch` (≤ 100, `on_error: stop|continue`, celý tvar zkontrolován předem), `inspect_state` (= `session.inspect`). Výsledek nástroje nese envelope jako `structuredContent` i jako text. Řádek ze stdin se čte omezeně (8 MiB; delší se zahodí s `-32600`), hloubka JSON 64, žádné JSON-RPC dávky. Odpovídá jen na požadavky (notifikace bez odpovědi); hlášení enginu jdou na stderr.
+- **`filecraft-mcp`**: `[ACCESS] [--sandbox DIR [--quota SIZE] [--label TEXT] | --sandbox-open ID]`. Access gate s `LaunchKind::Automation` (samotný root = jen čtení podle ADDON; zápis až s `--write-root`), bez rootu i sandboxu exit 2. Kontext `Context::automation` (nebo `Context::sandbox_agent`, krok 3) + **operace na pozadí**.
+- Engine: `Context::with_background_operations()` — souborové operace (kopie, přesun, koš, mazání, balení, rozbalení, zápis do ZIPu, Multi-Rename) vracejí `operation_id` jako na desktopu, výpisy zůstávají synchronní; `on_collision: ask` je dovolené, kde operace běží na pozadí (klient odpovídá přes `operation.resolve_collision`), výchozí politika mimo desktop zůstává `fail`. `Context::sandbox_agent(sb)` (role `sandbox-agent`, §5a.4) — připraveno pro krok 3.
+
+**Body k rozhodnutí:**
+1. Verze protokolu: 2026-07-28 + 2025-11-25 + 2025-06-18 (dual-era). Starší (2025-03-26, 2024-11-05) nepodporuji — dostanou nabídku 2025-11-25.
+2. Žádné MCP Tasks extension (`io.modelcontextprotocol/tasks`): asynchronní operace jsou handle v katalogu (`operation.status/cancel`), jak chce FC-MCP-02. Notifikace průběhu (`notifications/progress`) zatím neposílám — klient se ptá `operation.status`.
+3. Limity: zpráva 8 MiB (obsahové API má max 1 MiB dat, hex/base64 to zdvojí), hloubka 64, `batch` 100.
+
+**Brány:** fmt, clippy `-D warnings`, testy debug **495 / 0 / 11** a release **495 / 0 / 11** (+8), `layers`, `fs-audit` (35 souborů), `verify-vendor`, `gui-smoke` 6/6, `tui-smoke` 27/27 — vše PASS. MSRV 1.95 NOT RUN.
