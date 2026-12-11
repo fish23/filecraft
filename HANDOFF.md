@@ -27,6 +27,8 @@ Další podle ROADMAP je **FC.07** (od něj každá funkce do GUI i TUI současn
 
 ## Pracovní pravidla
 
+- **SYNC (uživatel, 2026-12-11):** binárka v repu je buď aktuální, nebo tam není. **Do konce FC.09 v repu žádná binárka není** (`.gitignore`: `/filecraft`, `/bin/`); na konci FC.09 se commitne aktuální release binárka, další až po G.03. Kdo spouští FileCraft lokálně, sestaví si ho: `cargo build --release -p filecraft` → `target/release/filecraft`.
+
 - D-12: před každým krokem, který není výslovně odsouhlasený, zastavit a zeptat se.
 - Striktní TDD: RED testy v samostatném commitu, výstupy do `docs/tdd/`, pak GREEN. Neoslabovat dřívější testy; každou změnu očekávání zdůvodnit v REPORT.
 - Nespustitelné = NOT RUN/BLOCKED, nikdy PASS.

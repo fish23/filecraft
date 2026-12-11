@@ -1,2 +1,6 @@
 /target
 .cargo/config.toml.offline
+# SYNC (user, 2026-12-11): no binary in the repo until the end of FC.09; then a current one,
+# replaced again after G.03. Built binaries stay local until then.
+/filecraft
+/bin/
