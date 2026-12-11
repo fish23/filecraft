@@ -24,10 +24,15 @@ const NO_RESERVE: DiskReserve = DiskReserve { min_bytes: 0, percent: 0 };
 struct Stream {
     left: u64,
     read: Arc<std::sync::atomic::AtomicU64>,
+    /// Runs before the first read (another process acting while the write is under way).
+    first: Option<Box<dyn FnOnce()>>,
 }
 
 impl Read for Stream {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(f) = self.first.take() {
+            f();
+        }
         let n = usize::try_from(self.left.min(buf.len() as u64)).unwrap();
         buf[..n].fill(0x5a);
         self.left -= n as u64;
@@ -38,7 +43,7 @@ impl Read for Stream {
 
 fn stream(n: u64) -> (Stream, Arc<std::sync::atomic::AtomicU64>) {
     let read = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    (Stream { left: n, read: read.clone() }, read)
+    (Stream { left: n, read: read.clone(), first: None }, read)
 }
 
 fn small(store: &Store, base: &Path) -> Sandbox {
@@ -180,6 +185,14 @@ fn concurrent_reservations_never_exceed_the_quota() {
 }
 
 #[test]
+fn the_defaults_are_the_approved_ones() {
+    let d = DiskReserve::default();
+    assert_eq!((d.min_bytes, d.percent), (1 << 30, 5), "D-18: max(1 GiB, 5 %)");
+    assert_eq!(filecraft_sandbox::DEFAULT_QUOTA, 2 << 30, "D-18: 2 GiB");
+    assert_eq!(MIN_QUOTA, 64 << 20, "§5a.5: 64 MiB");
+}
+
+#[test]
 fn writes_leave_the_disk_its_reserve() {
     let fx = fixture("sbq-disk");
     let store = Store::open(fx.store.path()).unwrap().with_disk_reserve(DiskReserve { min_bytes: u64::MAX / 4, percent: 5 });
@@ -229,8 +242,21 @@ fn enospc_child() {
     let g = sb.generation();
     match scenario {
         "stream" => {
-            let e = write_n(&mut sb, "big.bin", 40 * MIB, &WriteOptions::default()).unwrap_err();
+            // The disk check passes; then another writer takes all but 1 MiB, so the kernel's
+            // ENOSPC hits inside the first 4 MiB block, between two checks.
+            let filler = mnt.join("filler");
+            let (mut s, _) = stream(40 * MIB);
+            s.first = Some(Box::new(move || {
+                let (free, _) = filecraft_platform::DirHandle::open(&raw(filler.parent().unwrap())).unwrap().fs_space().unwrap();
+                std::fs::write(&filler, vec![1u8; usize::try_from(free - MIB).unwrap()]).unwrap();
+            }));
+            let e = sb.write_file(&v("big.bin"), &mut s, &WriteOptions::default()).unwrap_err();
             assert_eq!(e.code, ErrorCode::NoSpace, "{e:?}");
+            std::fs::remove_file(mnt.join("filler")).unwrap();
+        }
+        "stream_check" => {
+            let e = write_n(&mut sb, "big.bin", 40 * MIB, &WriteOptions::default()).unwrap_err();
+            assert_eq!(e.code, ErrorCode::InsufficientSpace, "stopped by the check before the kernel's ENOSPC: {e:?}");
         }
         "preflight" => {
             let (mut s, read) = stream(40 * MIB);
@@ -253,6 +279,11 @@ fn enospc_child() {
 #[test]
 fn a_real_enospc_interrupts_a_stream_cleanly() {
     on_small_disk("stream", "16m");
+}
+
+#[test]
+fn a_stream_outgrowing_the_disk_is_stopped_by_the_block_check() {
+    on_small_disk("stream_check", "16m");
 }
 
 #[test]

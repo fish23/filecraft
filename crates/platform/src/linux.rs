@@ -546,6 +546,19 @@ impl DirHandle {
         Ok(st.f_bavail.saturating_mul(st.f_frsize))
     }
 
+    /// Available and total bytes of this directory's filesystem (for free-space reserves).
+    pub fn fs_space(&self) -> Result<(u64, u64), FcError> {
+        let st = rustix::fs::fstatvfs(&self.fd).map_err(|e| errno_error(e, "statvfs"))?;
+        Ok((st.f_bavail.saturating_mul(st.f_frsize), st.f_blocks.saturating_mul(st.f_frsize)))
+    }
+
+    /// What entry `name` occupies: max(size, allocated blocks) (`lstat`, quotas).
+    pub fn allocated(&self, name: &RawPath) -> Result<u64, FcError> {
+        let st = rustix::fs::statat(&self.fd, single_name(name)?, AtFlags::SYMLINK_NOFOLLOW).map_err(|e| errno_error(e, "lstat"))?;
+        let blocks = u64::try_from(st.st_blocks).unwrap_or(0).saturating_mul(512);
+        Ok(u64::try_from(st.st_size).unwrap_or(0).max(blocks))
+    }
+
     /// Sets this directory's own permission bits and modification time (after copying into it).
     pub fn set_mode_and_mtime(&self, mode: u32, mtime_ns: Option<i128>) -> Result<(), FcError> {
         rustix::fs::fchmod(&self.fd, Mode::from_raw_mode(mode & 0o7777)).map_err(|e| errno_error(e, "chmod"))?;

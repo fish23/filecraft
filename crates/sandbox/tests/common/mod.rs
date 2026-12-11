@@ -8,7 +8,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use filecraft_model::{Entry, EntryKind, RawPath};
-use filecraft_sandbox::{CreateOptions, Sandbox, Store, VPath, WriteOptions};
+use filecraft_sandbox::{CreateOptions, DiskReserve, Sandbox, Store, VPath, WriteOptions};
 use filecraft_testkit::TempDir;
 
 pub struct Fx {
@@ -27,7 +27,9 @@ pub fn fixture(tag: &str) -> Fx {
     tmp.dir("base/empty");
     std::fs::hard_link(tmp.path().join("base/a.txt"), tmp.path().join("base/a-link.txt")).unwrap();
     let base = tmp.path().join("base");
-    let store = Store::open(&tmp.path().join("state/sandboxes")).unwrap();
+    // No disk reserve: these tests must not depend on how full the machine's disk is
+    // (FC-QA-04); the reserve itself is tested in `quota.rs`.
+    let store = Store::open(&tmp.path().join("state/sandboxes")).unwrap().with_disk_reserve(DiskReserve { min_bytes: 0, percent: 0 });
     Fx { tmp, base, store }
 }
 

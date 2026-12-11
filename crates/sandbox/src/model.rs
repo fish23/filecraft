@@ -34,12 +34,49 @@ pub(crate) struct Model {
     /// Base entries as first seen by a change (O-SB-03), keyed by base path.
     pub fingerprints: BTreeMap<Vec<u8>, Value>,
     pub generation: u64,
+    /// An upper estimate of the compacted index in bytes, kept up to date with every node, so
+    /// the quota can count the index before it is written (§5a.5).
+    pub est_bytes: u64,
+}
+
+/// Upper estimate of one node in the compacted index (hex paths, field names, numbers).
+fn cost(k: &[u8], n: &Node) -> u64 {
+    let p = 2 * k.len() as u64 + 16;
+    p + match n {
+        Node::Dir { from, .. } => 64 + from.as_ref().map_or(0, |f| 2 * f.len() as u64 + 10),
+        Node::File { .. } => 128,
+        Node::Base { from } => 32 + 2 * from.len() as u64,
+        Node::Gone => 24,
+    }
+}
+
+/// Upper estimate of one fingerprint in the compacted index.
+fn fp_cost(k: &[u8]) -> u64 {
+    2 * k.len() as u64 + 200
 }
 
 /// Blobs no longer referenced after a change (the caller removes them).
 pub(crate) type Freed = Vec<u64>;
 
 impl Model {
+    /// Every change of `nodes` goes through `put`/`del`, which keep `est_bytes`.
+    fn put(&mut self, k: Vec<u8>, n: Node) -> Option<Node> {
+        self.est_bytes += cost(&k, &n);
+        let old = self.nodes.insert(k.clone(), n);
+        if let Some(o) = &old {
+            self.est_bytes = self.est_bytes.saturating_sub(cost(&k, o));
+        }
+        old
+    }
+
+    fn del(&mut self, k: &[u8]) -> Option<Node> {
+        let old = self.nodes.remove(k);
+        if let Some(o) = &old {
+            self.est_bytes = self.est_bytes.saturating_sub(cost(k, o));
+        }
+        old
+    }
+
     pub fn node(&self, p: &VPath) -> Option<&Node> {
         self.nodes.get(p.as_bytes())
     }
@@ -81,7 +118,7 @@ impl Model {
                 continue;
             }
             let from = a.split().and_then(|(parent, name)| self.dir_origin(&parent).map(|o| join_bytes(&o, name)));
-            self.nodes.insert(a.as_bytes().to_vec(), Node::Dir { from, mode: 0o755, mtime_ns: 0 });
+            self.put(a.as_bytes().to_vec(), Node::Dir { from, mode: 0o755, mtime_ns: 0 });
         }
     }
 
@@ -92,16 +129,16 @@ impl Model {
             prefix.push(b'/');
         }
         let keys: Vec<Vec<u8>> = self.nodes.range(prefix.clone()..).take_while(|(k, _)| k.starts_with(&prefix)).map(|(k, _)| k.clone()).collect();
-        keys.into_iter().filter_map(|k| self.nodes.remove(&k).map(|n| (k[prefix.len()..].to_vec(), n))).collect()
+        keys.into_iter().filter_map(|k| self.del(&k).map(|n| (k[prefix.len()..].to_vec(), n))).collect()
     }
 
     /// Hides `p` (a tombstone where the base could show something, otherwise no node).
     fn hide(&mut self, p: &VPath) {
         let shows_base = p.split().is_some_and(|(parent, _)| self.dir_origin(&parent).is_some());
         if shows_base {
-            self.nodes.insert(p.as_bytes().to_vec(), Node::Gone);
+            self.put(p.as_bytes().to_vec(), Node::Gone);
         } else {
-            self.nodes.remove(p.as_bytes());
+            self.del(p.as_bytes());
         }
     }
 
@@ -126,12 +163,14 @@ impl Model {
                 self.materialize(&p);
                 let mode = u32::try_from(num("mode")?).map_err(|_| "bad mode")?;
                 let node = Node::File { blob: num("blob")?, size: num("size")?, mode, mtime_ns: ns("mtime")? };
-                free(self.nodes.insert(p.as_bytes().to_vec(), node));
+                let old = self.put(p.as_bytes().to_vec(), node);
+                free(old);
             }
             Some("mkdir") => {
                 let p = path("p")?;
                 self.materialize(&p);
-                free(self.nodes.insert(p.as_bytes().to_vec(), Node::Dir { from: None, mode: 0o755, mtime_ns: ns("mtime")? }));
+                let old = self.put(p.as_bytes().to_vec(), Node::Dir { from: None, mode: 0o755, mtime_ns: ns("mtime")? });
+                free(old);
             }
             Some("remove") => {
                 let p = path("p")?;
@@ -149,7 +188,7 @@ impl Model {
                 }
                 self.materialize(&from);
                 self.materialize(&to);
-                let node = match self.nodes.remove(from.as_bytes()) {
+                let node = match self.del(from.as_bytes()) {
                     Some(n) => n,
                     None => {
                         let base = self.base_path_of(&from).ok_or("rename of an entry without a base origin")?;
@@ -160,9 +199,10 @@ impl Model {
                     }
                 };
                 let below = self.take_below(&from);
-                free(self.nodes.insert(to.as_bytes().to_vec(), node));
+                let old = self.put(to.as_bytes().to_vec(), node);
+                free(old);
                 for (rel, n) in below {
-                    self.nodes.insert(join_bytes(to.as_bytes(), &rel), n);
+                    self.put(join_bytes(to.as_bytes(), &rel), n);
                 }
                 self.hide(&from);
             }
@@ -170,8 +210,11 @@ impl Model {
         }
         if let Some(Value::Object(fps)) = r.get("fp") {
             for (k, v) in fps {
-                if let Some(b) = unhex(k) {
-                    self.fingerprints.entry(b).or_insert_with(|| v.clone());
+                if let Some(b) = unhex(k)
+                    && !self.fingerprints.contains_key(&b)
+                {
+                    self.est_bytes += fp_cost(&b);
+                    self.fingerprints.insert(b, v.clone());
                 }
             }
         }
@@ -239,10 +282,12 @@ impl Model {
                 "gone" => Node::Gone,
                 _ => return None,
             };
-            m.nodes.insert(p, node);
+            m.put(p, node);
         }
         for (k, fp) in v.get("fp")?.as_object()? {
-            m.fingerprints.insert(unhex(k)?, fp.clone());
+            let k = unhex(k)?;
+            m.est_bytes += fp_cost(&k);
+            m.fingerprints.insert(k, fp.clone());
         }
         Some(m)
     }

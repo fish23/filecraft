@@ -21,6 +21,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use filecraft_model::{Entry, EntryKind, ErrorCode, FcError, Field, FileIdentity, RawPath, SandboxId};
 use filecraft_platform::{DirHandle, FileStamp, io_error, kind_of_mode};
@@ -165,32 +166,65 @@ impl Default for DiskReserve {
     }
 }
 
-/// The quota of one sandbox, shared by everything writing into it (RED scaffold).
-#[derive(Clone)]
-pub struct Quota {
+struct Usage {
     limit: u64,
+    used: u64,
+    reserved: u64,
+}
+
+/// The quota of one sandbox, shared by everything writing into it (§5a.5): a write reserves
+/// before it writes, and the reservation is settled against what the change really occupies or
+/// released when the write fails. Reservations of concurrent writers are atomic.
+#[derive(Clone)]
+pub struct Quota(Arc<Mutex<Usage>>);
+
+fn quota_exceeded(limit: u64, used: u64, needed: u64) -> FcError {
+    err(ErrorCode::QuotaExceeded, format!("sandbox quota: {used} of {limit} bytes in use or reserved, {needed} more needed"))
+        .with_details(json!({"quota": limit, "used": used, "needed": needed}))
 }
 
 impl Quota {
+    fn new(limit: u64, used: u64) -> Quota {
+        Quota(Arc::new(Mutex::new(Usage { limit, used, reserved: 0 })))
+    }
+
+    fn usage(&self) -> std::sync::MutexGuard<'_, Usage> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn limit(&self) -> u64 {
-        self.limit
+        self.usage().limit
     }
 
+    /// Bytes the sandbox occupies (data, journal, index, metadata).
     pub fn used(&self) -> u64 {
-        0
+        self.usage().used
     }
 
+    /// Bytes reserved by writes in progress.
     pub fn reserved(&self) -> u64 {
-        0
+        self.usage().reserved
     }
 
-    pub fn reserve(&self, _bytes: u64) -> Result<Reservation, FcError> {
-        Err(err(ErrorCode::Unimplemented, "quota: RED scaffold"))
+    /// Sets `bytes` aside, or `QuotaExceeded` with the numbers.
+    pub fn reserve(&self, bytes: u64) -> Result<Reservation, FcError> {
+        let mut u = self.usage();
+        let taken = u.used + u.reserved;
+        if taken.saturating_add(bytes) > u.limit {
+            return Err(quota_exceeded(u.limit, taken, bytes));
+        }
+        u.reserved += bytes;
+        Ok(Reservation { quota: self.clone(), amount: bytes })
+    }
+
+    fn set_used(&self, used: u64) {
+        self.usage().used = used;
     }
 }
 
-/// Bytes set aside; released when dropped unless consumed.
+/// Bytes set aside; released when dropped.
 pub struct Reservation {
+    quota: Quota,
     amount: u64,
 }
 
@@ -198,6 +232,58 @@ impl Reservation {
     pub fn amount(&self) -> u64 {
         self.amount
     }
+
+    /// Sets `more` bytes aside in addition (a stream going on), or `QuotaExceeded`.
+    fn grow(&mut self, more: u64) -> Result<(), FcError> {
+        let mut u = self.quota.usage();
+        let taken = u.used + u.reserved;
+        if taken.saturating_add(more) > u.limit {
+            return Err(quota_exceeded(u.limit, taken, more));
+        }
+        u.reserved += more;
+        self.amount += more;
+        Ok(())
+    }
+
+    /// Ends the reservation and records the new usage in one step, so no other writer can slip
+    /// between the release and the update.
+    fn settle(mut self, used: u64) {
+        let mut u = self.quota.usage();
+        u.reserved = u.reserved.saturating_sub(self.amount);
+        u.used = used;
+        self.amount = 0;
+    }
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        if self.amount > 0 {
+            let mut u = self.quota.usage();
+            u.reserved = u.reserved.saturating_sub(self.amount);
+        }
+    }
+}
+
+/// What a change reserves beyond its data: the journal record, the index growing with it (an
+/// upper estimate per path and ancestor) and block rounding.
+fn overhead(paths: &[&VPath]) -> u64 {
+    8192 + paths.iter().map(|p| (p.ancestors().len() as u64 + 1) * (2 * p.as_bytes().len() as u64 + 160)).sum::<u64>()
+}
+
+/// Streams reserve in blocks of this size (§5a.5).
+const STREAM_BLOCK: u64 = 4 << 20;
+
+fn round_up(n: u64) -> u64 {
+    n.div_ceil(4096) * 4096
+}
+
+/// Bytes every file below `dir` occupies (max of size and allocated blocks).
+fn measure(dir: &DirHandle) -> Result<u64, FcError> {
+    let mut total = 0;
+    for e in dir.list()? {
+        total += if e.kind == EntryKind::Dir { measure(&dir.open_dir_nofollow(&e.name)?)? } else { dir.allocated(&e.name).unwrap_or(0) };
+    }
+    Ok(total)
 }
 
 /// `sandbox.json`: configuration and state, written atomically.
@@ -242,8 +328,8 @@ impl Meta {
         })
     }
 
-    fn info(&self, generation: u64) -> Info {
-        Info { id: self.id, label: self.label.clone(), base: self.base.clone(), state: self.state, generation, quota: self.quota, used: 0 }
+    fn info(&self, generation: u64, used: u64) -> Info {
+        Info { id: self.id, label: self.label.clone(), base: self.base.clone(), state: self.state, generation, quota: self.quota, used }
     }
 }
 
@@ -299,6 +385,7 @@ fn nested(a: &Path, b: &Path) -> bool {
 pub struct Store {
     path: PathBuf,
     dir: DirHandle,
+    reserve: DiskReserve,
 }
 
 impl Store {
@@ -309,7 +396,7 @@ impl Store {
         // fs-audit: allow (the store: internal service at a fixed location, outside any base)
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&path).map_err(|e| io_error(&e, "create the sandbox store"))?;
         let handle = DirHandle::open(&filecraft_platform::path_to_raw(&path))?;
-        Ok(Store { path, dir: handle })
+        Ok(Store { path, dir: handle, reserve: DiskReserve::default() })
     }
 
     /// `$XDG_STATE_HOME/filecraft/sandboxes` (D-18), else `~/.local/state/filecraft/sandboxes`.
@@ -326,7 +413,8 @@ impl Store {
     }
 
     /// Changes the free-space reserve of the disk (tests, a future setting).
-    pub fn with_disk_reserve(self, _reserve: DiskReserve) -> Store {
+    pub fn with_disk_reserve(mut self, reserve: DiskReserve) -> Store {
+        self.reserve = reserve;
         self
     }
 
@@ -362,7 +450,7 @@ impl Store {
         let meta = Meta { id, label: opts.label.clone(), base: base.clone(), base_id, quota: opts.quota, state: State::Active, created_ns: now_ns() };
         write_meta(&dir, &meta)?;
         self.dir.sync()?;
-        Sandbox::assemble(meta, Mode::Write, dir, base_dir, Model::default(), Some(journal), 0, Some(lock))
+        Sandbox::assemble(meta, Mode::Write, dir, base_dir, Model::default(), Some(journal), 0, Some(lock), self.reserve)
     }
 
     fn sandbox_dir(&self, id: SandboxId) -> Result<DirHandle, FcError> {
@@ -431,7 +519,7 @@ impl Store {
             meta.state = State::Active;
             write_meta(&dir, &meta)?;
         }
-        Sandbox::assemble(meta, mode, dir, base, model, journal, journal_len, lock)
+        Sandbox::assemble(meta, mode, dir, base, model, journal, journal_len, lock, self.reserve)
     }
 
     /// Configuration and state without opening (no lock; the generation of the journal as it is).
@@ -440,7 +528,7 @@ impl Store {
         let meta = read_meta(&dir)?;
         let journal_dir = dir.open_dir_nofollow(&name(JOURNAL_DIR))?;
         let bytes = read_all(&journal_dir, JOURNAL)?.unwrap_or_default();
-        Ok(meta.info(record::scan(&bytes).records.len() as u64))
+        Ok(meta.info(record::scan(&bytes).records.len() as u64, measure(&dir)?))
     }
 
     /// Every sandbox of the store (other entries are ignored).
@@ -616,6 +704,12 @@ pub struct Sandbox {
     journal_len: u64,
     /// Held for the writer's lifetime; dropping it releases the lock.
     _lock: Option<WriterLock>,
+    quota: Quota,
+    reserve: DiskReserve,
+    /// What the files other than the compacted index occupy (measured at open, then kept).
+    files_bytes: u64,
+    /// What the compacted index occupies on disk.
+    index_disk: u64,
 }
 
 impl Sandbox {
@@ -629,10 +723,37 @@ impl Sandbox {
         journal: Option<File>,
         journal_len: u64,
         lock: Option<WriterLock>,
+        reserve: DiskReserve,
     ) -> Result<Sandbox, FcError> {
         let blobs = dir.open_dir_nofollow(&name(BLOBS))?;
         let staging = dir.open_dir_nofollow(&name(STAGING))?;
-        Ok(Sandbox { meta, mode, dir, blobs, staging, base: BaseFs { root: base }, model, journal, journal_len, _lock: lock })
+        let all = measure(&dir)?;
+        let index_disk = dir.allocated(&name(INDEX)).unwrap_or(0);
+        let quota = Quota::new(meta.quota, 0);
+        let sb = Sandbox {
+            meta,
+            mode,
+            dir,
+            blobs,
+            staging,
+            base: BaseFs { root: base },
+            model,
+            journal,
+            journal_len,
+            _lock: lock,
+            quota,
+            reserve,
+            files_bytes: all.saturating_sub(index_disk),
+            index_disk,
+        };
+        sb.quota.set_used(sb.usage());
+        Ok(sb)
+    }
+
+    /// Everything counted against the quota: the files, and the index as compacted or as it
+    /// will be (the larger).
+    fn usage(&self) -> u64 {
+        self.files_bytes + self.index_disk.max(round_up(self.model.est_bytes))
     }
 
     pub fn id(&self) -> SandboxId {
@@ -640,7 +761,7 @@ impl Sandbox {
     }
 
     pub fn info(&self) -> Info {
-        self.meta.info(self.model.generation)
+        self.meta.info(self.model.generation, self.quota.used())
     }
 
     pub fn generation(&self) -> u64 {
@@ -653,7 +774,26 @@ impl Sandbox {
 
     /// The quota, for reservations by concurrent writers.
     pub fn quota(&self) -> Quota {
-        Quota { limit: self.meta.quota }
+        self.quota.clone()
+    }
+
+    /// The disk under the store keeps its reserve after `need` more bytes, or
+    /// `InsufficientSpace` with the numbers (§5a.5).
+    fn disk_check(&self, need: u64) -> Result<(), FcError> {
+        let (free, total) = self.dir.fs_space()?;
+        let reserve = self.reserve.min_bytes.max(u64::try_from(u128::from(total) * u128::from(self.reserve.percent) / 100).unwrap_or(u64::MAX));
+        if free < reserve.saturating_add(need) {
+            return Err(err(ErrorCode::InsufficientSpace, format!("the disk keeps {reserve} bytes free; {need} more needed, {free} free"))
+                .with_details(json!({"needed": need, "free": free, "reserve": reserve})));
+        }
+        Ok(())
+    }
+
+    /// Reserves for a change that writes no data.
+    fn reserve_for(&self, paths: &[&VPath]) -> Result<Reservation, FcError> {
+        let need = overhead(paths);
+        self.disk_check(need)?;
+        self.quota.reserve(need)
     }
 
     // --- reading ------------------------------------------------------------------------------
@@ -829,8 +969,9 @@ impl Sandbox {
         Ok(out)
     }
 
-    /// Makes a record durable (the commit point), then applies it and frees superseded blobs.
-    fn commit(&mut self, mut rec: Value) -> Result<(), FcError> {
+    /// Makes a record durable (the commit point), then applies it, frees superseded blobs and
+    /// settles the reservation against what the change occupies.
+    fn commit(&mut self, mut rec: Value, res: Reservation, blob_bytes: u64) -> Result<(), FcError> {
         let g = self.model.generation + 1;
         rec["g"] = json!(g);
         rec["t"] = json!(i64::try_from(now_ns()).unwrap_or(0));
@@ -840,12 +981,19 @@ impl Sandbox {
             let _ = journal.set_len(self.journal_len);
             return Err(io_error(&e, "write the sandbox journal"));
         }
+        let journal_before = round_up(self.journal_len);
         self.journal_len += line.len() as u64;
         fault("sandbox.journaled");
         let freed = self.model.apply(&rec).map_err(|why| err(ErrorCode::Io, format!("journal record not applicable: {why}")))?;
+        let mut freed_bytes = 0;
         for b in freed {
+            freed_bytes += self.blobs.allocated(&blob_name(b)).unwrap_or(0);
             let _ = self.blobs.unlink(&blob_name(b));
         }
+        let journal_now =
+            self.dir.open_dir_nofollow(&name(JOURNAL_DIR)).and_then(|d| d.allocated(&name(JOURNAL))).unwrap_or(round_up(self.journal_len));
+        self.files_bytes = (self.files_bytes + blob_bytes + journal_now.max(round_up(self.journal_len))).saturating_sub(journal_before + freed_bytes);
+        res.settle(self.usage());
         Ok(())
     }
 
@@ -861,8 +1009,12 @@ impl Sandbox {
             _ => {}
         }
         let fp = self.fingerprints(&[path])?;
+        let extra = overhead(&[path]);
+        let first = opts.size_hint.map_or(STREAM_BLOCK, round_up) + extra;
+        self.disk_check(first)?;
+        let mut res = self.quota.reserve(first)?;
         let blob = self.model.generation + 1;
-        let size = self.store_blob(blob, data)?;
+        let (size, blob_bytes) = self.store_blob(blob, data, &mut res, extra)?;
         let rec = json!({
             "op": "write",
             "p": hex(path.as_bytes()),
@@ -872,27 +1024,46 @@ impl Sandbox {
             "mtime": i64::try_from(opts.mtime_ns.unwrap_or_else(now_ns)).unwrap_or(0),
             "fp": fp,
         });
-        self.commit(rec).inspect_err(|_| {
+        self.commit(rec, res, blob_bytes).inspect_err(|_| {
             let _ = self.blobs.unlink(&blob_name(blob));
         })
     }
 
-    /// Data → `staging/` (fsync) → `blobs/` (rename, fsync of the directory). Returns the size.
-    fn store_blob(&self, blob: u64, data: &mut dyn Read) -> Result<u64, FcError> {
+    /// Data → `staging/` (fsync) → `blobs/` (rename, fsync of the directory), within the
+    /// reservation `res` (grown by 4 MiB blocks while the data goes on; `extra` stays set aside
+    /// for the record). Returns the size and what the blob occupies.
+    fn store_blob(&self, blob: u64, data: &mut dyn Read, res: &mut Reservation, extra: u64) -> Result<(u64, u64), FcError> {
         let n = blob_name(blob);
         let _ = self.staging.unlink(&n);
         let _ = self.blobs.unlink(&n);
         let mut f = self.staging.create_file(&n, 0o600)?;
         let result = (|| {
-            let size = std::io::copy(data, &mut f).map_err(|e| io_error(&e, "write into the sandbox"))?;
+            let mut buf = vec![0u8; 256 << 10];
+            let mut size = 0u64;
+            loop {
+                let got = match data.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(k) => k,
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(io_error(&e, "read the data")),
+                };
+                while round_up(size + got as u64) + extra > res.amount() {
+                    self.disk_check(STREAM_BLOCK + extra)?;
+                    res.grow(STREAM_BLOCK)?;
+                }
+                f.write_all(&buf[..got]).map_err(|e| io_error(&e, "write into the sandbox"))?;
+                size += got as u64;
+            }
             f.sync_all().map_err(|e| io_error(&e, "fsync"))?;
             fault("sandbox.staged");
+            let bytes = self.staging.allocated(&n)?;
             self.staging.rename(&n, &self.blobs, &n, false)?;
             self.blobs.sync()?;
             fault("sandbox.blob");
-            Ok(size)
+            Ok((size, bytes))
         })();
         if result.is_err() {
+            drop(f);
             let _ = self.staging.unlink(&n);
         }
         result
@@ -907,7 +1078,8 @@ impl Sandbox {
             return Err(err(ErrorCode::AlreadyExists, "an entry of that name exists"));
         }
         let fp = self.fingerprints(&[path])?;
-        self.commit(json!({"op": "mkdir", "p": hex(path.as_bytes()), "mtime": i64::try_from(now_ns()).unwrap_or(0), "fp": fp}))
+        let res = self.reserve_for(&[path])?;
+        self.commit(json!({"op": "mkdir", "p": hex(path.as_bytes()), "mtime": i64::try_from(now_ns()).unwrap_or(0), "fp": fp}), res, 0)
     }
 
     /// Deletes an entry, a directory with everything below it.
@@ -920,7 +1092,8 @@ impl Sandbox {
             return Err(err(ErrorCode::NotFound, "no such entry in the sandbox"));
         }
         let fp = self.fingerprints(&[path])?;
-        self.commit(json!({"op": "remove", "p": hex(path.as_bytes()), "fp": fp}))
+        let res = self.reserve_for(&[path])?;
+        self.commit(json!({"op": "remove", "p": hex(path.as_bytes()), "fp": fp}), res, 0)
     }
 
     /// Renames or moves an entry; never replaces one. A base directory moves by its node only
@@ -945,7 +1118,8 @@ impl Sandbox {
             return Err(err(ErrorCode::AlreadyExists, "the target exists"));
         }
         let fp = self.fingerprints(&[from, to])?;
-        self.commit(json!({"op": "rename", "from": hex(from.as_bytes()), "to": hex(to.as_bytes()), "kind": kind, "fp": fp}))
+        let res = self.reserve_for(&[from, to])?;
+        self.commit(json!({"op": "rename", "from": hex(from.as_bytes()), "to": hex(to.as_bytes()), "kind": kind, "fp": fp}), res, 0)
     }
 
     /// Ends writing: compacts the index and leaves the sandbox CLOSED (the lock goes with it).
