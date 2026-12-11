@@ -270,7 +270,7 @@ const CATALOG: &[CommandSpec] = &[
     c("sandbox.open", Owner, false),
     c("sandbox.close", Session, false),
     c("sandbox.list", Owner, true).with(NONE),
-    c("sandbox.inspect", Read, true).with(NONE),
+    c("sandbox.inspect", Read, true).with(&[opt("id", Str)]),
     c("sandbox.diff", Read, true).with(&[opt("id", Str), opt("filter", Str), opt("offset", UInt), opt("limit", UInt)]),
     c("sandbox.journal", Read, true).with(&[opt("id", Str), opt("offset", UInt), opt("limit", UInt)]),
     c("sandbox.validate", Owner, true).with(&[req("id", Str)]),

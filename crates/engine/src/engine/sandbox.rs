@@ -74,6 +74,21 @@ fn batch_state(done: usize, failed: usize) -> &'static str {
     }
 }
 
+/// What inspect shows of a sandbox, with the commands that take it back to a human (FC-SB-12).
+fn inspect_json(info: &filecraft_sandbox::Info) -> Value {
+    let id = info.id.as_hex();
+    json!({
+        "id": id,
+        "label": info.label,
+        "state": info.state.as_str(),
+        "generation": info.generation,
+        "quota": info.quota,
+        "used": info.used,
+        "review_command": format!("filecraft --review {id}"),
+        "diff_command": format!("filecraft-cli sandbox diff {id}"),
+    })
+}
+
 fn failure(loc: &Location, e: &FcError) -> Value {
     json!({"source": loc.to_json(), "error": e.to_json()})
 }
@@ -101,20 +116,26 @@ impl Engine {
 
     /// `sandbox.inspect` (§5a.7, FC-SB-11/12): state, generation, quota and the commands that
     /// bring the work back to the owner.
-    pub(super) fn sandbox_inspect(&self) -> Result<Value, FcError> {
-        let sb = self.shared()?;
-        let info = sb.with(|s| Ok(s.info()))?;
-        let id = info.id.as_hex();
-        Ok(json!({
-            "id": id,
-            "label": info.label,
-            "state": info.state.as_str(),
-            "generation": info.generation,
-            "quota": info.quota,
-            "used": info.used,
-            "review_command": format!("filecraft --review {id}"),
-            "diff_command": format!("filecraft-cli sandbox diff {id}"),
-        }))
+    /// `sandbox.inspect` (§5a.7, FC-SB-12): the session's own sandbox (an agent), or the one
+    /// `id` names (the owner; read without a lock, like `sandbox.list`).
+    pub(super) fn sandbox_inspect(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        if let Some(sb) = &self.ctx.sandbox {
+            if Self::id_param(p)?.is_some_and(|i| i != sb.id()) {
+                return Err(FcError::new(ErrorCode::PolicyDenied, "not the sandbox of this session"));
+            }
+            return Ok(inspect_json(&sb.with(|s| Ok(s.info()))?));
+        }
+        let store = self.store()?;
+        let id = self.owned(&store, p)?;
+        Ok(inspect_json(&store.info(id)?))
+    }
+
+    /// The `sandbox` part of `session.inspect`: `null` outside a sandbox session.
+    pub(super) fn session_sandbox(&self) -> Value {
+        match &self.ctx.sandbox {
+            None => Value::Null,
+            Some(sb) => sb.with(|s| Ok(inspect_json(&s.info()))).unwrap_or(Value::Null),
+        }
     }
 
     pub(super) fn sandbox_mkdir(&mut self, target: &Location) -> Result<Value, FcError> {

@@ -49,7 +49,7 @@ fn session_inspect_carries_the_access_policy_redacted_for_automation() {
 
     let mut local = Engine::new(Context::headless_cli().with_access(policy(&root, &["--read-root", "./in"], LaunchKind::Local)));
     let a = ok(&mut local, "session.inspect", json!({}))["access"].clone();
-    assert_eq!(a["root"], root.to_str().unwrap(), "a human's local detail shows the real root");
+    assert_eq!(a["root"], "/", "on the wire every path is virtual, for a human too (parity with MCP)");
     assert_eq!(a["launch"], "local");
     assert_eq!(a["read"]["paths"][0]["path"], "/in");
 

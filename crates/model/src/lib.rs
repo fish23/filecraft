@@ -14,7 +14,7 @@ mod opstate;
 mod path;
 
 pub use entry::{Entry, EntryKind, Field, FileIdentity};
-pub use envelope::{CommandEnvelope, Limits, ResponseEnvelope, SCHEMA_VERSION};
+pub use envelope::{CommandEnvelope, Limits, ResponseEnvelope, SCHEMA_VERSION, json_depth_exceeds};
 pub use error::{ErrorCode, FcError};
 pub use events::{DecisionOption, DecisionRequest, DecisionResponse, Notice, NoticeLevel, ProgressEvent};
 pub use location::{Location, SandboxId, put_raw_field, raw_field};

@@ -687,7 +687,15 @@ impl Engine {
             "list_commands" => Ok(json!({
                 "commands": catalog::catalog().iter().map(|c| c.to_json(self.ctx.available(c))).collect::<Vec<_>>()
             })),
-            "session.inspect" => Ok(self.session.to_json()),
+            "session.inspect" => {
+                // One inspect for CLI `inspect` and MCP `inspect_state` (AT-FC-AP-06C): on the wire
+                // every path is virtual, so the policy shows the virtual root and logical grants;
+                // the real root is only in the desktop's indicator detail (ADDON §5).
+                let mut v = self.session.to_json();
+                v["access"] = self.ctx.access.as_ref().map_or(Value::Null, |a| a.to_json(true));
+                v["sandbox"] = self.session_sandbox();
+                Ok(v)
+            }
             "panel.focus" => {
                 let s = side(p.get("panel").and_then(Value::as_str).ok_or_else(|| invalid("panel required"))?)?;
                 self.session.active = s;
@@ -756,7 +764,7 @@ impl Engine {
                 Ok(json!({}))
             }
             "operation.list" => Ok(self.operations.list()),
-            "sandbox.inspect" => self.sandbox_inspect(),
+            "sandbox.inspect" => self.sandbox_inspect(p),
             "sandbox.list" => self.sandbox_list(),
             "sandbox.diff" => self.sandbox_diff(p),
             "sandbox.journal" => self.sandbox_journal(p),

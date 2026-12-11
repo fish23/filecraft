@@ -31,8 +31,9 @@ fn bad(msg: &str) -> FcError {
 }
 
 /// Maximum nesting of arrays/objects, computed without recursion and ignoring brackets inside
-/// strings. Stops early once `limit` is passed.
-fn json_depth_exceeds(s: &str, limit: usize) -> bool {
+/// strings. Stops early once `limit` is passed. Adapters check whole inputs (a CLI script, an MCP
+/// message) with it before the JSON parser runs (FC-SEC-05).
+pub fn json_depth_exceeds(s: &str, limit: usize) -> bool {
     let mut depth = 0usize;
     let mut in_string = false;
     let mut escaped = false;

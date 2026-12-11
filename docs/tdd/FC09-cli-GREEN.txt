@@ -1,0 +1,16 @@
+# FC.09 krok 1 GREEN (2026-12-11) — rustc 1.97.0 (2d8144b78 2026-07-07)
+     Running tests/cli.rs (target/debug/deps/cli-4bf9e93d49d9d040)
+test access_gate_runs_before_anything_and_restricted_runs_stay_virtual ... ok
+test exit_codes_follow_the_documented_classes ... ok
+test inspect_shows_the_session_and_its_access_policy ... ok
+test list_commands_prints_the_catalog_as_one_response ... ok
+test malformed_or_oversized_scripts_run_nothing ... ok
+test run_executes_commands_in_order_one_line_each ... ok
+test sandbox_open_is_the_agent_role ... ok
+test script_is_ordered_and_stops_at_the_first_error_unless_continue ... ok
+test owner_sandbox_commands_need_a_confirmation_on_a_terminal ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.12s
+     Running tests/inspect.rs (target/debug/deps/inspect-d157760d4c5b0a9c)
+test session_inspect_carries_the_access_policy_redacted_for_automation ... ok
+test session_inspect_of_a_sandbox_session_and_owner_inspect_by_id ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

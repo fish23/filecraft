@@ -798,3 +798,26 @@ Rozhodnutí uživatele k bodům kroku 4 (D-35): 1 a 2 schváleno; 3 — do koše
 
 **FC.08 hotové.** Přenáší se dál: kolizní dialog v sandboxu bez podmíněných variant, symlinky se do sandboxu nekopírují ani nebalí, Multi-Rename v sandboxu synchronně, průběh commitu ve frontě a Change Review (FC.10), SB-T01/SB-T08 a FC-DOC-01 (FC.09).
 
+
+## FC.09 krok 1 — `filecraft-cli` a společný inspect (2026-12-11, FC-CLI-01, §5a.4, §5a.8, AT-FC-AP-06C část)
+
+Krok odsouhlasený uživatelem 2026-12-11 („pokročíš dál? Další je FC.09“) spolu s plánem čtyř kroků FC.09.
+
+| Testy | RED (`7fbb72e`) | GREEN |
+|---|---|---|
+| `apps/filecraft-cli/tests/cli.rs` (9, skutečná binárka): `list-commands` jako jedna odpověď (schéma, dostupnost: `file.open` a UI příkazy nedostupné), `run --cmd` v pořadí s `cli-N` request ID, třídy exit kódů (2 použití/schéma včetně `unsupported_context`, 1 provozní chyba, 3 politika, 4 partial, `--help`/`--version` = 0), script (pole i JSON Lines ze stdin, stop-on-error, `--continue`, žádný rollback, vlastní `request_id`), vadný nebo příliš velký script nespustí nic (neplatný JSON, neznámé pole, hloubka, 10 001 příkazů, příkaz > 1 MiB), access gate před vším (exit 2, nic nevytvořeno) a omezený běh jen ve virtuálních cestách (kanárek rootu na stdout nikdy), `inspect` s politikou, `--sandbox-open` = role agenta (merged view od kořene sandboxu, base netknutá, host/launch/commit/discard `policy_denied`, owner příkazy exit 2, druhý zapisovatel `busy` exit 1, `--sandbox` a špatné ID exit 2), owner `sandbox list/inspect/diff/journal/validate` a `commit/discard/remove` jen s potvrzením na terminálu (bez TTY `policy_denied` exit 3 i s ID na stdin; v pseudoterminálu `script(1)` špatná odpověď = exit 4 a nic, správné ID = commit, pak `remove`) | 9 FAILED | 9/9 |
+| engine `inspect.rs` (2): `session.inspect` nese `access` (virtuální root `/`, logické granty, pending, `launch`) a `sandbox` (ID, label, `review_command`, `diff_command`, FC-SB-12); automation bez hostitelské cesty, inspect nic nematerializuje; agent `sandbox.inspect` jen vlastní (cizí `policy_denied`), owner podle ID bez zámku (i ACTIVE), bez ID/špatné ID `invalid_params`, neznámé `not_found` | 2 FAILED | 2/2 |
+
+**Hotovo:**
+- **`filecraft-cli`**: `[ACCESS] [--sandbox-open ID] list-commands | inspect | run (--cmd ID[=JSON])… | run --script FILE|- [--continue] | sandbox …`. Na stdout jen řádky odpovědí (envelope), diagnostika a upozornění na stderr. Exit kódy podle návrhu §11.2: 0 / 1 provozní (i `state: failed`) / 2 použití a schéma (`invalid_request`, `unknown_command`, `invalid_params`, `unsupported_context`, `unimplemented`) / 3 `policy_denied` / 4 `partial`, `cancelled`, `recovery_required`. Celý vstup (script nebo všechny `--cmd`) se zkontroluje dřív, než běží první příkaz (velikost 1 MiB na příkaz, hloubka, 10 000 příkazů, 64 MiB scriptu). CLI čeká na každou operaci (synchronní běh).
+- Bez rootu běží CLI jako lokální člověk (standardní režim, bez spouštění programů), s `--root` omezeně (`LaunchKind::Local`, ADDON tabulka). Volby patří před příkaz: první slovo příkazu (nebo `--`) ukončí seznam `--read-root`/`--write-root`.
+- **Owner:** `sandbox list|inspect|diff|journal|validate`; `commit|discard|remove` jen na terminálu (stdin i stderr TTY), po souhrnu změn (počty a prvních 20 položek) se opisuje ID; commit si generaci vezme z validate těsně předtím a při konfliktu nic nedělá.
+- **Agent:** `--sandbox-open ID` otevře sandbox jako jediný zapisovatel, oba panely na kořeni sandboxu (stejně jako GUI/TUI).
+- Engine: `session.inspect` vrací i `access` a `sandbox` (jeden inspect pro CLI `inspect` a MCP `inspect_state`); `sandbox.inspect` bere volitelné `id` (owner čte bez zámku). Nový modul `filecraft_engine::launch` (XDG adresáře, access gate, otevření sandboxu, `parse_size`) sdílený třemi launchery; desktop launcher ho používá místo vlastních kopií. `filecraft_model::json_depth_exceeds` je veřejné (kontrola celých vstupů adaptérů).
+
+**Změny testů a odchylky:**
+1. RED testy čekaly v CLI `inspect` skutečný root pro lokální (lidské) spuštění. Hranice drátu ale převádí na virtuální cesty a čistí hostitelské rooty ze všeho textu, a ADDON chce paritu CLI `inspect` ↔ MCP `inspect_state`; skutečný root zůstává jen v detailu indikátoru desktopu. Oba testy upraveny před GREEN (`root: "/"`).
+2. RED test čekal, že kolize bez odpovědi zruší kopii (exit 4). Neinteraktivní běh ji ale od FC.03 hlásí jako selhání položky (`already_exists`, `state: failed` → exit 1); exit 4 ověřuje kopie dvou položek, z nichž jedna koliduje (`partial`). Chování enginu beze změny.
+3. **K rozhodnutí:** potvrzení owner akcí = opsat celé ID na terminálu; neinteraktivní cesta (např. `--yes`) záměrně není (§5a.4).
+
+**Brány:** testy debug **487 / 0 / 11**, release **487 / 0 / 11** (+11), clippy `-D warnings`, fmt, `layers`, `fs-audit` (35 souborů) — PASS. Úplná sada bran (gui/tui smoke, verify-vendor) na konci kroku 2.

@@ -15,7 +15,8 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use filecraft_engine::access::{AccessArgs, AccessPolicy, LaunchKind, VirtualPath};
+use filecraft_engine::access::{AccessPolicy, LaunchKind, VirtualPath};
+use filecraft_engine::launch::{self, SandboxArg, cache_dir, config_dir, parse_size, state_dir};
 use filecraft_engine::{Context, Engine};
 use filecraft_ui_egui::{App, HostOptions, ModePref, Renderer};
 
@@ -51,13 +52,6 @@ enum Ui {
     Tui,
 }
 
-/// SandboxFS launch (§5a.8, D-17): create a sandbox over a directory, or continue one.
-#[derive(Clone, Debug, PartialEq)]
-enum SandboxArg {
-    Create { base: PathBuf, quota: u64, label: Option<String> },
-    Open { id: filecraft_model::SandboxId },
-}
-
 #[derive(Debug, PartialEq)]
 struct Args {
     ui: Option<Ui>,
@@ -66,22 +60,6 @@ struct Args {
     mode: ModePref,
     theme: Option<String>,
     sandbox: Option<SandboxArg>,
-}
-
-/// A size: bytes, or with `K`/`M`/`G`/`T` (`KiB`… alike, powers of 1024).
-fn parse_size(s: &str) -> Option<u64> {
-    let digits = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
-    let (n, unit) = s.split_at(digits);
-    let n: u64 = n.parse().ok()?;
-    let shift = match unit {
-        "" | "B" => 0,
-        "K" | "KiB" => 10,
-        "M" | "MiB" => 20,
-        "G" | "GiB" => 30,
-        "T" | "TiB" => 40,
-        _ => return None,
-    };
-    n.checked_mul(1u64 << shift)
 }
 
 fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String> {
@@ -189,32 +167,6 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
     Ok(Args { ui, opts, dirs, mode, theme, sandbox })
 }
 
-fn state_dir() -> Option<PathBuf> {
-    std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
-        .map(|p| p.join("filecraft"))
-}
-
-/// `$XDG_CACHE_HOME/filecraft` (D-30 b): private copies of archive entries opened by another
-/// program (FC-OPEN-04) and the spool of nested archives (D-25).
-fn cache_dir() -> Option<PathBuf> {
-    std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-        .map(|p| p.join("filecraft"))
-}
-
-fn config_dir() -> Option<PathBuf> {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-        .map(|p| p.join("filecraft"))
-}
-
 /// Start directories of the two panels (decision 6). `Ok(None)`: no directories were given and
 /// there is no root — the launcher restores the session or opens the start directory. With a
 /// root, LEFT/RIGHT are virtual paths inside it (relative or `/`-based, never `..`); without
@@ -257,42 +209,6 @@ fn graphical_session() -> bool {
     ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|s| !s.is_empty()))
 }
 
-/// With an explicit root, the base of a sandbox must lie in its readable area (AT-FC-AP-05B: the
-/// permissions are the intersection; a sandbox never widens the root).
-fn base_within(policy: Option<&AccessPolicy>, base: &std::path::Path) -> Result<(), String> {
-    let Some(policy) = policy else { return Ok(()) };
-    let real = std::fs::canonicalize(base).unwrap_or_else(|_| base.to_path_buf());
-    let raw = filecraft_model::RawPath::from_bytes(real.as_os_str().as_encoded_bytes().to_vec());
-    match policy.virtual_of(&raw) {
-        Some(v) if policy.allows(filecraft_engine::access::Access::Read, &v) => Ok(()),
-        _ => Err(format!("policy_denied: the sandbox base {} is outside the readable area of the root", base.display())),
-    }
-}
-
-/// Opens the sandbox of a sandbox session (before anything else starts): a new one over a
-/// directory, or an existing one to continue; the one writer (§5a.3).
-fn open_sandbox(arg: &SandboxArg, cwd: &std::path::Path, policy: Option<&AccessPolicy>) -> Result<std::sync::Arc<filecraft_sandbox::Shared>, String> {
-    let dir = filecraft_sandbox::Store::default_dir().ok_or("no state directory for sandboxes (XDG_STATE_HOME/HOME)")?;
-    let store = filecraft_sandbox::Store::open(&dir).map_err(|e| format!("{}: {}", e.code.as_str(), e.message))?;
-    let fail = |e: filecraft_model::FcError| format!("{}: {}", e.code.as_str(), e.message);
-    let sb = match arg {
-        SandboxArg::Create { base, quota, label } => {
-            let base = if base.is_absolute() { base.clone() } else { cwd.join(base) };
-            base_within(policy, &base)?;
-            let raw = filecraft_model::RawPath::from_bytes(base.as_os_str().as_encoded_bytes().to_vec());
-            let sb = store.create(&raw, &filecraft_sandbox::CreateOptions { quota: *quota, label: label.clone() }).map_err(fail)?;
-            eprintln!("filecraft: sandbox {} over {} (continue with --sandbox-open {0})", sb.id().as_hex(), base.display());
-            sb
-        }
-        SandboxArg::Open { id } => {
-            let base = store.info(*id).map_err(fail)?.base;
-            base_within(policy, std::path::Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(base.as_bytes())))?;
-            store.open_sandbox(*id, filecraft_sandbox::Mode::Write).map_err(fail)?
-        }
-    };
-    Ok(filecraft_sandbox::Shared::new(sb))
-}
-
 /// Recovery, then the saved session or the start directories: the same for GUI and TUI. A
 /// sandbox session opens both panels at the sandbox root, without recovery or session.
 fn prepare(fe: &mut filecraft_frontend::Frontend, restricted: bool, safe: bool, start: Option<(PathBuf, PathBuf)>, cwd: &std::path::Path) {
@@ -320,9 +236,16 @@ fn prepare(fe: &mut filecraft_frontend::Frontend, restricted: bool, safe: bool, 
 
 /// Access flags first (ADDON §1): exit 2 on any error, before anything else starts.
 fn access_gate(argv: Vec<std::ffi::OsString>, cwd: &std::path::Path) -> Result<(Option<AccessPolicy>, Vec<std::ffi::OsString>), String> {
-    let (access, rest) = AccessArgs::extract(argv).map_err(|e| format!("{}: {}", e.code.as_str(), e.message))?;
-    let policy = AccessPolicy::resolve(&access, cwd, LaunchKind::Local).map_err(|e| format!("{}: {}", e.code.as_str(), e.message))?;
-    Ok((policy, rest))
+    launch::access_gate(argv, cwd, LaunchKind::Local).map_err(|e| format!("{}: {}", e.code.as_str(), e.message))
+}
+
+/// Opens the sandbox of a sandbox session before anything else starts (§5a.8).
+fn open_sandbox(arg: &SandboxArg, cwd: &std::path::Path, policy: Option<&AccessPolicy>) -> Result<std::sync::Arc<filecraft_sandbox::Shared>, String> {
+    let opened = launch::open_sandbox(arg, cwd, policy).map_err(|e| format!("{}: {}", e.code.as_str(), e.message))?;
+    if let (true, SandboxArg::Create { base, .. }) = (opened.created, arg) {
+        eprintln!("filecraft: sandbox {} over {} (continue with --sandbox-open {0})", opened.shared.id().as_hex(), base.display());
+    }
+    Ok(opened.shared)
 }
 
 fn main() -> ExitCode {
@@ -391,17 +314,11 @@ fn main() -> ExitCode {
         // opener. A restricted session gets no launch capability (the engine refuses it anyway).
         ctx = ctx.with_launch(vec!["xdg-open".into()]);
     }
-    if let Some(dir) = cache_dir() {
-        use std::os::unix::fs::DirBuilderExt;
-        if std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).is_ok() {
-            ctx = ctx.with_spool_dir(dir);
-        }
+    if let Some(dir) = cache_dir().and_then(launch::private_dir) {
+        ctx = ctx.with_spool_dir(dir);
     }
-    if let Some(dir) = state_dir().map(|d| d.join("journal")) {
-        use std::os::unix::fs::DirBuilderExt;
-        if std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).is_ok() {
-            ctx = ctx.with_journal_dir(dir);
-        }
+    if let Some(dir) = state_dir().map(|d| d.join("journal")).and_then(launch::private_dir) {
+        ctx = ctx.with_journal_dir(dir);
     }
     // Safe mode (FC-UX-07): user settings and the saved session are neither read nor written.
     let safe = args.opts.safe_mode;

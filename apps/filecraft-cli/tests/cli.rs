@@ -197,11 +197,17 @@ fn exit_codes_follow_the_documented_classes() {
     let out = fx.run(&["run", "--cmd", &cmd("file.open", json!({"location": local(&data.join("x.txt"))}))]);
     out.expect(3);
     assert_eq!(err_code(&out.only()), "policy_denied");
-    // 4: a collision nobody answers cancels the copy (non-interactive, no implicit overwrite).
+    // A collision nobody answers fails the item (non-interactive, no implicit overwrite): 1;
+    // with another item copied the run is partial: 4.
     let copy = json!({"sources": [local(&data.join("x.txt"))], "dest": local(&dest)});
     let out = fx.run(&["run", "--cmd", &cmd("file.copy", copy.clone())]);
+    out.expect(1);
+    assert_eq!(out.only()["data"]["failed"][0]["error"]["code"], "already_exists");
+    fx.t.file("data/y.txt", b"y");
+    let two = json!({"sources": [local(&data.join("x.txt")), local(&data.join("y.txt"))], "dest": local(&dest)});
+    let out = fx.run(&["run", "--cmd", &cmd("file.copy", two)]);
     out.expect(4);
-    assert_eq!(out.only()["data"]["state"], "cancelled");
+    assert_eq!(out.only()["data"]["state"], "partial");
     assert_eq!(std::fs::read(dest.join("x.txt")).unwrap(), b"old");
     // and with an explicit policy it completes (FC-FS-02, `--on-collision` = the parameter).
     let mut copy = copy;
@@ -334,7 +340,7 @@ fn inspect_shows_the_session_and_its_access_policy() {
     assert_eq!(a["read"]["paths"][0]["path"], "/in", "{a}");
     assert_eq!(a["write"]["mode"], "none");
     assert_eq!(a["launch"], "local", "the CLI is a local, human launch (ADDON table)");
-    assert_eq!(a["root"], s(&root), "a human's local detail shows the real root (ADDON §5)");
+    assert_eq!(a["root"], "/", "JSON paths are virtual; the real root is the desktop indicator's detail (ADDON §5)");
 }
 
 fn raw(p: &Path) -> RawPath {

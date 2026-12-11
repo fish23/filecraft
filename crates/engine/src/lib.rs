@@ -6,6 +6,7 @@ mod catalog;
 mod context;
 mod engine;
 mod extract;
+pub mod launch;
 mod listing;
 mod queue;
 mod session;
