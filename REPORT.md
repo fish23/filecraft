@@ -865,3 +865,14 @@ Krok odsouhlasený uživatelem 2026-12-11 („pokročíš dál? Další je FC.09
 **Opravený test:** `run_stdin` v `apps/filecraft-cli/tests/cli.rs` občas padal na BrokenPipe, když proces skončil dřív, než přečetl stdin (test `owner_sandbox_commands_need_a_confirmation_on_a_terminal`, 1 ze 3 běhů). Zápis do stdin teď chybu ignoruje; kontrola se nezměnila.
 
 **Brány (uzavření FC.09, 2026-12-12):** fmt, clippy `-D warnings`, `layers`, `fs-audit` (35 souborů), `verify-vendor`, testy debug **505 / 0 / 11**, release **505 / 0 / 11**, `gui-smoke` 6/6, `tui-smoke` 27/27 — vše PASS. MSRV 1.95 NOT RUN (stable 1.97). Release binárka `filecraft` (z `cargo build --release -p filecraft`, 20,6 MiB) commitnuta do kořene repa podle SYNC; `filecraft-cli` a `filecraft-mcp` se sestavují lokálně. **FC.09 hotové.**
+
+## FC.10 krok 1 — Change Review (2026-12-12)
+
+Hotovo (TDD RED→GREEN, výstupy v `docs/tdd/FC10-1*-review-*.txt`, `fc10-step1-review-GREEN.txt`):
+- **1a engine:** `review.open/close/filter_set`, brána review (jen čtení), synchronní navigace s prázdným protějškem, commit/discard ukončí review.
+- **1b frontend:** model `Review` (počty z enginu, značky `+ M R D !`, tombstony, validace se `stale`, journal, čekání na zapisujícího agenta).
+- **1c prezentace:** klávesy (Esc, F2 Validate, F9 Commit, Shift+F9 Discard, Ctrl+F filtr, Ctrl+J journal), hlavička + souhrn, štítky ORIGINAL/SANDBOX, key bar bez klávesy měnících soubory, potvrzení commitu opsáním ID — GUI i TUI; `filecraft --review <id>` (Esc ukončí program; neplatné ID/neexistující sandbox = exit 2).
+
+Brány: fmt, clippy `-D warnings`, `xtask layers`, `fs-audit` (37 souborů), `verify-vendor`, testy 529/0/11, `tui-smoke`, `gui-smoke` — PASS. MSRV 1.95 NOT RUN (toolchain nejde stáhnout). Wayland NOT RUN.
+
+Nepokryto (poctivě): FC-SBCR-05 (F3/Quick View originálu i výsledku v review) a High Contrast/monochromatická čitelnost značek (SB-CR-T03 část) nemají vlastní test; SB-CR-T09 (GL/CPU parita review) zatím jen přes `gui-smoke` bez review. Přesun do kroku 5 (uzavření), pokud neřekneš jinak. Release binárka v repu se nemění do G.03 (SYNC).

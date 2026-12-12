@@ -73,6 +73,18 @@ pub struct ReviewRow {
 }
 
 impl ReviewRow {
+    /// The text around a row's name: the glyph in front, what a rename or a tombstone adds behind.
+    pub fn decorate(&self, shown: &str) -> String {
+        let glyph = self.glyph().unwrap_or(' ');
+        let hint = match (&self.from, &self.to, self.tombstone) {
+            (_, _, true) => " (deleted)".to_owned(),
+            (Some(from), _, _) => format!("  ← {from}"),
+            (_, Some(to), _) => format!("  → {to}"),
+            _ => String::new(),
+        };
+        format!("{glyph} {shown}{hint}")
+    }
+
     /// The glyph to draw: a conflict wins over the kind of change.
     pub fn glyph(&self) -> Option<char> {
         if self.conflict { Some(Mark::Conflict.glyph()) } else { self.mark.map(Mark::glyph) }
@@ -134,6 +146,17 @@ pub struct Review {
     by_from: HashMap<String, usize>,
     inside: HashSet<String>,
     deleted_in: HashMap<String, Vec<usize>>,
+}
+
+/// A size for a header line: `24 KiB`, `256 MiB`.
+fn human(n: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let (mut v, mut u) = (n as f64, 0);
+    while v >= 1024.0 && u + 1 < UNITS.len() {
+        v /= 1024.0;
+        u += 1;
+    }
+    if u == 0 || v >= 10.0 { format!("{v:.0} {}", UNITS[u]) } else { format!("{v:.1} {}", UNITS[u]) }
 }
 
 fn parent_of(path: &str) -> &str {
@@ -297,15 +320,28 @@ impl Frontend {
     pub fn review_header(&self) -> String {
         let Some(r) = &self.review else { return String::new() };
         let name = r.label.clone().unwrap_or_else(|| r.id.chars().take(8).collect());
-        let agent =
-            r.agent.as_ref().map_or_else(|| "Agent: unknown".to_owned(), |(n, v)| format!("Agent: {n} {v} (declared by the client, not verified)"));
+        let agent = r.agent.as_ref().map_or_else(|| "Agent: unknown".to_owned(), |(n, v)| format!("Agent: {n} {v} (declared)"));
         format!(
-            "REVIEW ORIGINAL | SANDBOX {name} ({}) {} — {} / {} used — {agent}",
+            "REVIEW ORIGINAL | SANDBOX {name} ({}) {} · {}/{} · {agent}",
             r.id.chars().take(8).collect::<String>(),
             r.state,
-            super::state::format_size(r.used),
-            super::state::format_size(r.quota)
+            human(r.used),
+            human(r.quota)
         )
+    }
+
+    /// The second line of a review: counts from the engine, the filter, the validation.
+    pub fn review_summary(&self) -> String {
+        let Some(r) = &self.review else { return String::new() };
+        let c = r.counts;
+        let filter = if r.filter == "changes" { "Changes only" } else { "All" };
+        let check = match &r.validation {
+            None => "not validated".to_owned(),
+            Some(v) if v.stale => "validation stale".to_owned(),
+            Some(v) if v.ok => "validated: no conflicts".to_owned(),
+            Some(v) => format!("validated: {} conflict(s)", v.conflicts.len()),
+        };
+        format!("+{} M{} R{} D{} !{} · {} changes · Filter: {filter} · {check}", c.created, c.modified, c.renamed, c.deleted, c.conflicts, c.total)
     }
 
     /// Where a panel is, relative to its root (`""` at the root); `None` outside the review.

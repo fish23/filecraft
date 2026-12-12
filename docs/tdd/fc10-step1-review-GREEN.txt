@@ -1,0 +1,32 @@
+     Running tests/review.rs (target/debug/deps/review-e0a53122231d22cd)
+test both_panels_are_read_only_but_the_owner_can_still_validate ... ok
+test a_working_agent_keeps_the_review_waiting_and_a_late_one_stales_the_commit ... ok
+test closing_the_review_brings_the_earlier_panels_and_tabs_back ... ok
+test discard_ends_the_review_and_leaves_the_base ... ok
+test commit_applies_the_whole_sandbox_and_ends_the_review ... ok
+test navigation_follows_the_relative_path_and_stays_inside_the_two_roots ... ok
+test review_needs_an_interactive_owner ... ok
+test review_opens_original_left_and_sandbox_right_and_changes_nothing ... ok
+test the_filter_is_all_or_changes_and_sets_the_default_of_the_diff ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/review.rs (target/debug/deps/review-fd4fdc14f2500683)
+test a_working_agent_keeps_the_review_waiting_until_it_is_done ... ok
+test commit_needs_the_typed_id_and_ends_the_review_with_the_old_panels_back ... ok
+test counts_and_the_filter_come_from_the_engine_not_from_the_visible_rows ... ok
+test discard_asks_for_the_id_too_and_leaves_the_base ... ok
+test marks_are_glyphs_and_a_deleted_file_stays_as_a_tombstone ... ok
+test the_header_names_the_sandbox_its_state_quota_and_the_declared_agent ... ok
+test the_journal_is_the_history_and_the_diff_is_the_result ... ok
+test validate_is_stale_after_the_agent_writes_and_commit_needs_a_fresh_one ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests/review.rs (target/debug/deps/review-50dc64af4222eeb7)
+test changes_only_hides_the_unchanged_and_the_journal_is_the_history ... ok
+test escape_closes_the_review_and_the_panels_come_back ... ok
+test the_header_marks_and_key_bar_show_a_review_that_cannot_be_mistaken_for_live ... ok
+test commit_asks_for_the_whole_id_and_a_validation_comes_first ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+     Running tests/review.rs (target/debug/deps/review-ea5962e39ae005fd)
+test commit_needs_a_validation_then_the_typed_id_and_escape_closes ... ok
+test changes_only_and_the_journal_follow_the_keys ... ok
+test the_header_marks_and_key_bar_show_a_review_that_cannot_be_mistaken_for_live ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s

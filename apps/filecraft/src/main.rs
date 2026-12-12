@@ -43,6 +43,8 @@ restricted session (ADDON Access Policy):
 sandbox session (SandboxFS, changes stay in the sandbox; nothing is launched):
   --sandbox DIR [--quota SIZE] [--label TEXT]   new sandbox over DIR (quota default 2GiB)
   --sandbox-open ID                             continue the sandbox ID
+  --review ID                                   Change Review: the original and the sandbox ID side
+                                                by side; F2 validate, F9 commit, Shift+F9 discard
   Sandboxes live in $XDG_STATE_HOME/filecraft/sandboxes.";
 
 /// Which interface the user asked for (D-28): `--gui`, `--tui`, or neither (decided at start).
@@ -60,6 +62,8 @@ struct Args {
     mode: ModePref,
     theme: Option<String>,
     sandbox: Option<SandboxArg>,
+    /// `--review ID`: Change Review of a sandbox (FC-SBCR-01).
+    review: Option<String>,
 }
 
 fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String> {
@@ -74,6 +78,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
     let mut gui_only: Option<String> = None;
     let (mut sandbox_dir, mut sandbox_open, mut quota, mut label): (Option<PathBuf>, Option<String>, Option<u64>, Option<String>) =
         (None, None, None, None);
+    let mut review: Option<String> = None;
     while let Some(a) = args.next() {
         let s = a.to_str().unwrap_or("").to_owned();
         if only_paths || !s.starts_with("--") {
@@ -96,7 +101,11 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
                 "--sandbox-open" => sandbox_open = Some(text()?),
                 "--quota" => quota = Some(parse_size(&text()?).ok_or_else(|| format!("--quota: not a size: {}", v.to_string_lossy()))?),
                 "--label" => label = Some(text()?),
-                _ => return Err("Change Review (--review) arrives with FC.10; it is not in this version".into()),
+                _ => {
+                    let id = text()?;
+                    filecraft_model::SandboxId::parse(&id).ok_or_else(|| format!("--review: not a sandbox ID: {id}"))?;
+                    review = Some(id);
+                }
             }
             continue;
         }
@@ -149,6 +158,10 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
     if dirs.len() > 2 {
         return Err("at most two directories (left, right)".into());
     }
+    let review_with_options = review.is_some() && (quota.is_some() || label.is_some());
+    if review_with_options {
+        return Err("--quota and --label need --sandbox DIR".into());
+    }
     let sandbox = match (sandbox_dir, sandbox_open) {
         (Some(_), Some(_)) => return Err("--sandbox and --sandbox-open exclude each other".into()),
         (Some(base), None) => Some(SandboxArg::Create { base, quota: quota.unwrap_or(filecraft_sandbox::DEFAULT_QUOTA), label }),
@@ -158,13 +171,16 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
             }
             Some(SandboxArg::Open { id: filecraft_model::SandboxId::parse(&id).ok_or_else(|| format!("--sandbox-open: not a sandbox ID: {id}"))? })
         }
-        (None, None) if quota.is_some() || label.is_some() => return Err("--quota and --label need --sandbox DIR".into()),
+        (None, None) if review.is_none() && (quota.is_some() || label.is_some()) => return Err("--quota and --label need --sandbox DIR".into()),
         (None, None) => None,
     };
+    if review.is_some() && (sandbox.is_some() || !dirs.is_empty()) {
+        return Err("--review shows one sandbox against its original; no --sandbox, --sandbox-open or LEFT_DIR/RIGHT_DIR".into());
+    }
     if sandbox.is_some() && !dirs.is_empty() {
         return Err("a sandbox session starts both panels at the sandbox root; no LEFT_DIR/RIGHT_DIR".into());
     }
-    Ok(Args { ui, opts, dirs, mode, theme, sandbox })
+    Ok(Args { ui, opts, dirs, mode, theme, sandbox, review })
 }
 
 /// Start directories of the two panels (decision 6). `Ok(None)`: no directories were given and
@@ -212,6 +228,22 @@ fn graphical_session() -> bool {
 /// Recovery, then the saved session or the start directories: the same for GUI and TUI. A
 /// sandbox session opens both panels at the sandbox root, without recovery or session.
 fn prepare(fe: &mut filecraft_frontend::Frontend, restricted: bool, safe: bool, start: Option<(PathBuf, PathBuf)>, cwd: &std::path::Path) {
+    prepare_session(fe, restricted, safe, start, cwd);
+}
+
+/// `--review ID`: the panels open on the sandbox and its original; Esc leaves the program.
+/// Without a session restore or recovery: a review only looks (FC-SBCR-01).
+fn start_review(fe: &mut filecraft_frontend::Frontend, id: &str, cwd: &std::path::Path) -> Result<(), String> {
+    fe.open(cwd, cwd);
+    fe.open_review(id);
+    if fe.review().is_none() && fe.review_waiting().is_none() {
+        return Err(fe.status.take().unwrap_or_else(|| "review could not be opened".into()));
+    }
+    fe.review_exit = true;
+    Ok(())
+}
+
+fn prepare_session(fe: &mut filecraft_frontend::Frontend, restricted: bool, safe: bool, start: Option<(PathBuf, PathBuf)>, cwd: &std::path::Path) {
     if let Some(root) = fe.engine().sandbox_root() {
         fe.open_locations(&root, &root);
         return;
@@ -336,7 +368,14 @@ fn main() -> ExitCode {
         use std::io::IsTerminal;
         if wants_tui(args.ui, std::io::stdin().is_terminal(), std::io::stdout().is_terminal(), graphical_session(), always_tui) {
             let mut tui = filecraft_tui::Tui::new(engine);
-            prepare(&mut tui, restricted, safe, start, &cwd);
+            if let Some(id) = &args.review {
+                if let Err(e) = start_review(&mut tui, id, &cwd) {
+                    eprintln!("filecraft: {e}");
+                    return ExitCode::from(2);
+                }
+            } else {
+                prepare(&mut tui, restricted, safe, start, &cwd);
+            }
             return match filecraft_tui::run(tui) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
@@ -363,7 +402,14 @@ fn main() -> ExitCode {
             }
         }
     }
-    prepare(&mut app, restricted, safe, start, &cwd);
+    if let Some(id) = &args.review {
+        if let Err(e) = start_review(&mut app, id, &cwd) {
+            eprintln!("filecraft: {e}");
+            return ExitCode::from(2);
+        }
+    } else {
+        prepare(&mut app, restricted, safe, start, &cwd);
+    }
     match filecraft_ui_egui::run(app, args.opts) {
         Ok(report) => {
             if std::env::var_os("FILECRAFT_REPORT").is_some() {
@@ -454,7 +500,7 @@ mod tests {
     }
 
     /// §5a.8 (D-17): `--sandbox DIR [--quota SIZE] [--label TEXT]`, `--sandbox-open ID`;
-    /// `--review` belongs to Change Review (FC.10).
+    /// `--review ID` is Change Review (FC.10).
     #[test]
     fn sandbox_flags_follow_5a8() {
         let id = "0123456789abcdef0123456789abcdef";
@@ -484,8 +530,17 @@ mod tests {
         ] {
             assert!(p(bad).is_err(), "{bad:?} accepted");
         }
-        let e = p(&["--review", id]).unwrap_err();
-        assert!(e.contains("Change Review") && e.contains("FC.10"), "{e}");
+        assert_eq!(p(&["--review", id]).unwrap().review.as_deref(), Some(id), "FC-SBCR-01");
+        assert!(p(&["--tui", "--review="]).is_err());
+        for bad in [
+            &["--review", "XYZ"][..],
+            &["--review", id, "--sandbox", "W"],
+            &["--review", id, "left"],
+            &["--review", id, "--quota", "1GiB"],
+            &["--review"],
+        ] {
+            assert!(p(bad).is_err(), "{bad:?} accepted");
+        }
         assert!(p(&["--sandbox", "W", "--", "--label"]).is_err(), "`--` does not turn a flag value into a directory here");
     }
 

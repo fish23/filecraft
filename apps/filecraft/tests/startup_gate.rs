@@ -82,7 +82,7 @@ fn bad_sandbox_launches_exit_2() {
         (vec!["--tui", "--sandbox-open", "0123456789abcdef0123456789abcdef"], "not_found"),
         (vec!["--tui", "--root", data.to_str().unwrap(), "--sandbox", outside.to_str().unwrap()], "policy_denied"),
         (vec!["--tui", "--sandbox", data.to_str().unwrap(), "--quota", "1MiB"], "quota"),
-        (vec!["--tui", "--review", "0123456789abcdef0123456789abcdef"], "FC.10"),
+        (vec!["--tui", "--review", "0123456789abcdef0123456789abcdef"], "no such sandbox"),
     ] {
         let (code, err) = run(&home, &args);
         assert_eq!(code, Some(2), "{args:?}: {err}");

@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use filecraft_engine::{Engine, is_parent_row};
 use filecraft_frontend::{
-    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, ScriptInput, ViewMode, format_size, format_time_in, shortcut,
+    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, REVIEW_KEY_BAR, ScriptInput, ViewMode, format_size, format_time_in,
+    shortcut,
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
@@ -202,7 +203,7 @@ impl Tui {
             self.menu_input(&input);
             return;
         }
-        if !self.modal() && self.fe.quick.is_none() && left_over_key(&input, Mods::NONE, Key::F(9)) {
+        if !self.modal() && self.fe.quick.is_none() && self.fe.review().is_none() && left_over_key(&input, Mods::NONE, Key::F(9)) {
             self.menu = Some(Menu { item: 0 });
             return;
         }
@@ -428,21 +429,38 @@ impl Tui {
             return;
         }
         let ops = self.fe.operations.len().min(3) as u16;
-        let [title, panels, ops_area, status, keys] =
-            Layout::vertical([Constraint::Length(1), Constraint::Fill(1), Constraint::Length(ops), Constraint::Length(1), Constraint::Length(1)])
-                .areas(area);
+        let review = u16::from(self.fe.review().is_some());
+        let [title, summary, panels, ops_area, status, keys] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(review),
+            Constraint::Fill(1),
+            Constraint::Length(ops),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .areas(area);
         self.title_bar(frame, title);
+        if review == 1 {
+            frame.render_widget(Line::styled(format!(" {}", self.fe.review_summary()), Style::new().fg(ACCENT)), summary);
+        }
         let [left, right] = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)]).areas(panels);
         self.panel(frame, left, 0);
         self.panel(frame, right, 1);
         self.operations(frame, ops_area);
         self.status_line(frame, status);
-        let bar = key_bar(frame, keys);
+        let bar = key_bar(frame, keys, self.fe.review().is_some());
         self.hits.get_mut().extend(bar.into_iter().map(|(r, a)| (r, Hit::Act(a))));
         self.fe.scroll_to_cursor = false;
         if let Some(v) = self.fe.viewer.as_mut() {
             v.set_page(usize::from(area.height.saturating_sub(2)));
             self.viewer(frame, area);
+        }
+        if let Some(j) = self.fe.review().and_then(|r| r.journal.as_ref()) {
+            let mut lines =
+                vec![Line::styled(format!("{} records, the history of operations (the diff is the result)", j.total), Style::new().fg(MUTED))];
+            lines.extend(j.records.iter().map(|r| Line::raw(r.to_string())));
+            lines.push(Line::styled("Ctrl+J or Esc closes", Style::new().fg(MUTED)));
+            popup(frame, area, "Journal", lines, area.width.saturating_sub(4));
         }
         let marks = if self.fe.dialog == Some(Dialog::Hotlist) { self.fe.bookmarks() } else { Vec::new() };
         self.dialog(frame, area, &marks);
@@ -460,8 +478,8 @@ impl Tui {
     }
 
     fn title_bar(&self, frame: &mut Frame, area: Rect) {
-        let mut spans =
-            vec![Span::styled(" FileCraft ", Style::new().fg(Color::Black).bg(ACCENT)), Span::styled("  F9 menu  F1 keys", Style::new().fg(MUTED))];
+        let hint = if self.fe.review().is_some() { format!("  {}", self.fe.review_header()) } else { "  F9 menu  F1 keys".to_owned() };
+        let mut spans = vec![Span::styled(" FileCraft ", Style::new().fg(Color::Black).bg(ACCENT)), Span::styled(hint, Style::new().fg(MUTED))];
         // Right-aligned, independent indicators (ADDON §5): the sandbox (FC.08) and the restricted
         // session (FC-AP-06, Ctrl+I shows the policy).
         let mut right: Vec<String> = Vec::new();
@@ -492,6 +510,13 @@ impl Tui {
         let rights = tab.location.as_ref().and_then(|l| fe.engine().access_label(l));
         let tabs = &fe.engine().session().panels[side];
         let mut title = vec![Span::raw(" ")];
+        if fe.review().is_some() {
+            title.push(Span::styled(
+                if side == 0 { "ORIGINAL " } else { "SANDBOX " },
+                Style::new().fg(Color::Black).bg(WARN).add_modifier(Modifier::BOLD),
+            ));
+            title.push(Span::raw(" "));
+        }
         if let Some(tag) = rights {
             title.push(Span::styled(format!("[{tag}] "), Style::new().fg(if tag == "RW" { MUTED } else { WARN })));
         }
@@ -510,7 +535,16 @@ impl Tui {
         let block = Block::bordered().border_type(BorderType::Rounded).border_style(border).title(Line::from(title));
         let inner = block.inner(area);
         frame.render_widget(block, area);
-        let rows = tab.rows(fe.engine().parent_row());
+        // A review draws its own rows: marks in front, tombstones for what the agent deleted.
+        let review_rows = fe.review().map(|_| fe.review_rows(side));
+        let rows: Vec<filecraft_model::Entry> = match &review_rows {
+            Some(r) => r.iter().map(|x| x.entry.clone()).collect(),
+            None => tab.rows(fe.engine().parent_row()),
+        };
+        let decorate = |i: usize, shown: String| match review_rows.as_ref().and_then(|r| r.get(i)) {
+            Some(row) => row.decorate(&shown),
+            None => shown,
+        };
         let cursor = tab.cursor.clone();
         let selection = tab.selection.clone();
         let sort = tab.sort;
@@ -564,7 +598,7 @@ impl Tui {
                         EntryKind::Dir => "<DIR>".to_owned(),
                         _ => e.size.known().map(format_size).unwrap_or_default(),
                     };
-                    let mut cells = vec![Cell::from(shown(&name, e.kind, up)), Cell::from(Line::from(size).right_aligned())];
+                    let mut cells = vec![Cell::from(decorate(i, shown(&name, e.kind, up))), Cell::from(Line::from(size).right_aligned())];
                     if wide {
                         cells.push(Cell::from(e.modified_ns.known().map(|ns| format_time_in(ns, &tz)).unwrap_or_default()));
                     }
@@ -611,7 +645,7 @@ impl Tui {
                     .map(|(i, e)| {
                         let up = is_parent_row(&e.name);
                         Line::styled(
-                            shown(&e.name.display_lossy(), e.kind, up),
+                            decorate(i, shown(&e.name.display_lossy(), e.kind, up)),
                             style_of(selection.contains(&e.name), Some(i) == cur_idx, e.kind == EntryKind::Dir),
                         )
                     })
@@ -990,11 +1024,11 @@ fn popup(frame: &mut Frame, area: Rect, title: &str, lines: Vec<Line>, width: u1
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).block(block), r);
 }
 
-fn key_bar(frame: &mut Frame, area: Rect) -> Vec<(Rect, Action)> {
+fn key_bar(frame: &mut Frame, area: Rect, review: bool) -> Vec<(Rect, Action)> {
     let mut spans = Vec::new();
     let mut hits = Vec::new();
     let mut x = area.x;
-    for (k, label, action) in KEY_BAR {
+    for (k, label, action) in if review { REVIEW_KEY_BAR } else { KEY_BAR } {
         let text = format!(" {label} ");
         let w = (k.chars().count() + text.chars().count()) as u16;
         hits.push((Rect::new(x, area.y, w.min(area.right().saturating_sub(x)), 1), *action));

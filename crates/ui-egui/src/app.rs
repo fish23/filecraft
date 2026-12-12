@@ -7,7 +7,7 @@ use std::ops::{Deref, DerefMut};
 
 use egui::{Align, Modifiers, RichText, Sense, Ui};
 use filecraft_engine::{Engine, is_parent_row};
-use filecraft_frontend::{Action, Frontend, Input, KEY_BAR, MENU, Mods, shortcut, split_ext, target};
+use filecraft_frontend::{Action, Frontend, Input, KEY_BAR, MENU, Mods, REVIEW_KEY_BAR, shortcut, split_ext, target};
 use filecraft_model::{Entry, EntryKind, Location, RawPath};
 use serde_json::{Value, json};
 
@@ -392,6 +392,9 @@ impl App {
             .frame(chrome.stroke(egui::Stroke::new(1.0, p.border)))
             .show_separator_line(false)
             .show(ui, |ui| self.status_line(ui));
+        if self.fe.review().is_some() {
+            egui::Panel::top("fc-review").frame(chrome.fill(p.accent_soft)).show_separator_line(false).show(ui, |ui| self.review_banner(ui));
+        }
         if !self.operations.is_empty() {
             egui::Panel::bottom("fc-ops").frame(chrome).show_separator_line(false).show(ui, |ui| self.operations_strip(ui));
         }
@@ -416,7 +419,35 @@ impl App {
         self.collision_dialog(&ctx);
         self.viewer_window(&ctx);
         self.keys_help(&ctx);
+        self.review_journal(&ctx);
         self.multi_rename_window(&ctx);
+    }
+
+    /// The review's banner: what is being looked at, the counts and the filter.
+    fn review_banner(&mut self, ui: &mut Ui) {
+        let p = self.palette;
+        ui.vertical(|ui| {
+            ui.label(RichText::new(self.fe.review_header()).font(theme::strong_font(14.0)).color(p.text));
+            ui.label(RichText::new(self.fe.review_summary()).color(p.muted));
+        });
+    }
+
+    /// The journal of the sandbox (Ctrl+J): the history behind the diff. Not modal; the keys stay the review's.
+    fn review_journal(&mut self, ctx: &egui::Context) {
+        let Some(j) = self.fe.review().and_then(|r| r.journal.as_ref()) else { return };
+        let lines: Vec<String> = j.records.iter().map(ToString::to_string).collect();
+        let total = j.total;
+        egui::Modal::new(egui::Id::unique("fc-review-journal")).show(ctx, |ui| {
+            ui.set_min_width(640.0);
+            ui.heading("Journal");
+            ui.label(RichText::new(format!("{total} records, the history of operations (the diff is the result)")).color(self.palette.muted));
+            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                for l in &lines {
+                    ui.monospace(l);
+                }
+            });
+            ui.label(RichText::new("Ctrl+J or Esc closes").color(self.palette.faint));
+        });
     }
 
     fn menu_bar(&mut self, ui: &mut Ui) {
@@ -508,7 +539,7 @@ impl App {
         let mut clicked = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            for &(k, label, action) in KEY_BAR {
+            for &(k, label, action) in if self.fe.review().is_some() { REVIEW_KEY_BAR } else { KEY_BAR } {
                 let font = egui::TextStyle::Button.resolve(ui.style());
                 let key_font = theme::strong_font(13.0);
                 let kw = ui.painter().layout_no_wrap(k.to_owned(), key_font.clone(), p.text).size().x + 14.0;
@@ -699,7 +730,16 @@ impl App {
             let panel = &self.engine().session().panels[side];
             &panel.tabs[panel.active_tab]
         };
-        let view = tab.rows(self.engine().parent_row());
+        let review_rows = self.fe.review().map(|_| self.fe.review_rows(side));
+        let view: Vec<Entry> = match &review_rows {
+            Some(r) => r.iter().map(|x| x.entry.clone()).collect(),
+            None => tab.rows(self.engine().parent_row()),
+        };
+        let decorate = |i: usize, shown: String| match review_rows.as_ref().and_then(|r| r.get(i)) {
+            Some(row) => row.decorate(&shown),
+            None => shown,
+        };
+        let reviewing = review_rows.is_some();
         let cursor = tab.cursor.clone();
         let selection = tab.selection.clone();
         let sort = tab.sort;
@@ -783,13 +823,17 @@ impl App {
                     let up = is_parent_row(&e.name);
                     let ir = egui::Rect::from_center_size(egui::pos2(rect.left() + 14.0 + icon_w / 2.0, y), egui::vec2(icon_w, icon_w));
                     paint_row_icon(&painter, &name, e.kind, up, ir, &p);
+                    // A review shows whole names (marks in front, no Ext column).
+                    let base = if reviewing { name.as_str() } else { stem };
                     let shown = if up {
                         "[..]".to_owned()
                     } else if e.kind == EntryKind::Dir {
-                        format!("[{stem}]")
+                        format!("[{base}]")
                     } else {
-                        stem.to_owned()
+                        base.to_owned()
                     };
+                    let shown = decorate(first + k, shown);
+                    let ext = if reviewing { "" } else { ext };
                     let name_rect =
                         egui::Rect::from_min_max(egui::pos2(ir.right() + 10.0, rect.top()), egui::pos2(rect.left() + cols[0] - 6.0, rect.bottom()));
                     painter.with_clip_rect(name_rect).text(egui::pos2(name_rect.left(), y), egui::Align2::LEFT_CENTER, shown, font.clone(), color);
@@ -820,7 +864,7 @@ impl App {
                     for c in 0..cols {
                         ui.vertical(|ui| {
                             ui.set_width(col_w);
-                            for e in view.iter().skip(c * rows).take(rows) {
+                            for (n, e) in view.iter().enumerate().skip(c * rows).take(rows) {
                                 let is_cursor = cursor.as_ref() == Some(&e.name);
                                 let is_sel = selection.contains(&e.name);
                                 let name = e.name.display_lossy();
@@ -840,7 +884,7 @@ impl App {
                                     egui::vec2(icon_w, icon_w),
                                 );
                                 paint_row_icon(&painter, &name, e.kind, is_parent_row(&e.name), ir, &p);
-                                let shown = if e.kind == EntryKind::Dir { format!("[{name}]") } else { name };
+                                let shown = decorate(n, if e.kind == EntryKind::Dir { format!("[{name}]") } else { name });
                                 painter.text(
                                     egui::pos2(ir.right() + 8.0, rect.center().y),
                                     egui::Align2::LEFT_CENTER,

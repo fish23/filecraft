@@ -90,7 +90,7 @@ fn the_header_marks_and_key_bar_show_a_review_that_cannot_be_mistaken_for_live()
     for text in ["REVIEW", "ORIGINAL", "SANDBOX", "night-01", "Agent: test-client 1.2", "declared"] {
         assert!(all.contains(text), "{text} in the header:\n{all}");
     }
-    for text in ["+ new.txt", "M a.txt", "R kept", "D old.txt", "(deleted)"] {
+    for text in ["+ new.txt", "M a.txt", "R [kept]", "D old.txt", "(deleted)"] {
         assert!(all.contains(text), "{text} marked:\n{all}");
     }
     assert!(!all.contains("scratch.tmp"), "{all}");
@@ -106,14 +106,14 @@ fn the_header_marks_and_key_bar_show_a_review_that_cannot_be_mistaken_for_live()
 #[test]
 fn changes_only_and_the_journal_follow_the_keys() {
     let mut g = Gui::new();
-    g.key_with(Modifiers::CTRL, Key::F);
+    g.key_with(Modifiers::COMMAND, Key::F);
     assert!(g.shows("Changes only"), "{}", g.all());
-    g.key_with(Modifiers::CTRL, Key::F);
+    g.key_with(Modifiers::COMMAND, Key::F);
     assert!(g.shows("All"), "{}", g.all());
-    g.key_with(Modifiers::CTRL, Key::J);
-    assert!(g.shows("Journal") && g.shows("scratch.tmp"), "{}", g.all());
-    g.key_with(Modifiers::CTRL, Key::J);
-    assert!(!g.shows("Journal"), "{}", g.all());
+    g.key_with(Modifiers::COMMAND, Key::J);
+    assert!(g.shows("the history of operations") && g.shows("scratch.tmp"), "{}", g.all());
+    g.key_with(Modifiers::COMMAND, Key::J);
+    assert!(!g.shows("the history of operations"), "{}", g.all());
 }
 
 #[test]
@@ -128,5 +128,5 @@ fn commit_needs_a_validation_then_the_typed_id_and_escape_closes() {
     assert!(g.app.dialog.is_none() && g.t.path().join("review/base/old.txt").exists());
     g.key_with(Modifiers::NONE, Key::Escape);
     assert!(g.app.review().is_none(), "Esc closes the review");
-    assert!(g.shows("alpha.txt"), "the ordinary panels are back: {}", g.all());
+    assert!(g.shows("alpha"), "the ordinary panels are back: {}", g.all());
 }

@@ -33,7 +33,7 @@ fn the_header_marks_and_key_bar_show_a_review_that_cannot_be_mistaken_for_live()
     for text in ["REVIEW", "ORIGINAL", "SANDBOX", "night-01", &id[..8], "Agent: test-client 1.2", "declared"] {
         assert!(t.shows(text), "{text} in the header:\n{s}");
     }
-    for text in ["+ new.txt", "M a.txt", "R kept", "D old.txt", "(deleted)"] {
+    for text in ["+ new.txt", "M a.txt", "R /kept", "D old.txt", "(deleted)"] {
         assert!(t.shows(text), "{text} marked:\n{s}");
     }
     assert!(!t.shows("scratch.tmp"), "create then delete cancels:\n{s}");
@@ -55,10 +55,10 @@ fn changes_only_hides_the_unchanged_and_the_journal_is_the_history() {
     t.key(C, Key::Char('f'));
     assert!(t.shows("All"), "{}", t.screen().join("\n"));
     t.key(C, Key::Char('j'));
-    assert!(t.shows("Journal"), "{}", t.screen().join("\n"));
+    assert!(t.shows("the history of operations"), "{}", t.screen().join("\n"));
     assert!(t.shows("scratch.tmp"), "the journal remembers what the diff cancelled:\n{}", t.screen().join("\n"));
     t.key(C, Key::Char('j'));
-    assert!(!t.shows("Journal"));
+    assert!(!t.shows("the history of operations"));
 }
 
 #[test]
