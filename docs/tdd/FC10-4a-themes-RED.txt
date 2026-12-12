@@ -1,0 +1,8 @@
+test a_clone_can_be_edited_and_survives_a_restart ... FAILED
+test a_damaged_user_theme_is_listed_as_such_and_never_breaks_the_look ... FAILED
+test export_and_import_round_trip_and_bad_files_are_refused ... FAILED
+test preview_is_temporary_and_apply_is_kept ... FAILED
+test automation_cannot_touch_themes ... FAILED
+test the_built_in_themes_include_classic_commander_and_high_contrast ... FAILED
+test what_is_invalid_is_refused_and_changes_nothing ... FAILED
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
