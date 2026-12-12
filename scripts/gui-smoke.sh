@@ -11,6 +11,12 @@ check gui "$(run --gui)" "renderer=gl frames=5"
 check hw "$(run --hw)" "renderer=gl frames=5"
 check soft "$(run --soft)" "renderer=soft frames=5"
 check safe-mode "$(run --safe-mode)" "renderer=soft frames=5"
+# SB-CR-T09: a Change Review paints on both renderers (a sandbox made first, then looked at).
+rvdir=$(mktemp -d); mkdir -p "$rvdir/base"; echo one > "$rvdir/base/a.txt"
+rvid=$(timeout 60 xvfb-run -a -s "-screen 0 1280x800x24" "$BIN" --gui --sandbox "$rvdir/base" --exit-after-frames=3 2>&1 | sed -n 's/^filecraft: sandbox \([0-9a-f]\{32\}\) .*/\1/p' | head -1)
+runr() { timeout 60 xvfb-run -a -s "-screen 0 1280x800x24" "$BIN" --review "$rvid" "$@" --exit-after-frames=5 2>&1 | grep '^filecraft:'; }
+check review-gl "$(runr --hw)" "renderer=gl frames=5"
+check review-soft "$(runr --soft)" "renderer=soft frames=5"
 export __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent.json __GLX_VENDOR_LIBRARY_NAME=nonexistent LIBGL_DRIVERS_PATH=/nonexistent
 check gui-without-gl "$(run --gui)" "renderer=soft frames=5 fallback=no usable GL"
 check hw-without-gl "$(run --hw || true)" "no usable GL configuration"

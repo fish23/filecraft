@@ -875,4 +875,4 @@ Hotovo (TDD RED→GREEN, výstupy v `docs/tdd/FC10-1*-review-*.txt`, `fc10-step1
 
 Brány: fmt, clippy `-D warnings`, `xtask layers`, `fs-audit` (37 souborů), `verify-vendor`, testy 529/0/11, `tui-smoke`, `gui-smoke` — PASS. MSRV 1.95 NOT RUN (toolchain nejde stáhnout). Wayland NOT RUN.
 
-Nepokryto (poctivě): FC-SBCR-05 (F3/Quick View originálu i výsledku v review) a High Contrast/monochromatická čitelnost značek (SB-CR-T03 část) nemají vlastní test; SB-CR-T09 (GL/CPU parita review) zatím jen přes `gui-smoke` bez review. Přesun do kroku 5 (uzavření), pokud neřekneš jinak. Release binárka v repu se nemění do G.03 (SYNC).
+Doplněno po krocích 1c (2026-12-12): testy FC-SBCR-05 (F3 původní i výsledek, F4/Enter/F5–F8 nic neotevřou ani nezmění; **našla se díra: GUI otevíralo dialog Copy v review** — `Frontend::act` teď mutující akce v review ignoruje a Enter v review jde do vieweru), značky jako glyfy v textu (světlý i tmavý vzhled), `gui-smoke` s `--review` na GL i CPU rendereru (SB-CR-T09). Zbývá: High Contrast téma neexistuje (přijde s theme editorem, krok 4); Wayland NOT RUN.

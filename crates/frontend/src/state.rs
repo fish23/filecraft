@@ -572,6 +572,12 @@ impl Frontend {
 
     /// Carries out one action for the active panel.
     pub fn act(&mut self, action: Action) {
+        // A review only looks (FC-SBCR-01/05): what changes files, opens an editor or a program
+        // does not even start a dialog. The engine refuses the commands too (`review_gate`).
+        if self.review.is_some() && review_blocks(action) {
+            self.status = Some("A review only looks; Validate, Commit or Discard the whole sandbox".into());
+            return;
+        }
         let side = self.active();
         let t = target(side);
         match action {
@@ -734,7 +740,7 @@ impl Frontend {
                 self.scroll_to_cursor = true;
             }
             // Smart Open (FC-OPEN-01); without the launch capability the internal viewer.
-            Some(_) if self.engine.can_launch() => self.open_file(false),
+            Some(_) if self.review.is_none() && self.engine.can_launch() => self.open_file(false),
             Some(_) => self.open_viewer(),
             None => {}
         }
@@ -1228,4 +1234,27 @@ impl Frontend {
     pub fn before_exit(&mut self) {
         let _ = self.cmd("session.save", json!({}));
     }
+}
+
+/// Actions that change files, open an editor or run a program: not available in a review.
+fn review_blocks(action: Action) -> bool {
+    matches!(
+        action,
+        Action::Copy
+            | Action::Move
+            | Action::Rename
+            | Action::Mkdir
+            | Action::Trash
+            | Action::Delete
+            | Action::Pack
+            | Action::Unpack
+            | Action::MultiRename
+            | Action::Edit
+            | Action::OpenWith
+            | Action::Recover
+            | Action::ZipWrite
+            | Action::TabNew
+            | Action::TabClose
+            | Action::SwapPanels
+    )
 }

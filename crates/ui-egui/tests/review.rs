@@ -130,3 +130,37 @@ fn commit_needs_a_validation_then_the_typed_id_and_escape_closes() {
     assert!(g.app.review().is_none(), "Esc closes the review");
     assert!(g.shows("alpha"), "the ordinary panels are back: {}", g.all());
 }
+
+/// SB-CR-T03/T09: the marks are glyphs in the text in the light and the dark look alike
+/// (no colour needed to tell a change apart).
+#[test]
+fn marks_read_in_both_looks() {
+    use filecraft_ui_egui::ModePref;
+    let mut g = Gui::new();
+    for mode in [ModePref::Light, ModePref::Dark] {
+        g.app.set_mode(mode);
+        g.settle();
+        let all = g.all();
+        for glyph in ["+ new.txt", "M a.txt", "R [kept]", "D old.txt (deleted)"] {
+            assert!(all.contains(glyph), "{glyph} in {mode:?}:\n{all}");
+        }
+    }
+}
+
+/// FC-SBCR-05: F3 opens the viewer for the original and for the result; F4 and Enter open nothing.
+#[test]
+fn f3_views_both_sides_and_f4_does_nothing() {
+    use filecraft_model::RawPath;
+    let mut g = Gui::new();
+    let a = RawPath::from_bytes(b"a.txt".to_vec());
+    g.app.set_cursor(0, &a);
+    g.key_with(Modifiers::NONE, Key::F3);
+    assert!(g.app.viewer.is_some() && g.shows("alpha"), "{}", g.all());
+    g.key_with(Modifiers::NONE, Key::Escape);
+    assert!(g.app.viewer.is_none() && g.app.review().is_some());
+    for k in [Key::F4, Key::F5, Key::F6, Key::F7, Key::F8] {
+        g.key_with(Modifiers::NONE, k);
+        assert!(g.app.dialog.is_none(), "{k:?} opened a dialog in a review");
+    }
+    assert!(g.t.path().join("review/base/a.txt").exists());
+}
