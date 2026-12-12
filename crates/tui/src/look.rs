@@ -79,6 +79,9 @@ impl Cache {
                     x if x == MARKED => Some(c.text_marked),
                     x if x == WARN => Some(c.warn),
                     x if x == MUTED => Some(c.muted),
+                    // The named type colours (FC-VIEW-03).
+                    Color::Green => Some(c.good),
+                    Color::Blue => Some(c.info),
                     _ => None,
                 };
                 if let Some(bg) = bg {

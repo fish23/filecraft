@@ -2,6 +2,7 @@
 //! on top of them. A small SVG reader covers what Lucide uses: `path` (M L H V C S Q T A Z),
 //! `circle`, `rect` (with `rx`), `line`, `polyline`, `polygon`. No rasteriser, no new dependency.
 
+use crate::theme::Palette;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
@@ -445,26 +446,23 @@ pub fn file_kind(name: &str, is_dir: bool) -> FileKind {
     }
 }
 
-/// Colours of the file-type icons, tuned per mode.
-pub fn kind_color(kind: FileKind, dark: bool, faint: Color32) -> Color32 {
-    let (d, l) = match kind {
-        FileKind::Dir => ((84, 164, 246), (52, 124, 222)),
-        FileKind::Archive => ((150, 156, 170), (110, 116, 130)),
-        FileKind::Code => ((139, 124, 246), (104, 84, 214)),
-        FileKind::Markdown => ((126, 146, 190), (80, 100, 150)),
-        FileKind::Image => ((64, 186, 160), (22, 140, 116)),
-        FileKind::Text => return faint,
-        FileKind::Pdf => ((243, 101, 86), (200, 55, 45)),
-        FileKind::Other => return faint,
-    };
-    let (r, g, b) = if dark { d } else { l };
-    Color32::from_rgb(r, g, b)
+/// Colour of a file-type icon in the theme.
+pub fn kind_color(kind: FileKind, p: &Palette) -> Color32 {
+    match kind {
+        FileKind::Dir => p.icon_folder,
+        FileKind::Archive => p.icon_archive,
+        FileKind::Code => p.icon_code,
+        FileKind::Markdown => p.icon_markdown,
+        FileKind::Image => p.icon_image,
+        FileKind::Pdf => p.icon_pdf,
+        FileKind::Text | FileKind::Other => p.icon_other,
+    }
 }
 
 /// The icon of an entry: Lucide's folder (filled) or file outline with a small mark for the
 /// kind (FileCraft's own marks, drawn in the same 24-unit grid).
-pub fn paint_file(painter: &Painter, kind: FileKind, rect: Rect, dark: bool, faint: Color32) {
-    let color = kind_color(kind, dark, faint);
+pub fn paint_file(painter: &Painter, kind: FileKind, rect: Rect, p: &Palette) {
+    let color = kind_color(kind, p);
     if kind == FileKind::Dir {
         fill(painter, "folder", rect, color);
         return;

@@ -1,0 +1,17 @@
+$ cargo test --workspace --offline: 629 passed, 0 failed, 11 ignored
+$ cargo test -p filecraft-engine --test themes
+test a_damaged_user_theme_is_listed_as_such_and_never_breaks_the_look ... ok
+test automation_cannot_touch_themes ... ok
+test a_clone_can_be_edited_and_survives_a_restart ... ok
+test export_and_import_round_trip_and_bad_files_are_refused ... ok
+test icon_colours_are_theme_tokens ... ok
+test preview_is_temporary_and_apply_is_kept ... ok
+test every_built_in_theme_can_be_cloned_and_looks_the_same ... ok
+test what_is_invalid_is_refused_and_changes_nothing ... ok
+test the_built_in_themes_include_classic_commander_and_high_contrast ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+$ cargo test -p filecraft-tui --test themes
+test colours_by_type_follow_the_theme ... ok
+test the_default_theme_keeps_the_terminals_colours_and_others_paint_theirs ... ok
+test a_value_typed_into_the_editor_changes_the_screen ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s

@@ -159,7 +159,7 @@ fn paint_row_icon(painter: &egui::Painter, name: &str, kind: EntryKind, up: bool
     if up {
         icons::paint(painter, "arrow-up", rect.shrink(2.0), p.muted);
     } else {
-        icons::paint_file(painter, icons::file_kind(name, kind == EntryKind::Dir), rect, p.dark, p.faint);
+        icons::paint_file(painter, icons::file_kind(name, kind == EntryKind::Dir), rect, p);
     }
 }
 
