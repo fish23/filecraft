@@ -984,3 +984,5 @@ Ověření před tagem (čistý klon, stable 1.97): `cargo test --workspace --lo
 ## G.00 — audit závislostí Git VFS (2026-12-12)
 
 Zpráva a návrh ke schválení: `docs/G00-audit.md`. Graf FileCraftu beze změny. Sonda s doporučenou sadou (`docs/g00/probe.rs`): release build PASS (stable 1.97), čtení stromu HEAD z mělkého klonu PASS, `ldd` jen libc/libgcc. NOT RUN: MSRV 1.95, skutečné SSH/HTTPS spojení, Secret Service proti démonovi, N4020. Brány po kroku: `release-audit` PASS, `trace --report` TABLE OK (beze změny 109/38/2).
+
+**G.00 — systémový git (D-36, 2026-12-12):** `sh docs/g00/git-isolation.sh` **11/11 PASS** (git 2.43.0, falešný ssh + lokální `git-upload-pack`): izolace konfigurace, past cizího `.git/config` (→ `--git-dir` a cwd mimo repo), `-F` předán, `ssh -G` se nespouští, částečný klon, `ls-tree -z`, `cat-file --batch` s líným dotažením, `file://` a `ext::` odmítnuty. NOT RUN: skutečný OpenSSH, HTTPS, jiné verze gitu.

@@ -1,5 +1,29 @@
 # G.00 — audit závislostí pro Git VFS (v1.1)
 
+## Rozhodnutí (D-36, uživatel 2026-12-12, WIP)
+
+**Engine = systémový `git` (≥ 2.32), transporty SSH i HTTPS, implementuje se nejdřív SSH (G.0R), HTTPS hned za ním (G.0H). Žádná nová závislost z crates.io.** Varianty s gitoxide níže (A–E) se nepoužijí. Zůstávají jako podklad, proč: i nejmenší síťový gix je +85 balíků, HTTPS přes gix +17 až +83 balíků a C (`ring`, `aws-lc-sys`, libcurl), Secret Service +62. Se systémovým gitem je HTTPS bez závislostí; cena se přesouvá do helperu brokeru a testovací HTTPS infrastruktury (G.01, G.0H).
+
+### Ověření izolace systémového gitu
+
+`docs/g00/git-isolation.sh` (offline, bez sshd; falešný `ssh` loguje argv a spouští lokální `git-upload-pack`; stejný postup poslouží testům G.0R). Git 2.43.0: **11/11 PASS**:
+
+- konfigurace jen z příkazové řádky (`env -i`, `GIT_CONFIG_NOSYSTEM`/`GIT_CONFIG_SYSTEM`/`GIT_CONFIG_GLOBAL=/dev/null`, prázdný `HOME`); otrávený `~/.gitconfig` (sshCommand, `!` helper) se neuplatní;
+- **past:** git spuštěný uvnitř cizího repozitáře čte jeho `.git/config` (`core.sshCommand` útočníka) → vždy `--git-dir=<cache>`, pracovní adresář mimo repa a `GIT_CEILING_DIRECTORIES`;
+- `core.sshCommand="<ssh> -F <gen> -o BatchMode=yes"` + `ssh.variant=ssh`: ssh dostane `-F <gen> -o BatchMode=yes -o SendEnv=GIT_PROTOCOL host git-upload-pack '<path>'`, **`ssh -G` se nespouští**;
+- `clone --bare --filter=blob:none` přes `ssh://` (server musí mít `uploadpack.allowFilter`; jinak git filtr s varováním ignoruje a stáhne vše), `ls-tree -r -l -z`, `cat-file --batch` s líným dotažením blobu (každé dotažení = nové spojení ssh → pro F5 mnoha souborů dávkové dotažení);
+- `protocol.allow=never` + `protocol.ssh.allow=always`: `file://` i `ext::` odmítnuty, žádný sentinel nevznikl.
+
+Minimální verze **2.32** (v ní přibyly `GIT_CONFIG_GLOBAL` a `GIT_CONFIG_SYSTEM`; Ubuntu 22.04 má 2.34, Debian 12 2.39). Verzi kontrolovat při startu mountu (`git --version`), starší = strukturovaná chyba, ne pokus.
+
+**NOT RUN:** skutečný OpenSSH (`ssh` ani `sshd` v prostředí nejsou) — `-F` s generovanou konfigurací, host key, agent, `SSH_ASKPASS`; HTTPS; git < 2.43; aarch64; N4020.
+
+Další body pro G.0R/G.01: `GIT_NO_LAZY_FETCH=1` pro čtení bez sítě (ověřeno, chybějící blob = chyba, ne pokus o spojení); `core.sshCommand` git spouští přes `sh`, takže cesty v něm musí být bez speciálních znaků (generovat jen z vlastního cache adresáře) nebo použít `GIT_SSH` s vlastní obálkou; `credential.helper=` vyprázdní seznam helperů (pro HTTPS pak jen helper brokeru absolutní cestou).
+
+---
+
+## Původní audit závislostí (gitoxide) — překonán D-36
+
 Stav k 2026-12-12. Podklad k rozhodnutí uživatele (D-08, D-21, D-22, SPEC §17). **Nic se nevendoruje ani nepřidává do workspace, dokud to uživatel neschválí.** Graf FileCraftu (`Cargo.lock`, `vendor/`) se tímto krokem nemění.
 
 ## Metoda
