@@ -145,9 +145,8 @@ fn fill(block: &str, id: &str, workspace: &Path) -> String {
 
 fn sandbox_id(mcp: &mut Mcp) -> String {
     let r = mcp.call("inspect_state", serde_json::json!({}));
-    let env = &r["structuredContent"];
-    assert_eq!(env["status"], "ok", "{r}");
-    env["data"]["sandbox"]["id"].as_str().unwrap_or_else(|| panic!("inspect_state names the sandbox: {r}")).to_owned()
+    assert_ne!(r["isError"], true, "{r}");
+    r["structuredContent"]["sandbox"]["id"].as_str().unwrap_or_else(|| panic!("inspect_state names the sandbox: {r}")).to_owned()
 }
 
 #[test]

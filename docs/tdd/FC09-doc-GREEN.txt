@@ -1,0 +1,8 @@
+     Running tests/doc.rs (target/debug/deps/doc-76bb662a709f7ac9)
+
+running 2 tests
+test the_document_has_the_warning_and_every_tested_block ... ok
+test the_commands_of_the_guide_work_in_the_order_of_the_guide ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
+
