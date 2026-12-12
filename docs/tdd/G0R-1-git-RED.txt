@@ -1,0 +1,221 @@
+warning: fields `git` and `ssh_config` are never read
+   --> crates/git/src/lib.rs:232:5
+    |
+231 | pub struct Mount {
+    |            ----- fields in this struct
+232 |     git: Git,
+    |     ^^^
+233 |     git_dir: PathBuf,
+234 |     ssh_config: PathBuf,
+    |     ^^^^^^^^^^
+    |
+    = note: `Mount` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `filecraft-git` (lib) generated 1 warning
+warning: `filecraft-git` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/debug/deps/filecraft_git-ce817e655841e266)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/mount.rs (target/debug/deps/mount-a3f09c50805df09b)
+
+running 9 tests
+test blobs_stream_exactly_and_arrive_lazily_once ... FAILED
+test a_poisoned_repository_around_the_cache_changes_nothing ... FAILED
+test fetch_brings_new_commits_and_a_second_open_reuses_the_cache ... FAILED
+test paths_with_spaces_and_quotes_survive_the_ssh_command ... FAILED
+test refs_list_branches_and_peeled_tags_with_the_default_branch ... FAILED
+test revisions_are_names_from_the_list_or_hexadecimal_ids_and_nothing_else ... FAILED
+test ssh_failures_become_structured_errors_and_leave_no_half_cache ... FAILED
+test the_clone_is_partial_and_ssh_gets_only_the_generated_configuration ... FAILED
+test trees_keep_raw_names_kinds_and_sizes ... FAILED
+
+failures:
+
+---- blobs_stream_exactly_and_arrive_lazily_once stdout ----
+
+thread 'blobs_stream_exactly_and_arrive_lazily_once' (1221) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_poisoned_repository_around_the_cache_changes_nothing stdout ----
+
+thread 'a_poisoned_repository_around_the_cache_changes_nothing' (1220) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+---- fetch_brings_new_commits_and_a_second_open_reuses_the_cache stdout ----
+
+thread 'fetch_brings_new_commits_and_a_second_open_reuses_the_cache' (1248) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+---- paths_with_spaces_and_quotes_survive_the_ssh_command stdout ----
+
+thread 'paths_with_spaces_and_quotes_survive_the_ssh_command' (1253) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+---- refs_list_branches_and_peeled_tags_with_the_default_branch stdout ----
+
+thread 'refs_list_branches_and_peeled_tags_with_the_default_branch' (1279) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+---- revisions_are_names_from_the_list_or_hexadecimal_ids_and_nothing_else stdout ----
+
+thread 'revisions_are_names_from_the_list_or_hexadecimal_ids_and_nothing_else' (1283) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+---- ssh_failures_become_structured_errors_and_leave_no_half_cache stdout ----
+
+thread 'ssh_failures_become_structured_errors_and_leave_no_half_cache' (1309) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+---- the_clone_is_partial_and_ssh_gets_only_the_generated_configuration stdout ----
+
+thread 'the_clone_is_partial_and_ssh_gets_only_the_generated_configuration' (1313) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+---- trees_keep_raw_names_kinds_and_sizes stdout ----
+
+thread 'trees_keep_raw_names_kinds_and_sizes' (1340) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+
+failures:
+    a_poisoned_repository_around_the_cache_changes_nothing
+    blobs_stream_exactly_and_arrive_lazily_once
+    fetch_brings_new_commits_and_a_second_open_reuses_the_cache
+    paths_with_spaces_and_quotes_survive_the_ssh_command
+    refs_list_branches_and_peeled_tags_with_the_default_branch
+    revisions_are_names_from_the_list_or_hexadecimal_ids_and_nothing_else
+    ssh_failures_become_structured_errors_and_leave_no_half_cache
+    the_clone_is_partial_and_ssh_gets_only_the_generated_configuration
+    trees_keep_raw_names_kinds_and_sizes
+
+test result: FAILED. 0 passed; 9 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+error: test failed, to rerun pass `-p filecraft-git --test mount`
+     Running tests/runner.rs (target/debug/deps/runner-7f385c7eea1baed1)
+
+running 6 tests
+test configuration_comes_only_from_the_command_line ... FAILED
+test a_missing_git_is_git_not_found ... FAILED
+test the_environment_is_exactly_the_allowed_set ... FAILED
+test the_generated_ssh_configuration_is_hardened ... FAILED
+test git_older_than_2_32_is_refused_and_vendor_suffixes_parse ... FAILED
+test without_ssh_there_is_no_ssh_command_and_without_a_repository_no_git_dir ... FAILED
+
+failures:
+
+---- configuration_comes_only_from_the_command_line stdout ----
+
+thread 'configuration_comes_only_from_the_command_line' (1357) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_missing_git_is_git_not_found stdout ----
+
+thread 'a_missing_git_is_git_not_found' (1356) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+---- the_environment_is_exactly_the_allowed_set stdout ----
+
+thread 'the_environment_is_exactly_the_allowed_set' (1359) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+---- the_generated_ssh_configuration_is_hardened stdout ----
+
+thread 'the_generated_ssh_configuration_is_hardened' (1360) panicked at crates/git/src/lib.rs:113:9:
+not implemented: G.0R step 1
+
+---- git_older_than_2_32_is_refused_and_vendor_suffixes_parse stdout ----
+
+thread 'git_older_than_2_32_is_refused_and_vendor_suffixes_parse' (1358) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+---- without_ssh_there_is_no_ssh_command_and_without_a_repository_no_git_dir stdout ----
+
+thread 'without_ssh_there_is_no_ssh_command_and_without_a_repository_no_git_dir' (1361) panicked at crates/git/src/lib.rs:139:9:
+not implemented: G.0R step 1
+
+
+failures:
+    a_missing_git_is_git_not_found
+    configuration_comes_only_from_the_command_line
+    git_older_than_2_32_is_refused_and_vendor_suffixes_parse
+    the_environment_is_exactly_the_allowed_set
+    the_generated_ssh_configuration_is_hardened
+    without_ssh_there_is_no_ssh_command_and_without_a_repository_no_git_dir
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-git --test runner`
+     Running tests/url.rs (target/debug/deps/url-d97d0ebda4c75cfe)
+
+running 3 tests
+test other_transports_are_unsupported ... FAILED
+test addresses_that_could_become_options_or_break_quoting_are_invalid ... FAILED
+test ssh_and_scp_addresses_parse ... FAILED
+
+failures:
+
+---- other_transports_are_unsupported stdout ----
+
+thread 'other_transports_are_unsupported' (1364) panicked at crates/git/src/lib.rs:73:9:
+not implemented: G.0R step 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- addresses_that_could_become_options_or_break_quoting_are_invalid stdout ----
+
+thread 'addresses_that_could_become_options_or_break_quoting_are_invalid' (1363) panicked at crates/git/src/lib.rs:73:9:
+not implemented: G.0R step 1
+
+---- ssh_and_scp_addresses_parse stdout ----
+
+thread 'ssh_and_scp_addresses_parse' (1365) panicked at crates/git/src/lib.rs:73:9:
+not implemented: G.0R step 1
+
+
+failures:
+    addresses_that_could_become_options_or_break_quoting_are_invalid
+    other_transports_are_unsupported
+    ssh_and_scp_addresses_parse
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-git --test url`
+   Doc-tests filecraft_git
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 3 targets failed:
+    `-p filecraft-git --test mount`
+    `-p filecraft-git --test runner`
+    `-p filecraft-git --test url`
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/main.rs (target/debug/deps/xtask-67f55d022f4d937d)
+
+running 1 test
+test audit::tests::process_starts_are_found_outside_comments_and_tests ... FAILED
+
+failures:
+
+---- audit::tests::process_starts_are_found_outside_comments_and_tests stdout ----
+
+thread 'audit::tests::process_starts_are_found_outside_comments_and_tests' (1375) panicked at xtask/src/audit.rs:100:9:
+assertion `left == right` failed
+  left: []
+ right: [2, 4]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    audit::tests::process_starts_are_found_outside_comments_and_tests
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p xtask --bin xtask`

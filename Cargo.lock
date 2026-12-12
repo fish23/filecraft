@@ -694,6 +694,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "filecraft-git"
+version = "0.0.0"
+dependencies = [
+ "filecraft-testkit",
+]
+
+[[package]]
 name = "filecraft-mcp"
 version = "0.0.0"
 dependencies = [

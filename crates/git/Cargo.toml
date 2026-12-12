@@ -1,0 +1,16 @@
+[package]
+name = "filecraft-git"
+description = "Read-only Git mounts over the system git (SPEC §17, D-36, D-37): isolated runner, SSH URLs, partial-clone cache, refs, trees, blobs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+filecraft-testkit.workspace = true
+
+[lints]
+workspace = true

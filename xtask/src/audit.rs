@@ -78,6 +78,12 @@ pub fn colour_literal_lines(source: &str) -> Vec<usize> {
         .collect()
 }
 
+/// Line numbers that start a process (`Command::new`) outside test code (SPEC §17.4: only the
+/// launcher of `filecraft-platform` and the Git runner of `filecraft-git` may).
+pub fn process_spawn_lines(_source: &str) -> Vec<usize> {
+    Vec::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +92,12 @@ mod tests {
     fn network_packages_are_found_by_name() {
         let lock = "[[package]]\nname = \"serde\"\n\n[[package]]\nname = \"reqwest\"\n\n[[package]]\nname = \"rustls\"\nversion = \"1\"\n";
         assert_eq!(network_packages(lock), ["reqwest", "rustls"]);
+    }
+
+    #[test]
+    fn process_starts_are_found_outside_comments_and_tests() {
+        let src = "// std::process::Command::new(\"x\")\nlet c = std::process::Command::new(p);\nuse std::process::Command;\nlet d = Command::new(\"git\");\n#[cfg(test)]\nmod tests {\n    fn t() { Command::new(\"sh\"); }\n}\n";
+        assert_eq!(process_spawn_lines(src), [2, 4]);
     }
 
     #[test]
