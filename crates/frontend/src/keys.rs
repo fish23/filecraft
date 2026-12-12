@@ -88,6 +88,11 @@ pub enum Action {
     ViewList,
     /// Custom Columns: the tab's own columns (FC-VIEW-02).
     ViewCustom,
+    /// Tree: the directories from the root to the location (FC-VIEW-01).
+    ViewTree,
+    /// Right / Left in the tree: open the directory, fold it (or go up).
+    TreeExpand,
+    TreeCollapse,
     /// Show or hide a column of the tab's custom set.
     ColumnExtension,
     ColumnSize,
@@ -194,6 +199,9 @@ pub const KEYMAP: &[Binding] = &[
     b(C, Key::F(2), Action::ViewFull),
     b(C, Key::F(7), Action::ViewList),
     b(C, Key::F(8), Action::ViewCustom),
+    b(C, Key::F(9), Action::ViewTree),
+    b(N, Key::Right, Action::TreeExpand),
+    b(N, Key::Left, Action::TreeCollapse),
     b(C, Key::F(3), Action::SortName),
     b(C, Key::F(4), Action::SortExtension),
     b(C, Key::F(5), Action::SortDate),
@@ -269,7 +277,8 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Ctrl+L", "go to a path (Up/Down: history)"),
     ("Ctrl+P / Ctrl+B / Ctrl+K", "operation: pause / background / cancel"),
     ("Ctrl+R / Ctrl+H", "refresh / hidden files"),
-    ("Ctrl+F1 / F2 / F7 / F8", "Brief / Full / File List / Custom Columns"),
+    ("Ctrl+F1 / F2 / F7 / F8 / F9", "Brief / Full / File List / Custom Columns / Tree"),
+    ("Right / Left (Tree)", "open / fold a directory, Left again goes up"),
     ("Ctrl+F3 … Ctrl+F6", "sort by name, extension, date, size"),
     ("F1", "this key reference"),
     ("F3", "view (F4 in the viewer: hex/text)"),
@@ -317,6 +326,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Full", Action::ViewFull),
             ("File List", Action::ViewList),
             ("Custom Columns", Action::ViewCustom),
+            ("Tree", Action::ViewTree),
             ("Column: Extension", Action::ColumnExtension),
             ("Column: Size", Action::ColumnSize),
             ("Column: Date", Action::ColumnDate),

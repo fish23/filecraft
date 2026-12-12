@@ -115,6 +115,11 @@ enum Hit {
         side: usize,
         index: usize,
     },
+    /// Row `index` of the tree view of a panel.
+    Tree {
+        side: usize,
+        index: usize,
+    },
     Panel(usize),
     Act(Action),
     MenuItem(usize),
@@ -245,7 +250,7 @@ impl Tui {
                     self.rename_scroll = step(self.rename_scroll, mr.rows.len());
                 } else if !self.modal()
                     && self.menu.is_none()
-                    && let Some(Hit::Row { side, .. } | Hit::Panel(side)) = hit
+                    && let Some(Hit::Row { side, .. } | Hit::Tree { side, .. } | Hit::Panel(side)) = hit
                 {
                     self.fe.focus(side);
                     for _ in 0..3 {
@@ -280,6 +285,17 @@ impl Tui {
                             if double {
                                 self.fe.enter();
                             }
+                        }
+                    }
+                    (MouseButton::Left, Some(Hit::Tree { side, index })) => {
+                        self.fe.focus(side);
+                        let now = Instant::now();
+                        let double = self.last_click.is_some_and(|(s, i, t)| s == side && i == index && now.duration_since(t) < DOUBLE_CLICK);
+                        self.last_click = if double { None } else { Some((side, index, now)) };
+                        if double {
+                            self.fe.tree_toggle(side, index);
+                        } else {
+                            self.fe.tree_goto(side, index);
                         }
                     }
                     (_, Some(Hit::Panel(side))) => self.fe.focus(side),
@@ -573,7 +589,27 @@ impl Tui {
                 name.to_owned()
             }
         };
-        if matches!(fe.view_mode[side], ViewMode::Full | ViewMode::Custom | ViewMode::List) {
+        if fe.view_mode[side] == ViewMode::Tree {
+            // Directories from the root to the location; the location is the highlighted row.
+            let trows = fe.tree_rows(side);
+            let h = (inner.height as usize).max(1);
+            let cur = trows.iter().position(|r| r.current).unwrap_or(0);
+            let off = cur.saturating_sub(h / 2).min(trows.len().saturating_sub(h));
+            for (n, r) in trows.iter().enumerate().skip(off).take(h) {
+                let mark = if r.expanded {
+                    "▾"
+                } else if r.expandable {
+                    "▸"
+                } else {
+                    " "
+                };
+                let text = format!("{}{} {}", "  ".repeat(r.depth.min(inner.width as usize / 4)), mark, r.name);
+                let y = inner.y + (n - off) as u16;
+                let line = Line::styled(text, style_of(false, r.current, true));
+                frame.render_widget(line, Rect::new(inner.x, y, inner.width, 1));
+                self.hits.get_mut().push((Rect::new(inner.x, y, inner.width, 1), Hit::Tree { side, index: n }));
+            }
+        } else if matches!(fe.view_mode[side], ViewMode::Full | ViewMode::Custom | ViewMode::List) {
             let arrow = if sort.descending { "↓" } else { "↑" };
             let head = |label: &str, key: &str| if sort.key.as_str() == key { format!("{label}{arrow}") } else { label.to_owned() };
             // The name carries its extension here, so that column is not drawn; the others drop

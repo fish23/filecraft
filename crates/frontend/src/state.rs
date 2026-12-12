@@ -22,6 +22,8 @@ pub const PAGE: i64 = 20;
 pub enum ViewMode {
     Brief,
     Full,
+    /// Tree: directories from the root to the location (FC-VIEW-01).
+    Tree,
     /// File List: one column of names (FC-VIEW-01).
     List,
     /// Custom Columns: the columns the tab was given (FC-VIEW-02).
@@ -240,6 +242,7 @@ pub struct Frontend {
     engine: Engine,
     next_request: u64,
     pub view_mode: [ViewMode; 2],
+    pub(crate) tree: [crate::tree::TreeState; 2],
     /// Quick search buffer (TC: type letters to jump).
     pub quick: Option<String>,
     pub dialog: Option<Dialog>,
@@ -282,6 +285,7 @@ impl Frontend {
             engine,
             next_request: 1,
             view_mode: [ViewMode::Full; 2],
+            tree: Default::default(),
             quick: None,
             dialog: None,
             viewer: None,
@@ -318,7 +322,7 @@ impl Frontend {
         match self.view_mode[side] {
             ViewMode::Full => filecraft_engine::default_columns(),
             ViewMode::Custom => self.tab(side).columns.iter().filter(|c| c.visible).cloned().collect(),
-            ViewMode::Brief | ViewMode::List => filecraft_engine::default_columns().into_iter().take(1).collect(),
+            ViewMode::Brief | ViewMode::List | ViewMode::Tree => filecraft_engine::default_columns().into_iter().take(1).collect(),
         }
     }
 
@@ -414,6 +418,11 @@ impl Frontend {
             self.policy_rows = None;
         }
         self.review_tick();
+        for side in 0..2 {
+            if self.view_mode[side] == ViewMode::Tree {
+                self.tree_load(side);
+            }
+        }
     }
 
     /// True while something runs in the background (copy, viewer load).
@@ -605,6 +614,9 @@ impl Frontend {
             return;
         }
         let side = self.active();
+        if self.view_mode[side] == ViewMode::Tree && self.tree_act(side, action) {
+            return;
+        }
         let t = target(side);
         match action {
             Action::CursorUp => self.move_cursor(-1),
@@ -620,7 +632,10 @@ impl Frontend {
             }
             Action::Back => self.run("nav.back", json!({"target": t})),
             Action::Forward => self.run("nav.forward", json!({"target": t})),
-            Action::Refresh => self.run("nav.refresh", json!({"target": t})),
+            Action::Refresh => {
+                self.run("nav.refresh", json!({"target": t}));
+                self.tree_forget(side);
+            }
             Action::Home => {
                 // In a restricted session "home" is the virtual root (the real home lies outside).
                 let home = if self.engine.access_policy().is_some() {
@@ -637,6 +652,7 @@ impl Frontend {
             Action::SwapPanels => {
                 self.run("panel.swap", json!({}));
                 self.view_mode.swap(0, 1);
+                self.tree.swap(0, 1);
             }
             Action::SelectAdvance => self.toggle_selection_at_cursor(true),
             Action::SelectToggle => self.toggle_selection_at_cursor(false),
@@ -670,6 +686,8 @@ impl Frontend {
             Action::ViewFull => self.view_mode[side] = ViewMode::Full,
             Action::ViewList => self.view_mode[side] = ViewMode::List,
             Action::ViewCustom => self.view_mode[side] = ViewMode::Custom,
+            Action::ViewTree => self.tree_start(side),
+            Action::TreeExpand | Action::TreeCollapse => {}
             Action::ColumnExtension => self.toggle_column("extension"),
             Action::ColumnSize => self.toggle_column("size"),
             Action::ColumnDate => self.toggle_column("modified"),

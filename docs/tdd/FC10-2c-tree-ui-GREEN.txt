@@ -1,0 +1,12 @@
+     Running tests/tree.rs (target/debug/deps/tree-f6023100f1193896)
+test a_restricted_session_keeps_its_list ... ok
+test moving_in_the_tree_navigates_and_enter_toggles ... ok
+test right_opens_a_directory_left_folds_it_and_then_goes_up ... ok
+test the_tree_runs_from_the_root_to_the_location_and_marks_it ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/screen.rs (target/debug/deps/screen-4ea30eb71ce634c6)
+test tree_mode_draws_directories_and_follows_the_cursor ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.06s
+     Running tests/gui.rs (target/debug/deps/gui-f263e5c24347d728)
+test tree_mode_draws_directories_and_follows_the_cursor ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.24s

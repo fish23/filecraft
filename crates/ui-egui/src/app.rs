@@ -90,6 +90,8 @@ pub struct App {
     fonts_installed: bool,
     /// Text of a path box while it is being edited.
     path_edit: [Option<String>; 2],
+    /// The tree's location row was outside the drawn rows: the next frame scrolls to it.
+    tree_jump: [bool; 2],
 }
 
 /// The presentation state is the shared frontend's: `app.dialog`, `app.act(…)`, `app.pump()`.
@@ -126,6 +128,7 @@ impl App {
             applied: None,
             fonts_installed: false,
             path_edit: [None, None],
+            tree_jump: [false; 2],
         }
     }
 
@@ -767,7 +770,61 @@ impl App {
                 ui.painter().rect_stroke(rect, 8.0, egui::Stroke::new(1.0, p.border), egui::StrokeKind::Inside);
             }
         };
-        if mode != ViewMode::Brief {
+        let mut tree_click: Option<(usize, bool)> = None; // row, on the arrow (toggle) or the name (go)
+        if mode == ViewMode::Tree {
+            // Directories from the root to the location; the location is the highlighted row.
+            let trows = self.fe.tree_rows(side);
+            let cur = trows.iter().position(|r| r.current);
+            let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+            if let (true, Some(c)) = (self.tree_jump[side], cur) {
+                area = area.vertical_scroll_offset((c as f32 - 3.0).max(0.0) * row_h);
+                self.tree_jump[side] = false;
+            }
+            let mut drawn = 0..0;
+            area.show_rows(ui, row_h, trows.len(), |ui, range| {
+                drawn = range.clone();
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for (n, r) in trows.iter().enumerate().skip(range.start).take(range.len()) {
+                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), Sense::click());
+                    let is_cursor = Some(n) == cur;
+                    if resp.hovered() && !is_cursor {
+                        ui.painter().rect_filled(rect, 6.0, p.hover);
+                    }
+                    if is_cursor {
+                        paint_cursor(ui, rect);
+                        if scroll {
+                            ui.scroll_to_rect(rect, None);
+                        }
+                    }
+                    let painter = ui.painter_at(rect);
+                    let x = rect.left() + 10.0 + r.depth as f32 * 18.0;
+                    let y = rect.center().y;
+                    let arrow = egui::Rect::from_center_size(egui::pos2(x + 8.0, y), egui::vec2(16.0, 16.0));
+                    if r.expandable {
+                        let c = arrow.center();
+                        let pts = if r.expanded {
+                            vec![c + egui::vec2(-4.0, -2.5), c + egui::vec2(4.0, -2.5), c + egui::vec2(0.0, 3.5)]
+                        } else {
+                            vec![c + egui::vec2(-2.5, -4.0), c + egui::vec2(-2.5, 4.0), c + egui::vec2(3.5, 0.0)]
+                        };
+                        painter.add(egui::Shape::convex_polygon(pts, p.muted, egui::Stroke::NONE));
+                    }
+                    let ir = egui::Rect::from_center_size(egui::pos2(x + 16.0 + icon_w / 2.0 + 4.0, y), egui::vec2(icon_w, icon_w));
+                    paint_row_icon(&painter, &r.name, EntryKind::Dir, false, ir, &p);
+                    painter.text(egui::pos2(ir.right() + 8.0, y), egui::Align2::LEFT_CENTER, &r.name, font.clone(), row_color(false, is_cursor));
+                    if resp.clicked() || resp.double_clicked() {
+                        let on_arrow = resp.interact_pointer_pos().is_some_and(|q| q.x < arrow.right() + 2.0);
+                        tree_click = Some((n, on_arrow || resp.double_clicked()));
+                    }
+                }
+            });
+            if let (true, Some(c)) = (scroll, cur)
+                && !drawn.contains(&c)
+            {
+                self.tree_jump[side] = true;
+                ui.ctx().request_repaint();
+            }
+        } else if mode != ViewMode::Brief {
             // Full, Custom Columns and File List draw the columns the frontend gives (FC-VIEW-01/02).
             let list = mode == ViewMode::List;
             let w = ui.available_width();
@@ -945,6 +1002,14 @@ impl App {
         }
         if let Some(key) = sort_click {
             self.sort_by(key);
+        }
+        if let Some((index, toggle)) = tree_click {
+            self.focus(side);
+            if toggle {
+                self.fe.tree_toggle(side, index);
+            } else {
+                self.fe.tree_goto(side, index);
+            }
         }
         if let Some((name, double, toggle)) = clicked {
             self.set_cursor(side, &name);

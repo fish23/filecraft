@@ -8,6 +8,7 @@
 pub mod keys;
 pub mod review;
 pub mod state;
+pub mod tree;
 pub mod viewer;
 
 pub use filecraft_platform::TimeZone;
@@ -20,3 +21,4 @@ pub use state::{
     AccessRows, CASES, Dialog, Frontend, MultiRename, PAGE, ViewMode, Viewer, cell, format_mode, format_size, format_time, format_time_in,
     is_archive, side_name, split_ext, target,
 };
+pub use tree::{TreeRow, TreeState};

@@ -635,7 +635,7 @@ fn tree_mode_draws_directories_and_follows_the_cursor() {
     let mut g = Gui::new();
     g.key_with(Modifiers::COMMAND, Key::F9);
     let all = g.texts().join(" | ");
-    assert!(all.contains("sub") == false && !all.contains("alpha.txt"), "a tree of directories, location closed: {all}");
+    assert!(!all.contains("sub") && !all.contains("alpha.txt"), "a tree of directories, location closed: {all}");
     g.key(Key::ArrowRight);
     let all = g.texts().join(" | ");
     assert!(all.contains("sub") && !all.contains("alpha.txt"), "{all}");

@@ -41,10 +41,10 @@ fn the_tree_runs_from_the_root_to_the_location_and_marks_it() {
     assert!(current[0].expandable && !current[0].expanded, "not opened yet");
     let depth = t.path().join("a").components().count() - 1;
     assert_eq!(current[0].depth, depth);
-    assert!(
-        rows.iter().take_while(|r| !r.current).all(|r| r.expanded || r.depth == 0 || !rows.iter().any(|x| x.depth > r.depth)),
-        "the ancestors are open"
-    );
+    let here = t.path().join("a");
+    for r in rows.iter().filter(|r| here.starts_with(r.path.display_lossy()) && !r.current) {
+        assert!(r.expanded, "the ancestor {} is open", r.name);
+    }
 }
 
 #[test]

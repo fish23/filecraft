@@ -876,3 +876,16 @@ Hotovo (TDD RED→GREEN, výstupy v `docs/tdd/FC10-1*-review-*.txt`, `fc10-step1
 Brány: fmt, clippy `-D warnings`, `xtask layers`, `fs-audit` (37 souborů), `verify-vendor`, testy 529/0/11, `tui-smoke`, `gui-smoke` — PASS. MSRV 1.95 NOT RUN (toolchain nejde stáhnout). Wayland NOT RUN.
 
 Doplněno po krocích 1c (2026-12-12): testy FC-SBCR-05 (F3 původní i výsledek, F4/Enter/F5–F8 nic neotevřou ani nezmění; **našla se díra: GUI otevíralo dialog Copy v review** — `Frontend::act` teď mutující akce v review ignoruje a Enter v review jde do vieweru), značky jako glyfy v textu (světlý i tmavý vzhled), `gui-smoke` s `--review` na GL i CPU rendereru (SB-CR-T09). Zbývá: High Contrast téma neexistuje (přijde s theme editorem, krok 4); Wayland NOT RUN.
+
+## FC.10 krok 2 — view modes a sloupce (2026-12-12)
+
+Hotovo (TDD RED→GREEN, `docs/tdd/FC10-2a-*`, `FC10-2b-*`, `FC10-2c-*`):
+- **2a engine:** `view.filter_set` (maska `*`/`?` odělená `;`, přípony, typ file/dir/link; masky a přípony se týkají jen souborů, adresáře zůstávají pro navigaci; výběr se zužuje na viditelné) a `view.columns_set` (pořadí, viditelnost, šířka 24–2000; `name` se neskrývá) — per tab, validace, dostupné i z CLI/MCP.
+- **2b frontend, TUI, GUI:** režimy File List (Ctrl+F7) a Custom Columns (Ctrl+F8), sloupec oprávnění (`-rw-r--r--`) ve Full; sloupce řídí `Frontend::columns/cell`, obě UI kreslí totéž; přepínání sloupců v menu View.
+- **2c Tree (Ctrl+F9):** engine `tree.children` (jen skutečné adresáře, přirozené řazení, `truncated`), model `TreeRow` ve frontendu (Right otevře, Left sbalí/jde nahoru, Enter přepíná, pohyb kurzoru naviguje, klik = přejít, dvojklik/šipka = přepnout), kreslení v GUI i TUI.
+
+Omezení (poctivě):
+- Tree jen v nerestriktivní lokální relaci (ne v restricted/sandbox/review/archivu); jinak stavový řádek řekne proč.
+- `tree.children` běží synchronně ve vlákně enginu (jako ostatní metadata příkazy); pomalý FS může UI zdržet — asynchronní varianta je otevřená.
+- Chybí ještě: dialog filtru v UI (příkaz existuje, v GUI/TUI zatím bez dialogu), změna pořadí/šířek sloupců z UI (jen API), persistence sloupců mezi spuštěními, výška řádku/velikost ikon (FC-VIEW-02), barvy podle typu (FC-VIEW-03), Tree v TUI bez přepínání sloupců myší.
+- Brány po kroku 2: clippy `-D warnings` čisté, testy 554/0; smoke skripty a Xvfb regrese pro krok 2 zatím NEBĚŽELY (přijdou v kroku 5).
