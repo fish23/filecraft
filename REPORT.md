@@ -864,5 +864,4 @@ Krok odsouhlasený uživatelem 2026-12-11 („pokročíš dál? Další je FC.09
 
 **Opravený test:** `run_stdin` v `apps/filecraft-cli/tests/cli.rs` občas padal na BrokenPipe, když proces skončil dřív, než přečetl stdin (test `owner_sandbox_commands_need_a_confirmation_on_a_terminal`, 1 ze 3 běhů). Zápis do stdin teď chybu ignoruje; kontrola se nezměnila.
 
-**Brány (stav při commitu):** fmt, clippy `-D warnings`, `layers`, `fs-audit`, `verify-vendor` PASS; návodový test 2/2. **Plný `cargo test --workspace` (debug i release), gui-smoke a tui-smoke NEBĚŽELY do konce** (první běh skončil na výše popsaném flaky testu, který cargo zastavil před dalšími crates) → NOT RUN, ne PASS. **Release binárka do repa nepřidána** (SYNC: nesmí tam být neověřená).
-
+**Brány (uzavření FC.09, 2026-12-12):** fmt, clippy `-D warnings`, `layers`, `fs-audit` (35 souborů), `verify-vendor`, testy debug **505 / 0 / 11**, release **505 / 0 / 11**, `gui-smoke` 6/6, `tui-smoke` 27/27 — vše PASS. MSRV 1.95 NOT RUN (stable 1.97). Release binárka `filecraft` (z `cargo build --release -p filecraft`, 20,6 MiB) commitnuta do kořene repa podle SYNC; `filecraft-cli` a `filecraft-mcp` se sestavují lokálně. **FC.09 hotové.**

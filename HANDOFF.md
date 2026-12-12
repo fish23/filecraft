@@ -25,11 +25,11 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 - **FC.07 hotové** (D-34): krok 1 TUI myš a Multi-Rename (`bd4b0a9` → `9b126ca`), krok 2 Smart Open (`318b91d` → `c3e535b`), krok 3 prohlížeč po oknech s hexem a krok 4 F4/Open With (`cee7980` → `6c2befd` → `dd2a92f`).
 - **FC.08 SandboxFS hotové** (D-35). Kroky: 1 jádro `crates/sandbox` (`c8613df` → `14dd2ec`), 2 kvóta a místo (`f727512` → `6a6b951`), 3a sandboxová session (`70e7099` → `da3d134`), 3b pack/unpack, Multi-Rename, kolize, streamované zápisy, `--root` + sandbox (`1274d70` → `b4d0056`), 4 diff/validate/commit/discard a obnova commitu (`9248916` → `ae13947`), 5 SB-T09/T10, úklid po commitu + `sandbox.remove`, base podle identity (`dbc969b` → `505aaf2`). Body kroku 4 rozhodnuty uživatelem 2026-12-11 (D-35). Odchylky kroku 1 (`sandbox.json`, `flock`, CRC-32) bez námitky.
-- **FC.09 kroky 1–4 hotové** (CLI, MCP dual-era, SB-T01/SB-T08/FC-SB-11/AT-FC-AP-06C, krok 4 = `docs/AGENT_SANDBOX.md` + `apps/filecraft-mcp/tests/doc.rs`), viz REPORT. **Zbývá uzavřít FC.09:** plný `cargo test --workspace` debug i release (první běh narazil na flaky BrokenPipe v `cli.rs`, opraveno; ostatní crates pak neběžely), gui-smoke, tui-smoke a teprve pak commit release binárky (SYNC). Pak FC.10.
+- **FC.09 kroky 1–4 hotové** (CLI, MCP dual-era, SB-T01/SB-T08/FC-SB-11/AT-FC-AP-06C, krok 4 = `docs/AGENT_SANDBOX.md` + `apps/filecraft-mcp/tests/doc.rs`), viz REPORT. **FC.09 uzavřené** (brány všechny PASS, 505 testů, release binárka `filecraft` v kořeni repa podle SYNC). **Další: FC.10** (Change Review, zbylé view modes) — před startem se zeptat (D-12).
 
 ## Pracovní pravidla
 
-- **SYNC (uživatel, 2026-12-11):** binárka v repu je buď aktuální, nebo tam není. **Do konce FC.09 v repu žádná binárka není** (`.gitignore`: `/filecraft`, `/bin/`); na konci FC.09 se commitne aktuální release binárka, další až po G.03. Kdo spouští FileCraft lokálně, sestaví si ho: `cargo build --release -p filecraft` → `target/release/filecraft`.
+- **SYNC (uživatel, 2026-12-11):** binárka v repu je buď aktuální, nebo tam není. Od konce FC.09 je v kořeni repa `filecraft` (release); další výměna až po G.03, do té doby ji při změně kódu neaktualizovat bez domluvy. Kdo spouští FileCraft lokálně, sestaví si ho: `cargo build --release -p filecraft` → `target/release/filecraft`.
 
 - D-12: před každým krokem, který není výslovně odsouhlasený, zastavit a zeptat se.
 - Dlouhé buildy a testy pouštět na pozadí a stav kontrolovat po ~90 s (`sleep 90`), ne po 540 s (uživatel, 2026-12-11).
