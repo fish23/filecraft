@@ -90,6 +90,10 @@ pub enum Action {
     ViewCustom,
     /// Tree: the directories from the root to the location (FC-VIEW-01).
     ViewTree,
+    /// Thumbnails: a grid of pictures (FC-VIEW-01/04).
+    ViewThumbnails,
+    /// Ctrl+Q: the other panel previews the entry under the cursor (FC-VIEW-01).
+    QuickView,
     /// Ctrl+F: filter the panel by name mask and type (FC-VIEW-03).
     Filter,
     /// Order, visibility and widths of Custom Columns (FC-VIEW-02).

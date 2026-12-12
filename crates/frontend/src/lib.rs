@@ -6,6 +6,7 @@
 //! package may appear in this crate's dependency tree (`cargo xtask layers`).
 
 pub mod keys;
+pub mod previews;
 pub mod review;
 pub mod state;
 pub mod tree;
@@ -16,6 +17,7 @@ pub use keys::{
     Action, Binding, Input, InputEvent, KEY_BAR, KEYMAP, KEYS, Key, MENU, Mods, REVIEW_KEY_BAR, REVIEW_KEYMAP, ScriptInput, chord_label, lookup,
     shortcut,
 };
+pub use previews::{Picture, Preview, PreviewContent, Thumb};
 pub use review::{Counts, Journal, Mark, Review, ReviewRow, Validation};
 pub use state::{
     AccessRows, CASES, Dialog, Frontend, MultiRename, PAGE, ViewMode, Viewer, cell, column_label, format_mode, format_size, format_time,

@@ -688,6 +688,7 @@ dependencies = [
  "filecraft-platform",
  "filecraft-sandbox",
  "filecraft-testkit",
+ "filecraft-thumbs",
  "serde_json",
 ]
 

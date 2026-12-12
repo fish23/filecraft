@@ -304,6 +304,12 @@ pub struct Frontend {
     sizes: (f32, f32, f32),
     /// Started with `--review`: closing the review ends the program.
     pub review_exit: bool,
+    /// Ctrl+Q: the panel that is not active previews the cursor entry of the active one.
+    pub quick_view: bool,
+    /// Pictures are decoded and shown; off in safe mode (FC-UX-07).
+    pub previews: bool,
+    /// Entries per row of each panel's thumbnail grid (the graphical frontend sets it).
+    pub grid_columns: [usize; 2],
 }
 
 impl Frontend {
@@ -332,6 +338,9 @@ impl Frontend {
             review_wait: None,
             review_poll: None,
             review_exit: false,
+            quick_view: false,
+            previews: true,
+            grid_columns: [1, 1],
             colors: Value::Null,
             sizes: (30.0, 22.0, 128.0),
         };
@@ -852,6 +861,7 @@ impl Frontend {
             Action::ViewCustom => self.set_view_mode(side, ViewMode::Custom),
             Action::ViewTree => self.tree_start(side),
             Action::TreeExpand | Action::TreeCollapse => {}
+            Action::ViewThumbnails | Action::QuickView => {}
             Action::Filter => self.start_filter(),
             Action::Columns => self.dialog = Some(Dialog::Columns { columns: self.tab(side).columns.clone(), cursor: 0 }),
             Action::Colors => {

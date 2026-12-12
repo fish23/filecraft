@@ -11,6 +11,7 @@ publish.workspace = true
 filecraft-model.workspace = true
 filecraft-engine.workspace = true
 filecraft-platform.workspace = true
+filecraft-thumbs.workspace = true
 serde_json.workspace = true
 
 [lints]

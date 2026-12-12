@@ -1,0 +1,16 @@
+     Running tests/previews.rs (target/debug/deps/previews-6df38b060e91e9df)
+test no_pictures_when_previews_are_off ... ok
+test pictures_are_decoded_off_the_ui_thread_and_kept ... FAILED
+test quick_view_in_a_review_shows_both_versions ... FAILED
+test quick_view_previews_the_cursor_entry_on_the_other_panel ... FAILED
+test thumbnails_mode_moves_in_a_grid ... FAILED
+test result: FAILED. 1 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/previews.rs (target/debug/deps/previews-15e0f5f12ce3715b)
+test the_thumbnails_mode_is_a_list_in_a_terminal_and_says_why ... FAILED
+test ctrl_q_draws_the_preview_in_the_other_panel ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/previews.rs (target/debug/deps/previews-db768cdf62db3266)
+test quick_view_draws_a_picture_or_text_in_the_other_panel ... FAILED
+test only_visible_thumbnails_are_decoded_and_drawn ... FAILED
+test the_thumbnails_mode_draws_pictures_in_a_grid ... FAILED
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s

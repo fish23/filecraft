@@ -19,6 +19,7 @@ filecraft-platform = { path = "crates/platform" }
 filecraft-vfs = { path = "crates/vfs" }
 filecraft-ops = { path = "crates/ops" }
 filecraft-engine = { path = "crates/engine" }
+filecraft-thumbs = { path = "crates/thumbs" }
 filecraft-frontend = { path = "crates/frontend" }
 filecraft-mcp-adapter = { path = "crates/mcp" }
 filecraft-ui-egui = { path = "crates/ui-egui" }
