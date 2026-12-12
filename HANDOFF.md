@@ -29,7 +29,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 **FC.11 provedené, ale neuzavřené** (2026-12-12, REPORT „FC.11“): `trace`, `release-audit`, benchmarky (`docs/bench/FC11.md`), AP.E, balíček. **Blokuje vydání:** `cargo xtask trace` FAIL (38 částečně, 2 chybí; seznam v `docs/TRACEABILITY.md`), první řazení velkého adresáře ve vlákně UI, N4020 BLOCKED, Wayland NOT RUN. Release binárku neměnit do G.03 (SYNC).
 
-**`v1.0.0-rc1`** (2026-12-12, rozhodnutí uživatele): tento stav je tagovaný jako kandidát, finální `v1.0.0` až po blokerech výše. **Další krok (schválený jen jako průzkum):** G.00 audit závislostí pro Git VFS (gitoxide + rustls, `keyring`, `zeroize`, velikost grafu) — zpráva v `docs/G00-audit.md`, nic se nevendoruje bez schválení.
+**`v1.0.0-rc1`** (2026-12-12, rozhodnutí uživatele): kandidát = commit `2deb63e` ve `fc-00` (git tagy se nepoužívají), finální `v1.0.0` až po blokerech výše. **G.00 audit hotový (2026-12-12):** `docs/G00-audit.md` (měření `scripts/g00_measure.py`, data a sonda v `docs/g00/`). Návrh: gix bez default features + vlastní SSH spawn a vlastní `Http` nad `ureq`/rustls(`ring`), Secret Service přes zbus s `crypto-rust`; celkem +164 balíků, ~47 MiB vendoru, jediný C kód `ring`. **Další krok čeká na uživatele:** schválení bodů A–E v `docs/G00-audit.md`. Nic se nevendoruje bez schválení.
 
 ## Pracovní pravidla
 

@@ -975,8 +975,12 @@ Poznámka k prostředí: během testů klesl volný disk pod 5% rezervu sandboxu
 
 ## v1.0.0-rc1 — zmrazení stavu (2026-12-12)
 
-Rozhodnutí uživatele 2026-12-12: současný stav `fc-00` se označí jako kandidát `v1.0.0-rc1` (anotovaný tag); finální `v1.0.0` až po odstranění blokerů níže. Kód se proti FC.11 nemění, `version` v `Cargo.toml` zůstává `0.0.0` a release binárka v kořeni repa se nemění (SYNC).
+Rozhodnutí uživatele 2026-12-12: současný stav `fc-00` se označí jako kandidát `v1.0.0-rc1` = commit `2deb63e` ve `fc-00` (git tagy se podle uživatele nepoužívají); finální `v1.0.0` až po odstranění blokerů níže. Kód se proti FC.11 nemění, `version` v `Cargo.toml` zůstává `0.0.0` a release binárka v kořeni repa se nemění (SYNC).
 
 Ověření před tagem (čistý klon, stable 1.97): `cargo test --workspace --locked --offline` **640 / 0 / 18** — shodné s FC.11. Ostatní brány znovu nespuštěny, platí výsledky FC.11.
 
 **Zbývá do v1.0.0:** `trace` FAIL (38 částečně, 2 chybí: FC-PNL-02 splitter/maximalizace, FC-SET-03 XDG logy), první řazení velkého adresáře ve vlákně UI (1M 5,2 s), N4020 BLOCKED, Wayland, DPI a MSRV 1.95 NOT RUN.
+
+## G.00 — audit závislostí Git VFS (2026-12-12)
+
+Zpráva a návrh ke schválení: `docs/G00-audit.md`. Graf FileCraftu beze změny. Sonda s doporučenou sadou (`docs/g00/probe.rs`): release build PASS (stable 1.97), čtení stromu HEAD z mělkého klonu PASS, `ldd` jen libc/libgcc. NOT RUN: MSRV 1.95, skutečné SSH/HTTPS spojení, Secret Service proti démonovi, N4020. Brány po kroku: `release-audit` PASS, `trace --report` TABLE OK (beze změny 109/38/2).

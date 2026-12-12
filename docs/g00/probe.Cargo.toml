@@ -1,0 +1,12 @@
+[package]
+name="v_all_recommended"
+version="0.0.0"
+edition="2024"
+[dependencies]
+gix = { version = "0.91", default-features = false, features = ["blocking-network-client", "sha1", "revision"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+keyring-core = "1"
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+zeroize = "1"

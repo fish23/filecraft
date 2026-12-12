@@ -29,7 +29,7 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 - ADDON Access Policy (D-31) celý: virtuální kořen, read/write roots, startup gate, indikátor.
 - Zbývá po FC.11: brána `trace` (FC-PNL-02, FC-SET-03 a 38 částečných), řazení velkých adresářů mimo vlákno UI, N4020, Wayland.
 
-**`v1.0.0-rc1`** (tag, 2026-12-12): zmrazený stav po FC.11, testy 640 / 0 / 18 (REPORT „v1.0.0-rc1“). Finální `v1.0.0` po splnění podmínek výše.
+**`v1.0.0-rc1`** (commit `2deb63e` ve `fc-00`, bez git tagu; 2026-12-12): zmrazený stav po FC.11, testy 640 / 0 / 18 (REPORT „v1.0.0-rc1“). Finální `v1.0.0` po splnění podmínek výše.
 
 Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokálního disku. Kopírování a mazání se do GUI dostanou až s otestovaným journalem a recovery (FC.03). Pořadí schváleno uživatelem 2026-12-10; etapy lze slučovat, kde to dává smysl.
 
@@ -37,7 +37,7 @@ Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokáln
 
 | Etapa | Obsah | Předpoklad |
 |---|---|---|
-| G.00 | Audit gitoxide (+ rustls), `keyring`, `zeroize`, napojení `ssh -F`, vypnutí implicitních helperů; velikost grafu (D-22) | schválení závislostí uživatelem |
+| G.00 | Audit gitoxide (+ rustls), `keyring`, `zeroize`, napojení `ssh -F`, vypnutí implicitních helperů; velikost grafu (D-22) | schválení závislostí uživatelem — **audit hotový 2026-12-12** (`docs/G00-audit.md`), čeká na schválení A–E |
 | G.0R | Git disk jen pro čtení: výběr commitu / hash, strom commitu jako VFS, F3, F5 ven | G.00 |
 | G.01 | Credential Broker, politiky Persistent / Session only, ochrana tajemství, izolace účtů a mountů (GIT-AUTH-01–05) | G.00 |
 | G.02 | Transport security, automat připojení, MCP izolace, GUI/TUI/CLI zadávání (GIT-AUTH-06–09) | G.01, v1.0 MCP a SandboxFS |
