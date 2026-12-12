@@ -100,6 +100,8 @@ fn bench_listing() {
     for key in ["size", "name", "modified", "extension", "name"] {
         let t = Instant::now();
         run(&mut e, "view.sort_set", json!({"key": key}));
+        // The order is built by the first reader.
+        run(&mut e, "nav.list", json!({"limit": 50}));
         sorts.push(ms(t.elapsed()));
     }
     let mut moves = Vec::new();

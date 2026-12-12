@@ -40,12 +40,16 @@ fn bench_key_to_frame() {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(5));
     }
+    let cursor = |app: &App| app.frontend().tab(0).cursor.clone();
+    assert_eq!(app.frontend().tab(0).view_len(), n, "the directory is loaded");
+    let before = cursor(&app);
     let mut samples = Vec::new();
     for i in 0..200 {
         let key = if i % 20 == 19 { Key::PageDown } else { Key::ArrowDown };
         let event = Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
         samples.push(frame(&mut app, vec![event]));
     }
+    assert_ne!(cursor(&app), before, "the keys moved the cursor");
     samples.sort_by(f64::total_cmp);
     println!(
         "BENCH gui key-to-frame n={n} p50_ms={:.1} p95_ms={:.1} max_ms={:.1}",
