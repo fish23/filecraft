@@ -36,6 +36,36 @@ pub struct Scenario {
 
 /// The common tree: left panel `a/` with files and a dir, right panel empty `b/`, plus the trash
 /// and journal directories of the desktop context.
+/// A sandbox for the review scenarios (FC.10): over `root/review/base` (`a.txt`, `old.txt`,
+/// `docs/readme.md`, `keep/x.txt`), where the agent `test-client 1.2` created `new.txt` and
+/// `docs/extra.md`, changed `a.txt`, deleted `old.txt`, renamed `keep` to `kept`, and made and
+/// removed a scratch file. Returns the sandbox store's directory and the sandbox ID.
+pub fn review_fixture(root: &Path) -> (std::path::PathBuf, String) {
+    use filecraft_sandbox::{CreateOptions, DiskReserve, Store, VPath, WriteOptions};
+    for (rel, body) in [("a.txt", &b"alpha"[..]), ("old.txt", b"old"), ("docs/readme.md", b"# readme"), ("keep/x.txt", b"x")] {
+        let p = root.join("review/base").join(rel);
+        std::fs::create_dir_all(p.parent().expect("fixture paths have a parent")).expect("fixture dir");
+        std::fs::write(p, body).expect("fixture file");
+    }
+    let state = root.join("review/state");
+    let store = Store::open(&state).expect("store").with_disk_reserve(DiskReserve { min_bytes: 0, percent: 0 });
+    let base = filecraft_model::RawPath::from_bytes(root.join("review/base").as_os_str().as_encoded_bytes().to_vec());
+    let mut sb = store.create(&base, &CreateOptions { quota: 256 << 20, label: Some("night-01".into()) }).expect("sandbox");
+    sb.declare_agent("test-client", "1.2").expect("agent");
+    let vp = |s: &str| VPath::parse(s.as_bytes()).expect("path");
+    let opts = WriteOptions { replace: true, ..WriteOptions::default() };
+    for (p, d) in [("new.txt", &b"new"[..]), ("docs/extra.md", b"extra"), ("scratch.tmp", b"tmp")] {
+        sb.write_file(&vp(p), &mut &d[..], &opts).expect("write");
+    }
+    sb.remove(&vp("scratch.tmp")).expect("remove");
+    sb.remove(&vp("old.txt")).expect("remove");
+    sb.rename(&vp("keep"), &vp("kept")).expect("rename");
+    sb.write_file(&vp("a.txt"), &mut &b"alpha changed"[..], &opts).expect("write");
+    let id = sb.id().as_hex();
+    sb.close().expect("close");
+    (state, id)
+}
+
 pub fn fixture(root: &Path) {
     for (rel, body) in [
         ("a/alpha.txt", &b"alpha\n"[..]),

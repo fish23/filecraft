@@ -115,6 +115,17 @@ pub enum Action {
     OpBackground,
     /// or cancel it.
     OpCancel,
+    /// Change Review (FC.10): Esc leaves it,
+    ReviewClose,
+    /// F2 checks the sandbox against the original,
+    ReviewValidate,
+    /// F9 / Shift+F9 commit or discard the whole sandbox (the sandbox ID is typed to confirm),
+    ReviewCommit,
+    ReviewDiscard,
+    /// Ctrl+F switches All / Changes only,
+    ReviewFilter,
+    /// Ctrl+J shows the journal (the history, not the diff).
+    ReviewJournal,
     Quit,
 }
 
@@ -194,6 +205,16 @@ pub const KEYMAP: &[Binding] = &[
     b(N, Key::Delete, Action::Trash),
 ];
 
+/// The keys that only work in a Change Review, before the panel [`KEYMAP`] (FC-SBCR-04/06/07).
+pub const REVIEW_KEYMAP: &[Binding] = &[
+    b(N, Key::Escape, Action::ReviewClose),
+    b(N, Key::F(2), Action::ReviewValidate),
+    b(S, Key::F(9), Action::ReviewDiscard),
+    b(N, Key::F(9), Action::ReviewCommit),
+    b(C, Key::Char('f'), Action::ReviewFilter),
+    b(C, Key::Char('j'), Action::ReviewJournal),
+];
+
 /// The action a key pressed with `mods` triggers in the panels.
 pub fn lookup(mods: Mods, key: Key) -> Option<Action> {
     KEYMAP.iter().find(|b| b.key == key && mods.matches_logically(b.mods)).map(|b| b.action)
@@ -250,6 +271,8 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Ctrl+M", "Multi-Rename"),
     ("Ctrl+D", "directory hotlist"),
     ("1-9, A", "collision dialog: option, apply to all"),
+    ("F2 / F9 / Shift+F9", "review: validate / commit / discard (the sandbox ID is typed to confirm)"),
+    ("Ctrl+F / Ctrl+J / Esc", "review: All or Changes only / journal / close"),
     ("F10", "quit"),
 ];
 
@@ -325,6 +348,18 @@ pub const KEY_BAR: &[(&str, &str, Action)] = &[
     ("F7", "MkDir", Action::Mkdir),
     ("F8", "Trash", Action::Trash),
     ("Shift+F8", "Delete", Action::Delete),
+    ("F10", "Quit", Action::Quit),
+];
+
+/// The key bar of a Change Review: nothing that changes files is offered.
+pub const REVIEW_KEY_BAR: &[(&str, &str, Action)] = &[
+    ("F2", "Validate", Action::ReviewValidate),
+    ("F3", "View", Action::View),
+    ("F9", "Commit", Action::ReviewCommit),
+    ("Shift+F9", "Discard", Action::ReviewDiscard),
+    ("Ctrl+F", "Filter", Action::ReviewFilter),
+    ("Ctrl+J", "Journal", Action::ReviewJournal),
+    ("Esc", "Close", Action::ReviewClose),
     ("F10", "Quit", Action::Quit),
 ];
 

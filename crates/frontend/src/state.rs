@@ -13,7 +13,7 @@ use filecraft_model::{CommandEnvelope, Entry, EntryKind, FcError, Location, RawP
 use filecraft_platform::TimeZone;
 use serde_json::{Map, Value, json};
 
-use crate::keys::{Action, Input, KEYMAP, Key, Mods};
+use crate::keys::{Action, Input, KEYMAP, Key, Mods, REVIEW_KEYMAP};
 
 /// How many rows PgUp/PgDn move.
 pub const PAGE: i64 = 20;
@@ -268,6 +268,8 @@ pub struct Frontend {
     pub(crate) review: Option<crate::review::Review>,
     pub(crate) review_wait: Option<String>,
     pub(crate) review_poll: Option<std::time::Instant>,
+    /// Started with `--review`: closing the review ends the program.
+    pub review_exit: bool,
 }
 
 impl Frontend {
@@ -294,6 +296,7 @@ impl Frontend {
             review: None,
             review_wait: None,
             review_poll: None,
+            review_exit: false,
         }
     }
 
@@ -544,6 +547,11 @@ impl Frontend {
             self.quick_jump(&q);
             return;
         }
+        if self.review.is_some()
+            && let Some(action) = REVIEW_KEYMAP.iter().find(|b| input.consume(b.mods, b.key)).map(|b| b.action)
+        {
+            return self.act(action);
+        }
         if let Some(action) = KEYMAP.iter().find(|b| input.consume(b.mods, b.key)).map(|b| b.action) {
             self.act(action);
         }
@@ -669,6 +677,15 @@ impl Frontend {
                 self.dialog = Some(Dialog::GoTo { path, pick: None });
             }
             Action::OpPause | Action::OpBackground | Action::OpCancel => self.control_operation(action),
+            Action::ReviewClose => {
+                self.review_close();
+                self.quit_requested |= self.review_exit;
+            }
+            Action::ReviewValidate => self.review_validate(),
+            Action::ReviewCommit => self.review_ask(true),
+            Action::ReviewDiscard => self.review_ask(false),
+            Action::ReviewFilter => self.review_filter_toggle(),
+            Action::ReviewJournal => self.review_journal_toggle(),
             Action::Quit => self.quit_requested = true,
         }
     }
