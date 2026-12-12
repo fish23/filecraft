@@ -731,6 +731,15 @@ impl Tui {
                 vec![Line::raw(format!("{what} to:")), field(dest), check(*background, "Run in background"), ok],
             ),
             Dialog::Mkdir { name } => ("New directory", vec![field(name), ok]),
+            Dialog::ReviewConfirm { commit, typed } => {
+                let id = fe.review().map(|r| r.id.clone()).unwrap_or_default();
+                let (title, what) = if *commit {
+                    ("Commit the sandbox", "Commit applies ALL the sandbox's changes to the original.")
+                } else {
+                    ("Discard the sandbox", "Discard deletes the sandbox's changes; the original stays as it is.")
+                };
+                (title, vec![Line::raw(what), Line::raw("Type the whole sandbox ID to confirm:"), Line::raw(id), field(typed), ok])
+            }
             Dialog::GoTo { path, pick } => {
                 let mut lines = vec![field(path)];
                 let history = fe.history(fe.active());

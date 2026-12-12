@@ -93,7 +93,9 @@ impl Engine {
             }
         }
         self.review = Some(State { id, base: info.base.clone(), filter: "all", saved });
-        Ok(json!({"id": id.as_hex(), "filter": "all", "sandbox": super::sandbox::inspect_json(&info)}))
+        Ok(
+            json!({"id": id.as_hex(), "filter": "all", "base": Location::Local(info.base.clone()).to_json(), "sandbox": super::sandbox::inspect_json(&info)}),
+        )
     }
 
     /// Puts the earlier panels back and releases the snapshot.

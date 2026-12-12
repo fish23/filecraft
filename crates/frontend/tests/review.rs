@@ -39,7 +39,9 @@ impl Fx {
         let store = Store::open(&store_dir).unwrap().with_disk_reserve(DiskReserve { min_bytes: 0, percent: 0 });
         let mut sb = store.create(&raw(&t.path().join("base")), &CreateOptions { quota: 256 << 20, label: Some("night-01".into()) }).unwrap();
         sb.declare_agent("test-client", "1.2").unwrap();
-        let w = |sb: &mut filecraft_sandbox::Sandbox, p: &str, d: &[u8]| sb.write_file(&vp(p), &mut &d[..], &WriteOptions::default()).unwrap();
+        let w = |sb: &mut filecraft_sandbox::Sandbox, p: &str, d: &[u8]| {
+            sb.write_file(&vp(p), &mut &d[..], &WriteOptions { replace: true, ..WriteOptions::default() }).unwrap();
+        };
         w(&mut sb, "new.txt", b"new");
         w(&mut sb, "docs/extra.md", b"extra");
         w(&mut sb, "scratch.tmp", b"tmp");
@@ -170,7 +172,7 @@ fn validate_is_stale_after_the_agent_writes_and_commit_needs_a_fresh_one() {
     assert!(f.review().unwrap().validation.as_ref().unwrap().stale, "a later generation makes the validation stale");
     let before = std::fs::read_dir(fx.base()).unwrap().count();
     f.review_ask(true);
-    assert!(matches!(f.dialog, None), "no commit dialog on a stale validation");
+    assert!(f.dialog.is_none(), "no commit dialog on a stale validation");
     assert!(f.status.as_deref().unwrap_or("").contains("Validate"), "{:?}", f.status);
     assert_eq!(std::fs::read_dir(fx.base()).unwrap().count(), before);
 }

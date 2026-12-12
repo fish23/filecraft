@@ -77,6 +77,11 @@ pub enum Dialog {
         path: String,
         pick: Option<usize>,
     },
+    /// Commit or discard of the reviewed sandbox: the whole sandbox, confirmed by its typed ID.
+    ReviewConfirm {
+        commit: bool,
+        typed: String,
+    },
 }
 
 impl Dialog {
@@ -86,6 +91,7 @@ impl Dialog {
             Dialog::Transfer { dest, .. } | Dialog::Unpack { dest, .. } => Some(dest),
             Dialog::Mkdir { name } | Dialog::Rename { name, .. } | Dialog::Pack { name, .. } => Some(name),
             Dialog::GoTo { path, .. } => Some(path),
+            Dialog::ReviewConfirm { typed, .. } => Some(typed),
             Dialog::OpenWith { command, .. } => Some(command),
             Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Execute { .. } | Dialog::EditCopy { .. } => {
                 None
@@ -258,6 +264,10 @@ pub struct Frontend {
     time_zone: TimeZone,
     /// The access policy detail, built once when opened (large grant lists are not rebuilt per frame).
     policy_rows: Option<AccessRows>,
+    /// The open Change Review (FC.10), the sandbox it waits for, and when it last looked.
+    pub(crate) review: Option<crate::review::Review>,
+    pub(crate) review_wait: Option<String>,
+    pub(crate) review_poll: Option<std::time::Instant>,
 }
 
 impl Frontend {
@@ -281,6 +291,9 @@ impl Frontend {
             multi_rename: None,
             time_zone: filecraft_platform::local_time_zone(),
             policy_rows: None,
+            review: None,
+            review_wait: None,
+            review_poll: None,
         }
     }
 
@@ -371,6 +384,7 @@ impl Frontend {
         if self.dialog != Some(Dialog::AccessPolicy) {
             self.policy_rows = None;
         }
+        self.review_tick();
     }
 
     /// True while something runs in the background (copy, viewer load).
@@ -836,7 +850,11 @@ impl Frontend {
     pub fn confirm_dialog(&mut self) {
         let Some(d) = self.dialog.take() else { return };
         let t = target(self.active());
+        if let Dialog::ReviewConfirm { commit, typed } = &d {
+            return self.review_confirm(*commit, typed);
+        }
         let r = match d {
+            Dialog::ReviewConfirm { .. } => return,
             Dialog::Transfer { moving, dest, background } => {
                 // The other panel may be inside an archive: its display form is not a path.
                 let dest = match self.other_location() {

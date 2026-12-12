@@ -968,6 +968,7 @@ impl App {
         let what = self.selection_label().unwrap_or_default();
         let in_archive = self.in_archive();
         let history = self.history(self.active());
+        let review_id = self.review().map(|r| r.id.clone()).unwrap_or_default();
         let Some(dialog) = self.dialog.as_mut() else { return };
         let mut ok = false;
         let mut cancel = false;
@@ -992,6 +993,17 @@ impl App {
                             *pick = Some(i);
                         }
                     }
+                }
+                Dialog::ReviewConfirm { commit, typed } => {
+                    ui.heading(if *commit { "Commit the sandbox" } else { "Discard the sandbox" });
+                    ui.label(if *commit {
+                        "Commit applies ALL the sandbox's changes to the original."
+                    } else {
+                        "Discard deletes the sandbox's changes; the original stays as it is."
+                    });
+                    ui.label("Type the whole sandbox ID to confirm:");
+                    ui.monospace(review_id.as_str());
+                    ui.add(egui::TextEdit::singleline(typed).desired_width(f32::INFINITY)).request_focus();
                 }
                 Dialog::Mkdir { name } => {
                     ui.heading("New directory");
