@@ -133,9 +133,20 @@ impl Default for Tab {
     }
 }
 
+thread_local! {
+    static VIEW_BUILDS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread has filtered and sorted a listing (FC-ECO-02: once per change of
+/// the listing or of the view, never once per key or frame).
+pub fn view_builds() -> u64 {
+    VIEW_BUILDS.get()
+}
+
 impl Tab {
     /// Visible entries in display order.
     pub fn view(&self) -> Vec<Entry> {
+        VIEW_BUILDS.set(VIEW_BUILDS.get() + 1);
         let mut v: Vec<Entry> = self
             .entries
             .iter()

@@ -1,0 +1,7 @@
+$ cargo test -p filecraft-engine --test view_cache
+test moving_and_paging_reuse_the_view_and_every_change_rebuilds_it ... FAILED
+---- moving_and_paging_reuse_the_view_and_every_change_rebuilds_it stdout ----
+thread 'moving_and_paging_reuse_the_view_and_every_change_rebuilds_it' (5533) panicked at crates/engine/tests/view_cache.rs:38:5:
+100 builds for 100 reads
+    moving_and_paging_reuse_the_view_and_every_change_rebuilds_it
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s

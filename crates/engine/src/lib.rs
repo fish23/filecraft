@@ -12,6 +12,8 @@ mod queue;
 mod session;
 mod settings;
 pub mod theme;
+
+pub use session::view_builds;
 mod theme_store;
 mod themes;
 mod view;
