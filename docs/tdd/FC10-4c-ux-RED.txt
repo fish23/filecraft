@@ -1,0 +1,20 @@
+$ cargo test -p filecraft-engine --test toolbar
+      1 test the_toolbar_is_stored_and_checked ... FAILED
+      1 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+      1 error: test failed, to rerun pass `-p filecraft-engine --test toolbar`
+      1 error: 1 target failed:
+$ cargo test -p filecraft-frontend --test ux
+      5 error[E0599]: no method named `toolbar` found for struct `Frontend` in the current scope
+      3 error[E0599]: no variant named `Toolbar` found for enum `Dialog`
+      2 error[E0599]: no variant, associated function, or constant named `Toolbar` found for enum `Action` in the current scope
+      1 error[E0599]: no variant named `Context` found for enum `Dialog`
+      1 error[E0599]: no method named `go_crumb` found for struct `Frontend` in the current scope
+      1 error[E0599]: no method named `crumbs` found for struct `Frontend` in the current scope
+      1 error[E0432]: unresolved imports `filecraft_frontend::action_from_id`, `filecraft_frontend::action_id`
+      1 error: could not compile `filecraft-frontend` (test "ux") due to 14 previous errors
+$ cargo test -p filecraft-tui --test ux
+      1 error[E0599]: no variant, associated function, or constant named `Toolbar` found for enum `Action` in the current scope
+      1 error: could not compile `filecraft-tui` (test "ux") due to 1 previous error
+$ cargo test -p filecraft-ui-egui --test ux
+      1 error[E0599]: no variant named `Context` found for enum `filecraft_frontend::Dialog`
+      1 error: could not compile `filecraft-ui-egui` (test "ux") due to 1 previous error
