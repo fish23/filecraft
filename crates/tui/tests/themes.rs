@@ -64,3 +64,20 @@ fn a_value_typed_into_the_editor_changes_the_screen() {
     t.key(N, Key::Enter);
     assert_eq!(background(&t), Color::Rgb(0x10, 0x20, 0x30));
 }
+
+#[test]
+fn colours_by_type_follow_the_theme() {
+    let (mut t, _root) = term();
+    t.tui
+        .cmd("settings.set", serde_json::json!({"key": "view.colors", "value": {"enabled": true, "rules": [{"mask": "*.md", "color": "good"}]}}))
+        .unwrap();
+    let cell = |t: &Term| {
+        let (x, y) = t.find("readme").unwrap();
+        t.term.backend().buffer()[(x, y)].fg
+    };
+    t.draw();
+    assert_eq!(cell(&t), Color::Green, "the terminal's own green without a theme");
+    t.tui.cmd("theme.apply", serde_json::json!({"id": "classic-commander"})).unwrap();
+    t.draw();
+    assert_eq!(cell(&t), Color::Rgb(0x55, 0xff, 0x55), "the theme's success colour");
+}

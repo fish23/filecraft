@@ -256,3 +256,18 @@ fn every_built_in_theme_can_be_cloned_and_looks_the_same() {
         }
     }
 }
+
+/// FC-THM-01/02: the file-type icons take their colours from the theme, not from the frontend.
+#[test]
+fn icon_colours_are_theme_tokens() {
+    let t = TempDir::new("themes-icons");
+    let mut e = engine(&t);
+    assert_eq!(colour(&mut e, "filecraft", "dark", "icon.folder"), "#54a4f6", "the look so far");
+    assert_eq!(colour(&mut e, "filecraft", "light", "icon.folder"), "#347cde");
+    for token in ["icon.archive", "icon.code", "icon.markdown", "icon.image", "icon.pdf", "icon.other"] {
+        colour(&mut e, "filecraft", "dark", token);
+    }
+    ok(&mut e, "theme.clone", json!({"id": "filecraft", "new_id": "mine"}));
+    ok(&mut e, "theme.set_token", json!({"id": "mine", "mode": "dark", "token": "icon.folder", "value": "#ff0000"}));
+    assert_eq!(colour(&mut e, "mine", "dark", "icon.folder"), "#ff0000");
+}
