@@ -6,7 +6,7 @@ GUI, CLI i MCP server používají stejné jádro a stejný katalog příkazů. 
 Klíčová funkce: **SandboxFS**, kde agent (MCP) nebo člověk pracuje v izolované vrstvě nad
 skutečným adresářem a uživatel pak změny zkontroluje ve dvou panelech a sám rozhodne o commitu.
 
-> Stav: vývoj. Hotové FC.01–FC.10: GUI i TUI, archivy, hromadné přejmenování, Smart Open a prohlížeč, SandboxFS, CLI a MCP server, Change Review, režimy zobrazení, náhledy a témata (Wayland zatím neověřen). Další je FC.11 (výkon, dohledatelnost požadavků, příprava vydání).
+> Stav: vývoj. Hotové FC.01–FC.10: GUI i TUI, archivy, hromadné přejmenování, Smart Open a prohlížeč, SandboxFS, CLI a MCP server, Change Review, režimy zobrazení, náhledy a témata (Wayland zatím neověřen). FC.11 (výkon, dohledatelnost požadavků, balíček) je provedená, ale vydání zatím blokují nedokončené požadavky ([docs/TRACEABILITY.md](docs/TRACEABILITY.md)).
 > Podrobnosti v [ROADMAP.md](ROADMAP.md) a [REPORT.md](REPORT.md).
 
 ## Dokumenty
@@ -63,6 +63,10 @@ cargo fmt -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo xtask layers                       # jádro nesmí záviset na GUI/rendereru/TUI
 scripts/verify-vendor.sh                 # integrita a licence cizího kódu
+cargo xtask release-audit                # síť, licence, OS podmínky, barvy
+cargo xtask trace --report               # požadavek → test
+sh scripts/bench.sh                      # výkonová měření
+python3 -I scripts/package.py            # instalační archiv v target/dist
 ```
 
 Binárky: `filecraft` (GUI i TUI), `filecraft-cli` a `filecraft-mcp`.
