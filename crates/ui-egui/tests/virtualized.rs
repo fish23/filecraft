@@ -60,7 +60,8 @@ impl Gui {
             self.app.pump();
             self.frame(Vec::new());
             let s = self.app.engine().session();
-            if s.panels.iter().all(|p| p.tabs.iter().all(|t| t.pending.is_none() && t.cursor.is_some() || t.entries.is_empty())) && !self.app.busy() {
+            if s.panels.iter().all(|p| p.tabs.iter().all(|t| t.pending.is_none() && (t.cursor.is_some() || t.entries.is_empty()))) && !self.app.busy()
+            {
                 break;
             }
             assert!(Instant::now() < deadline, "GUI did not settle");
@@ -104,6 +105,7 @@ fn full_mode_fills_the_panel_when_scrolled_to_the_end() {
     let mut g = Gui::new(2000);
     let (top, _) = g.settle();
     let (bottom, _) = g.key(Key::End);
+    assert!(bottom.iter().any(|t| t.starts_with("f1999")), "at the end: {bottom:?}");
     assert!(bottom.len() + 1 >= top.len(), "no blank strip at the end: {} then {}", top.len(), bottom.len());
 }
 

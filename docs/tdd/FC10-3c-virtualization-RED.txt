@@ -1,6 +1,7 @@
-test full_mode_fills_the_panel_when_scrolled_to_the_end ... ok
+test full_mode_fills_the_panel_when_scrolled_to_the_end ... FAILED
 test full_mode_follows_the_cursor_across_a_large_directory ... FAILED
 test brief_mode_draws_visible_columns_only_and_follows_the_cursor ... FAILED
+at the end: ["f0000", "f0001", "f0002", "f0003", "f0004", "f0005", "f0006", "f0007", "f0008", "f0009", "f0010", "f0011", "f0012", "f0013", "f0014", "f0015", "f0016"]
 Full: End shows the last entry: ["f0000", "f0001", "f0002", "f0003", "f0004", "f0005", "f0006", "f0007", "f0008", "f0009", "f0010", "f0011", "f0012", "f0013", "f0014", "f0015", "f0016"]
 Brief: 2000 names drawn
-test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.79s
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.78s
