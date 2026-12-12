@@ -1,0 +1,11 @@
+$ cargo test -p xtask
+test audit::tests::network_packages_are_found_by_name ... ok
+test audit::tests::literal_colours_are_found_unless_justified ... ok
+test audit::tests::os_conditions_are_found_outside_comments_and_tests ... ok
+test trace::tests::a_complete_table_passes ... ok
+test trace::tests::a_reference_must_exist_and_ok_needs_one ... ok
+test trace::tests::ids_come_from_the_tables_the_chapters_and_the_series ... ok
+test trace::tests::missing_unknown_and_double_rows_are_errors ... ok
+test trace::tests::what_is_not_covered_is_a_gap_and_needs_a_reason ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+release-audit: PASS (no network package, licences present, 66 source files without OS conditions or literal colours)

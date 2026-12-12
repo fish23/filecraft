@@ -32,18 +32,111 @@ pub struct Report {
 
 /// Every requirement ID: table rows of the specification and the addon, the addon's `FC-AP-*`
 /// chapters, and the two sandbox scenario series.
-pub fn requirement_ids(_spec: &str, _addon: &str) -> Vec<String> {
-    Vec::new()
+pub fn requirement_ids(spec: &str, addon: &str) -> Vec<String> {
+    let mut ids = Vec::new();
+    let mut add = |id: String| {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    };
+    for line in spec.lines().chain(addon.lines()) {
+        if let Some(cell) = line.strip_prefix("| ").and_then(|r| r.split('|').next()) {
+            let cell = cell.trim();
+            if (cell.starts_with("FC-") || cell.starts_with("AT-FC-")) && is_id(cell) {
+                add(cell.to_owned());
+            }
+        }
+    }
+    for line in addon.lines().filter(|l| l.starts_with('#')) {
+        if let Some(id) = line.split_whitespace().find(|w| w.starts_with("FC-AP-") && is_id(w)) {
+            add(id.to_owned());
+        }
+    }
+    (1..=10).for_each(|n| add(format!("SB-T{n:02}")));
+    (1..=9).for_each(|n| add(format!("SB-CR-T{n:02}")));
+    ids
+}
+
+fn is_id(s: &str) -> bool {
+    s.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// The rows `| ID | status | references | note |` of the table.
-pub fn parse_table(_text: &str) -> (Vec<Row>, Vec<String>) {
-    (Vec::new(), Vec::new())
+pub fn parse_table(text: &str) -> (Vec<Row>, Vec<String>) {
+    let (mut rows, mut errors) = (Vec::new(), Vec::new());
+    for line in text.lines().filter(|l| l.starts_with('|')) {
+        let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+        let id = cells[0];
+        if !(id.starts_with("FC-") || id.starts_with("AT-") || id.starts_with("SB-")) {
+            continue;
+        }
+        if cells.len() != 4 {
+            errors.push(format!("{id}: a row has four columns"));
+            continue;
+        }
+        let status = match cells[1] {
+            "ok" => Status::Ok,
+            "částečně" => Status::Partial,
+            "chybí" => Status::Missing,
+            "NOT RUN" => Status::NotRun,
+            other => {
+                errors.push(format!("{id}: unknown status {other:?}"));
+                continue;
+            }
+        };
+        let refs = cells[2].split(',').map(|r| r.trim().trim_matches('`').to_owned()).filter(|r| !r.is_empty()).collect();
+        rows.push(Row { id: id.to_owned(), status, refs, note: cells[3].to_owned() });
+    }
+    (rows, errors)
 }
 
 /// `file` returns the text of a repository file, or `None`.
-pub fn check(_ids: &[String], _table: &str, _file: &dyn Fn(&str) -> Option<String>) -> Report {
-    Report::default()
+pub fn check(ids: &[String], table: &str, file: &dyn Fn(&str) -> Option<String>) -> Report {
+    let (rows, errors) = parse_table(table);
+    let mut report = Report { errors, gaps: Vec::new() };
+    for id in ids {
+        if !table.lines().any(|l| l.starts_with(&format!("| {id} |"))) {
+            report.errors.push(format!("{id}: no row in the table"));
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for row in &rows {
+        let id = &row.id;
+        if !ids.contains(id) {
+            report.errors.push(format!("{id}: not a requirement of the specification"));
+        }
+        if !seen.insert(id.clone()) {
+            report.errors.push(format!("{id}: listed twice"));
+        }
+        for r in &row.refs {
+            if let Err(e) = resolve(r, file) {
+                report.errors.push(format!("{id}: {e}"));
+            }
+        }
+        match row.status {
+            Status::Ok if row.refs.is_empty() => report.errors.push(format!("{id}: ok without a test or gate")),
+            Status::Ok => {}
+            status => {
+                if row.note.is_empty() {
+                    report.errors.push(format!("{id}: say why it is not covered"));
+                }
+                report.gaps.push((id.clone(), status, row.note.clone()));
+            }
+        }
+    }
+    report
+}
+
+/// `path::test_name`, or `brána:name`.
+fn resolve(reference: &str, file: &dyn Fn(&str) -> Option<String>) -> Result<(), String> {
+    if let Some(gate) = reference.strip_prefix("brána:") {
+        return if GATES.contains(&gate) { Ok(()) } else { Err(format!("unknown gate {gate}")) };
+    }
+    let Some((path, name)) = reference.split_once("::") else {
+        return Err(format!("{reference}: expected path::test or brána:name"));
+    };
+    let text = file(path).ok_or_else(|| format!("{path}: no such file"))?;
+    if text.contains(&format!("fn {name}(")) { Ok(()) } else { Err(format!("{path}: no test {name}")) }
 }
 
 #[cfg(test)]

@@ -509,6 +509,7 @@ impl App {
         let fit = (rect.width() / size.x).min(rect.height() / size.y).min(1.0);
         let at = egui::Rect::from_center_size(rect.center(), size * fit);
         let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+        // colour-audit: allow (white tint: the picture keeps its own colours)
         ui.painter_at(rect).image(entry.1.id(), at, uv, egui::Color32::WHITE);
         Some(true)
     }

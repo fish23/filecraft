@@ -64,8 +64,10 @@ fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
         Some("layers") => layers(),
         Some("fs-audit") => fs_audit(),
+        Some("release-audit") => release_audit(),
+        Some("trace") => traceability(std::env::args().nth(2).as_deref() == Some("--report")),
         _ => {
-            eprintln!("usage: cargo xtask layers | fs-audit");
+            eprintln!("usage: cargo xtask layers | fs-audit | release-audit | trace [--report]");
             ExitCode::from(2)
         }
     }
@@ -169,6 +171,90 @@ fn fs_audit() -> ExitCode {
         for f in &findings {
             println!("fs-audit: FAIL {f}");
         }
+        ExitCode::FAILURE
+    }
+}
+
+fn repository() -> &'static std::path::Path {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(std::path::Path::new("."))
+}
+
+/// Colours the interfaces may write down: the theme wrapper builds them from tokens.
+const COLOUR_DIRS: &[&str] = &["crates/ui-egui/src", "crates/tui/src"];
+
+fn release_audit() -> ExitCode {
+    let root = repository();
+    let mut findings = Vec::new();
+    let lock = std::fs::read_to_string(root.join("Cargo.lock")).unwrap_or_default();
+    if lock.is_empty() {
+        findings.push("Cargo.lock cannot be read".to_owned());
+    }
+    findings.extend(audit::network_packages(&lock).into_iter().map(|p| format!("network package in Cargo.lock: {p}")));
+    for licence in ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE"] {
+        if std::fs::metadata(root.join(licence)).map_or(true, |m| m.len() == 0) {
+            findings.push(format!("{licence} is missing"));
+        }
+    }
+    let mut files = Vec::new();
+    for dir in ["crates", "apps"] {
+        rust_files(&root.join(dir), &mut files);
+    }
+    files.sort();
+    let mut checked = 0;
+    for f in &files {
+        let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().into_owned();
+        // Sources of the program; the platform crate is where OS code belongs (FC-ARC-07).
+        if !rel.contains("/src/") || rel.starts_with("crates/platform/") || rel.starts_with("crates/testkit/") {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(f) else { continue };
+        checked += 1;
+        findings.extend(audit::os_cfg_lines(&text).into_iter().map(|n| format!("{rel}:{n}: OS condition outside filecraft-platform")));
+        if COLOUR_DIRS.iter().any(|d| rel.starts_with(d)) {
+            findings.extend(audit::colour_literal_lines(&text).into_iter().map(|n| format!("{rel}:{n}: literal colour")));
+        }
+    }
+    if findings.is_empty() {
+        println!("release-audit: PASS (no network package, licences present, {checked} source files without OS conditions or literal colours)");
+        ExitCode::SUCCESS
+    } else {
+        for f in &findings {
+            println!("release-audit: FAIL {f}");
+        }
+        ExitCode::FAILURE
+    }
+}
+
+fn traceability(report_only: bool) -> ExitCode {
+    let root = repository();
+    let read = |p: &str| std::fs::read_to_string(root.join(p)).ok();
+    let (Some(spec), Some(addon), Some(table)) = (read("SPEC.md"), read("docs/addons/ACCESS_POLICY_ADDON.md"), read("docs/TRACEABILITY.md")) else {
+        println!("trace: FAIL (SPEC.md, the addon or docs/TRACEABILITY.md cannot be read)");
+        return ExitCode::FAILURE;
+    };
+    let ids = trace::requirement_ids(&spec, &addon);
+    let report = trace::check(&ids, &table, &read);
+    for e in &report.errors {
+        println!("trace: ERROR {e}");
+    }
+    for (id, status, note) in &report.gaps {
+        println!("trace: {status:?} {id}: {note}");
+    }
+    let count = |s: trace::Status| report.gaps.iter().filter(|g| g.1 == s).count();
+    let summary = format!(
+        "{} requirements, {} covered, {} partial, {} missing, {} not run, {} table errors",
+        ids.len(),
+        ids.len().saturating_sub(report.gaps.len()),
+        count(trace::Status::Partial),
+        count(trace::Status::Missing),
+        count(trace::Status::NotRun),
+        report.errors.len()
+    );
+    if report.errors.is_empty() && (report_only || report.gaps.is_empty()) {
+        println!("trace: {} ({summary})", if report.gaps.is_empty() { "PASS" } else { "TABLE OK" });
+        ExitCode::SUCCESS
+    } else {
+        println!("trace: FAIL ({summary})");
         ExitCode::FAILURE
     }
 }

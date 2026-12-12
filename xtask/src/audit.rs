@@ -6,18 +6,76 @@
 //! - the licence texts are there (FC-ARC-09).
 
 /// Packages of `Cargo.lock` that would give the program a network client or server.
-pub fn network_packages(_lock: &str) -> Vec<String> {
-    Vec::new()
+pub fn network_packages(lock: &str) -> Vec<String> {
+    // `mio` is not listed: crossterm waits for terminal events with it, and without `socket2`
+    // or a protocol package the program has no network client.
+    const NETWORK: &[&str] = &[
+        "async-std",
+        "attohttpc",
+        "curl",
+        "curl-sys",
+        "h2",
+        "hickory-resolver",
+        "hyper",
+        "isahc",
+        "native-tls",
+        "openssl",
+        "openssl-sys",
+        "quinn",
+        "reqwest",
+        "rustls",
+        "sentry",
+        "socket2",
+        "surf",
+        "tokio",
+        "tungstenite",
+        "ureq",
+    ];
+    lock.lines().filter_map(|l| l.strip_prefix("name = \"")?.strip_suffix('"')).filter(|n| NETWORK.contains(n)).map(str::to_owned).collect()
+}
+
+/// The lines before the file's test module (by convention the last item).
+fn code_lines(source: &str) -> impl Iterator<Item = (usize, &str, &str)> {
+    let mut prev = "";
+    let mut lines = source.lines().enumerate().peekable();
+    std::iter::from_fn(move || {
+        let (i, line) = lines.next()?;
+        if line.trim() == "#[cfg(test)]" && lines.peek().is_some_and(|(_, l)| l.trim_start().starts_with("mod ")) {
+            return None;
+        }
+        let before = std::mem::replace(&mut prev, line);
+        Some((i + 1, line.split("//").next().unwrap_or(""), before))
+    })
 }
 
 /// Line numbers with an OS condition outside test code.
-pub fn os_cfg_lines(_source: &str) -> Vec<usize> {
-    Vec::new()
+pub fn os_cfg_lines(source: &str) -> Vec<usize> {
+    code_lines(source)
+        .filter(|(_, code, _)| {
+            (code.contains("cfg(") || code.contains("cfg!(") || code.contains("cfg_attr("))
+                && ["target_os", "unix", "windows", "target_family"].iter().any(|w| code.contains(w))
+        })
+        .map(|(n, _, _)| n)
+        .collect()
 }
 
 /// Line numbers with a literal colour, unless the line before says `colour-audit: allow (…)`.
-pub fn colour_literal_lines(_source: &str) -> Vec<usize> {
-    Vec::new()
+pub fn colour_literal_lines(source: &str) -> Vec<usize> {
+    const NAMED: &[&str] =
+        &["Color32::WHITE", "Color32::BLACK", "Color32::RED", "Color32::GREEN", "Color32::BLUE", "Color32::YELLOW", "Color32::GRAY"];
+    let literal = |code: &str, call: &str| {
+        code.match_indices(call).any(|(at, _)| code[at + call.len()..].trim_start().starts_with(|c: char| c.is_ascii_digit()))
+    };
+    code_lines(source)
+        .filter(|(_, code, before)| {
+            !before.trim_start().starts_with("// colour-audit: allow (")
+                && (NAMED.iter().any(|n| code.contains(n))
+                    || ["Color32::from_rgb(", "Color32::from_rgba_unmultiplied(", "Color32::from_gray(", "Color::Rgb(", "Color::Indexed("]
+                        .iter()
+                        .any(|c| literal(code, c)))
+        })
+        .map(|(n, _, _)| n)
+        .collect()
 }
 
 #[cfg(test)]
