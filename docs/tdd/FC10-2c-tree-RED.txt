@@ -1,0 +1,40 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.55s
+     Running tests/tree_children.rs (target/debug/deps/tree_children-e8923a34cbecc817)
+
+running 3 tests
+test errors_are_the_listings_errors ... FAILED
+test lists_directories_only_in_natural_order ... FAILED
+test a_huge_directory_is_cut_and_says_so ... FAILED
+
+failures:
+
+---- errors_are_the_listings_errors stdout ----
+
+thread 'errors_are_the_listings_errors' (28377) panicked at crates/engine/tests/tree_children.rs:50:5:
+assertion `left == right` failed: {"error":{"code":"unknown_command","message":"unknown command tree.children","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("unknown_command")
+ right: "not_found"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- lists_directories_only_in_natural_order stdout ----
+
+thread 'lists_directories_only_in_natural_order' (28378) panicked at crates/engine/tests/tree_children.rs:37:5:
+assertion `left == right` failed: {"error":{"code":"unknown_command","message":"unknown command tree.children","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+
+---- a_huge_directory_is_cut_and_says_so stdout ----
+
+thread 'a_huge_directory_is_cut_and_says_so' (28376) panicked at crates/engine/tests/tree_children.rs:24:37:
+called `Option::unwrap()` on a `None` value
+
+
+failures:
+    a_huge_directory_is_cut_and_says_so
+    errors_are_the_listings_errors
+    lists_directories_only_in_natural_order
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-engine --test tree_children`
