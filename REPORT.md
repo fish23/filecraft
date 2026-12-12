@@ -889,3 +889,57 @@ Omezení (poctivě):
 - `tree.children` běží synchronně ve vlákně enginu (jako ostatní metadata příkazy); pomalý FS může UI zdržet — asynchronní varianta je otevřená.
 - Chybí ještě: dialog filtru v UI (příkaz existuje, v GUI/TUI zatím bez dialogu), změna pořadí/šířek sloupců z UI (jen API), persistence sloupců mezi spuštěními, výška řádku/velikost ikon (FC-VIEW-02), barvy podle typu (FC-VIEW-03), Tree v TUI bez přepínání sloupců myší.
 - Brány po kroku 2: clippy `-D warnings` čisté, testy 554/0; `tui-smoke` 27/27, `gui-smoke` 8/8, `layers`, `fs-audit` (38 souborů) PASS; Wayland a MSRV NOT RUN.
+
+## FC.10 krok 2d/2e — zbytky view modes (2026-12-12)
+
+Hotovo (TDD RED→GREEN, `docs/tdd/FC10-2d-*`, `FC10-2e-*`):
+- **2d engine:** režim zobrazení v tabu (`view.mode_set`, nový tab dědí), sloupce/filtr/režim se ukládají do session, výchozí sloupce v nastavení, `view.density_set` (výška řádku, velikost ikon), `view.colors_set` (pravidla barev podle typu).
+- **2e UI:** dialog filtru (Ctrl+F) a dialog sloupců (pořadí, viditelnost, šířka) v GUI i TUI, barvy podle typu, výška řádku a velikost ikon v GUI. TUI menu teče do sloupců (nové položky se nevešly pod sebe).
+
+Změněné očekávání: jen ve vlastním RED testu 2d (tvar `session.inspect`: `panels` je pole, ne objekt).
+
+## FC.10 krok 3 — thumbnaily a Quick View (2026-12-12, FC-VIEW-04, FC-VWR-01)
+
+Hotovo (`docs/tdd/FC10-3a-*` až `3d-*`):
+- **`filecraft-thumbs`** (nový crate, bez nové závislosti): dekodéry PNG, JPEG, GIF, BMP, PPM/PGM; limity 32 MiB vstupu a 40 Mpx ověřené před alokací; jeden worker na pozadí a cache s rozpočtem. Poškozené a useknuté soubory testované.
+- Režim **Thumbnails** (Ctrl+Shift+F1) a **Quick View** (Ctrl+Q) v GUI; TUI ukazuje v Quick View text a Thumbnails jako seznam s vysvětlením. Náhledy se dekódují jen pro viditelné položky.
+- **Nalezené a opravené chyby GUI ve velkém adresáři:** End a skok rychlým hledáním neposunuly seznam ke kurzoru; režim Brief kreslil všechny položky.
+- Bezpečný režim náhledy vypíná (FC-UX-07).
+
+Omezení: žádné náhledy WebP, SVG ani videa, žádné uvnitř archivů a v Change Review seznamu; stav Quick View se mezi spuštěními neukládá; TUI obrázky nekreslí.
+
+## FC.10 krok 4 — témata, toolbar, kontextové menu, cesta (2026-12-12, FC-THM-01–03, FC-UX-01)
+
+Hotovo (`docs/tdd/FC10-4a-*` až `4d-*`):
+- **4a engine:** tokenový model témat v enginu (`theme.rs`), vestavěná `filecraft`, nové `classic-commander` a `high-contrast`, 14 Craft témat; uživatelská témata v `config/themes/*.json` (limit 64 KiB, validace, atomický zápis, vadný soubor se jen nahlásí); příkazy `theme.list/get/apply/preview/clone/set_token/import/export/reset`.
+- **4b UI:** View → Themes… se živým náhledem, klonováním, editorem tokenů a metrik (písmo, velikost, rohy, rámečky), importem, exportem a resetem v GUI i TUI.
+- **4c UI:** konfigurovatelná lišta (`toolbar.configure`, Tools → Toolbar…), kontextové menu (Shift+F10, Shift+pravý klik), klikací cesta v GUI i TUI.
+- **4d:** barvy ikon souborů jsou tokeny `icon.*`; pojmenované barvy podle typu v TUI se řídí tématem. Audit: v GUI ani TUI nezbyla barva, kterou by téma nemohlo změnit (výjimka: barvy, které si uživatel sám zadá v pravidlech podle typu).
+
+Změněná očekávání a proč:
+- `crates/ui-egui/tests/look.rs`: počet témat 15 → 17 (FC-THM-01 přidává Classic Commander a High Contrast).
+- `crates/engine/tests/catalog_policy.rs`: `SPEC_IDS` doplněné o `theme.get` a `theme.set_token`; oba příkazy jsou zapsané i v SPEC §11 (potřebuje je editor a čtení tématu).
+- Vlastní RED test 4c: drobek cesty v GUI se jmenuje `/a`, ne `a` (dřívější test indikátoru přístupu hledá celý text `/src`).
+
+Omezení: hustota řádků a velikost ikon jsou nastavení zobrazení, ne součást editoru tématu; TUI nepoužívá rohy, tloušťku rámečků a plochy `dialog`/`sunken`.
+
+## FC.10 uzavření — brány (2026-12-12)
+
+| Brána | Výsledek |
+|---|---|
+| `cargo fmt -- --check`, clippy `-D warnings` | PASS |
+| testy debug / release | **629 / 0 / 11** / **629 / 0 / 11** |
+| `xtask layers`, `xtask fs-audit` (51 souborů, 21 výjimek) | PASS |
+| `scripts/verify-vendor.sh` | PASS |
+| `gui-smoke` (Xvfb, GL i CPU, review) | 8/8 PASS |
+| `tui-smoke` | 27/27 PASS |
+| MSRV 1.95 | NOT RUN (toolchain nejde stáhnout, stable 1.97) |
+| Wayland (požaduje gate FC.10) | **NOT RUN** (v prostředí není kompozitor) |
+| Vizuální kontrola snímků obrazovky, DPI škálování | NOT RUN |
+| N4020 | NOT RUN (hardware není k dispozici) |
+
+Release binárka v kořeni repa se neměnila (SYNC: až po G.03), je tedy starší než kód FC.10.
+
+Nález mimo FC.10: `scripts/__pycache__/prune_vendor.cpython-313.pyc` je omylem v gitu (commit FC.09) a `verify-vendor.sh` ho při běhu přepíše. Zatím neodstraněno.
+
+**FC.10 technicky hotové**, gate „GUI regrese Wayland“ zůstává otevřený.

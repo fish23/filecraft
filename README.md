@@ -6,7 +6,7 @@ GUI, CLI i MCP server používají stejné jádro a stejný katalog příkazů. 
 Klíčová funkce: **SandboxFS**, kde agent (MCP) nebo člověk pracuje v izolované vrstvě nad
 skutečným adresářem a uživatel pak změny zkontroluje ve dvou panelech a sám rozhodne o commitu.
 
-> Stav: vývoj. Hotové FC.01–FC.09: GUI i TUI, archivy, hromadné přejmenování, Smart Open a prohlížeč, SandboxFS, CLI a MCP server. Další je FC.10 (Change Review, zbylé view modes).
+> Stav: vývoj. Hotové FC.01–FC.10: GUI i TUI, archivy, hromadné přejmenování, Smart Open a prohlížeč, SandboxFS, CLI a MCP server, Change Review, režimy zobrazení, náhledy a témata (Wayland zatím neověřen). Další je FC.11 (výkon, dohledatelnost požadavků, příprava vydání).
 > Podrobnosti v [ROADMAP.md](ROADMAP.md) a [REPORT.md](REPORT.md).
 
 ## Dokumenty
@@ -65,18 +65,19 @@ cargo xtask layers                       # jádro nesmí záviset na GUI/rendere
 scripts/verify-vendor.sh                 # integrita a licence cizího kódu
 ```
 
-Binárky: `filecraft` (GUI, od FC.04 použitelné), `filecraft-cli` a `filecraft-mcp` (zatím kostry).
+Binárky: `filecraft` (GUI i TUI), `filecraft-cli` a `filecraft-mcp`.
 
-## Spuštění GUI
+## Spuštění
 
 ```sh
 cargo run --release -p filecraft -- [--gui | --hw | --soft | --safe-mode] [LEVÝ_ADRESÁŘ [PRAVÝ_ADRESÁŘ]]
 ```
 
-- Vzhled: `--appearance=system|dark|light` (výchozí podle systému) a `--theme=ID` (`filecraft` výchozí, nebo Craft témata `pro`, `adwaita`, `breeze`, `nord`, `tokyo-night`, `one-dark`, …). Obojí jde přepnout i v menu View.
-- `--tui`: textové rozhraní v terminálu ve stylu Midnight Commanderu — plánováno ve v1.0 jako etapa FC.06b (D-28), zatím jen hlásí, že ještě není.
+- Vzhled: `--appearance=system|dark|light` (výchozí podle systému) a `--theme=ID` (`filecraft` výchozí, `classic-commander`, `high-contrast`, nebo Craft témata `pro`, `adwaita`, `breeze`, `nord`, `tokyo-night`, `one-dark`, …). Obojí jde přepnout i v menu View; View → Themes… nabízí náhled, vlastní kopie, editor barev, import a export.
+- `--tui`: stejné funkce v terminálu (spustí se i samo, když není grafická relace). Obrázky terminál nekreslí.
+- `--review=ID` nebo `--review ID`: kontrola změn sandboxu ve dvou panelech.
 - `--gui` (výchozí): OpenGL, při selhání automaticky CPU renderer. `--hw`: jen OpenGL. `--soft`: jen CPU. `--safe-mode`: CPU, GPU se vůbec nedotkne.
-- Klávesy (Total Commander): šipky/PgUp/PgDn/Home/End, Enter vstup (na řádku `..` nahoru), Backspace nahoru, Alt+←/→ historie, Tab druhý panel, Insert/mezerník výběr, `+`/`-`/Num`*` vybrat vše/nic/invertovat, psaní písmen = rychlé hledání, Ctrl+T/W/Tab taby, Ctrl+U prohodit panely, Ctrl+R obnovit, Ctrl+H skryté soubory, Ctrl+F1/F2 Brief/Full, Ctrl+F3–F6 řazení (jméno, přípona, čas, velikost), F3 prohlížeč, F5 kopírovat, F6 přesunout, Shift+F6 přejmenovat, F7 nový adresář, F8/Delete koš, Shift+F8 trvalé smazání, Alt+F5 zabalit, Alt+F9 rozbalit, Ctrl+M hromadné přejmenování, Ctrl+D záložky, F10 konec. V kolizním dialogu volí klávesy 1–9, A = „pro všechny“.
+- Klávesy (Total Commander): šipky/PgUp/PgDn/Home/End, Enter vstup (na řádku `..` nahoru), Backspace nahoru, Alt+←/→ historie, Tab druhý panel, Insert/mezerník výběr, `+`/`-`/Num`*` vybrat vše/nic/invertovat, psaní písmen = rychlé hledání, Ctrl+T/W/Tab taby, Ctrl+U prohodit panely, Ctrl+R obnovit, Ctrl+H skryté soubory, Ctrl+F1/F2 Brief/Full, Ctrl+F3–F6 řazení (jméno, přípona, čas, velikost), F3 prohlížeč, F5 kopírovat, F6 přesunout, Shift+F6 přejmenovat, F7 nový adresář, F8/Delete koš, Shift+F8 trvalé smazání, Alt+F5 zabalit, Alt+F9 rozbalit, Ctrl+M hromadné přejmenování, Ctrl+D záložky, Ctrl+L přejít na cestu, Ctrl+F filtr, Ctrl+F7 seznam souborů, Ctrl+F8 vlastní sloupce, Ctrl+F9 strom, Ctrl+Shift+F1 náhledy, Ctrl+Q rychlé zobrazení, F4 editor, Shift+F10 kontextové menu, F10 konec. Lištu tlačítek nastavuje Tools → Toolbar…. V kolizním dialogu volí klávesy 1–9, A = „pro všechny“.
 - Archivy: Enter na `.zip`, `.tar`, `.tar.gz`/`.tgz` vstoupí dovnitř (i vnořené, do hloubky 5), F3 prohlíží, F5 kopíruje ven. TAR a TAR.GZ jsou jen pro čtení; zápis do ZIPu jde zapnout v Tools (s upozorněním, celý archiv se přepíše).
 - Nastavení: `~/.config/filecraft/settings.json`; relace (panely a taby) se uloží při zavření a obnoví při startu bez adresářů: `~/.local/state/filecraft/session.json`.
 - Data v panelech jsou v místním čase (`TZ`, jinak `/etc/localtime`).
@@ -86,7 +87,7 @@ cargo run --release -p filecraft -- [--gui | --hw | --soft | --safe-mode] [LEVÝ
 ## Struktura
 
 ```text
-crates/      model, platform, vfs, ops, engine, mcp, ui-egui, testkit   — kód FileCraftu
+crates/      model, platform, vfs, ops, sandbox, engine, frontend, thumbs, mcp, ui-egui, tui, testkit — kód FileCraftu
 apps/        filecraft, filecraft-cli, filecraft-mcp                    — tři binárky
 tests/       harness: headless testovací frontend a scénáře
 third_party/ vyzobaný cizí kód (egui, winit, části craft-libs, CPU renderer) s ORIGIN.md

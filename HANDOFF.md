@@ -25,7 +25,9 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 - **FC.07 hotové** (D-34): krok 1 TUI myš a Multi-Rename (`bd4b0a9` → `9b126ca`), krok 2 Smart Open (`318b91d` → `c3e535b`), krok 3 prohlížeč po oknech s hexem a krok 4 F4/Open With (`cee7980` → `6c2befd` → `dd2a92f`).
 - **FC.08 SandboxFS hotové** (D-35). Kroky: 1 jádro `crates/sandbox` (`c8613df` → `14dd2ec`), 2 kvóta a místo (`f727512` → `6a6b951`), 3a sandboxová session (`70e7099` → `da3d134`), 3b pack/unpack, Multi-Rename, kolize, streamované zápisy, `--root` + sandbox (`1274d70` → `b4d0056`), 4 diff/validate/commit/discard a obnova commitu (`9248916` → `ae13947`), 5 SB-T09/T10, úklid po commitu + `sandbox.remove`, base podle identity (`dbc969b` → `505aaf2`). Body kroku 4 rozhodnuty uživatelem 2026-12-11 (D-35). Odchylky kroku 1 (`sandbox.json`, `flock`, CRC-32) bez námitky.
-- **FC.09 kroky 1–4 hotové** (CLI, MCP dual-era, SB-T01/SB-T08/FC-SB-11/AT-FC-AP-06C, krok 4 = `docs/AGENT_SANDBOX.md` + `apps/filecraft-mcp/tests/doc.rs`), viz REPORT. **FC.09 uzavřené** (brány všechny PASS, 505 testů, release binárka `filecraft` v kořeni repa podle SYNC). **Další: FC.10, plán odsouhlasen uživatelem 2026-12-12 (po krocích, každý TDD RED→GREEN, GUI i TUI současně):** (1) Change Review FC-SBCR-01–09 / SB-CR-T01–T09, `filecraft --review <id>`; (2) view modes File List, Tree, Custom Columns, sloupce (FC-VIEW-01–03); (3) Quick View + thumbnaily (FC-VWR-01, FC-VIEW-04); (4) theme editor + toolbar (FC-THM-02/03, FC-UX-01, `theme.*`, `toolbar.configure`); (5) uzavření: brány, Xvfb regrese (Wayland NOT RUN), dokumenty. Release binárku neměnit do G.03 (SYNC). Odsouhlaseno: krok 1. **Krok 1 (Change Review) hotový technicky** (1a engine `review.*`, 1b model ve frontendu, 1c klávesy + vykreslení GUI/TUI + `filecraft --review <id>`); brány viz REPORT. **Krok 2 (view modes) technicky hotový:** File List, Custom Columns, oprávnění, Tree, filtry/sloupce v enginu; zbytky (dialog filtru, UI pro pořadí/šířku sloupců, persistence, výška řádku/ikony, barvy podle typu) **dokončit ještě v FC.10** (rozhodnutí uživatele 2026-12-12); TODO do budoucna: asynchronní `tree.children` (viz ROADMAP). **Před krokem 3 se ptát (D-12).**
+- **FC.09 kroky 1–4 hotové** (CLI, MCP dual-era, SB-T01/SB-T08/FC-SB-11/AT-FC-AP-06C, krok 4 = `docs/AGENT_SANDBOX.md` + `apps/filecraft-mcp/tests/doc.rs`), viz REPORT. **FC.09 uzavřené** (brány všechny PASS, 505 testů, release binárka `filecraft` v kořeni repa podle SYNC). **FC.10 technicky hotové** (2026-12-12): Change Review, view modes a sloupce, thumbnaily a Quick View, témata s editorem, toolbar, kontextové menu, klikací cesta. Brány viz REPORT „FC.10 uzavření“ (629 testů, gui-smoke 8/8, tui-smoke 27/27). **Otevřené:** Wayland regrese NOT RUN, vizuální kontrola obrazovky a DPI NOT RUN, TODO asynchronní `tree.children`.
+
+**Další: FC.11** (odsouhlasil uživatel 2026-12-12 zprávou „Dokončime ještě FC.10 a jdem na FC.11“): ECO benchmarky, traceability validátor, release readiness, Access Policy AP.E. Release binárku neměnit do G.03 (SYNC).
 
 ## Pracovní pravidla
 
@@ -49,9 +51,9 @@ cargo test --workspace --locked --offline            # viz poslední řádek „
 cargo test --workspace --release --locked --offline  # totéž
 cargo xtask layers
 cargo xtask fs-audit        # v ops/vfs/engine/ui-egui žádné cestové FS volání bez `// fs-audit: allow (…)`
-scripts/verify-vendor.sh
-scripts/gui-smoke.sh target/release/filecraft   # Xvfb + Mesa, 6/6
-python3 -I scripts/tui-smoke.py target/release/filecraft   # skutečný pseudoterminál, 9/9
+bash scripts/verify-vendor.sh    # přepíše sledovaný scripts/__pycache__/*.pyc; vrátit přes git checkout
+sh scripts/gui-smoke.sh target/release/filecraft   # Xvfb + Mesa, 8/8
+python3 -I scripts/tui-smoke.py target/release/filecraft   # skutečný pseudoterminál, 27/27
 ```
 
 Součty testů jsou součty řádků `test result` včetně dětských procesů (crash, mount, `nobody`).
@@ -75,7 +77,7 @@ Součty testů jsou součty řádků `test result` včetně dětských procesů 
 - Identita `(dev, ino)` se po smazání může recyklovat (jen náhrada cizího souboru uvnitř zapisovatelné oblasti, žádný únik).
 - Journal a obnova po pádu zůstávají cestové (interní služba, jen neomezená relace).
 - Traceability validátor (FC-QA-01, mapování požadavek → test) zatím chybí.
-- TUI zatím bez myši a bez editace čítače v Multi-Rename; GUI tlačítko Cancel v pásu operací nepoužívá `cancelling` (dialog kolize zmizí až po převzetí workerem).
+- GUI tlačítko Cancel v pásu operací nepoužívá `cancelling` (dialog kolize zmizí až po převzetí workerem).
 - Menu ukazuje zkratky z keymapy (Select all = `Ctrl+A` místo `+`) — drobná změna vzhledu, případně přidat do `KEYMAP` popisek.
 - P7 `cargo xtask ci` (jeden příkaz pro všechny brány a generovaná tabulka do REPORT) zatím není; `fs-audit` už v xtask je.
 - Z dřívějška: předvolby Multi-Rename, logy FC-SET-03, úklid skrytých pracovních souborů po pádu, Wayland a N4020 NOT RUN.
