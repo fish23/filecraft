@@ -628,3 +628,17 @@ fn file_list_full_and_custom_columns() {
     let all = g.texts().join(" | ");
     assert!(all.contains("Size") && all.contains("-rw-r--r--"), "Full is the full set again: {all}");
 }
+
+/// FC-VIEW-01: Tree in the GUI shows the directories (no files); Right opens one, Down follows.
+#[test]
+fn tree_mode_draws_directories_and_follows_the_cursor() {
+    let mut g = Gui::new();
+    g.key_with(Modifiers::COMMAND, Key::F9);
+    let all = g.texts().join(" | ");
+    assert!(all.contains("sub") == false && !all.contains("alpha.txt"), "a tree of directories, location closed: {all}");
+    g.key(Key::ArrowRight);
+    let all = g.texts().join(" | ");
+    assert!(all.contains("sub") && !all.contains("alpha.txt"), "{all}");
+    g.key(Key::ArrowDown);
+    assert_eq!(g.location(0), g.p("a/sub"));
+}

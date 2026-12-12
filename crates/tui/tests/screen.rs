@@ -309,3 +309,21 @@ fn file_list_full_and_custom_columns() {
     both(&mut t, &|t| t.key(Mods::CTRL, Key::F(2)));
     assert!(t.shows("Size") && t.shows("-rw-r--r--"), "Full is the full set again:\n{}", t.screen().join("\n"));
 }
+
+/// FC-VIEW-01: Tree shows the directories from the root down to the location; Right opens one,
+/// Down moves into it (the location follows).
+#[test]
+fn tree_mode_draws_directories_and_follows_the_cursor() {
+    let root = TempDir::new("tui-tree");
+    fixture(root.path());
+    let mut t = Term::new(root.path());
+    t.key(Mods::CTRL, Key::F(9));
+    assert!(t.shows("▾") && !t.shows("alpha.txt"), "a tree of directories, no files:\n{}", t.screen().join("\n"));
+    t.key(Mods::NONE, Key::Right);
+    assert!(t.shows("▸ sub"), "the location was opened, its directory is a closed node:\n{}", t.screen().join("\n"));
+    t.key(Mods::NONE, Key::Down);
+    t.settle();
+    t.key(Mods::NONE, Key::Tab);
+    t.key(Mods::NONE, Key::Tab);
+    assert_eq!(t.tui.tab(0).location.as_ref().map(|l| l.display()).unwrap_or_default(), root.path().join("a/sub").display().to_string());
+}

@@ -1,0 +1,18 @@
+error[E0599]: no variant, associated function, or constant named `ViewTree` found for enum `Action` in the current scope
+error[E0599]: no method named `tree_rows` found for reference `&Frontend` in the current scope
+error[E0599]: no variant, associated function, or constant named `Tree` found for enum `ViewMode` in the current scope
+error[E0599]: no method named `tree_rows` found for struct `Frontend` in the current scope
+error[E0599]: no variant, associated function, or constant named `TreeExpand` found for enum `Action` in the current scope
+error[E0599]: no variant, associated function, or constant named `TreeCollapse` found for enum `Action` in the current scope
+error[E0599]: no variant, associated function, or constant named `TreeCollapse` found for enum `Action` in the current scope
+error[E0599]: no variant, associated function, or constant named `TreeExpand` found for enum `Action` in the current scope
+error[E0599]: no method named `tree_rows` found for struct `Frontend` in the current scope
+error[E0599]: no method named `tree_goto` found for struct `Frontend` in the current scope
+error[E0599]: no variant, associated function, or constant named `ViewTree` found for enum `Action` in the current scope
+error: could not compile `filecraft-frontend` (test "tree") due to 11 previous errors
+test tree_mode_draws_directories_and_follows_the_cursor ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.03s
+error: test failed, to rerun pass `-p filecraft-tui --test screen`
+test tree_mode_draws_directories_and_follows_the_cursor ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.18s
+error: test failed, to rerun pass `-p filecraft-ui-egui --test gui`
