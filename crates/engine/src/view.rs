@@ -130,3 +130,132 @@ pub fn sort_entries(entries: &mut [Entry], spec: SortSpec) {
         if spec.descending { ord.reverse() } else { ord }
     });
 }
+
+/// What a tab's filter lets through (FC-VIEW-03): name masks (`*`, `?`, several separated by
+/// `;`), extensions and a type. Masks and extensions judge files only; directories stay so the
+/// panel can still be navigated, unless `kind` says otherwise.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Filter {
+    pub masks: Vec<String>,
+    pub extensions: Vec<String>,
+    pub kind: Option<FilterKind>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilterKind {
+    File,
+    Dir,
+    Link,
+}
+
+impl FilterKind {
+    pub fn parse(s: &str) -> Option<FilterKind> {
+        match s {
+            "file" => Some(FilterKind::File),
+            "dir" => Some(FilterKind::Dir),
+            "link" => Some(FilterKind::Link),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FilterKind::File => "file",
+            FilterKind::Dir => "dir",
+            FilterKind::Link => "link",
+        }
+    }
+}
+
+/// The longest mask text accepted.
+pub const MAX_MASK: usize = 1024;
+
+/// Case-insensitive glob: `*` any run, `?` one character.
+fn glob(pattern: &[char], text: &[char]) -> bool {
+    let (mut p, mut t, mut star, mut mark) = (0, 0, None, 0);
+    while t < text.len() {
+        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == text[t]) {
+            p += 1;
+            t += 1;
+        } else if p < pattern.len() && pattern[p] == '*' {
+            star = Some(p);
+            mark = t;
+            p += 1;
+        } else if let Some(s) = star {
+            p = s + 1;
+            mark += 1;
+            t = mark;
+        } else {
+            return false;
+        }
+    }
+    pattern[p..].iter().all(|&c| c == '*')
+}
+
+impl Filter {
+    pub fn is_active(&self) -> bool {
+        !self.masks.is_empty() || !self.extensions.is_empty() || self.kind.is_some()
+    }
+
+    /// Parses `a;b` into masks; `Err` names what is wrong.
+    pub fn parse_masks(text: &str) -> Result<Vec<String>, String> {
+        if text.len() > MAX_MASK {
+            return Err(format!("a mask is at most {MAX_MASK} bytes"));
+        }
+        if text.contains('/') || text.contains('\0') {
+            return Err("a mask is a name pattern, not a path".into());
+        }
+        Ok(text.split(';').map(str::trim).filter(|m| !m.is_empty()).map(|m| m.chars().flat_map(char::to_lowercase).collect()).collect())
+    }
+
+    pub fn accepts(&self, e: &Entry) -> bool {
+        let dir = is_dir(e);
+        match self.kind {
+            Some(FilterKind::File) if e.kind != EntryKind::File => return false,
+            Some(FilterKind::Dir) if !dir => return false,
+            Some(FilterKind::Link) if e.kind != EntryKind::Symlink => return false,
+            _ => {}
+        }
+        if dir {
+            return true;
+        }
+        if !self.extensions.is_empty() {
+            let ext = String::from_utf8_lossy(extension(e.name.as_bytes())).to_lowercase();
+            if !self.extensions.contains(&ext) {
+                return false;
+            }
+        }
+        if !self.masks.is_empty() {
+            let name: Vec<char> = e.name.display_lossy().chars().flat_map(char::to_lowercase).collect();
+            if !self.masks.iter().any(|m| glob(&m.chars().collect::<Vec<_>>(), &name)) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// One column of Custom Columns and of Full (FC-VIEW-02).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Column {
+    pub key: &'static str,
+    pub visible: bool,
+    pub width: u32,
+}
+
+/// The column keys, in the default order.
+pub const COLUMN_KEYS: [&str; 5] = ["name", "extension", "size", "modified", "permissions"];
+/// The width limits of a column, in logical pixels.
+pub const COLUMN_WIDTH: std::ops::RangeInclusive<u32> = 24..=2000;
+
+pub fn default_columns() -> Vec<Column> {
+    [300, 70, 110, 150, 100].iter().zip(COLUMN_KEYS).map(|(&width, key)| Column { key, visible: true, width }).collect()
+}
+
+pub fn filter_json(f: &Filter) -> serde_json::Value {
+    serde_json::json!({"active": f.is_active(), "masks": f.masks, "extensions": f.extensions, "kind": f.kind.map(FilterKind::as_str)})
+}
+
+pub fn columns_json(columns: &[Column]) -> serde_json::Value {
+    serde_json::json!({"columns": columns.iter().map(|c| serde_json::json!({"key": c.key, "visible": c.visible, "width": c.width})).collect::<Vec<_>>()})
+}

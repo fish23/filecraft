@@ -17,7 +17,7 @@ pub use catalog::{CommandSpec, Scope, catalog};
 pub use context::Context;
 pub use engine::{Engine, WindowReader, default_terminal_editor, split_command};
 pub use session::{PARENT_ROW, Panel, Session, Side, Tab, is_parent_row};
-pub use view::{SortKey, SortSpec, natural_cmp, sort_entries};
+pub use view::{COLUMN_KEYS, COLUMN_WIDTH, Column, Filter, FilterKind, SortKey, SortSpec, default_columns, natural_cmp, sort_entries};
 
 /// Whether Enter opens a file of this name as an archive (ZIP, TAR, TAR.GZ).
 pub fn archive_format(name: &[u8]) -> bool {

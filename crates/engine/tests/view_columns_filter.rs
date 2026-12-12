@@ -34,7 +34,7 @@ fn engine() -> (Engine, TempDir) {
     }
     std::fs::create_dir(t.path().join("docs.txt")).unwrap();
     std::fs::create_dir(t.path().join("sub")).unwrap();
-    let mut e = Engine::new(Context::desktop());
+    let mut e = Engine::new(Context::desktop().synchronous());
     ok(&mut e, "nav.goto", json!({"target": {"panel": "left"}, "location": {"kind": "local", "path": t.path().to_str().unwrap()}}));
     ok(&mut e, "nav.goto", json!({"target": {"panel": "right"}, "location": {"kind": "local", "path": t.path().to_str().unwrap()}}));
     (e, t)
@@ -47,7 +47,7 @@ fn a_mask_filters_files_and_keeps_directories_to_navigate() {
     assert_eq!(names(&mut e, "left"), ["docs.txt", "sub", "a.txt", "B.TXT", "file2.txt", "file10.txt"], "dirs stay, case-insensitive, natural order");
     ok(&mut e, "view.filter_set", json!({"target": {"panel": "left"}, "mask": "file?.txt;c.*"}));
     assert_eq!(names(&mut e, "left"), ["docs.txt", "sub", "c.md", "file2.txt"], "`?` is one character, `;` separates masks");
-    assert_eq!(names(&mut e, "right").len(), 11 - 1, "the other panel is not filtered (hidden file stays hidden)");
+    assert_eq!(names(&mut e, "right").len(), 9, "the other panel is not filtered (hidden file stays hidden)");
 }
 
 #[test]

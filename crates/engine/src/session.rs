@@ -9,7 +9,7 @@ use filecraft_model::{Entry, EntryKind, Field, Location, RawPath, put_raw_field}
 use filecraft_platform::WatchId;
 use serde_json::{Map, Value, json};
 
-use crate::view::{SortSpec, sort_entries};
+use crate::view::{Column, Filter, SortSpec, default_columns, sort_entries};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
@@ -101,6 +101,10 @@ pub struct Tab {
     pub selection: BTreeSet<RawPath>,
     pub sort: SortSpec,
     pub show_hidden: bool,
+    /// What the view lets through (FC-VIEW-03).
+    pub filter: Filter,
+    /// Custom Columns and Full: order, visibility, widths (FC-VIEW-02).
+    pub columns: Vec<Column>,
     /// A review's counterpart that does not exist: shown empty and marked, never created.
     pub missing: bool,
 }
@@ -120,6 +124,8 @@ impl Default for Tab {
             selection: BTreeSet::new(),
             sort: SortSpec::default(),
             show_hidden: false,
+            filter: Filter::default(),
+            columns: default_columns(),
             missing: false,
         }
     }
@@ -128,7 +134,13 @@ impl Default for Tab {
 impl Tab {
     /// Visible entries in display order.
     pub fn view(&self) -> Vec<Entry> {
-        let mut v: Vec<Entry> = self.entries.iter().filter(|e| self.show_hidden || !filecraft_platform::is_hidden(&e.name)).cloned().collect();
+        let mut v: Vec<Entry> = self
+            .entries
+            .iter()
+            .filter(|e| self.show_hidden || !filecraft_platform::is_hidden(&e.name))
+            .filter(|e| self.filter.accepts(e))
+            .cloned()
+            .collect();
         sort_entries(&mut v, self.sort);
         v
     }
@@ -211,6 +223,7 @@ impl Tab {
         obj.insert("history_index".into(), json!(self.history_index));
         obj.insert("sort".into(), json!({"key": self.sort.key.as_str(), "descending": self.sort.descending, "dirs_first": self.sort.dirs_first}));
         obj.insert("show_hidden".into(), json!(self.show_hidden));
+        obj.insert("filter".into(), crate::view::filter_json(&self.filter));
         Value::Object(obj)
     }
 }

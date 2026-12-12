@@ -1,0 +1,14 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.91s
+     Running tests/view_columns_filter.rs (target/debug/deps/view_columns_filter-298a7e7af81e3ce5)
+
+running 6 tests
+test bad_columns_are_refused ... ok
+test a_mask_filters_files_and_keeps_directories_to_navigate ... ok
+test bad_filters_are_refused ... ok
+test columns_have_order_visibility_and_width ... ok
+test extension_and_type_combine_and_clear ... ok
+test the_filter_is_per_tab_survives_refresh_and_selection_follows_the_view ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

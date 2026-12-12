@@ -938,6 +938,8 @@ impl Engine {
             "file.rename" => self.rename(p),
             "file.trash" => self.remove(p, false),
             "file.delete" => self.remove(p, true),
+            "view.filter_set" => self.view_filter_set(p),
+            "view.columns_set" => self.view_columns_set(p),
             "view.hidden_set" => {
                 let show = opt_bool(p, "show")?.ok_or_else(|| invalid("show required"))?;
                 self.tab_mut(p)?.show_hidden = show;
@@ -2075,6 +2077,77 @@ impl Engine {
         let tab = self.tab_mut(p)?;
         tab.set_listing(loc, entries, true);
         Ok(json!({"generation": tab.generation}))
+    }
+
+    /// `view.filter_set`: mask, extensions and type of this tab; nothing given clears it.
+    fn view_filter_set(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let mut filter = crate::view::Filter::default();
+        if let Some(m) = p.get("mask") {
+            let m = m.as_str().ok_or_else(|| invalid("mask must be a string"))?;
+            filter.masks = crate::view::Filter::parse_masks(m).map_err(invalid)?;
+        }
+        if let Some(x) = p.get("extensions") {
+            let list = x.as_array().ok_or_else(|| invalid("extensions must be a list of strings"))?;
+            for v in list {
+                let ext = v.as_str().ok_or_else(|| invalid("extensions must be a list of strings"))?;
+                let ext = ext.trim_start_matches('.');
+                if ext.is_empty() || ext.len() > 64 || ext.contains(['/', '.', '\0']) {
+                    return Err(invalid(format!("not an extension: {ext}")));
+                }
+                filter.extensions.push(ext.to_lowercase());
+            }
+        }
+        if let Some(k) = p.get("kind") {
+            let k = k.as_str().ok_or_else(|| invalid("kind must be a string"))?;
+            filter.kind = Some(crate::view::FilterKind::parse(k).ok_or_else(|| invalid(format!("unknown kind {k} (file, dir, link)")))?);
+        }
+        let tab = self.tab_mut(p)?;
+        tab.filter = filter;
+        // What the view no longer shows leaves the selection.
+        let visible: std::collections::BTreeSet<RawPath> = tab.view().into_iter().map(|e| e.name).collect();
+        tab.selection.retain(|n| visible.contains(n));
+        Ok(crate::view::filter_json(&tab.filter))
+    }
+
+    /// `view.columns_set`: the listed columns come first, in that order; the rest follow hidden
+    /// (the name column never hides). Without `columns` it only reads them.
+    fn view_columns_set(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let Some(list) = p.get("columns") else {
+            return Ok(crate::view::columns_json(&self.tab(p)?.columns));
+        };
+        let list = list.as_array().ok_or_else(|| invalid("columns must be a list"))?;
+        let mut next: Vec<crate::view::Column> = Vec::new();
+        let current = self.tab(p)?.columns.clone();
+        for item in list {
+            let key = item.get("key").and_then(Value::as_str).ok_or_else(|| invalid("a column needs a key"))?;
+            let old = current
+                .iter()
+                .find(|c| c.key == key)
+                .ok_or_else(|| invalid(format!("unknown column {key} (one of: {})", crate::view::COLUMN_KEYS.join(", "))))?;
+            if next.iter().any(|c| c.key == key) {
+                return Err(invalid(format!("column {key} is listed twice")));
+            }
+            let width =
+                match item.get("width") {
+                    None => old.width,
+                    Some(w) => w.as_u64().and_then(|w| u32::try_from(w).ok()).filter(|w| crate::view::COLUMN_WIDTH.contains(w)).ok_or_else(|| {
+                        invalid(format!("width must be {}..{}", crate::view::COLUMN_WIDTH.start(), crate::view::COLUMN_WIDTH.end()))
+                    })?,
+                };
+            let visible = opt_bool(item.as_object().unwrap_or(&Map::new()), "visible")?.unwrap_or(true);
+            if key == "name" && !visible {
+                return Err(invalid("the name column cannot be hidden"));
+            }
+            next.push(crate::view::Column { key: old.key, visible, width });
+        }
+        for old in &current {
+            if !next.iter().any(|c| c.key == old.key) {
+                next.push(crate::view::Column { key: old.key, visible: old.key == "name", width: old.width });
+            }
+        }
+        let tab = self.tab_mut(p)?;
+        tab.columns = next;
+        Ok(crate::view::columns_json(&tab.columns))
     }
 
     fn list(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
