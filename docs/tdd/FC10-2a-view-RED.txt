@@ -1,0 +1,68 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/view_columns_filter.rs (target/debug/deps/view_columns_filter-298a7e7af81e3ce5)
+
+running 6 tests
+test bad_columns_are_refused ... FAILED
+test a_mask_filters_files_and_keeps_directories_to_navigate ... FAILED
+test columns_have_order_visibility_and_width ... FAILED
+test bad_filters_are_refused ... FAILED
+test extension_and_type_combine_and_clear ... FAILED
+test the_filter_is_per_tab_survives_refresh_and_selection_follows_the_view ... FAILED
+
+failures:
+
+---- bad_columns_are_refused stdout ----
+
+thread 'bad_columns_are_refused' (5797) panicked at crates/engine/tests/view_columns_filter.rs:135:9:
+assertion `left == right` failed: {"columns":[{"key":"colour"}],"target":{"panel":"left"}}
+  left: "unimplemented"
+ right: "invalid_params"
+
+---- a_mask_filters_files_and_keeps_directories_to_navigate stdout ----
+
+thread 'a_mask_filters_files_and_keeps_directories_to_navigate' (5796) panicked at crates/engine/tests/view_columns_filter.rs:17:5:
+assertion `left == right` failed: view.filter_set: {"error":{"code":"unimplemented","message":"view.filter_set is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- columns_have_order_visibility_and_width stdout ----
+
+thread 'columns_have_order_visibility_and_width' (5805) panicked at crates/engine/tests/view_columns_filter.rs:17:5:
+assertion `left == right` failed: view.columns_set: {"error":{"code":"unimplemented","message":"view.columns_set is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+
+---- bad_filters_are_refused stdout ----
+
+thread 'bad_filters_are_refused' (5804) panicked at crates/engine/tests/view_columns_filter.rs:95:9:
+assertion `left == right` failed: {"kind":"socket","target":{"panel":"left"}}
+  left: "unimplemented"
+ right: "invalid_params"
+
+---- extension_and_type_combine_and_clear stdout ----
+
+thread 'extension_and_type_combine_and_clear' (5812) panicked at crates/engine/tests/view_columns_filter.rs:17:5:
+assertion `left == right` failed: view.filter_set: {"error":{"code":"unimplemented","message":"view.filter_set is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+
+---- the_filter_is_per_tab_survives_refresh_and_selection_follows_the_view stdout ----
+
+thread 'the_filter_is_per_tab_survives_refresh_and_selection_follows_the_view' (5816) panicked at crates/engine/tests/view_columns_filter.rs:17:5:
+assertion `left == right` failed: view.filter_set: {"error":{"code":"unimplemented","message":"view.filter_set is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+
+
+failures:
+    a_mask_filters_files_and_keeps_directories_to_navigate
+    bad_columns_are_refused
+    bad_filters_are_refused
+    columns_have_order_visibility_and_width
+    extension_and_type_combine_and_clear
+    the_filter_is_per_tab_survives_refresh_and_selection_follows_the_view
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p filecraft-engine --test view_columns_filter`
