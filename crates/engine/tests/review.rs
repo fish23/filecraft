@@ -274,7 +274,16 @@ fn closing_the_review_brings_the_earlier_panels_and_tabs_back() {
     assert_eq!(ok(&mut e, "session.inspect", json!({}))["panels"][1]["tabs"].as_array().unwrap().len(), 1, "one tab per panel in a review");
     ok(&mut e, "review.close", json!({}));
     let after = ok(&mut e, "session.inspect", json!({}));
-    assert_eq!(after["panels"], before["panels"], "locations, tabs and the active tab are back");
+    // Listings are refreshed (a new generation); where everything is, is what comes back.
+    let shape = |s: &Value| -> Vec<(Value, Vec<Value>)> {
+        s["panels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p["active_tab"].clone(), p["tabs"].as_array().unwrap().iter().map(|t| t["location"].clone()).collect()))
+            .collect()
+    };
+    assert_eq!(shape(&after), shape(&before), "locations, tabs and the active tab are back");
     assert_eq!(code(&run(&mut e, "review.close", json!({}))), "invalid_transition");
 }
 

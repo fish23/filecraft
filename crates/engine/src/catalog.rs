@@ -277,9 +277,9 @@ const CATALOG: &[CommandSpec] = &[
     c("sandbox.commit", Owner, true).with(&[req("id", Str), req("generation", UInt), req("confirm", Str)]),
     c("sandbox.discard", Owner, true).with(&[req("id", Str), req("confirm", Str)]),
     c("sandbox.remove", Owner, true).with(&[req("id", Str), req("confirm", Str)]),
-    c("review.open", Ui, false),
-    c("review.close", Ui, false),
-    c("review.filter_set", Ui, false),
+    c("review.open", Ui, true).with(&[req("id", Str)]),
+    c("review.close", Ui, true).with(NONE),
+    c("review.filter_set", Ui, true).with(&[req("filter", Str)]),
 ];
 
 pub fn catalog() -> &'static [CommandSpec] {

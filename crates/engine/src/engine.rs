@@ -32,6 +32,7 @@ enum RenameDir {
 }
 
 mod open;
+mod review;
 mod sandbox;
 
 /// The terminal editor from `$VISUAL`, `$EDITOR`, else `nano` or `vi` (D-29); `exists` tells
@@ -126,6 +127,8 @@ pub struct Engine {
     scope: Arc<dyn filecraft_platform::Scope>,
     /// A program `file.open` left for a terminal frontend to run in the foreground.
     foreground: Option<filecraft_platform::Launch>,
+    /// The open Change Review (FC.10), with the panels it replaced.
+    review: Option<review::State>,
 }
 
 /// The frontend of a synchronous run (CLI/MCP): no questions (the policy must decide), no
@@ -239,6 +242,7 @@ impl Engine {
             last_rename: Arc::default(),
             scope,
             foreground: None,
+            review: None,
         }
     }
 
@@ -346,7 +350,9 @@ impl Engine {
             JobResult::Failed { error, .. } => {
                 let Some(pending) = tab.pending.take() else { return };
                 events.push(notice_json(NoticeLevel::Error, Some(error.code), error.message.clone()));
-                if pending.keep_state && matches!(error.code, ErrorCode::NotFound | ErrorCode::NotADirectory) {
+                if pending.mirror && matches!(error.code, ErrorCode::NotFound | ErrorCode::NotADirectory) {
+                    self.session.panels[side.index()].tabs[i].show_missing(pending.requested.clone());
+                } else if pending.keep_state && matches!(error.code, ErrorCode::NotFound | ErrorCode::NotADirectory) {
                     self.relocate(side, i, &pending.requested);
                 }
             }
@@ -466,6 +472,7 @@ impl Engine {
                     Some(sb) => sandbox::check_locations(&env.params, &sb.id().as_hex()),
                     None => Ok(()),
                 })
+                .and_then(|()| self.review_gate(spec, &env.params))
                 .and_then(|()| catalog::validate(spec, obj(&env.params), self.ctx.automation))
                 .and_then(|()| self.dispatch(spec.id, obj(&env.params))),
         };
@@ -779,6 +786,9 @@ impl Engine {
                 Ok(json!({}))
             }
             "operation.list" => Ok(self.operations.list()),
+            "review.open" => self.review_open(p),
+            "review.close" => self.review_close(),
+            "review.filter_set" => self.review_filter_set(p),
             "sandbox.inspect" => self.sandbox_inspect(p),
             "sandbox.list" => self.sandbox_list(),
             "sandbox.diff" => self.sandbox_diff(p),
@@ -1981,10 +1991,13 @@ impl Engine {
     fn navigate(&mut self, p: &Map<String, Value>, loc: Location, cursor: Option<RawPath>, record: bool) -> Result<Value, FcError> {
         if self.listing.is_some() {
             let (side, i) = self.target_tab(p)?;
+            self.review_mirror(side, &loc);
             let generation = self.start_listing(side, i, vec![loc], Pending::navigation(cursor, record));
             return Ok(json!({"pending": true, "generation": generation}));
         }
         let entries = self.vfs.list(&loc)?;
+        let (side, _) = self.target_tab(p)?;
+        self.review_mirror(side, &loc);
         let tab = self.tab_mut(p)?;
         if record {
             tab.push_history(loc.clone());
@@ -2025,6 +2038,9 @@ impl Engine {
             && pol.virtual_of(raw).is_some_and(|v| v.is_root())
         {
             return Ok(json!({})); // Parent at the virtual `/` does nothing (FC-AP-03 point 1)
+        }
+        if self.review_at_root(&cur) {
+            return Ok(json!({})); // a review stays inside its two roots (FC-SBCR-02)
         }
         let (parent, name) = self.vfs.parent(&cur).ok_or_else(|| invalid("already at the top"))?;
         self.navigate(p, parent, Some(name), true)
@@ -2077,6 +2093,7 @@ impl Engine {
         Ok(json!({
             "generation": tab.generation,
             "total": view.len(),
+            "missing": tab.missing,
             "offset": start,
             "entries": view[start..end].iter().map(|e| e.to_json()).collect::<Vec<_>>(),
         }))

@@ -48,6 +48,8 @@ pub struct Pending {
     pub buffer: Vec<Entry>,
     /// Shown when the result lands somewhere else than requested (relocation).
     pub relocation_notice: Option<String>,
+    /// The counterpart of a review: a failed listing shows the empty, marked state.
+    pub mirror: bool,
 }
 
 impl Pending {
@@ -63,6 +65,7 @@ impl Pending {
             got_first: false,
             buffer: Vec::new(),
             relocation_notice: None,
+            mirror: false,
         }
     }
 
@@ -98,6 +101,8 @@ pub struct Tab {
     pub selection: BTreeSet<RawPath>,
     pub sort: SortSpec,
     pub show_hidden: bool,
+    /// A review's counterpart that does not exist: shown empty and marked, never created.
+    pub missing: bool,
 }
 
 impl Default for Tab {
@@ -115,6 +120,7 @@ impl Default for Tab {
             selection: BTreeSet::new(),
             sort: SortSpec::default(),
             show_hidden: false,
+            missing: false,
         }
     }
 }
@@ -159,6 +165,7 @@ impl Tab {
     /// Installs a new listing, keeping cursor and selection only for names still present.
     pub fn set_listing(&mut self, location: Location, entries: Vec<Entry>, keep_state: bool) {
         self.location = Some(location);
+        self.missing = false;
         self.generation += 1;
         if keep_state {
             let present = |n: &RawPath| entries.iter().any(|e| &e.name == n);

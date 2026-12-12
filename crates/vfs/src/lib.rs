@@ -87,6 +87,8 @@ pub struct Vfs {
     cache: Mutex<Cache>,
     /// The session's sandbox (FC-SB-01): `Location::Sandbox` of its ID is served from it.
     sandbox: Option<Arc<filecraft_sandbox::Shared>>,
+    /// The sandbox under review (FC.10): a read-only snapshot served to the owner's panels.
+    review: Mutex<Option<Arc<filecraft_sandbox::Shared>>>,
 }
 
 static SPOOL_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -123,6 +125,7 @@ impl Vfs {
             spool_dir: None,
             cache: Mutex::default(),
             sandbox: None,
+            review: Mutex::new(None),
         }
     }
 
@@ -159,11 +162,20 @@ impl Vfs {
     }
 
     /// The session's sandbox when `id` is it; `PolicyDenied` otherwise.
-    fn sandbox(&self, id: &filecraft_model::SandboxId) -> Result<&Arc<filecraft_sandbox::Shared>, FcError> {
+    fn sandbox(&self, id: &filecraft_model::SandboxId) -> Result<Arc<filecraft_sandbox::Shared>, FcError> {
         match &self.sandbox {
-            Some(s) if s.id() == *id => Ok(s),
+            Some(s) if s.id() == *id => return Ok(s.clone()),
+            _ => {}
+        }
+        match self.review.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+            Some(s) if s.id() == *id => Ok(s.clone()),
             _ => Err(FcError::new(ErrorCode::PolicyDenied, "not the sandbox of this session")),
         }
+    }
+
+    /// Serves `Location::Sandbox` of the sandbox under review (a read-only snapshot), or none.
+    pub fn set_review(&self, snapshot: Option<Arc<filecraft_sandbox::Shared>>) {
+        *self.review.lock().unwrap_or_else(PoisonError::into_inner) = snapshot;
     }
 
     /// Opens a sandbox file for reading.

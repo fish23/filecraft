@@ -75,7 +75,7 @@ fn batch_state(done: usize, failed: usize) -> &'static str {
 }
 
 /// What inspect shows of a sandbox, with the commands that take it back to a human (FC-SB-12).
-fn inspect_json(info: &filecraft_sandbox::Info) -> Value {
+pub(super) fn inspect_json(info: &filecraft_sandbox::Info) -> Value {
     let id = info.id.as_hex();
     json!({
         "id": id,
@@ -670,7 +670,7 @@ fn counts_json(c: &filecraft_sandbox::Counts) -> Value {
 }
 
 impl Engine {
-    fn store(&self) -> Result<filecraft_sandbox::Store, FcError> {
+    pub(super) fn store(&self) -> Result<filecraft_sandbox::Store, FcError> {
         if !self.ctx.owner {
             return Err(FcError::new(ErrorCode::PolicyDenied, "only the owner reaches the sandbox store"));
         }
@@ -700,7 +700,7 @@ impl Engine {
         }
     }
 
-    fn owned(&self, store: &filecraft_sandbox::Store, p: &Map<String, Value>) -> Result<filecraft_model::SandboxId, FcError> {
+    pub(super) fn owned(&self, store: &filecraft_sandbox::Store, p: &Map<String, Value>) -> Result<filecraft_model::SandboxId, FcError> {
         let id = Self::id_param(p)?.ok_or_else(|| invalid("id required"))?;
         let info = store.info(id)?;
         if !self.owner_sees(&info) {
@@ -763,7 +763,7 @@ impl Engine {
 
     /// `sandbox.diff` (§5a.6): the resulting changes, paged, with totals from the engine.
     pub(super) fn sandbox_diff(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
-        let filter = match p.get("filter").and_then(Value::as_str).unwrap_or("changes") {
+        let filter = match p.get("filter").and_then(Value::as_str).unwrap_or_else(|| self.review_filter("changes")) {
             "changes" => filecraft_sandbox::Filter::Changes,
             "all" => filecraft_sandbox::Filter::All,
             other => return Err(invalid(format!("filter must be all or changes, not {other}"))),
@@ -824,16 +824,20 @@ impl Engine {
         drop(review);
         self.refresh_all();
         let r = result?;
-        Ok(json!({"id": id.as_hex(), "state": r.state.as_str(), "steps": r.steps, "done": r.done, "counts": counts_json(&r.counts)}))
+        let closed = self.review_ended(id);
+        Ok(
+            json!({"id": id.as_hex(), "state": r.state.as_str(), "steps": r.steps, "done": r.done, "counts": counts_json(&r.counts), "review_closed": closed}),
+        )
     }
 
     /// `sandbox.discard`: the overlay and internal data go, the base stays.
-    pub(super) fn sandbox_discard(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
+    pub(super) fn sandbox_discard(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let store = self.store()?;
         let id = self.owned(&store, p)?;
         Self::confirmed(p, id)?;
         store.review(id)?.discard()?;
-        Ok(json!({"id": id.as_hex(), "state": "discarded"}))
+        let closed = self.review_ended(id);
+        Ok(json!({"id": id.as_hex(), "state": "discarded", "review_closed": closed}))
     }
 
     /// `sandbox.remove`: what is left of a committed or discarded sandbox goes (§5a.3); a commit
