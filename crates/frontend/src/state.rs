@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use filecraft_engine::{Engine, Tab, is_parent_row};
+use filecraft_engine::{Column, Engine, FilterKind, Tab, is_parent_row};
 use filecraft_model::{CommandEnvelope, Entry, EntryKind, FcError, Location, RawPath, ResponseEnvelope, put_raw_field};
 use filecraft_platform::TimeZone;
 use serde_json::{Map, Value, json};
@@ -83,6 +83,16 @@ pub enum Dialog {
         path: String,
         pick: Option<usize>,
     },
+    /// Ctrl+F: what the panel shows (FC-VIEW-03).
+    Filter {
+        mask: String,
+        kind: Option<FilterKind>,
+    },
+    /// The columns of Custom Columns in order; `cursor` is the row being changed (FC-VIEW-02).
+    Columns {
+        columns: Vec<Column>,
+        cursor: usize,
+    },
     /// Commit or discard of the reviewed sandbox: the whole sandbox, confirmed by its typed ID.
     ReviewConfirm {
         commit: bool,
@@ -99,6 +109,8 @@ impl Dialog {
             Dialog::GoTo { path, .. } => Some(path),
             Dialog::ReviewConfirm { typed, .. } => Some(typed),
             Dialog::OpenWith { command, .. } => Some(command),
+            Dialog::Filter { mask, .. } => Some(mask),
+            Dialog::Columns { .. } => None,
             Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Execute { .. } | Dialog::EditCopy { .. } => {
                 None
             }
@@ -336,6 +348,21 @@ impl Frontend {
             .map(|c| json!({"key": c.key, "width": c.width, "visible": if c.key == key { !c.visible } else { c.visible }}))
             .collect();
         self.run("view.columns_set", json!({"target": target(side), "columns": columns}));
+    }
+
+    /// The colour of `e`'s row when colouring by type is on: a token name or `#rrggbb`.
+    pub fn row_color(&self, _e: &Entry) -> Option<String> {
+        None
+    }
+
+    /// Row height, icon size and thumbnail size in logical pixels (FC-VIEW-02).
+    pub fn density(&self) -> (f32, f32, f32) {
+        (30.0, 22.0, 128.0)
+    }
+
+    /// What a panel's filter lets through, for its header; `None` without a filter.
+    pub fn filter_label(&self, _side: usize) -> Option<String> {
+        None
     }
 
     pub fn set_time_zone(&mut self, tz: TimeZone) {
@@ -688,6 +715,13 @@ impl Frontend {
             Action::ViewCustom => self.view_mode[side] = ViewMode::Custom,
             Action::ViewTree => self.tree_start(side),
             Action::TreeExpand | Action::TreeCollapse => {}
+            Action::Filter
+            | Action::Columns
+            | Action::Colors
+            | Action::RowsTaller
+            | Action::RowsShorter
+            | Action::IconsLarger
+            | Action::IconsSmaller => {}
             Action::ColumnExtension => self.toggle_column("extension"),
             Action::ColumnSize => self.toggle_column("size"),
             Action::ColumnDate => self.toggle_column("modified"),
@@ -928,6 +962,7 @@ impl Frontend {
         }
         let r = match d {
             Dialog::ReviewConfirm { .. } => return,
+            Dialog::Filter { .. } | Dialog::Columns { .. } => Ok(json!({})),
             Dialog::Transfer { moving, dest, background } => {
                 // The other panel may be inside an archive: its display form is not a path.
                 let dest = match self.other_location() {

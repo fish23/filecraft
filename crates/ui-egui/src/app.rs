@@ -1172,7 +1172,7 @@ impl App {
                     ui.add(egui::TextEdit::singleline(dest).desired_width(f32::INFINITY)).request_focus();
                     ui.checkbox(subdir, "Into a subdirectory named after the archive");
                 }
-                Dialog::Hotlist | Dialog::AccessPolicy => {}
+                Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Filter { .. } | Dialog::Columns { .. } => {}
                 Dialog::EditCopy { what } => {
                     ui.heading("Edit a copy?");
                     ui.label(format!(

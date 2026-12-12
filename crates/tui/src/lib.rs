@@ -924,6 +924,7 @@ impl Tui {
                 lines.push(Line::styled("Esc close · arrows scroll", Style::new().fg(MUTED)));
                 return popup(frame, area, "Access Policy", lines, 76);
             }
+            Dialog::Filter { .. } | Dialog::Columns { .. } => return,
         };
         popup(frame, area, title, lines, 72);
     }

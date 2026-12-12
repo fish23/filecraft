@@ -120,6 +120,15 @@ pub fn location(v: &Value, side: usize) -> String {
 pub fn scenarios() -> Vec<Scenario> {
     vec![
         Scenario {
+            name: "filter dialog",
+            setup: none,
+            steps: vec![ctrl('f'), Step::Field("*.log"), key(Key::Down), key(Key::Enter)],
+            check: |_, v| {
+                let f = &tab(v, 0)["filter"];
+                ensure(f["masks"] == json!(["*.log"]) && f["kind"] == "file", || format!("filter {f}"))
+            },
+        },
+        Scenario {
             name: "cursor, enter and parent",
             setup: none,
             steps: vec![

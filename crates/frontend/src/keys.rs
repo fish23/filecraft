@@ -90,6 +90,17 @@ pub enum Action {
     ViewCustom,
     /// Tree: the directories from the root to the location (FC-VIEW-01).
     ViewTree,
+    /// Ctrl+F: filter the panel by name mask and type (FC-VIEW-03).
+    Filter,
+    /// Order, visibility and widths of Custom Columns (FC-VIEW-02).
+    Columns,
+    /// Colouring by type on or off (FC-VIEW-03).
+    Colors,
+    /// Row height and icon size (FC-VIEW-02).
+    RowsTaller,
+    RowsShorter,
+    IconsLarger,
+    IconsSmaller,
     /// Right / Left in the tree: open the directory, fold it (or go up).
     TreeExpand,
     TreeCollapse,

@@ -1,0 +1,43 @@
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test counts_and_the_filter_come_from_the_engine_not_from_the_visible_rows ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test a_bad_mask_is_reported_and_changes_nothing ... FAILED
+test colouring_by_type_is_switched_on_and_off ... FAILED
+test ctrl_f_filters_the_active_panel_and_says_so ... FAILED
+test rows_and_icons_grow_and_shrink_within_limits ... FAILED
+test the_column_dialog_changes_order_visibility_and_width_and_is_remembered ... FAILED
+test the_view_mode_follows_the_tab ... FAILED
+test result: FAILED. 1 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+== filecraft-tui
+test the_column_dialog_lists_the_columns_in_order ... FAILED
+test rows_are_coloured_by_type_when_switched_on ... FAILED
+test the_filter_dialog_is_drawn_and_the_panel_says_it_is_filtered ... FAILED
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+error: test failed, to rerun pass `-p filecraft-tui --test view_settings`
+== filecraft-ui-egui
+test taller_rows_move_the_entries_apart ... FAILED
+test rows_are_coloured_by_type_when_switched_on ... FAILED
+test the_column_dialog_is_drawn_and_applies ... FAILED
+test the_filter_dialog_takes_a_mask_and_the_panel_says_so ... FAILED
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+error: test failed, to rerun pass `-p filecraft-ui-egui --test view_settings`
+== parity
+test shared_scenarios_pass_in_the_tui_and_match_headless ... FAILED
+test every_binding_a_terminal_can_send_does_the_same_in_the_tui_and_headless ... ok
+filter dialog (TUI): filter {"active":false,"extensions":[],"kind":null,"masks":[]}
+filter dialog: TUI and headless differ
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.44s
+error: test failed, to rerun pass `-p filecraft-tui --test parity`
+test shared_scenarios_pass_in_the_gui_and_match_headless ... FAILED
+test the_gui_asks_before_running_a_program ... ok
+test the_gui_menu_bar_is_the_shared_menu_table ... ok
+test the_gui_reports_every_key_of_the_shared_keymap ... ok
+test every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless ... ok
+filter dialog (GUI): filter {"active":false,"extensions":[],"kind":null,"masks":[]}
+filter dialog (headless): filter {"active":false,"extensions":[],"kind":null,"masks":[]}
+filter dialog: GUI and headless differ
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.95s
+error: test failed, to rerun pass `-p filecraft-ui-egui --test parity`
+error: 2 targets failed:
