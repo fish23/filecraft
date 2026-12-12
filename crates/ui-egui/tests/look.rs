@@ -29,7 +29,7 @@ fn filecraft_theme_has_dark_and_light_matching_the_mockup() {
 #[test]
 fn every_harvested_theme_resolves_in_each_mode_it_declares_with_readable_text() {
     let themes = theme::themes();
-    assert_eq!(themes.len(), 15, "FileCraft + 14 Craft themes");
+    assert_eq!(themes.len(), 17, "FileCraft, Classic Commander, High Contrast + 14 Craft themes");
     assert_eq!(themes[0].id, "filecraft");
     let (mut modes, mut lights) = (0, 0);
     for t in &themes {

@@ -668,6 +668,7 @@ name = "filecraft-engine"
 version = "0.0.0"
 dependencies = [
  "fc-atomic",
+ "fc-craft-assets",
  "fc-sniff",
  "fc-zip",
  "filecraft-model",

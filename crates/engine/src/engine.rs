@@ -114,6 +114,8 @@ pub struct Engine {
     operations: Operations,
     /// Settings and bookmarks (FC-SET-01/02).
     settings: crate::settings::Settings,
+    /// Which theme is shown and the user's themes (FC-THM).
+    themes: crate::themes::Themes,
     /// The last Multi-Rename preview: token, directory, old → new for the valid rows.
     rename_plan: Option<(String, RenameBatch)>,
     /// Open streamed writes (`file.write_begin` … `commit`/`abort`): handle → state.
@@ -223,6 +225,7 @@ impl Engine {
         if let Some(d) = settings.get("archives.max_depth").ok().and_then(|v| v.as_u64()) {
             vfs.set_max_depth(usize::try_from(d).unwrap_or(5));
         }
+        let themes = crate::themes::Themes::new(ctx.config_dir.as_deref());
         let queued = settings_notice.map(|m| notice_json(NoticeLevel::Warning, None, m)).into_iter().collect();
         let mut engine = Engine {
             ctx,
@@ -236,6 +239,7 @@ impl Engine {
             queued,
             operations,
             settings,
+            themes,
             rename_plan: None,
             writes: std::collections::HashMap::new(),
             sb_writes: std::collections::HashMap::new(),
@@ -850,6 +854,15 @@ impl Engine {
             }
             "file.mkdir" => self.mkdir(p),
             "archive.pack" => self.pack(p),
+            "theme.list" => Ok(self.themes.list(&self.settings)),
+            "theme.get" => self.themes.get(p, &self.settings),
+            "theme.apply" => self.themes.apply(p, &mut self.settings),
+            "theme.preview" => self.themes.preview(p),
+            "theme.clone" => self.themes.clone_theme(p),
+            "theme.set_token" => self.themes.set_token(p),
+            "theme.import" => self.theme_import(p),
+            "theme.export" => self.theme_export(p),
+            "theme.reset" => self.themes.reset(p, &mut self.settings),
             "settings.get" => match p.get("key").and_then(Value::as_str) {
                 Some(k) => Ok(json!({"key": k, "value": self.settings.get(k)?})),
                 None => Ok(json!({"settings": self.settings.all()})),
@@ -1474,8 +1487,50 @@ impl Engine {
                 let d = self.settings.get(key).ok().and_then(|v| v.as_u64()).unwrap_or(5);
                 self.vfs.set_max_depth(usize::try_from(d).unwrap_or(5));
             }
+            "theme" | "appearance" => self.themes.changed(),
             _ => {}
         }
+    }
+
+    /// Changes whenever the look (theme, appearance, preview, an edited token) may have changed.
+    pub fn theme_generation(&self) -> u64 {
+        self.themes.generation()
+    }
+
+    /// The theme to show now (FC-THM): a preview, else the saved choice, else FileCraft's.
+    pub fn active_theme(&self) -> crate::theme::Theme {
+        self.themes.active(&self.settings)
+    }
+
+    /// Built-in and user themes, for theme pickers.
+    pub fn themes(&self) -> Vec<crate::theme::Theme> {
+        self.themes.all()
+    }
+
+    /// `theme.export` to a location and `theme.import` from one use the ordinary file commands.
+    fn theme_export(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let id = p.get("id").and_then(Value::as_str).ok_or_else(|| invalid("id required"))?;
+        let text = self.themes.export(id)?;
+        let Some(location) = p.get("location") else { return Ok(json!({"id": id, "data": text})) };
+        let mut write = Map::new();
+        write.insert("location".into(), location.clone());
+        write.insert("text".into(), json!(text));
+        write.insert("mode".into(), json!("create"));
+        self.file_write(&write)?;
+        Ok(json!({"id": id}))
+    }
+
+    fn theme_import(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let bytes = match (p.get("data").and_then(Value::as_str), p.get("location")) {
+            (Some(data), None) => data.as_bytes().to_vec(),
+            (None, Some(location)) => {
+                let loc = Location::from_json(location)?;
+                // One byte over the limit is read so that an oversized file is refused, not cut.
+                self.read_task(loc, crate::theme::MAX_THEME_BYTES as u64 + 1)()?.0
+            }
+            _ => return Err(invalid("give either data or location")),
+        };
+        self.themes.import(&bytes, p.get("id").and_then(Value::as_str))
     }
 
     /// A setting's value (for frontends: appearance, theme, terminal choice).

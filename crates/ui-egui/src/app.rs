@@ -86,12 +86,14 @@ impl Input for EguiInput<'_> {
 
 pub struct App {
     fe: Frontend,
-    /// Theme by id, mode, and the palette resolved from them (D-24).
-    theme_id: String,
+    /// Dark or light, and the palette of the engine's active theme in that mode (D-24).
     mode: ModePref,
+    /// The `appearance` setting as last read: a `--mode` override holds until it changes.
+    appearance_seen: Option<String>,
     palette: Palette,
-    themes: Vec<ThemeInfo>,
-    applied: Option<(String, bool)>,
+    /// The theme menu's entries, for the theme generation they were read at.
+    theme_list: (u64, Vec<ThemeInfo>),
+    applied: Option<(u64, bool)>,
     fonts_installed: bool,
     /// Text of a path box while it is being edited.
     path_edit: [Option<String>; 2],
@@ -155,10 +157,10 @@ impl App {
     pub fn new(engine: Engine) -> App {
         App {
             fe: Frontend::new(engine),
-            theme_id: "filecraft".into(),
             mode: ModePref::System,
+            appearance_seen: None,
             palette: theme::base_palette(true),
-            themes: theme::themes(),
+            theme_list: (u64::MAX, Vec::new()),
             applied: None,
             fonts_installed: false,
             path_edit: [None, None],
@@ -359,49 +361,53 @@ impl App {
             theme::install_fonts(ctx);
             self.fonts_installed = true;
         }
+        let generation = self.fe.engine().theme_generation();
+        if self.applied.is_none_or(|a| a.0 != generation) && self.appearance_seen.is_some() {
+            self.load_look_settings();
+        }
         let dark = match self.mode {
             ModePref::Dark => true,
             ModePref::Light => false,
             ModePref::System => ctx.system_theme().is_none_or(|t| t == egui::Theme::Dark),
         };
-        let key = (self.theme_id.clone(), dark);
-        if self.applied.as_ref() == Some(&key) {
+        if self.applied == Some((generation, dark)) {
             return;
         }
+        let theme = self.fe.engine().active_theme();
         let base = theme::base_palette(dark);
-        self.palette = self.themes.iter().find(|t| t.id == self.theme_id).and_then(|t| t.palette(dark, &base)).unwrap_or(base);
+        self.palette = ThemeInfo::from(theme).palette(dark, &base).unwrap_or(base);
         theme::apply(ctx, &self.palette);
-        self.applied = Some(key);
+        self.applied = Some((generation, dark));
     }
 
-    /// Appearance and theme from the settings (FC-SET-02).
+    /// Appearance from the settings (FC-SET-02); the theme is the engine's active one.
     pub fn load_look_settings(&mut self) {
-        match self.engine().setting("appearance").and_then(|v| v.as_str().map(str::to_owned)).as_deref() {
-            Some("dark") => self.mode = ModePref::Dark,
-            Some("light") => self.mode = ModePref::Light,
-            _ => self.mode = ModePref::System,
+        let setting = self.fe.engine().setting("appearance").and_then(|v| v.as_str().map(str::to_owned));
+        if setting == self.appearance_seen {
+            return;
         }
-        if let Some(t) = self.engine().setting("theme").and_then(|v| v.as_str().map(str::to_owned))
-            && self.themes.iter().any(|x| x.id == t)
-        {
-            self.theme_id = t;
-        }
+        self.mode = match setting.as_deref() {
+            Some("dark") => ModePref::Dark,
+            Some("light") => ModePref::Light,
+            _ => ModePref::System,
+        };
+        self.appearance_seen = setting;
     }
 
-    /// Saves the current appearance and theme as settings.
+    /// Saves the current appearance as a setting.
     fn save_look(&mut self) {
         let mode = match self.mode {
             ModePref::System => "system",
             ModePref::Dark => "dark",
             ModePref::Light => "light",
         };
-        let theme = self.theme_id.clone();
+        self.appearance_seen = Some(mode.to_owned());
         let _ = self.fe.cmd("settings.set", json!({"key": "appearance", "value": mode}));
-        let _ = self.fe.cmd("settings.set", json!({"key": "theme", "value": theme}));
     }
 
+    /// Shows a theme for this run only (`--theme`); the saved choice is not touched.
     pub fn set_theme(&mut self, id: &str) {
-        self.theme_id = id.to_owned();
+        let _ = self.fe.cmd("theme.preview", json!({"id": id}));
     }
 
     pub fn set_mode(&mut self, mode: ModePref) {
@@ -570,6 +576,7 @@ impl App {
     fn menu_bar(&mut self, ui: &mut Ui) {
         let mut act: Option<Action> = None;
         let mut save_look = false;
+        let mut chosen_theme = None;
         egui::MenuBar::new().ui(ui, |ui| {
             // Shortcut texts come from the shared keymap (D-32 P8).
             let mut item = |ui: &mut Ui, label: &str, action: Action| {
@@ -606,12 +613,16 @@ impl App {
                         });
                         ui.menu_button("Theme", |ui| {
                             let dark = self.palette.dark;
-                            for t in &self.themes {
+                            let generation = self.fe.engine().theme_generation();
+                            if self.theme_list.0 != generation {
+                                self.theme_list = (generation, self.fe.engine().themes().into_iter().map(ThemeInfo::from).collect());
+                            }
+                            let shown = self.fe.engine().active_theme().id;
+                            for t in &self.theme_list.1 {
                                 let label =
                                     if t.has(dark) { t.name.clone() } else { format!("{} ({} only)", t.name, if dark { "light" } else { "dark" }) };
-                                if ui.add_enabled(t.has(dark), egui::Button::selectable(t.id == self.theme_id, label)).clicked() {
-                                    self.theme_id = t.id.clone();
-                                    save_look = true;
+                                if ui.add_enabled(t.has(dark), egui::Button::selectable(t.id == shown, label)).clicked() {
+                                    chosen_theme = Some(t.id.clone());
                                 }
                             }
                         });
@@ -645,6 +656,9 @@ impl App {
         });
         if let Some(a) = act {
             self.menu_action(a);
+        }
+        if let Some(id) = chosen_theme {
+            let _ = self.fe.cmd("theme.apply", json!({"id": id}));
         }
         if save_look {
             self.save_look();
@@ -722,14 +736,16 @@ impl App {
     fn panel(&mut self, ui: &mut Ui, side: usize) {
         let p = self.palette;
         let active = self.active() == side;
-        let border = if active { p.accent_border } else { p.border };
-        egui::Frame::new().fill(p.panel).corner_radius(10).stroke(egui::Stroke::new(1.0, border)).inner_margin(egui::Margin::same(8)).show(
-            ui,
-            |ui| {
+        let border = if active { p.panel_active } else { p.panel_inactive };
+        egui::Frame::new()
+            .fill(p.panel)
+            .corner_radius(theme::corner(&p, 5.0 / 3.0))
+            .stroke(egui::Stroke::new(p.metrics.border_width, border))
+            .inner_margin(egui::Margin::same(8))
+            .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 self.panel_inner(ui, side, active);
-            },
-        );
+            });
     }
 
     fn panel_inner(&mut self, ui: &mut Ui, side: usize, active: bool) {
@@ -869,15 +885,15 @@ impl App {
         let mut sort_click: Option<&str> = None;
         let scroll = self.scroll_to_cursor && active;
         let font = egui::TextStyle::Body.resolve(ui.style());
-        let marked = p.warn;
+        let marked = p.text_marked;
         // `colour`: the type colour of the row (FC-VIEW-03); marks and the cursor win over it.
-        let row_color = |is_sel: bool, is_cursor: bool, colour: Option<String>| {
+        let row_color = |is_sel: bool, is_cursor: bool, dir: bool, colour: Option<String>| {
             if is_sel {
                 marked
             } else if is_cursor && active {
                 p.selected_text
             } else {
-                colour.and_then(|c| type_colour(&c, &p)).unwrap_or(p.muted)
+                colour.and_then(|c| type_colour(&c, &p)).unwrap_or(if dir { p.text_dir } else { p.muted })
             }
         };
         let paint_cursor = |ui: &Ui, rect: egui::Rect| {
@@ -932,7 +948,7 @@ impl App {
                     } else {
                         name.clone()
                     };
-                    let color = row_color(is_sel, is_cursor, self.fe.row_color(e));
+                    let color = row_color(is_sel, is_cursor, e.kind == EntryKind::Dir, self.fe.row_color(e));
                     let mut job = egui::text::LayoutJob::simple_singleline(decorate(n, shown), font.clone(), color);
                     job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 8.0);
                     let galley = ui.painter().layout_job(job);
@@ -989,7 +1005,7 @@ impl App {
                         egui::Align2::LEFT_CENTER,
                         &r.name,
                         font.clone(),
-                        row_color(false, is_cursor, None),
+                        row_color(false, is_cursor, true, None),
                     );
                     if resp.clicked() || resp.double_clicked() {
                         let on_arrow = resp.interact_pointer_pos().is_some_and(|q| q.x < arrow.right() + 2.0);
@@ -1071,7 +1087,7 @@ impl App {
                     if is_cursor {
                         paint_cursor(ui, rect);
                     }
-                    let color = row_color(is_sel, is_cursor, self.fe.row_color(e));
+                    let color = row_color(is_sel, is_cursor, e.kind == EntryKind::Dir, self.fe.row_color(e));
                     let painter = ui.painter_at(rect);
                     let y = rect.center().y;
                     let up = is_parent_row(&e.name);
@@ -1158,7 +1174,7 @@ impl App {
                         egui::Align2::LEFT_CENTER,
                         shown,
                         font.clone(),
-                        row_color(is_sel, is_cursor, self.fe.row_color(e)),
+                        row_color(is_sel, is_cursor, e.kind == EntryKind::Dir, self.fe.row_color(e)),
                     );
                     if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
                         let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
@@ -1489,6 +1505,7 @@ impl App {
 
     fn operations_strip(&mut self, ui: &mut Ui) {
         let mut action: Option<(&str, Value)> = None;
+        let progress = self.palette.progress;
         for op in &self.operations {
             let id = op["id"].as_u64().unwrap_or(0);
             let state = op["state"].as_str().unwrap_or("");
@@ -1498,7 +1515,7 @@ impl App {
             let frac = if total > 0 { done as f32 / total as f32 } else { 0.0 };
             ui.horizontal(|ui| {
                 ui.label(format!("#{id} {} [{state}]", op["kind"].as_str().unwrap_or("")));
-                ui.add(egui::ProgressBar::new(frac).desired_width(240.0).show_percentage());
+                ui.add(egui::ProgressBar::new(frac).fill(progress).desired_width(240.0).show_percentage());
                 ui.label(format!("{} / {} B", format_size(done), format_size(total)));
                 let running = matches!(state, "running" | "paused" | "queued" | "waiting_for_user" | "planning");
                 if running {

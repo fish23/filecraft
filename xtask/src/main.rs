@@ -81,7 +81,7 @@ const FS_AUDIT_DIRS: &[&str] = &[
 
 /// Internal services with fixed locations, outside any session's scope (ADDON §4): the crash
 /// journal and recovery (unrestricted sessions only), and the settings file.
-const FS_AUDIT_FILES: &[&str] = &["crates/ops/src/journal.rs", "crates/engine/src/settings.rs"];
+const FS_AUDIT_FILES: &[&str] = &["crates/ops/src/journal.rs", "crates/engine/src/settings.rs", "crates/engine/src/theme_store.rs"];
 
 /// Calls that resolve a path (instead of a directory handle and a single name).
 const FS_AUDIT_CALLS: &[&str] = &[

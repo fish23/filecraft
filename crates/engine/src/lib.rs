@@ -11,12 +11,16 @@ mod listing;
 mod queue;
 mod session;
 mod settings;
+pub mod theme;
+mod theme_store;
+mod themes;
 mod view;
 
 pub use catalog::{CommandSpec, Scope, catalog};
 pub use context::Context;
 pub use engine::{Engine, WindowReader, default_terminal_editor, split_command};
 pub use session::{PARENT_ROW, Panel, Session, Side, Tab, is_parent_row};
+pub use theme::Theme;
 pub use view::{
     COLOR_NAMES, COLUMN_KEYS, COLUMN_WIDTH, Column, Filter, FilterKind, SortKey, SortSpec, ViewMode, color_of, default_color_rules, default_columns,
     natural_cmp, sort_entries,

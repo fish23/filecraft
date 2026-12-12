@@ -1,0 +1,21 @@
+$ cargo test -p filecraft-engine --offline --test themes --test catalog_policy
+test catalog_ids_are_unique_and_cover_the_spec ... ok
+test no_command_fakes_success_when_not_implemented ... ok
+test sandbox_owner_commands_are_denied_to_automation ... ok
+test ui_only_commands_are_unsupported_headless ... ok
+test unknown_command_and_bad_envelope ... ok
+test write_and_launch_scopes_are_denied_by_context_not_by_payload ... ok
+test list_commands_comes_from_the_catalog_and_marks_availability ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test a_damaged_user_theme_is_listed_as_such_and_never_breaks_the_look ... ok
+test automation_cannot_touch_themes ... ok
+test a_clone_can_be_edited_and_survives_a_restart ... ok
+test export_and_import_round_trip_and_bad_files_are_refused ... ok
+test preview_is_temporary_and_apply_is_kept ... ok
+test the_built_in_themes_include_classic_commander_and_high_contrast ... ok
+test every_built_in_theme_can_be_cloned_and_looks_the_same ... ok
+test what_is_invalid_is_refused_and_changes_nothing ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+$ cargo test --workspace --offline: 608 passed, 0 failed, 11 ignored
+Poznámka: test every_built_in_theme_can_be_cloned_and_looks_the_same přibyl až během GREEN (našel visící odkaz v craft.classic).

@@ -577,7 +577,7 @@ Všechny níže uvedené ID mají individuální automatizované testy `AT-CMD-<
 | `file.open`, `file.open_with`, `file.execute`, `file.view`, `file.edit` | entry, application id/argv template, offset as applicable | read; launch capability pro všechny externí akce; Enter/F3/F4 |
 | `association.list`, `association.set`, `association.remove`, `association.reset` | rule ID, match, app/argv template | scoped config; změna launch policy nikoli přes association API |
 | `viewer.read`, `viewer.close`, `viewer.mode_set`, `viewer.goto` | viewer id, range/mode | read / session |
-| `theme.list`, `theme.apply`, `theme.preview`, `theme.clone`, `theme.import`, `theme.export`, `theme.reset` | theme ID/data/path | config; read/write pro file I/O |
+| `theme.list`, `theme.get`, `theme.apply`, `theme.preview`, `theme.clone`, `theme.set_token`, `theme.import`, `theme.export`, `theme.reset` | theme ID/data/path | config; read/write pro file I/O |
 | `settings.get`, `settings.set`, `settings.reset`, `session.restore`, `session.save` | allowed config, version | scoped config; no arbitrary filesystem path |
 | `keymap.list`, `keymap.bind`, `keymap.unbind`, `keymap.reset` | context, shortcut, command | config; no security policy changes |
 | `clipboard.copy_name`, `clipboard.copy_path`, `toolbar.configure`, `ui.dialog_open`, `ui.dialog_close` | entry, toolbar spec/dialog kind | UI; clipboard scoped |

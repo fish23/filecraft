@@ -242,3 +242,17 @@ fn automation_cannot_touch_themes() {
         fails(&mut e, command, params, "policy_denied");
     }
 }
+
+#[test]
+fn every_built_in_theme_can_be_cloned_and_looks_the_same() {
+    let t = TempDir::new("themes-clone-all");
+    let mut e = engine(&t);
+    for (n, id) in ids(&mut e).into_iter().enumerate() {
+        let copy = format!("copy-{n}");
+        ok(&mut e, "theme.clone", json!({"id": id, "new_id": copy}));
+        let (a, b) = (ok(&mut e, "theme.get", json!({"id": id})), ok(&mut e, "theme.get", json!({"id": copy})));
+        for key in ["dark", "light", "metrics"] {
+            assert_eq!(a[key], b[key], "{id} {key}");
+        }
+    }
+}

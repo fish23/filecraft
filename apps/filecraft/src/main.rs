@@ -394,7 +394,7 @@ fn main() -> ExitCode {
     }
     if let Some(id) = &args.theme {
         // Craft themes are `craft.<name>`; the short name is accepted too.
-        let themes = filecraft_ui_egui::theme::themes();
+        let themes = app.frontend().engine().themes();
         match themes.iter().find(|t| &t.id == id || t.id.strip_prefix("craft.") == Some(id.as_str())) {
             Some(t) => app.set_theme(&t.id),
             None => {
