@@ -27,7 +27,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 - **FC.08 SandboxFS hotové** (D-35). Kroky: 1 jádro `crates/sandbox` (`c8613df` → `14dd2ec`), 2 kvóta a místo (`f727512` → `6a6b951`), 3a sandboxová session (`70e7099` → `da3d134`), 3b pack/unpack, Multi-Rename, kolize, streamované zápisy, `--root` + sandbox (`1274d70` → `b4d0056`), 4 diff/validate/commit/discard a obnova commitu (`9248916` → `ae13947`), 5 SB-T09/T10, úklid po commitu + `sandbox.remove`, base podle identity (`dbc969b` → `505aaf2`). Body kroku 4 rozhodnuty uživatelem 2026-12-11 (D-35). Odchylky kroku 1 (`sandbox.json`, `flock`, CRC-32) bez námitky.
 - **FC.09 kroky 1–4 hotové** (CLI, MCP dual-era, SB-T01/SB-T08/FC-SB-11/AT-FC-AP-06C, krok 4 = `docs/AGENT_SANDBOX.md` + `apps/filecraft-mcp/tests/doc.rs`), viz REPORT. **FC.09 uzavřené** (brány všechny PASS, 505 testů, release binárka `filecraft` v kořeni repa podle SYNC). **FC.10 technicky hotové** (2026-12-12): Change Review, view modes a sloupce, thumbnaily a Quick View, témata s editorem, toolbar, kontextové menu, klikací cesta. Brány viz REPORT „FC.10 uzavření“ (629 testů, gui-smoke 8/8, tui-smoke 27/27). **Otevřené:** Wayland regrese NOT RUN, vizuální kontrola obrazovky a DPI NOT RUN, TODO asynchronní `tree.children`.
 
-**Další: FC.11** (odsouhlasil uživatel 2026-12-12 zprávou „Dokončime ještě FC.10 a jdem na FC.11“): ECO benchmarky, traceability validátor, release readiness, Access Policy AP.E. Release binárku neměnit do G.03 (SYNC).
+**FC.11 provedené, ale neuzavřené** (2026-12-12, REPORT „FC.11“): `trace`, `release-audit`, benchmarky (`docs/bench/FC11.md`), AP.E, balíček. **Blokuje vydání:** `cargo xtask trace` FAIL (38 částečně, 2 chybí; seznam v `docs/TRACEABILITY.md`), první řazení velkého adresáře ve vlákně UI, N4020 BLOCKED, Wayland NOT RUN. **Další krok čeká na uživatele:** zda doplnit chybějící funkce. Release binárku neměnit do G.03 (SYNC).
 
 ## Pracovní pravidla
 
@@ -50,6 +50,10 @@ cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --locked --offline            # viz poslední řádek „Brány“ v REPORT.md
 cargo test --workspace --release --locked --offline  # totéž
 cargo xtask layers
+cargo xtask release-audit
+cargo xtask trace           # FAIL, dokud něco v docs/TRACEABILITY.md chybí; --report jen ověří tabulku
+sh scripts/bench.sh         # měření, asi 12 min
+python3 -I scripts/package.py
 cargo xtask fs-audit        # v ops/vfs/engine/ui-egui žádné cestové FS volání bez `// fs-audit: allow (…)`
 bash scripts/verify-vendor.sh    # přepíše sledovaný scripts/__pycache__/*.pyc; vrátit přes git checkout
 sh scripts/gui-smoke.sh target/release/filecraft   # Xvfb + Mesa, 8/8
@@ -76,7 +80,7 @@ Součty testů jsou součty řádků `test result` včetně dětských procesů 
 - `async_listing`: jednou selhal v 75 bězích (krok 2), pak 160 běhů bez chyby; výstup se neuložil. Sledovat — při dalším pádu uložit výstup.
 - Identita `(dev, ino)` se po smazání může recyklovat (jen náhrada cizího souboru uvnitř zapisovatelné oblasti, žádný únik).
 - Journal a obnova po pádu zůstávají cestové (interní služba, jen neomezená relace).
-- Traceability validátor (FC-QA-01, mapování požadavek → test) zatím chybí.
+- `target/` naroste na desítky GiB; pod 5 % volného disku sandbox testy hlásí `insufficient_space` (`cargo clean`).
 - GUI tlačítko Cancel v pásu operací nepoužívá `cancelling` (dialog kolize zmizí až po převzetí workerem).
 - Menu ukazuje zkratky z keymapy (Select all = `Ctrl+A` místo `+`) — drobná změna vzhledu, případně přidat do `KEYMAP` popisek.
 - P7 `cargo xtask ci` (jeden příkaz pro všechny brány a generovaná tabulka do REPORT) zatím není; `fs-audit` už v xtask je.

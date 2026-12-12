@@ -943,3 +943,32 @@ Release binárka v kořeni repa se neměnila (SYNC: až po G.03), je tedy starš
 Nález mimo FC.10: `scripts/__pycache__/prune_vendor.cpython-313.pyc` je omylem v gitu (commit FC.09) a `verify-vendor.sh` ho při běhu přepíše. Zatím neodstraněno.
 
 **FC.10 technicky hotové**, gate „GUI regrese Wayland“ zůstává otevřený.
+
+## FC.11 — dohledatelnost, měření, AP.E, příprava vydání (2026-12-12)
+
+**1. Dohledatelnost (FC-QA-01).** `docs/TRACEABILITY.md` + `cargo xtask trace` (`--report` ověří jen tabulku). `cargo xtask release-audit`: žádný síťový balík v `Cargo.lock`, licence, žádné podmínky na OS mimo `filecraft-platform`, žádné napevno zapsané barvy. TDD: `docs/tdd/FC11-a-*`.
+Stav: **149 požadavků: 109 pokrytých, 38 částečně, 2 chybí** (FC-PNL-02 splitter a maximalizace, FC-SET-03 logy). Všech 93 implementovaných příkazů se v testech vyskytuje, 28 příkazů katalogu je `unimplemented`. Pokrytí řádků a větví se neměří (chybí `llvm-tools`).
+
+**2. Měření (FC-ECO, §5a.9):** `scripts/bench.sh`, výsledky a tabulka PASS/FAIL v `docs/bench/FC11.md`.
+- **Nalezená a opravená chyba:** se 100 000 soubory trval posun kurzoru 476 ms (výpis se třídil při každé klávese i překreslení). Po opravě 0,29 ms (`docs/tdd/FC11-b-*`).
+- **FAIL:** první řazení po načtení nebo změně řazení běží ve vlákně UI: 100k 0,35 s, 1M 5,2 s. Neopraveno.
+- Ostatní měřené hodnoty vyhovují navrženým cílům (neschváleným). **N4020 BLOCKED**.
+- TUI se v klidu budí 4× za sekundu (0,05 % CPU), protože terminálovou smyčku engine neumí probudit.
+
+**3. Access Policy AP.E:** `apps/filecraft-mcp/tests/ap_e.rs` — omezená relace skutečných binárek `filecraft-mcp` a `filecraft-cli`: povolená práce, 14 odmítnutí, symlink ven, nepřátelský ZIP, sentinel beze změny, žádná skutečná cesta klientovi. Testy ověřují existující chování a prošly napoprvé (nejde o RED→GREEN). Grant seznam 10 000 položek změřen.
+
+**4. Balíček:** `python3 -I scripts/package.py` → `target/dist/filecraft-0.0.0-<commit>-x86_64-linux.tar.gz` (tři binárky, `.desktop`, licence, `SHA256SUMS`; po sestavení se rozbalí a ověří). 13 balíků nemá vlastní licenční soubor (egui a příbuzné, `fc-*`, accesskit, constify, profiling); jsou vypsané v `licenses/WITHOUT-FILE.txt`. **Licenční úplnost balíčku nebyla právně zkontrolovaná.** Verze je `0.0.0`.
+
+| Brána | Výsledek |
+|---|---|
+| fmt, clippy `-D warnings` | PASS |
+| testy debug / release | **640 / 0 / 18** / **640 / 0 / 18** (ignorované: benchmarky, dětské procesy, ruční snímky) |
+| `layers`, `fs-audit` (51 souborů), `release-audit`, `verify-vendor` | PASS |
+| `gui-smoke` / `tui-smoke` | 8/8 / 27/27 PASS |
+| `package` | PASS |
+| `trace` | **FAIL** (38 částečně, 2 chybí) |
+| MSRV 1.95, Wayland, DPI, vizuální kontrola, N4020 | NOT RUN / BLOCKED |
+
+**FC.11 není uzavřené a v1.0 není připravená k vydání:** brána `trace` neprochází, řazení velkých adresářů blokuje UI a N4020 i Wayland nejsou ověřené.
+
+Poznámka k prostředí: během testů klesl volný disk pod 5% rezervu sandboxu (48 GiB v `target/`), tři MCP testy tehdy správně hlásily `insufficient_space`. Po `cargo clean` prošly.
