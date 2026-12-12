@@ -1,0 +1,40 @@
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+   Compiling filecraft-mcp v0.0.0 (/home/claude/filecraft/apps/filecraft-mcp)
+warning: unused import: `command`
+  --> apps/filecraft-mcp/tests/doc.rs:18:24
+   |
+18 | use common::{BIN, Mcp, command};
+   |                        ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `filecraft-mcp` (test "doc") generated 1 warning (run `cargo fix --test "doc" -p filecraft-mcp` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 37.48s
+     Running tests/doc.rs (target/debug/deps/doc-76bb662a709f7ac9)
+
+running 2 tests
+test the_document_has_the_warning_and_every_tested_block ... FAILED
+test the_commands_of_the_guide_work_in_the_order_of_the_guide ... FAILED
+
+failures:
+
+---- the_document_has_the_warning_and_every_tested_block stdout ----
+
+thread 'the_document_has_the_warning_and_every_tested_block' (3285) panicked at apps/filecraft-mcp/tests/doc.rs:26:53:
+FC-DOC-01: /home/claude/filecraft/apps/filecraft-mcp/../../docs/AGENT_SANDBOX.md must exist: No such file or directory (os error 2)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- the_commands_of_the_guide_work_in_the_order_of_the_guide stdout ----
+
+thread 'the_commands_of_the_guide_work_in_the_order_of_the_guide' (3284) panicked at apps/filecraft-mcp/tests/doc.rs:26:53:
+FC-DOC-01: /home/claude/filecraft/apps/filecraft-mcp/../../docs/AGENT_SANDBOX.md must exist: No such file or directory (os error 2)
+
+
+failures:
+    the_commands_of_the_guide_work_in_the_order_of_the_guide
+    the_document_has_the_warning_and_every_tested_block
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-mcp --test doc`
