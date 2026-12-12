@@ -6,7 +6,7 @@ GUI, CLI i MCP server používají stejné jádro a stejný katalog příkazů. 
 Klíčová funkce: **SandboxFS**, kde agent (MCP) nebo člověk pracuje v izolované vrstvě nad
 skutečným adresářem a uživatel pak změny zkontroluje ve dvou panelech a sám rozhodne o commitu.
 
-> Stav: vývoj. Hotové FC.01–FC.06: použitelné GUI, archivy ZIP/TAR/TAR.GZ, hromadné přejmenování, nastavení, záložky a relace. Další je TUI (FC.06b).
+> Stav: vývoj. Hotové FC.01–FC.09: GUI i TUI, archivy, hromadné přejmenování, Smart Open a prohlížeč, SandboxFS, CLI a MCP server. Další je FC.10 (Change Review, zbylé view modes).
 > Podrobnosti v [ROADMAP.md](ROADMAP.md) a [REPORT.md](REPORT.md).
 
 ## Dokumenty
@@ -19,6 +19,7 @@ skutečným adresářem a uživatel pak změny zkontroluje ve dvou panelech a s�
 | [REPORT.md](REPORT.md) | skutečné výsledky testů a bran |
 | [DEPENDENCIES.md](DEPENDENCIES.md) | evidence veškerého cizího kódu a balíků |
 | [HANDOFF.md](HANDOFF.md) | předávka: kde jsme, další krok, otevřené body |
+| [docs/AGENT_SANDBOX.md](docs/AGENT_SANDBOX.md) | návod: AI agent v sandboxu, review a commit (příkazy z něj běží v testu) |
 | `docs/tdd/` | záznamy RED → GREEN |
 
 ## Získání kódu

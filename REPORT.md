@@ -853,3 +853,16 @@ Krok odsouhlasený uživatelem 2026-12-11 („pokročíš dál? Další je FC.09
 **Hotovo:** `filecraft_sandbox::Agent` + `Sandbox::declare_agent`, `agent` v `sandbox.inspect`/`sandbox.list` (`declared: true`) a v `sandbox.journal`; MCP server zapíše klienta při každé změně `clientInfo`; frontend Shift+F6 posílá `source` přes `Engine::child_location` pro jakékoli místo.
 
 **Brány:** clippy, fmt, testy debug **503 / 0 / 11**, release **503 / 0 / 11**. gui/tui smoke a verify-vendor tento krok NOT RUN (běží na konci FC.09).
+
+## FC.09 krok 4 — návod „Agent v sandboxu“ (2026-12-12, FC-DOC-01)
+
+| Testy | RED (`fed4f82`) | GREEN (`0cf0d04`) |
+|---|---|---|
+| `apps/filecraft-mcp/tests/doc.rs` (2): varování před prvním blokem kódu a všechny povinné bloky `doctest=…`; příkazy z `docs/AGENT_SANDBOX.md` běží v pořadí návodu proti skutečným binárkám: start `filecraft-mcp --sandbox`, konfigurace klienta (`mcpServers` se skutečně spustí), volání agenta, originál netknutý, `--sandbox-open`, review (`list/inspect/diff/journal/validate`), commit, `remove` a `discard` na terminálu (`script(1)`) | 2 FAILED (návod neexistuje) | 2/2 |
+
+**Hotovo:** `docs/AGENT_SANDBOX.md`, odkaz v README, FC-DOC-01 a ROADMAP (FC.09 ✅) aktualizované.
+
+**Opravený test:** `run_stdin` v `apps/filecraft-cli/tests/cli.rs` občas padal na BrokenPipe, když proces skončil dřív, než přečetl stdin (test `owner_sandbox_commands_need_a_confirmation_on_a_terminal`, 1 ze 3 běhů). Zápis do stdin teď chybu ignoruje; kontrola se nezměnila.
+
+**Brány (stav při commitu):** fmt, clippy `-D warnings`, `layers`, `fs-audit`, `verify-vendor` PASS; návodový test 2/2. **Plný `cargo test --workspace` (debug i release), gui-smoke a tui-smoke NEBĚŽELY do konce** (první běh skončil na výše popsaném flaky testu, který cargo zastavil před dalšími crates) → NOT RUN, ne PASS. **Release binárka do repa nepřidána** (SYNC: nesmí tam být neověřená).
+
