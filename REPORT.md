@@ -972,3 +972,11 @@ Stav: **149 požadavků: 109 pokrytých, 38 částečně, 2 chybí** (FC-PNL-02 
 **FC.11 není uzavřené a v1.0 není připravená k vydání:** brána `trace` neprochází, řazení velkých adresářů blokuje UI a N4020 i Wayland nejsou ověřené.
 
 Poznámka k prostředí: během testů klesl volný disk pod 5% rezervu sandboxu (48 GiB v `target/`), tři MCP testy tehdy správně hlásily `insufficient_space`. Po `cargo clean` prošly.
+
+## v1.0.0-rc1 — zmrazení stavu (2026-12-12)
+
+Rozhodnutí uživatele 2026-12-12: současný stav `fc-00` se označí jako kandidát `v1.0.0-rc1` (anotovaný tag); finální `v1.0.0` až po odstranění blokerů níže. Kód se proti FC.11 nemění, `version` v `Cargo.toml` zůstává `0.0.0` a release binárka v kořeni repa se nemění (SYNC).
+
+Ověření před tagem (čistý klon, stable 1.97): `cargo test --workspace --locked --offline` **640 / 0 / 18** — shodné s FC.11. Ostatní brány znovu nespuštěny, platí výsledky FC.11.
+
+**Zbývá do v1.0.0:** `trace` FAIL (38 částečně, 2 chybí: FC-PNL-02 splitter/maximalizace, FC-SET-03 XDG logy), první řazení velkého adresáře ve vlákně UI (1M 5,2 s), N4020 BLOCKED, Wayland, DPI a MSRV 1.95 NOT RUN.
