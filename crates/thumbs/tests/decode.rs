@@ -46,7 +46,8 @@ fn gray() -> [[u8; 3]; 4] {
 
 #[test]
 fn png_of_every_colour_type() {
-    for (name, bytes) in [("rgb", data!("rgb.png")), ("palette", data!("palette.png")), ("interlaced", data!("interlaced.png")), ("rgb16", data!("rgb16.png"))]
+    for (name, bytes) in
+        [("rgb", data!("rgb.png")), ("palette", data!("palette.png")), ("interlaced", data!("interlaced.png")), ("rgb16", data!("rgb16.png"))]
     {
         check(name, bytes, 256, (161, 119), RGB, 255, 3);
     }
