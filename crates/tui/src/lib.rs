@@ -12,8 +12,7 @@ use std::time::{Duration, Instant};
 
 use filecraft_engine::{Engine, is_parent_row};
 use filecraft_frontend::{
-    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, REVIEW_KEY_BAR, ScriptInput, ViewMode, format_size, format_time_in,
-    shortcut,
+    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, REVIEW_KEY_BAR, ScriptInput, ViewMode, cell, format_size, shortcut,
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
@@ -574,48 +573,69 @@ impl Tui {
                 name.to_owned()
             }
         };
-        if fe.view_mode[side] == ViewMode::Full {
+        if matches!(fe.view_mode[side], ViewMode::Full | ViewMode::Custom | ViewMode::List) {
             let arrow = if sort.descending { "↓" } else { "↑" };
             let head = |label: &str, key: &str| if sort.key.as_str() == key { format!("{label}{arrow}") } else { label.to_owned() };
-            let wide = inner.width >= 44;
-            let widths: Vec<Constraint> = if wide {
-                vec![Constraint::Fill(1), Constraint::Length(9), Constraint::Length(16)]
-            } else {
-                vec![Constraint::Fill(1), Constraint::Length(9)]
-            };
-            let mut header = vec![Cell::from(head("Name", "name")), Cell::from(Line::from(head("Size", "size")).right_aligned())];
-            if wide {
-                header.push(Cell::from(head("Date", "modified")));
+            // The name carries its extension here, so that column is not drawn; the others drop
+            // from the right while the name would get less than 10 cells.
+            let mut keys: Vec<&str> = fe.columns(side).iter().map(|c| c.key).filter(|k| *k != "extension").collect();
+            if keys.first() != Some(&"name") {
+                keys.insert(0, "name");
             }
+            let fixed = |k: &str| match k {
+                "size" => 9,
+                "modified" => 16,
+                "permissions" => 10,
+                _ => 0,
+            };
+            while keys.len() > 1 && usize::from(inner.width) < 10 + keys[1..].iter().map(|k| fixed(k) + 1).sum::<usize>() {
+                keys.pop();
+            }
+            let widths: Vec<Constraint> =
+                keys.iter().map(|k| if *k == "name" { Constraint::Fill(1) } else { Constraint::Length(fixed(k) as u16) }).collect();
+            let label = |k: &str| match k {
+                "size" => head("Size", "size"),
+                "modified" => head("Date", "modified"),
+                "permissions" => "Perm".to_owned(),
+                _ => head("Name", "name"),
+            };
+            let header: Vec<Cell> = keys
+                .iter()
+                .map(|k| if matches!(*k, "size") { Cell::from(Line::from(label(k)).right_aligned()) } else { Cell::from(label(k)) })
+                .collect();
+            let list = fe.view_mode[side] == ViewMode::List;
             let body: Vec<Row> = rows
                 .iter()
                 .enumerate()
                 .map(|(i, e)| {
                     let name = e.name.display_lossy();
                     let up = is_parent_row(&e.name);
-                    let size = match e.kind {
-                        _ if up => "<UP>".to_owned(),
-                        EntryKind::Dir => "<DIR>".to_owned(),
-                        _ => e.size.known().map(format_size).unwrap_or_default(),
-                    };
-                    let mut cells = vec![Cell::from(decorate(i, shown(&name, e.kind, up))), Cell::from(Line::from(size).right_aligned())];
-                    if wide {
-                        cells.push(Cell::from(e.modified_ns.known().map(|ns| format_time_in(ns, &tz)).unwrap_or_default()));
-                    }
+                    let cells: Vec<Cell> = keys
+                        .iter()
+                        .map(|k| match *k {
+                            "name" => Cell::from(decorate(i, shown(&name, e.kind, up))),
+                            "size" if up => Cell::from(Line::from("<UP>").right_aligned()),
+                            "size" => Cell::from(Line::from(cell(e, "size", &tz)).right_aligned()),
+                            other => Cell::from(if up { String::new() } else { cell(e, other, &tz) }),
+                        })
+                        .collect();
                     Row::new(cells).style(style_of(selection.contains(&e.name), Some(i) == cur_idx, e.kind == EntryKind::Dir))
                 })
                 .collect();
-            let table =
-                Table::new(body, widths).header(Row::new(header).style(Style::new().fg(ACCENT).add_modifier(Modifier::BOLD))).column_spacing(1);
+            let mut table = Table::new(body, widths).column_spacing(1);
+            if !list {
+                table = table.header(Row::new(header).style(Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)));
+            }
             let state = &mut self.table[side];
             state.select(cur_idx);
             frame.render_stateful_widget(table, inner, state);
             let offset = state.offset();
             let hits = self.hits.get_mut();
-            for r in 0..inner.height.saturating_sub(1) {
+            let top = u16::from(!list);
+            for r in 0..inner.height.saturating_sub(top) {
                 let index = offset + r as usize;
                 if index < rows.len() {
-                    hits.push((Rect::new(inner.x, inner.y + 1 + r, inner.width, 1), Hit::Row { side, index }));
+                    hits.push((Rect::new(inner.x, inner.y + top + r, inner.width, 1), Hit::Row { side, index }));
                 }
             }
         } else {

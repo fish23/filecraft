@@ -289,15 +289,23 @@ fn file_list_full_and_custom_columns() {
     let root = TempDir::new("tui-view-modes");
     fixture(root.path());
     let mut t = Term::new(root.path());
-    t.key(Mods::NONE, Key::Home);
+    // Both panels get the same treatment, so the screen shows one mode only.
+    let both = |t: &mut Term, f: &dyn Fn(&mut Term)| {
+        f(t);
+        t.key(Mods::NONE, Key::Tab);
+        f(t);
+        t.key(Mods::NONE, Key::Tab);
+        t.draw();
+    };
     assert!(t.shows("-rw-r--r--") && t.shows("Perm"), "Full shows the permissions:\n{}", t.screen().join("\n"));
-    t.key(Mods::CTRL, Key::F(7));
+    both(&mut t, &|t| t.key(Mods::CTRL, Key::F(7)));
     assert!(t.shows("alpha.txt") && !t.shows("-rw-r--r--") && !t.shows("Size"), "File List is names only:\n{}", t.screen().join("\n"));
-    t.key(Mods::CTRL, Key::F(8));
-    t.tui.act(Action::ColumnPermissions);
-    t.tui.act(Action::ColumnSize);
-    t.draw();
+    both(&mut t, &|t| {
+        t.key(Mods::CTRL, Key::F(8));
+        t.tui.act(Action::ColumnPermissions);
+        t.tui.act(Action::ColumnSize);
+    });
     assert!(t.shows("Date") && !t.shows("Size") && !t.shows("-rw-r--r--"), "Custom follows the columns:\n{}", t.screen().join("\n"));
-    t.key(Mods::CTRL, Key::F(2));
+    both(&mut t, &|t| t.key(Mods::CTRL, Key::F(2)));
     assert!(t.shows("Size") && t.shows("-rw-r--r--"), "Full is the full set again:\n{}", t.screen().join("\n"));
 }

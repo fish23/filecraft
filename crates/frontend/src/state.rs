@@ -22,6 +22,10 @@ pub const PAGE: i64 = 20;
 pub enum ViewMode {
     Brief,
     Full,
+    /// File List: one column of names (FC-VIEW-01).
+    List,
+    /// Custom Columns: the columns the tab was given (FC-VIEW-02).
+    Custom,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -306,6 +310,28 @@ impl Frontend {
 
     pub fn engine_mut(&mut self) -> &mut Engine {
         &mut self.engine
+    }
+
+    /// The columns a panel shows in its mode: Full always the whole set, Custom the tab's
+    /// visible ones in its order, Brief and File List the names (FC-VIEW-01/02).
+    pub fn columns(&self, side: usize) -> Vec<filecraft_engine::Column> {
+        match self.view_mode[side] {
+            ViewMode::Full => filecraft_engine::default_columns(),
+            ViewMode::Custom => self.tab(side).columns.iter().filter(|c| c.visible).cloned().collect(),
+            ViewMode::Brief | ViewMode::List => filecraft_engine::default_columns().into_iter().take(1).collect(),
+        }
+    }
+
+    /// Shows or hides one column of the active tab's custom set (the name never hides).
+    pub fn toggle_column(&mut self, key: &str) {
+        let side = self.active();
+        let columns: Vec<Value> = self
+            .tab(side)
+            .columns
+            .iter()
+            .map(|c| json!({"key": c.key, "width": c.width, "visible": if c.key == key { !c.visible } else { c.visible }}))
+            .collect();
+        self.run("view.columns_set", json!({"target": target(side), "columns": columns}));
     }
 
     pub fn set_time_zone(&mut self, tz: TimeZone) {
@@ -642,6 +668,12 @@ impl Frontend {
             }
             Action::ViewBrief => self.view_mode[side] = ViewMode::Brief,
             Action::ViewFull => self.view_mode[side] = ViewMode::Full,
+            Action::ViewList => self.view_mode[side] = ViewMode::List,
+            Action::ViewCustom => self.view_mode[side] = ViewMode::Custom,
+            Action::ColumnExtension => self.toggle_column("extension"),
+            Action::ColumnSize => self.toggle_column("size"),
+            Action::ColumnDate => self.toggle_column("modified"),
+            Action::ColumnPermissions => self.toggle_column("permissions"),
             Action::SortName => self.sort_by("name"),
             Action::SortExtension => self.sort_by("extension"),
             Action::SortDate => self.sort_by("modified"),
@@ -1257,4 +1289,46 @@ fn review_blocks(action: Action) -> bool {
             | Action::TabClose
             | Action::SwapPanels
     )
+}
+
+/// `-rwxr-xr-x`, as `ls -l` writes it (setuid, setgid and sticky as `s`/`S`/`t`/`T`).
+pub fn format_mode(mode: u32, dir: bool) -> String {
+    let kind = match mode & 0o170_000 {
+        0o040_000 => 'd',
+        0o120_000 => 'l',
+        0o020_000 => 'c',
+        0o060_000 => 'b',
+        0o010_000 => 'p',
+        0o140_000 => 's',
+        0 if dir => 'd',
+        _ => '-',
+    };
+    let bit = |m: u32, c: char| if mode & m != 0 { c } else { '-' };
+    let special = |exec: u32, set: u32, on: char, off: char| match (mode & exec != 0, mode & set != 0) {
+        (true, true) => on,
+        (false, true) => off,
+        (true, false) => 'x',
+        (false, false) => '-',
+    };
+    let mut s = String::with_capacity(10);
+    s.push(kind);
+    s.extend([bit(0o400, 'r'), bit(0o200, 'w'), special(0o100, 0o4000, 's', 'S')]);
+    s.extend([bit(0o040, 'r'), bit(0o020, 'w'), special(0o010, 0o2000, 's', 'S')]);
+    s.extend([bit(0o004, 'r'), bit(0o002, 'w'), special(0o001, 0o1000, 't', 'T')]);
+    s
+}
+
+/// The text of one cell of an entry's row for a column key (`name` is the caller's: it adds
+/// marks and brackets).
+pub fn cell(e: &filecraft_model::Entry, key: &str, tz: &TimeZone) -> String {
+    let dir = e.kind == EntryKind::Dir;
+    match key {
+        "extension" if dir => String::new(),
+        "extension" => split_ext(&e.name.display_lossy(), e.kind).1.to_owned(),
+        "size" if dir => "<DIR>".to_owned(),
+        "size" => e.size.known().map(format_size).unwrap_or_default(),
+        "modified" => e.modified_ns.known().map(|ns| format_time_in(ns, tz)).unwrap_or_default(),
+        "permissions" => e.mode.known().map(|m| format_mode(m, dir)).unwrap_or_default(),
+        _ => e.name.display_lossy(),
+    }
 }

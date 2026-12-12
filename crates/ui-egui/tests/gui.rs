@@ -600,22 +600,31 @@ fn screenshot_multi_rename() {
     std::fs::write(out, ppm).unwrap();
 }
 
-/// FC-VIEW-01/02: File List, Full with permissions and Custom Columns in the GUI.
+/// FC-VIEW-01/02: File List, Full with permissions and Custom Columns in the GUI. Both panels
+/// get the same treatment, so the screen shows one mode only.
 #[test]
 fn file_list_full_and_custom_columns() {
     use filecraft_frontend::Action;
     let mut g = Gui::new();
+    let both = |g: &mut Gui, f: &dyn Fn(&mut Gui)| {
+        f(g);
+        g.key(Key::Tab);
+        f(g);
+        g.key(Key::Tab);
+    };
     let all = g.texts().join(" | ");
     assert!(all.contains("-rw-r--r--") && all.contains("Permissions"), "Full shows the permissions: {all}");
-    g.key_with(Modifiers::COMMAND, Key::F7);
+    both(&mut g, &|g| g.key_with(Modifiers::COMMAND, Key::F7));
     let all = g.texts().join(" | ");
-    assert!(all.contains("alpha") && !all.contains("-rw-r--r--") && !all.contains("Size"), "File List is names only: {all}");
-    g.key_with(Modifiers::COMMAND, Key::F8);
-    g.app.act(Action::ColumnPermissions);
-    g.app.act(Action::ColumnSize);
+    assert!(all.contains("alpha.txt") && !all.contains("-rw-r--r--") && !all.contains("Size"), "File List is names only: {all}");
+    both(&mut g, &|g| {
+        g.key_with(Modifiers::COMMAND, Key::F8);
+        g.app.act(Action::ColumnPermissions);
+        g.app.act(Action::ColumnSize);
+    });
     let all = g.texts().join(" | ");
     assert!(all.contains("Date") && !all.contains("Size") && !all.contains("-rw-r--r--"), "Custom follows the columns: {all}");
-    g.key_with(Modifiers::COMMAND, Key::F2);
+    both(&mut g, &|g| g.key_with(Modifiers::COMMAND, Key::F2));
     let all = g.texts().join(" | ");
     assert!(all.contains("Size") && all.contains("-rw-r--r--"), "Full is the full set again: {all}");
 }

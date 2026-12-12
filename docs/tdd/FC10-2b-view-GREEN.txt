@@ -1,0 +1,12 @@
+     Running tests/view_modes.rs (target/debug/deps/view_modes-e784be6eb5e30e25)
+test cells_say_what_the_columns_show ... ok
+test columns_switch_per_tab_and_never_hide_the_name ... ok
+test modes_are_per_panel_and_follow_a_swap ... ok
+test each_mode_shows_its_columns ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/screen.rs (target/debug/deps/screen-4ea30eb71ce634c6)
+test file_list_full_and_custom_columns ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.13s
+     Running tests/gui.rs (target/debug/deps/gui-f263e5c24347d728)
+test file_list_full_and_custom_columns ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.24s

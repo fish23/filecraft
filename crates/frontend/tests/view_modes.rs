@@ -72,7 +72,7 @@ fn cells_say_what_the_columns_show() {
     let sub = rows.iter().find(|e| e.name.display_lossy() == "sub").unwrap();
     let tz = filecraft_frontend::TimeZone::utc();
     assert_eq!(cell(alpha, "extension", &tz), "txt");
-    assert_eq!(cell(alpha, "size", &tz), "6 B");
+    assert_eq!(cell(alpha, "size", &tz), "6");
     assert_eq!(cell(alpha, "permissions", &tz), "-rw-r-----");
     assert_eq!(cell(sub, "size", &tz), "<DIR>");
     assert!(cell(sub, "permissions", &tz).starts_with('d'));

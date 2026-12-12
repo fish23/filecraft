@@ -767,41 +767,55 @@ impl App {
                 ui.painter().rect_stroke(rect, 8.0, egui::Stroke::new(1.0, p.border), egui::StrokeKind::Inside);
             }
         };
-        if mode == ViewMode::Full {
+        if mode != ViewMode::Brief {
+            // Full, Custom Columns and File List draw the columns the frontend gives (FC-VIEW-01/02).
+            let list = mode == ViewMode::List;
             let w = ui.available_width();
-            let cols = [w - (70.0 + 110.0 + 150.0), 70.0, 110.0, 150.0];
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, row_h), Sense::click());
-            let hfont = theme::strong_font(14.0);
-            let mut x = rect.left();
-            for (i, (label, key)) in [("Name", "name"), ("Ext", "extension"), ("Size", "size"), ("Date", "modified")].into_iter().enumerate() {
-                let (anchor, pos) = match i {
-                    0 => (egui::Align2::LEFT_CENTER, x + 14.0),
-                    2 => (egui::Align2::RIGHT_CENTER, x + cols[2] - 12.0),
-                    _ => (egui::Align2::LEFT_CENTER, x + 4.0),
-                };
-                let g = ui.painter().layout_no_wrap(label.to_owned(), hfont.clone(), p.muted);
-                let tw = g.size().x;
-                let text_rect = anchor.anchor_size(egui::pos2(pos, rect.center().y), g.size());
-                ui.painter().galley(text_rect.min, g, p.muted);
-                if sort.key.as_str() == key {
-                    let r = egui::Rect::from_center_size(egui::pos2(text_rect.right() + 10.0, rect.center().y), egui::vec2(14.0, 14.0));
-                    icons::paint(ui.painter(), if sort.descending { "arrow-down" } else { "arrow-up" }, r, p.muted);
+            let spec = self.fe.columns(side);
+            let fixed: f32 = spec.iter().filter(|c| c.key != "name").map(|c| c.width as f32).sum();
+            let name_w = (w - fixed).max(120.0);
+            let cols: Vec<(&str, f32)> = spec.iter().map(|c| (c.key, if c.key == "name" { name_w } else { c.width as f32 })).collect();
+            let show_ext = !reviewing && cols.iter().any(|(k, _)| *k == "extension");
+            if !list {
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, row_h), Sense::click());
+                let hfont = theme::strong_font(14.0);
+                let mut x = rect.left();
+                for &(key, cw) in &cols {
+                    let label = match key {
+                        "name" => "Name",
+                        "extension" => "Ext",
+                        "size" => "Size",
+                        "modified" => "Date",
+                        _ => "Permissions",
+                    };
+                    let (anchor, pos) = match key {
+                        "name" => (egui::Align2::LEFT_CENTER, x + 14.0),
+                        "size" => (egui::Align2::RIGHT_CENTER, x + cw - 12.0),
+                        _ => (egui::Align2::LEFT_CENTER, x + 4.0),
+                    };
+                    let g = ui.painter().layout_no_wrap(label.to_owned(), hfont.clone(), p.muted);
+                    let text_rect = anchor.anchor_size(egui::pos2(pos, rect.center().y), g.size());
+                    ui.painter().galley(text_rect.min, g, p.muted);
+                    if sort.key.as_str() == key {
+                        let r = egui::Rect::from_center_size(egui::pos2(text_rect.right() + 10.0, rect.center().y), egui::vec2(14.0, 14.0));
+                        icons::paint(ui.painter(), if sort.descending { "arrow-down" } else { "arrow-up" }, r, p.muted);
+                    }
+                    if resp.clicked() && key != "permissions" && resp.interact_pointer_pos().is_some_and(|q| q.x >= x && q.x < x + cw) {
+                        sort_click = Some(key);
+                    }
+                    x += cw;
                 }
-                let _ = tw;
-                if resp.clicked() && resp.interact_pointer_pos().is_some_and(|q| q.x >= x && q.x < x + cols[i]) {
-                    sort_click = Some(key);
-                }
-                x += cols[i];
+                let y = rect.bottom() + 2.0;
+                ui.painter().line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], egui::Stroke::new(1.0, p.divider));
+                ui.add_space(6.0);
             }
-            let y = rect.bottom() + 2.0;
-            ui.painter().line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], egui::Stroke::new(1.0, p.divider));
-            ui.add_space(6.0);
+            let tz = self.time_zone().clone();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, view.len(), |ui, range| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let first = range.start;
                 for (k, e) in view[range].iter().enumerate() {
                     let name = e.name.display_lossy();
-                    let (stem, ext) = split_ext(&name, e.kind);
+                    let (stem, _) = split_ext(&name, e.kind);
                     let is_cursor = cursor.as_ref() == Some(&e.name);
                     let is_sel = selection.contains(&e.name);
                     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), Sense::click());
@@ -821,32 +835,44 @@ impl App {
                     let painter = ui.painter_at(rect);
                     let y = rect.center().y;
                     let up = is_parent_row(&e.name);
-                    let ir = egui::Rect::from_center_size(egui::pos2(rect.left() + 14.0 + icon_w / 2.0, y), egui::vec2(icon_w, icon_w));
-                    paint_row_icon(&painter, &name, e.kind, up, ir, &p);
-                    // A review shows whole names (marks in front, no Ext column).
-                    let base = if reviewing { name.as_str() } else { stem };
-                    let shown = if up {
-                        "[..]".to_owned()
-                    } else if e.kind == EntryKind::Dir {
-                        format!("[{base}]")
-                    } else {
-                        base.to_owned()
-                    };
-                    let shown = decorate(first + k, shown);
-                    let ext = if reviewing { "" } else { ext };
-                    let name_rect =
-                        egui::Rect::from_min_max(egui::pos2(ir.right() + 10.0, rect.top()), egui::pos2(rect.left() + cols[0] - 6.0, rect.bottom()));
-                    painter.with_clip_rect(name_rect).text(egui::pos2(name_rect.left(), y), egui::Align2::LEFT_CENTER, shown, font.clone(), color);
-                    let mut x = rect.left() + cols[0];
-                    painter.text(egui::pos2(x + 4.0, y), egui::Align2::LEFT_CENTER, ext, font.clone(), color);
-                    x += cols[1] + cols[2];
-                    let size = match e.kind {
-                        EntryKind::Dir => "<DIR>".to_owned(),
-                        _ => e.size.known().map(format_size).unwrap_or_default(),
-                    };
-                    painter.text(egui::pos2(x - 12.0, y), egui::Align2::RIGHT_CENTER, size, font.clone(), color);
-                    let date = e.modified_ns.known().map(|ns| format_time_in(ns, self.time_zone())).unwrap_or_default();
-                    painter.text(egui::pos2(x + 4.0, y), egui::Align2::LEFT_CENTER, date, font.clone(), color);
+                    let mut x = rect.left();
+                    for &(key, cw) in &cols {
+                        match key {
+                            "name" => {
+                                let ir = egui::Rect::from_center_size(egui::pos2(x + 14.0 + icon_w / 2.0, y), egui::vec2(icon_w, icon_w));
+                                paint_row_icon(&painter, &name, e.kind, up, ir, &p);
+                                // With an extension column the name is the stem; a review and the other modes show it whole.
+                                let base = if show_ext { stem } else { name.as_str() };
+                                let shown = if up {
+                                    "[..]".to_owned()
+                                } else if e.kind == EntryKind::Dir {
+                                    format!("[{base}]")
+                                } else {
+                                    base.to_owned()
+                                };
+                                let shown = decorate(first + k, shown);
+                                let name_rect =
+                                    egui::Rect::from_min_max(egui::pos2(ir.right() + 10.0, rect.top()), egui::pos2(x + cw - 6.0, rect.bottom()));
+                                painter.with_clip_rect(name_rect).text(
+                                    egui::pos2(name_rect.left(), y),
+                                    egui::Align2::LEFT_CENTER,
+                                    shown,
+                                    font.clone(),
+                                    color,
+                                );
+                            }
+                            "extension" if reviewing || up => {}
+                            "size" => {
+                                let size = if up { String::new() } else { filecraft_frontend::cell(e, "size", &tz) };
+                                painter.text(egui::pos2(x + cw - 12.0, y), egui::Align2::RIGHT_CENTER, size, font.clone(), color);
+                            }
+                            other => {
+                                let text = if up { String::new() } else { filecraft_frontend::cell(e, other, &tz) };
+                                painter.text(egui::pos2(x + 4.0, y), egui::Align2::LEFT_CENTER, text, font.clone(), color);
+                            }
+                        }
+                        x += cw;
+                    }
                     if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
                         let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
                         clicked = Some((e.name.clone(), resp.double_clicked(), toggle));
