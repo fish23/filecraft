@@ -779,6 +779,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "filecraft-thumbs"
+version = "0.0.0"
+dependencies = [
+ "flate2",
+]
+
+[[package]]
 name = "filecraft-tui"
 version = "0.0.0"
 dependencies = [

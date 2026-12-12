@@ -1,0 +1,15 @@
+[package]
+name = "filecraft-thumbs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# PNG's zlib stream; already in the graph. No image crate: none is vendored and adding one needs
+# approval (ZADANI §2), so the few formats a thumbnail needs are decoded here.
+flate2 = { workspace = true }
+
+[lints]
+workspace = true

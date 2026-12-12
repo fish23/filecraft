@@ -1,0 +1,16 @@
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test a_header_claiming_a_huge_picture_is_refused_before_anything_is_allocated ... FAILED
+test damaged_files_never_panic ... ok
+test gif_bmp_and_ppm ... FAILED
+test jpeg_baseline_progressive_grey_and_restart_markers ... FAILED
+test large_pictures_are_scaled_to_fit_keeping_the_shape ... FAILED
+test png_of_every_colour_type ... FAILED
+test truncated_files_never_panic ... ok
+test what_is_not_a_picture_is_refused ... FAILED
+test result: FAILED. 2 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test failures_are_remembered_and_a_panicking_load_does_not_kill_the_worker ... FAILED
+test a_new_wish_drops_what_is_not_visible_any_more ... FAILED
+test the_cache_keeps_within_its_budget_and_never_thrashes ... FAILED
+test what_is_wanted_is_decoded_in_order_and_the_ui_is_woken ... FAILED
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
