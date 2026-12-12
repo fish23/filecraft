@@ -145,6 +145,8 @@ fn git_error_codes_have_stable_names() {
         (ErrorCode::AuthenticationRequired, "authentication_required"),
         (ErrorCode::HostKeyUnknown, "host_key_unknown"),
         (ErrorCode::HostKeyChanged, "host_key_changed"),
+        (ErrorCode::CertificateInvalid, "certificate_invalid"),
+        (ErrorCode::RedirectRefused, "redirect_refused"),
     ] {
         assert_eq!(code.as_str(), name);
         assert_eq!(ErrorCode::from_name(name), Some(code));

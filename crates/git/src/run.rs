@@ -99,6 +99,11 @@ impl Git {
         self.invocation_for(ssh.map(|(program, config)| Ssh { program, config }), git_dir, args, true)
     }
 
+    /// The invocation of `git <args>` for an HTTPS mount (`ca_file`: the only CA trusted).
+    pub fn invocation_https(&self, _ca_file: Option<&Path>, _git_dir: Option<&Path>, _args: &[OsString]) -> Invocation {
+        unimplemented!("G.0H")
+    }
+
     /// `lazy = false` forbids fetching missing objects (`GIT_NO_LAZY_FETCH`): local reads never
     /// reach the network.
     pub(crate) fn invocation_for(&self, ssh: Option<Ssh<'_>>, git_dir: Option<&Path>, args: &[OsString], lazy: bool) -> Invocation {

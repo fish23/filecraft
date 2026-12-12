@@ -1,6 +1,6 @@
 //! SSH addresses only (SPEC §17.4): everything else is refused before git ever runs.
 
-use filecraft_git::{ErrorCode, RemoteUrl};
+use filecraft_git::{ErrorCode, RemoteUrl, Transport};
 
 #[test]
 fn ssh_and_scp_addresses_parse() {
@@ -23,7 +23,6 @@ fn ssh_and_scp_addresses_parse() {
 #[test]
 fn other_transports_are_unsupported() {
     for text in [
-        "https://github.com/fish23/filecraft",
         "http://example.com/repo.git",
         "file:///tmp/repo",
         "git://example.com/repo.git",
@@ -63,5 +62,32 @@ fn addresses_that_could_become_options_or_break_quoting_are_invalid() {
         let e = RemoteUrl::parse(text).expect_err(&format!("{text:?}"));
         assert_eq!(e.code, ErrorCode::InvalidUrl, "{text:?}: {e}");
         assert_eq!(e.code.as_str(), "invalid_url");
+    }
+}
+
+#[test]
+fn https_addresses_parse_and_never_carry_credentials() {
+    let u = RemoteUrl::parse("https://github.com/fish23/filecraft.git").expect("https");
+    assert_eq!((u.transport(), u.user(), u.host(), u.port(), u.path()), (Transport::Https, None, "github.com", None, "/fish23/filecraft.git"));
+    assert_eq!(u.to_git_arg(), "https://github.com/fish23/filecraft.git");
+    let u = RemoteUrl::parse("https://127.0.0.1:8443/src").expect("https with port");
+    assert_eq!((u.host(), u.port()), ("127.0.0.1", Some(8443)));
+    assert_eq!(RemoteUrl::parse("ssh://host/repo").expect("ssh").transport(), Transport::Ssh);
+    assert_eq!(RemoteUrl::parse("host:repo").expect("scp").transport(), Transport::Ssh);
+    for text in [
+        "https://user:secret@github.com/x/y",
+        "https://token@github.com/x/y",
+        "https://github.com/x/y?token=abc",
+        "https://github.com/x/y#frag",
+        "https://github.com",
+        "https://github.com/",
+        "https://-host/x",
+        "https://ho st/x",
+        "https://host:0/x",
+        "https://host/a b",
+        "https://host/x\ny",
+    ] {
+        let e = RemoteUrl::parse(text).expect_err(&format!("{text:?}"));
+        assert_eq!(e.code, ErrorCode::InvalidUrl, "{text:?}: {e}");
     }
 }

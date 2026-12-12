@@ -56,6 +56,8 @@ error_codes! {
     AuthenticationRequired => "authentication_required", false;
     HostKeyUnknown => "host_key_unknown", false;
     HostKeyChanged => "host_key_changed", false;
+    CertificateInvalid => "certificate_invalid", false;
+    RedirectRefused => "redirect_refused", false;
 }
 
 /// A structured error. `details` must not carry raw file contents (FC-SET-03).

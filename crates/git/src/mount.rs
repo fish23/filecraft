@@ -36,6 +36,11 @@ fn is_hex(s: &str) -> bool {
 }
 
 impl Mount {
+    /// [`Mount::open`] for an HTTPS address with its trust (`https`).
+    pub fn open_https(_git: &Git, _https: &crate::HttpsConfig, _url: &RemoteUrl, _git_dir: &Path) -> Result<Mount> {
+        unimplemented!("G.0H")
+    }
+
     /// Clones `url` into `git_dir` (a missing directory) or, when the cache exists, fetches. A
     /// failed clone leaves no `git_dir` behind.
     pub fn open(git: &Git, ssh: &SshConfig, url: &RemoteUrl, git_dir: &Path) -> Result<Mount> {

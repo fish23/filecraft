@@ -38,6 +38,10 @@ pub enum ErrorCode {
     HostKeyChanged,
     /// The server refused the offered identities.
     AuthenticationRequired,
+    /// The server's TLS certificate is not trusted (GIT-AUTH-07).
+    CertificateInvalid,
+    /// The server answered with a redirect, which is never followed (GIT-AUTH-05).
+    RedirectRefused,
     /// Any other failure of `git` or `ssh`.
     Git,
 }
@@ -54,6 +58,8 @@ impl ErrorCode {
             ErrorCode::HostKeyUnknown => "host_key_unknown",
             ErrorCode::HostKeyChanged => "host_key_changed",
             ErrorCode::AuthenticationRequired => "authentication_required",
+            ErrorCode::CertificateInvalid => "certificate_invalid",
+            ErrorCode::RedirectRefused => "redirect_refused",
             ErrorCode::Git => "git",
         }
     }
@@ -75,7 +81,22 @@ impl std::error::Error for GitError {}
 
 pub type Result<T> = std::result::Result<T, GitError>;
 
-/// An SSH address: `ssh://[user@]host[:port]/path` or the scp form `[user@]host:path`.
+/// How a mount reaches its server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transport {
+    Ssh,
+    Https,
+}
+
+/// Trust of an HTTPS mount (SPEC §17.4, D-38): the system CAs, or only the CA file the owner
+/// named for this mount.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HttpsConfig {
+    pub ca_file: Option<PathBuf>,
+}
+
+/// An SSH address (`ssh://[user@]host[:port]/path` or the scp form `[user@]host:path`) or an
+/// anonymous HTTPS address (`https://host[:port]/path`, never with credentials).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteUrl {
     user: Option<String>,
@@ -86,6 +107,10 @@ pub struct RemoteUrl {
 }
 
 impl RemoteUrl {
+    pub fn transport(&self) -> Transport {
+        unimplemented!("G.0H")
+    }
+
     pub fn user(&self) -> Option<&str> {
         self.user.as_deref()
     }

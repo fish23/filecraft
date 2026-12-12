@@ -1,0 +1,166 @@
+   Compiling filecraft-git v0.0.0 (/home/claude/filecraft/crates/git)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.81s
+     Running tests/https.rs (target/debug/deps/https-fdf418446e8ef85b)
+
+running 4 tests
+test a_public_repository_mounts_partially_and_reads_lazily ... FAILED
+test an_untrusted_certificate_is_refused_and_leaves_no_cache ... FAILED
+test missing_and_private_repositories_fail_at_once_without_prompts ... FAILED
+test redirects_are_never_followed ... FAILED
+
+failures:
+
+---- a_public_repository_mounts_partially_and_reads_lazily stdout ----
+
+thread 'a_public_repository_mounts_partially_and_reads_lazily' (11648) panicked at crates/git/tests/https.rs:36:54:
+url: GitError { code: UnsupportedTransport, message: "only SSH addresses are supported: \"https://127.0.0.1:34055/src\"" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- an_untrusted_certificate_is_refused_and_leaves_no_cache stdout ----
+
+thread 'an_untrusted_certificate_is_refused_and_leaves_no_cache' (11649) panicked at crates/git/tests/https.rs:56:54:
+url: GitError { code: UnsupportedTransport, message: "only SSH addresses are supported: \"https://127.0.0.1:38091/src\"" }
+
+---- missing_and_private_repositories_fail_at_once_without_prompts stdout ----
+
+thread 'missing_and_private_repositories_fail_at_once_without_prompts' (11686) panicked at crates/git/tests/https.rs:89:94:
+called `Result::unwrap()` on an `Err` value: GitError { code: UnsupportedTransport, message: "only SSH addresses are supported: \"https://127.0.0.1:45281/nope\"" }
+
+---- redirects_are_never_followed stdout ----
+
+thread 'redirects_are_never_followed' (11704) panicked at crates/git/tests/https.rs:78:57:
+url: GitError { code: UnsupportedTransport, message: "only SSH addresses are supported: \"https://127.0.0.1:42081/src\"" }
+
+
+failures:
+    a_public_repository_mounts_partially_and_reads_lazily
+    an_untrusted_certificate_is_refused_and_leaves_no_cache
+    missing_and_private_repositories_fail_at_once_without_prompts
+    redirects_are_never_followed
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+
+error: test failed, to rerun pass `-p filecraft-git --test https`
+     Running tests/runner.rs (target/debug/deps/runner-7f385c7eea1baed1)
+
+running 7 tests
+test a_missing_git_is_git_not_found ... ok
+test configuration_comes_only_from_the_command_line ... ok
+test https_invocations_allow_only_https_with_verified_tls_and_no_redirects ... FAILED
+test the_environment_is_exactly_the_allowed_set ... ok
+test the_generated_ssh_configuration_is_hardened ... ok
+test without_ssh_there_is_no_ssh_command_and_without_a_repository_no_git_dir ... ok
+test git_older_than_2_32_is_refused_and_vendor_suffixes_parse ... ok
+
+failures:
+
+---- https_invocations_allow_only_https_with_verified_tls_and_no_redirects stdout ----
+
+thread 'https_invocations_allow_only_https_with_verified_tls_and_no_redirects' (11736) panicked at crates/git/src/run.rs:104:9:
+not implemented: G.0H
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    https_invocations_allow_only_https_with_verified_tls_and_no_redirects
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p filecraft-git --test runner`
+     Running tests/url.rs (target/debug/deps/url-d97d0ebda4c75cfe)
+
+running 4 tests
+test addresses_that_could_become_options_or_break_quoting_are_invalid ... ok
+test https_addresses_parse_and_never_carry_credentials ... FAILED
+test other_transports_are_unsupported ... ok
+test ssh_and_scp_addresses_parse ... ok
+
+failures:
+
+---- https_addresses_parse_and_never_carry_credentials stdout ----
+
+thread 'https_addresses_parse_and_never_carry_credentials' (11749) panicked at crates/git/tests/url.rs:70:73:
+https: GitError { code: UnsupportedTransport, message: "only SSH addresses are supported: \"https://github.com/fish23/filecraft.git\"" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    https_addresses_parse_and_never_carry_credentials
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-git --test url`
+error: 3 targets failed:
+    `-p filecraft-git --test https`
+    `-p filecraft-git --test runner`
+    `-p filecraft-git --test url`
+   Compiling filecraft-model v0.0.0 (/home/claude/filecraft/crates/model)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.13s
+     Running tests/location.rs (target/debug/deps/location-08e85c6eea2431cb)
+
+running 1 test
+test git_error_codes_have_stable_names ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.00s
+
+   Compiling filecraft-model v0.0.0 (/home/claude/filecraft/crates/model)
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.34s
+     Running tests/git_mount.rs (target/debug/deps/git_mount-1bd82ff900ed2309)
+
+running 2 tests
+test a_public_https_repository_mounts_with_its_explicitly_trusted_ca ... FAILED
+test https_trust_is_explicit_and_redirects_are_refused ... FAILED
+
+failures:
+
+---- a_public_https_repository_mounts_with_its_explicitly_trusted_ca stdout ----
+
+thread 'a_public_https_repository_mounts_with_its_explicitly_trusted_ca' (13026) panicked at crates/engine/tests/git_mount.rs:19:5:
+git.mount: {"error":{"code":"invalid_params","message":"unknown parameter `ca_file` for git.mount (accepted: target, url, revision)","retryable":false},"request_id":"t","schema":1,"status":"error"}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- https_trust_is_explicit_and_redirects_are_refused stdout ----
+
+thread 'https_trust_is_explicit_and_redirects_are_refused' (13027) panicked at crates/engine/tests/git_mount.rs:385:5:
+assertion `left == right` failed: the test CA is not trusted by default: {"error":{"code":"unsupported","message":"only SSH addresses are supported: \"https://127.0.0.1:36493/src\"","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: "unsupported"
+ right: "certificate_invalid"
+
+
+failures:
+    a_public_https_repository_mounts_with_its_explicitly_trusted_ca
+    https_trust_is_explicit_and_redirects_are_refused
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.45s
+
+error: test failed, to rerun pass `-p filecraft-engine --test git_mount`
+error: 1 target failed:
+    `-p filecraft-engine --test git_mount`
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/git_mount.rs (target/debug/deps/git_mount-1bd82ff900ed2309)
+
+running 1 test
+test ssh_and_address_failures_are_structured_and_leave_no_mount ... FAILED
+
+failures:
+
+---- ssh_and_address_failures_are_structured_and_leave_no_mount stdout ----
+
+thread 'ssh_and_address_failures_are_structured_and_leave_no_mount' (13070) panicked at crates/engine/tests/git_mount.rs:322:9:
+assertion `left == right` failed: https://u:p@github.com/x: {"error":{"code":"unsupported","message":"only SSH addresses are supported: \"https://u:p@github.com/x\"","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: "unsupported"
+ right: "invalid_params"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    ssh_and_address_failures_are_structured_and_leave_no_mount
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.10s
+
+error: test failed, to rerun pass `-p filecraft-engine --test git_mount`

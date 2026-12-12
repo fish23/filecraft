@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 
 use filecraft_engine::{Context, Engine, GitSetup};
 use filecraft_testkit::TempDir;
-use filecraft_testkit::git::{GitServer, LATIN1_NAME, SshMode, big_content, system_git};
+use filecraft_testkit::git::{GitServer, HttpsServer, LATIN1_NAME, SshMode, TestCa, big_content, system_git};
 use serde_json::{Value, json};
 
 fn run(engine: &mut Engine, command: &str, params: Value) -> Value {
@@ -316,7 +316,7 @@ fn ssh_and_address_failures_are_structured_and_leave_no_mount() {
     }
     f.server.set_mode(SshMode::Serve);
     for (url, want) in
-        [("https://github.com/fish23/filecraft", "unsupported"), ("file:///tmp/x", "unsupported"), ("ssh://-oProxyCommand=x/y", "invalid_params")]
+        [("http://github.com/fish23/filecraft", "unsupported"), ("file:///tmp/x", "unsupported"), ("ssh://-oProxyCommand=x/y", "invalid_params"), ("https://u:p@github.com/x", "invalid_params")]
     {
         let v = run(&mut f.e, "git.mount", json!({"target": {"panel": "left"}, "url": url}));
         assert_eq!(code(&v), want, "{url}: {v}");
@@ -353,4 +353,46 @@ fn the_catalog_publishes_the_git_commands_and_automation_may_not_mount() {
     for id in ["git.open", "git.refs", "git.mounts"] {
         assert_eq!(spec(id)["scope"], "read", "{id}");
     }
+}
+
+// --- anonymous HTTPS (D-38) ------------------------------------------------------------------
+
+#[test]
+fn a_public_https_repository_mounts_with_its_explicitly_trusted_ca() {
+    let mut f = fixture("egit-https");
+    let ca = TestCa::new(&f.t, "a");
+    let server = HttpsServer::start(&f.t, "a", f.t.path(), &ca, None);
+    let m = ok(&mut f.e, "git.mount", json!({"target": {"panel": "left"}, "url": server.url("src"), "ca_file": ca.ca.to_str().unwrap()}));
+    assert_eq!(m["commit"], f.server.c1);
+    assert_eq!(m["url"], server.url("src"));
+    assert!(names(&mut f.e, "left").contains(&"big.bin".to_owned()));
+    let root = location(&mut f.e, 0);
+    let mut big = root.clone();
+    big["rel"] = json!("/big.bin");
+    ok(&mut f.e, "file.copy", json!({"sources": [big], "dest": loc(&f.t.path().join("out"))}));
+    assert_eq!(std::fs::read(f.t.path().join("out/big.bin")).unwrap(), big_content());
+    assert!(f.server.ssh_calls().is_empty(), "no SSH for an HTTPS mount");
+    let id = m["mount"].as_str().unwrap().to_owned();
+    ok(&mut f.e, "git.fetch", json!({"mount": id}));
+}
+
+#[test]
+fn https_trust_is_explicit_and_redirects_are_refused() {
+    let mut f = fixture("egit-https-trust");
+    let ca = TestCa::new(&f.t, "a");
+    let server = HttpsServer::start(&f.t, "a", f.t.path(), &ca, None);
+    let v = run(&mut f.e, "git.mount", json!({"target": {"panel": "left"}, "url": server.url("src")}));
+    assert_eq!(code(&v), "certificate_invalid", "the test CA is not trusted by default: {v}");
+    for bad in ["relative/ca.pem", "/no/such/ca.pem"] {
+        let v = run(&mut f.e, "git.mount", json!({"target": {"panel": "left"}, "url": server.url("src"), "ca_file": bad}));
+        assert_eq!(code(&v), "invalid_params", "{bad}: {v}");
+    }
+    let v = run(&mut f.e, "git.mount", json!({"target": {"panel": "left"}, "url": f.server.url(), "ca_file": ca.ca.to_str().unwrap()}));
+    assert_eq!(code(&v), "invalid_params", "a CA file belongs to HTTPS only: {v}");
+    let target = HttpsServer::start(&f.t, "target", f.t.path(), &ca, None);
+    let redir = HttpsServer::start(&f.t, "redir", f.t.path(), &ca, Some(&format!("https://127.0.0.1:{}", target.port)));
+    let v = run(&mut f.e, "git.mount", json!({"target": {"panel": "left"}, "url": redir.url("src"), "ca_file": ca.ca.to_str().unwrap()}));
+    assert_eq!(code(&v), "redirect_refused", "{v}");
+    assert!(target.requests().is_empty());
+    assert_eq!(ok(&mut f.e, "git.mounts", json!({}))["mounts"].as_array().unwrap().len(), 0);
 }

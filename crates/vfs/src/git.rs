@@ -21,6 +21,8 @@ pub fn git_error(e: GitError) -> FcError {
         G::HostKeyUnknown => ErrorCode::HostKeyUnknown,
         G::HostKeyChanged => ErrorCode::HostKeyChanged,
         G::AuthenticationRequired => ErrorCode::AuthenticationRequired,
+        G::CertificateInvalid => ErrorCode::CertificateInvalid,
+        G::RedirectRefused => ErrorCode::RedirectRefused,
         G::Git => ErrorCode::Io,
     };
     FcError::new(code, e.message)

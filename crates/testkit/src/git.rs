@@ -146,3 +146,116 @@ GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=uploadpack.allowFilter GIT_CONFIG_VALUE_0=tr
         fixture_git(&self.src, &["rev-parse", "HEAD"])
     }
 }
+
+/// The HTTPS server of [`HttpsServer`]: `git http-backend` behind TLS, a request log, an
+/// optional redirect of every request, `401` for paths below `/private/`.
+const HTTPS_SERVER: &str = r#"
+import http.server, ssl, subprocess, sys, os, socketserver
+root, cert, key, logf, redirect_to = sys.argv[1:6]
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def one(self, method):
+        with open(logf, "a") as f: f.write(f"{method} {self.path}\n")
+        if redirect_to:
+            self.send_response(301); self.send_header("Location", redirect_to + self.path); self.send_header("Content-Length", "0"); self.end_headers(); return
+        if self.path.startswith("/private/"):
+            self.send_response(401); self.send_header("WWW-Authenticate", 'Basic realm="test"'); self.send_header("Content-Length", "0"); self.end_headers(); return
+        path, _, query = self.path.partition("?")
+        n = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(n) if n else b""
+        env = {"GIT_PROJECT_ROOT": root, "GIT_HTTP_EXPORT_ALL": "1", "PATH_INFO": path, "QUERY_STRING": query,
+               "REQUEST_METHOD": method, "CONTENT_TYPE": self.headers.get("Content-Type", ""), "CONTENT_LENGTH": str(len(body)),
+               "GIT_PROTOCOL": self.headers.get("Git-Protocol", ""), "REMOTE_ADDR": "127.0.0.1",
+               "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "uploadpack.allowFilter", "GIT_CONFIG_VALUE_0": "true",
+               "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "HOME": root, "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+        if self.headers.get("Content-Encoding"): env["HTTP_CONTENT_ENCODING"] = self.headers.get("Content-Encoding")
+        out = subprocess.run(["git", "http-backend"], input=body, env=env, capture_output=True).stdout
+        head, _, data = out.partition(b"\r\n\r\n")
+        status, hdrs = 200, []
+        for line in head.split(b"\r\n"):
+            k, _, v = line.decode().partition(":")
+            if k.lower() == "status": status = int(v.strip().split()[0])
+            elif k: hdrs.append((k, v.strip()))
+        self.send_response(status)
+        for k, v in hdrs: self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def do_GET(self): self.one("GET")
+    def do_POST(self): self.one("POST")
+class S(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True
+s = S(("127.0.0.1", 0), H)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(cert, key)
+s.socket = ctx.wrap_socket(s.socket, server_side=True)
+print(s.server_address[1], flush=True)
+s.serve_forever()
+"#;
+
+fn openssl(dir: &Path, args: &[&str]) {
+    let out = std::process::Command::new("openssl").args(args).current_dir(dir).output().expect("openssl(1) is needed for HTTPS tests");
+    assert!(out.status.success(), "openssl {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// A test certificate authority and a server certificate for `127.0.0.1` / `localhost`.
+pub struct TestCa {
+    /// The CA certificate (PEM): what a client is told to trust.
+    pub ca: PathBuf,
+    pub cert: PathBuf,
+    pub key: PathBuf,
+}
+
+impl TestCa {
+    pub fn new(tmp: &TempDir, name: &str) -> TestCa {
+        let d = tmp.dir(format!("tls-{name}"));
+        openssl(&d, &["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "2", "-subj", "/CN=FileCraft Test CA"]);
+        openssl(&d, &["req", "-newkey", "rsa:2048", "-nodes", "-keyout", "srv.key", "-out", "srv.csr", "-subj", "/CN=localhost"]);
+        std::fs::write(d.join("ext.cnf"), "subjectAltName=DNS:localhost,IP:127.0.0.1\n").expect("ext");
+        openssl(&d, &["x509", "-req", "-in", "srv.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", "srv.pem", "-days", "2", "-extfile", "ext.cnf"]);
+        TestCa { ca: d.join("ca.pem"), cert: d.join("srv.pem"), key: d.join("srv.key") }
+    }
+}
+
+/// A local HTTPS Git server (smart HTTP over `git http-backend`) serving every repository below
+/// `root` as `https://127.0.0.1:<port>/<relative path>`. Stopped on drop.
+pub struct HttpsServer {
+    pub port: u16,
+    log: PathBuf,
+    child: std::process::Child,
+}
+
+impl HttpsServer {
+    /// Serves `root`; with `redirect_to`, answers every request with a 301 there instead.
+    pub fn start(tmp: &TempDir, name: &str, root: &Path, ca: &TestCa, redirect_to: Option<&str>) -> HttpsServer {
+        use std::io::BufRead;
+        let script = tmp.file(format!("bin/https-{name}.py"), HTTPS_SERVER.as_bytes());
+        let log = tmp.path().join(format!("https-{name}.log"));
+        let mut child = std::process::Command::new("python3")
+            .arg("-I")
+            .arg(&script)
+            .args([root.as_os_str(), ca.cert.as_os_str(), ca.key.as_os_str(), log.as_os_str()])
+            .arg(redirect_to.unwrap_or(""))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("python3 is needed for HTTPS tests");
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().expect("stdout")).read_line(&mut line).expect("port");
+        let port = line.trim().parse().unwrap_or_else(|_| panic!("the HTTPS test server did not start: {line:?}"));
+        HttpsServer { port, log, child }
+    }
+
+    pub fn url(&self, rel: &str) -> String {
+        format!("https://127.0.0.1:{}/{rel}", self.port)
+    }
+
+    /// `METHOD /path` of every request so far.
+    pub fn requests(&self) -> Vec<String> {
+        std::fs::read_to_string(&self.log).map(|t| t.lines().map(str::to_owned).collect()).unwrap_or_default()
+    }
+}
+
+impl Drop for HttpsServer {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
