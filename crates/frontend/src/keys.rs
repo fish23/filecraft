@@ -102,6 +102,10 @@ pub enum Action {
     Colors,
     /// The theme list and editor (FC-THM).
     Themes,
+    /// Which buttons the toolbar shows, and their order (FC-UX-01).
+    Toolbar,
+    /// Shift+F10 (or Shift+right click): what can be done with the entry under the cursor.
+    ContextMenu,
     /// Row height and icon size (FC-VIEW-02).
     RowsTaller,
     RowsShorter,
@@ -228,6 +232,8 @@ pub const KEYMAP: &[Binding] = &[
     b(C, Key::F(6), Action::SortSize),
     b(N, Key::F(1), Action::KeysHelp),
     b(N, Key::F(3), Action::View),
+    // Shift+F10 before F10: an unshifted binding also takes the shifted key.
+    b(S, Key::F(10), Action::ContextMenu),
     // F10 first: menus and the key bar show the first key of an action.
     b(N, Key::F(10), Action::Quit),
     b(A, Key::F(4), Action::Quit),
@@ -257,6 +263,24 @@ pub const REVIEW_KEYMAP: &[Binding] = &[
 /// The action a key pressed with `mods` triggers in the panels.
 pub fn lookup(mods: Mods, key: Key) -> Option<Action> {
     KEYMAP.iter().find(|b| b.key == key && mods.matches_logically(b.mods)).map(|b| b.action)
+}
+
+/// The stable name of an action in the settings (`ViewThumbnails` is `view_thumbnails`).
+pub fn action_id(action: Action) -> String {
+    let mut id = String::new();
+    for c in format!("{action:?}").chars() {
+        if c.is_ascii_uppercase() && !id.is_empty() {
+            id.push('_');
+        }
+        id.push(c.to_ascii_lowercase());
+    }
+    id
+}
+
+/// The action of a stored name, with the menu's label (without its ellipsis). Only menu actions
+/// can be named.
+pub fn action_from_id(id: &str) -> Option<(Action, &'static str)> {
+    MENU.iter().flat_map(|(_, items)| items.iter()).find(|(_, a)| action_id(*a) == id).map(|(label, a)| (*a, label.trim_end_matches('…')))
 }
 
 /// Human-readable form of a binding (`Shift+F8`, `Ctrl+T`), for menus and the key bar.
@@ -315,6 +339,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("1-9, A", "collision dialog: option, apply to all"),
     ("F2 / F9 / Shift+F9", "review: validate / commit / discard (the sandbox ID is typed to confirm)"),
     ("Ctrl+F / Ctrl+J / Esc", "review: All or Changes only / journal / close"),
+    ("Shift+F10, Shift+right click", "context menu"),
     ("F10", "quit"),
 ];
 
@@ -392,6 +417,8 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Recover interrupted operations", Action::Recover),
             ("Allow writing into ZIP archives…", Action::ZipWrite),
             ("Access policy…", Action::AccessPolicy),
+            ("Toolbar…", Action::Toolbar),
+            ("Context menu", Action::ContextMenu),
         ],
     ),
     ("Operations", &[("Pause / resume", Action::OpPause), ("Background / foreground", Action::OpBackground), ("Cancel", Action::OpCancel)]),

@@ -99,6 +99,8 @@ pub struct App {
     fonts_installed: bool,
     /// Text of a path box while it is being edited.
     path_edit: [Option<String>; 2],
+    /// The path box was just clicked: give it the keyboard when it is drawn.
+    path_focus: [bool; 2],
     /// The tree's location row was outside the drawn rows: the next frame scrolls to it.
     tree_jump: [bool; 2],
     /// Textures of the pictures drawn in the last frame, by the decoded picture they hold (kept
@@ -140,6 +142,12 @@ fn type_colour(name: &str, p: &Palette) -> Option<egui::Color32> {
     })
 }
 
+/// Shift at the time of this frame's click (the button event carries it even if the key has
+/// been let go meanwhile).
+fn shift_held(ui: &Ui) -> bool {
+    ui.input(|i| i.modifiers.shift || i.events.iter().any(|e| matches!(e, egui::Event::PointerButton { modifiers, .. } if modifiers.shift)))
+}
+
 /// Brings the keyboard cursor into view at once: an animation would draw (and decode pictures
 /// for) everything it passes, and costs frames (FC-ECO).
 fn jump_to(ui: &Ui, rect: egui::Rect, align: Option<Align>) {
@@ -167,6 +175,7 @@ impl App {
             theme_drag: None,
             fonts_installed: false,
             path_edit: [None, None],
+            path_focus: [false; 2],
             tree_jump: [false; 2],
             textures: HashMap::new(),
             frame_no: 0,
@@ -434,6 +443,10 @@ impl App {
         let p = self.palette;
         let chrome = egui::Frame::new().fill(p.chrome).inner_margin(egui::Margin::symmetric(10, 6));
         egui::Panel::top("fc-menu").frame(chrome).show_separator_line(false).show(ui, |ui| self.menu_bar(ui));
+        if !self.fe.toolbar().is_empty() {
+            let bar = egui::Frame::new().fill(p.toolbar).inner_margin(egui::Margin::symmetric(10, 4));
+            egui::Panel::top("fc-toolbar").frame(bar).show_separator_line(false).show(ui, |ui| self.tool_bar(ui));
+        }
         egui::Panel::bottom("fc-keys")
             .frame(chrome.inner_margin(egui::Margin::symmetric(12, 8)))
             .show_separator_line(false)
@@ -720,6 +733,62 @@ impl App {
         });
     }
 
+    /// The path as clickable parts; the leading ones give way when they do not fit.
+    fn breadcrumbs(&self, ui: &mut Ui, side: usize) -> Option<usize> {
+        let p = self.palette;
+        let crumbs = self.fe.crumbs(side);
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let room = ui.available_width() - 40.0;
+        let width = |label: &str| ui.painter().layout_no_wrap(format!("/{label}"), font.clone(), p.text).size().x;
+        let mut used = 0.0;
+        let mut first = crumbs.len();
+        while first > 0 && (first == crumbs.len() || used + width(&crumbs[first - 1].label) <= room) {
+            first -= 1;
+            used += width(&crumbs[first].label);
+        }
+        let mut clicked = None;
+        // Each part carries its separator, so the parts read as the path itself; the root alone
+        // is `/`, before other parts a disk icon.
+        if crumbs.len() > 1 {
+            let (r, root) = ui.allocate_exact_size(egui::vec2(16.0, 22.0), Sense::click());
+            let r = egui::Rect::from_center_size(r.center(), egui::vec2(14.0, 14.0));
+            icons::paint(ui.painter(), "house", r, if root.hovered() { p.text } else { p.muted });
+            if root.on_hover_text("/").clicked() {
+                clicked = Some(0);
+            }
+        }
+        if first > 1 {
+            ui.label(RichText::new("…").color(p.muted));
+        }
+        for (i, c) in crumbs.iter().enumerate().skip(first.max(usize::from(crumbs.len() > 1))) {
+            let here = i + 1 == crumbs.len();
+            let part = if c.label == "/" { c.label.clone() } else { format!("/{}", c.label) };
+            let text = RichText::new(part).color(if here { p.text } else { p.muted });
+            if ui.add(egui::Button::new(text).frame(false)).clicked() {
+                clicked = Some(i);
+            }
+        }
+        clicked
+    }
+
+    fn tool_bar(&mut self, ui: &mut Ui) {
+        let buttons: Vec<(Action, &str)> = self.fe.toolbar().to_vec();
+        let mut chosen = None;
+        ui.horizontal(|ui| {
+            for (action, label) in buttons {
+                let tip = filecraft_frontend::shortcut(action);
+                let button = ui.button(label);
+                let button = if tip.is_empty() { button } else { button.on_hover_text(tip) };
+                if button.clicked() {
+                    chosen = Some(action);
+                }
+            }
+        });
+        if let Some(action) = chosen {
+            self.menu_action(action);
+        }
+    }
+
     /// A square icon button; disabled ones are drawn faint and do not react.
     fn icon_button(&self, ui: &mut Ui, icon: &str, mirrored: bool, enabled: bool, tip: &str) -> bool {
         let p = self.palette;
@@ -771,6 +840,7 @@ impl App {
             )
         };
         let loading = self.tab(side).pending.is_some();
+        let mut crumb = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             if self.icon_button(ui, "arrow-left", false, can_back, "Back (Alt+Left)") {
@@ -801,24 +871,44 @@ impl App {
                             ui.label(RichText::new(format!("[{tag}]")).font(theme::strong_font(11.0)).color(color))
                                 .on_hover_text("Access in this restricted session (Ctrl+I: policy)");
                         }
-                        let mut text = self.path_edit[side].clone().unwrap_or_else(|| path.clone());
-                        let edit_w = ui.available_width() - 28.0;
-                        let resp = ui.add(
-                            egui::TextEdit::singleline(&mut text)
-                                .frame(egui::Frame::NONE)
-                                .desired_width(edit_w)
-                                .font(egui::TextStyle::Body)
-                                .text_color(p.text),
-                        );
-                        if resp.gained_focus() || resp.has_focus() {
-                            self.path_edit[side] = Some(text.clone());
-                            focus = true;
-                        }
-                        if resp.lost_focus() {
-                            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                                nav = Some(("nav.goto", json!({"target": target(side), "typed": text.trim()})));
+                        let edit_w = (ui.available_width() - 28.0).max(20.0);
+                        if let Some(mut text) = self.path_edit[side].clone() {
+                            let resp = ui.add(
+                                egui::TextEdit::singleline(&mut text)
+                                    .id_salt(("fc-path", side))
+                                    .frame(egui::Frame::NONE)
+                                    .desired_width(edit_w)
+                                    .font(egui::TextStyle::Body)
+                                    .text_color(p.text),
+                            );
+                            if std::mem::take(&mut self.path_focus[side]) {
+                                resp.request_focus();
                             }
-                            self.path_edit[side] = None;
+                            self.path_edit[side] = Some(text.clone());
+                            if resp.has_focus() {
+                                focus = true;
+                            }
+                            if resp.lost_focus() {
+                                if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                                    nav = Some(("nav.goto", json!({"target": target(side), "typed": text.trim()})));
+                                }
+                                self.path_edit[side] = None;
+                            }
+                        } else {
+                            // FC-UX-01: each part goes there; the room after them edits the path.
+                            ui.allocate_ui_with_layout(egui::vec2(edit_w, 22.0), egui::Layout::left_to_right(Align::Center), |ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                ui.spacing_mut().button_padding.x = 0.0;
+                                if let Some(i) = self.breadcrumbs(ui, side) {
+                                    crumb = Some(i);
+                                }
+                                let rest = egui::vec2(ui.available_width().max(8.0), 22.0);
+                                let (_, edit) = ui.allocate_exact_size(rest, Sense::click());
+                                if edit.on_hover_text("Edit the path").clicked() {
+                                    self.path_edit[side] = Some(path.clone());
+                                    self.path_focus[side] = true;
+                                }
+                            });
                         }
                         let (r, chev) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), Sense::click());
                         icons::paint(ui.painter(), "chevron-down", r.shrink(2.0), if chev.hovered() { p.text } else { p.muted });
@@ -887,6 +977,7 @@ impl App {
         let (row_h, icon_w, _) = self.fe.density();
         let mut clicked: Option<(RawPath, bool, bool)> = None; // name, double, toggle
         let mut sort_click: Option<&str> = None;
+        let mut context: Option<RawPath> = None;
         let scroll = self.scroll_to_cursor && active;
         let font = egui::TextStyle::Body.resolve(ui.style());
         let marked = p.text_marked;
@@ -958,7 +1049,9 @@ impl App {
                     let galley = ui.painter().layout_job(job);
                     let pos = egui::pos2(rect.center().x - galley.size().x / 2.0, rect.bottom() - galley.size().y - 4.0);
                     ui.painter().galley(pos, galley, color);
-                    if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
+                    if resp.secondary_clicked() && shift_held(ui) {
+                        context = Some(e.name.clone());
+                    } else if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
                         let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
                         clicked = Some((e.name.clone(), resp.double_clicked(), toggle));
                     }
@@ -1133,7 +1226,9 @@ impl App {
                         }
                         x += cw;
                     }
-                    if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
+                    if resp.secondary_clicked() && shift_held(ui) {
+                        context = Some(e.name.clone());
+                    } else if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
                         let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
                         clicked = Some((e.name.clone(), resp.double_clicked(), toggle));
                     }
@@ -1180,7 +1275,9 @@ impl App {
                         font.clone(),
                         row_color(is_sel, is_cursor, e.kind == EntryKind::Dir, self.fe.row_color(e)),
                     );
-                    if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
+                    if resp.secondary_clicked() && shift_held(ui) {
+                        context = Some(e.name.clone());
+                    } else if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
                         let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
                         clicked = Some((e.name.clone(), resp.double_clicked(), toggle));
                     }
@@ -1190,6 +1287,15 @@ impl App {
         // Apply clicks after drawing (the session is borrowed while drawing).
         if focus || nav.is_some() || clicked.is_some() || sort_click.is_some() || clicked_tab.is_some() {
             self.focus(side);
+        }
+        if let Some(i) = crumb {
+            self.go_crumb(side, i);
+            self.scroll_to_cursor = true;
+        }
+        if let Some(name) = context {
+            self.focus(side);
+            self.set_cursor(side, &name);
+            self.act(Action::ContextMenu);
         }
         if let Some((c, params)) = nav {
             // Typed paths (address bar, history) go through the engine: virtual when restricted.
@@ -1449,6 +1555,7 @@ impl App {
         let status = self.status.clone();
         let warn = self.palette.warn;
         let Some(dialog) = self.dialog.as_mut() else { return };
+        let mut chosen = false;
         let mut ok = false;
         let mut cancel = false;
         egui::Modal::new(egui::Id::unique("fc-dialog")).show(ctx, |ui| {
@@ -1564,6 +1671,46 @@ impl App {
                         ui.colored_label(warn, s);
                     }
                 }
+                Dialog::Context { cursor, title, items } => {
+                    ui.heading(title.as_str());
+                    for (i, (label, action)) in items.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            if ui.selectable_label(i == *cursor, *label).clicked() {
+                                *cursor = i;
+                                chosen = true;
+                            }
+                            ui.label(RichText::new(filecraft_frontend::shortcut(*action)).small().weak());
+                        });
+                    }
+                }
+                Dialog::Toolbar { cursor, items } => {
+                    ui.heading("Toolbar");
+                    let mut swap = None;
+                    egui::ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.6).show(ui, |ui| {
+                        egui::Grid::new("fc-toolbar-items").num_columns(4).spacing([12.0, 2.0]).show(ui, |ui| {
+                            for (i, t) in items.iter_mut().enumerate() {
+                                ui.add(egui::Checkbox::without_text(&mut t.shown));
+                                if ui.selectable_label(i == *cursor, t.label).clicked() {
+                                    *cursor = i;
+                                }
+                                if ui.small_button("Up").clicked() && i > 0 {
+                                    swap = Some((i, i - 1));
+                                }
+                                if ui.small_button("Down").clicked() {
+                                    swap = Some((i, i + 1));
+                                }
+                                ui.end_row();
+                            }
+                        });
+                    });
+                    if let Some((from, to)) = swap
+                        && to < items.len()
+                    {
+                        items.swap(from, to);
+                        *cursor = to;
+                    }
+                    ui.label(RichText::new("Space show/hide · Shift+Up/Down move").small());
+                }
                 // Drawn by their own windows.
                 Dialog::Themes { .. } | Dialog::ThemeEdit { .. } => {}
                 Dialog::EditCopy { what } => {
@@ -1597,7 +1744,7 @@ impl App {
                 cancel = ui.button("Cancel (Esc)").clicked();
             });
         });
-        if ok {
+        if ok || chosen {
             self.confirm_dialog();
         } else if cancel {
             self.close_dialog();

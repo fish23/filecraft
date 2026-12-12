@@ -863,6 +863,10 @@ impl Engine {
             "theme.import" => self.theme_import(p),
             "theme.export" => self.theme_export(p),
             "theme.reset" => self.themes.reset(p, &mut self.settings),
+            "toolbar.configure" => {
+                let items = p.get("items").cloned().ok_or_else(|| invalid("items required"))?;
+                self.settings.set("toolbar", items).map(|()| json!({}))
+            }
             "settings.get" => match p.get("key").and_then(Value::as_str) {
                 Some(k) => Ok(json!({"key": k, "value": self.settings.get(k)?})),
                 None => Ok(json!({"settings": self.settings.all()})),
@@ -1505,6 +1509,11 @@ impl Engine {
     /// Built-in and user themes, for theme pickers.
     pub fn themes(&self) -> Vec<crate::theme::Theme> {
         self.themes.all()
+    }
+
+    /// The directory (or archive folder) above `location`, for breadcrumbs.
+    pub fn parent_of(&self, location: &Location) -> Option<Location> {
+        self.vfs.parent(location).map(|(parent, _)| parent)
     }
 
     /// `theme.export` to a location and `theme.import` from one use the ordinary file commands.

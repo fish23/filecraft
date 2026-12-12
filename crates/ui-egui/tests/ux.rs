@@ -71,8 +71,8 @@ fn toolbar_buttons_are_drawn_and_work() {
 fn breadcrumbs_go_to_a_parent_and_the_box_still_edits() {
     let mut g = Gui::new();
     let texts = g.settle();
-    // The panel's path is drawn as parts; a click on `a` goes there.
-    let part = find(&texts, "a");
+    // The panel's path is drawn as parts that read as the path; a click on `/a` goes there.
+    let part = find(&texts, "/a");
     g.click(part, PointerButton::Primary, Modifiers::NONE);
     let here = g.app.engine().display_location(g.app.tab(0).location.as_ref().unwrap());
     assert_eq!(here, g.t.path().join("a").display().to_string());

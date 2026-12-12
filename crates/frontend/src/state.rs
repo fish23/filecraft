@@ -83,6 +83,17 @@ pub enum Dialog {
         columns: Vec<Column>,
         cursor: usize,
     },
+    /// Tools → Toolbar…: every button, the shown ones first in their order (FC-UX-01).
+    Toolbar {
+        cursor: usize,
+        items: Vec<crate::ux::ToolItem>,
+    },
+    /// Shift+F10: actions for the entry under the cursor.
+    Context {
+        cursor: usize,
+        title: String,
+        items: Vec<(&'static str, Action)>,
+    },
     /// View → Themes…: the themes; the one under the cursor is previewed (FC-THM-03).
     Themes {
         cursor: usize,
@@ -120,7 +131,7 @@ impl Dialog {
             Dialog::Filter { mask, .. } => Some(mask),
             Dialog::ThemeEdit { value, .. } => Some(value),
             Dialog::ThemeFile { path, .. } => Some(path),
-            Dialog::Columns { .. } | Dialog::Themes { .. } => None,
+            Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::Toolbar { .. } | Dialog::Context { .. } => None,
             Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Execute { .. } | Dialog::EditCopy { .. } => {
                 None
             }
@@ -334,6 +345,8 @@ pub struct Frontend {
     pub(crate) preview: Option<crate::previews::Preview>,
     /// What was previewed when the theme list opened (Escape returns to it).
     pub(crate) theme_before: Option<String>,
+    /// The `toolbar` setting as last read.
+    pub(crate) toolbar: Vec<(Action, &'static str)>,
 }
 
 impl Frontend {
@@ -368,6 +381,7 @@ impl Frontend {
             pictures: Default::default(),
             preview: None,
             theme_before: None,
+            toolbar: Vec::new(),
             colors: Value::Null,
             sizes: (30.0, 22.0, 128.0),
         };
@@ -380,6 +394,7 @@ impl Frontend {
         self.colors = self.engine.setting("view.colors").unwrap_or(Value::Null);
         let size = |key: &str, default: f32| self.engine.setting(key).and_then(|v| v.as_u64()).map_or(default, |n| n as f32);
         self.sizes = (size("view.row_height", 30.0), size("view.icon_size", 22.0), size("view.thumbnail_size", 128.0));
+        self.read_toolbar();
     }
 
     /// The panels' view modes are the engine's (per tab); this copy is what the frontends draw.
@@ -550,7 +565,7 @@ impl Frontend {
             ResponseEnvelope::Accepted { operation_id, .. } => Ok(json!({"operation_id": operation_id})),
             ResponseEnvelope::Error { error, .. } => Err(error),
         };
-        if command.starts_with("settings.") || command.starts_with("view.") {
+        if command.starts_with("settings.") || command.starts_with("view.") || command.starts_with("toolbar.") {
             self.sync_settings();
         }
         self.sync_view();
@@ -700,7 +715,7 @@ impl Frontend {
             input.discard_text();
             return;
         }
-        if self.column_keys(input) || self.theme_keys(input) {
+        if self.column_keys(input) || self.theme_keys(input) || self.ux_keys(input) {
             return;
         }
         if let Some(Dialog::Filter { kind, .. }) = self.dialog.as_mut() {
@@ -942,6 +957,8 @@ impl Frontend {
             Action::MultiRename => self.start_multi_rename(),
             Action::Hotlist => self.dialog = Some(Dialog::Hotlist),
             Action::Themes => self.open_themes(),
+            Action::Toolbar => self.open_toolbar(),
+            Action::ContextMenu => self.open_context_menu(),
             Action::AccessPolicy => self.open_access_policy(),
             Action::Recover => match self.cmd("operation.recover", json!({})) {
                 Ok(v) => self.status = Some(format!("{} journal(s) recovered", v["reports"].as_array().map_or(0, Vec::len))),
@@ -1174,6 +1191,16 @@ impl Frontend {
         if matches!(d, Dialog::Themes { .. } | Dialog::ThemeEdit { .. } | Dialog::ThemeFile { .. }) {
             return self.theme_confirm(d);
         }
+        if let Dialog::Toolbar { items, .. } = &d {
+            return self.toolbar_apply(items);
+        }
+        if let Dialog::Context { cursor, items, .. } = &d {
+            // The chosen action, exactly as its key or menu item would run it.
+            if let Some((_, action)) = items.get(*cursor) {
+                self.act(*action);
+            }
+            return;
+        }
         // The view dialogs change no files: they keep the selection.
         match &d {
             Dialog::Filter { mask, kind } => {
@@ -1195,9 +1222,13 @@ impl Frontend {
         }
         let r = match d {
             Dialog::ReviewConfirm { .. } => return,
-            Dialog::Filter { .. } | Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::ThemeEdit { .. } | Dialog::ThemeFile { .. } => {
-                Ok(json!({}))
-            }
+            Dialog::Filter { .. }
+            | Dialog::Columns { .. }
+            | Dialog::Themes { .. }
+            | Dialog::ThemeEdit { .. }
+            | Dialog::ThemeFile { .. }
+            | Dialog::Toolbar { .. }
+            | Dialog::Context { .. } => Ok(json!({})),
             Dialog::Transfer { moving, dest, background } => {
                 // The other panel may be inside an archive: its display form is not a path.
                 let dest = match self.other_location() {

@@ -23,6 +23,8 @@ fn known(key: &str) -> Option<Spec> {
     let is_bool: fn(&Value) -> bool = Value::is_boolean;
     Some(match key {
         "appearance" => (json!("system"), |v| matches!(v.as_str(), Some("system" | "dark" | "light"))),
+        // FC-UX-01: the toolbar's buttons as action names; the frontends skip ones they do not know.
+        "toolbar" => (json!([]), valid_toolbar),
         "theme" => (json!("filecraft"), |v| v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 64)),
         "archives.zip_write" => (json!(false), is_bool),
         "archives.max_depth" => (json!(5), |v| v.as_u64().is_some_and(|d| (1..=10).contains(&d))),
@@ -51,6 +53,7 @@ fn known(key: &str) -> Option<Spec> {
 pub const KEYS: &[&str] = &[
     "appearance",
     "theme",
+    "toolbar",
     "archives.zip_write",
     "archives.max_depth",
     "terminal.always_tui",
@@ -64,6 +67,18 @@ pub const KEYS: &[&str] = &[
     "view.thumbnail_size",
     "view.colors",
 ];
+
+/// At most 32 different action names.
+fn valid_toolbar(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| {
+        a.len() <= 32
+            && a.iter().enumerate().all(|(i, x)| {
+                x.as_str()
+                    .is_some_and(|s| !s.is_empty() && s.len() <= 40 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+                    && !a[..i].contains(x)
+            })
+    })
+}
 
 /// A list of `{match, argv}`: a non-empty match, a non-empty argv of non-empty strings.
 pub fn valid_associations(v: &Value) -> bool {

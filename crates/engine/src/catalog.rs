@@ -265,7 +265,7 @@ const CATALOG: &[CommandSpec] = &[
     // UI
     c("clipboard.copy_name", Ui, false),
     c("clipboard.copy_path", Ui, false),
-    c("toolbar.configure", Ui, false),
+    c("toolbar.configure", Ui, true).with(&[req("items", Array)]),
     c("ui.dialog_open", Ui, false),
     c("ui.dialog_close", Ui, false),
     // SandboxFS (§5a.7)

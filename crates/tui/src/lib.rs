@@ -129,6 +129,11 @@ enum Hit {
         index: usize,
     },
     Panel(usize),
+    /// Part `index` of the path in a panel's title.
+    Crumb {
+        side: usize,
+        index: usize,
+    },
     Act(Action),
     MenuItem(usize),
 }
@@ -315,7 +320,8 @@ impl Tui {
                             self.fe.tree_goto(side, index);
                         }
                     }
-                    (_, Some(Hit::Panel(side))) => self.fe.focus(side),
+                    (MouseButton::Left, Some(Hit::Crumb { side, index })) => self.fe.go_crumb(side, index),
+                    (_, Some(Hit::Panel(side) | Hit::Crumb { side, .. })) => self.fe.focus(side),
                     (MouseButton::Left, Some(Hit::Act(a))) => self.fe.act(a),
                     _ => {}
                 }
@@ -463,8 +469,10 @@ impl Tui {
         }
         let ops = self.fe.operations.len().min(3) as u16;
         let review = u16::from(self.fe.review().is_some());
-        let [title, summary, panels, ops_area, status, keys] = Layout::vertical([
+        let toolbar = u16::from(!self.fe.toolbar().is_empty());
+        let [title, tools, summary, panels, ops_area, status, keys] = Layout::vertical([
             Constraint::Length(1),
+            Constraint::Length(toolbar),
             Constraint::Length(review),
             Constraint::Fill(1),
             Constraint::Length(ops),
@@ -473,6 +481,9 @@ impl Tui {
         ])
         .areas(area);
         self.title_bar(frame, title);
+        if toolbar == 1 {
+            self.tool_row(frame, tools);
+        }
         if review == 1 {
             frame.render_widget(Line::styled(format!(" {}", self.fe.review_summary()), Style::new().fg(ACCENT)), summary);
         }
@@ -509,6 +520,24 @@ impl Tui {
             self.hits.get_mut().extend(items.into_iter().map(|(r, i)| (r, Hit::MenuItem(i))));
         }
         self.look.paint(frame.buffer_mut(), area);
+    }
+
+    /// The configured toolbar (Tools → Toolbar…): one clickable row under the title.
+    fn tool_row(&mut self, frame: &mut Frame, area: Rect) {
+        let mut spans = Vec::new();
+        let mut x = area.x;
+        for (action, label) in self.fe.toolbar() {
+            let text = format!(" {label} ");
+            let w = text.chars().count() as u16;
+            if x.saturating_add(w) > area.right() {
+                break;
+            }
+            self.hits.get_mut().push((Rect::new(x, area.y, w, 1), Hit::Act(*action)));
+            spans.push(Span::styled(text, Style::new().add_modifier(Modifier::BOLD)));
+            spans.push(Span::raw("│"));
+            x += w + 1;
+        }
+        frame.render_widget(Line::from(spans), area);
     }
 
     fn title_bar(&self, frame: &mut Frame, area: Rect) {
@@ -558,7 +587,24 @@ impl Tui {
             title.push(Span::styled(format!("{label} "), Style::new().fg(MARKED)));
         }
         // Long paths lose their beginning, not the directory the panel shows (as in MC).
-        let room = (area.width as usize).saturating_sub(4 + title.iter().map(Span::width).sum::<usize>());
+        let before = title.iter().map(Span::width).sum::<usize>();
+        let room = (area.width as usize).saturating_sub(4 + before);
+        // Each part of the path is clickable (FC-UX-01); the parts cut off on the left are not.
+        let mut crumbs = Vec::new();
+        {
+            let shown = elide_left(&path, room).chars().count();
+            let cut = path.chars().count().saturating_sub(shown);
+            let mut from = 0;
+            for (index, crumb) in fe.crumbs(side).iter().enumerate() {
+                let to = fe.engine().display_location(&crumb.location).chars().count();
+                let (a, b) = (from.max(cut), to.max(cut));
+                if b > a {
+                    let x = area.x + 1 + (before + a - cut) as u16;
+                    crumbs.push((Rect::new(x, area.y, (b - a) as u16, 1), Hit::Crumb { side, index }));
+                }
+                from = to;
+            }
+        }
         title.push(Span::styled(elide_left(&path, room), if active { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() }));
         title.push(Span::raw(" "));
         if tabs.tabs.len() > 1 {
@@ -568,6 +614,8 @@ impl Tui {
             title.push(Span::styled("loading… ", Style::new().fg(MUTED)));
         }
         self.hits.get_mut().push((area, Hit::Panel(side)));
+        // Above the panel: the last rectangle pushed wins.
+        self.hits.get_mut().extend(crumbs);
         let border = match self.look.colors() {
             Some(c) => Style::new().fg(look::color(if active { c.panel_active } else { c.panel_inactive })),
             None if active => Style::new().fg(ACCENT),
@@ -868,6 +916,34 @@ impl Tui {
             Dialog::ThemeEdit { id, dark, cursor, value, rows } => {
                 let title = format!("Edit theme {id} ({})", if *dark { "dark" } else { "light" });
                 return popup(frame, area, &title, look::editor(*cursor, value, rows, room), 72);
+            }
+            Dialog::Context { cursor, title, items } => {
+                let mut lines: Vec<Line> = items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (label, action))| {
+                        let style = if i == *cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+                        Line::styled(format!(" {label:<26}{:>10} ", shortcut(*action)), style)
+                    })
+                    .collect();
+                lines.push(ok);
+                return popup(frame, area, title, lines, 44);
+            }
+            Dialog::Toolbar { cursor, items } => {
+                let start = cursor.saturating_sub(room / 2).min(items.len().saturating_sub(room));
+                let mut lines: Vec<Line> = items
+                    .iter()
+                    .enumerate()
+                    .skip(start)
+                    .take(room)
+                    .map(|(i, t)| {
+                        let style = if i == *cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+                        Line::styled(format!("[{}] {}", if t.shown { "x" } else { " " }, t.label), style)
+                    })
+                    .collect();
+                lines.push(Line::styled("Space show/hide · Shift+Up/Down move", Style::new().fg(MUTED)));
+                lines.push(ok);
+                ("Toolbar", lines)
             }
             Dialog::ThemeFile { export, path } => (
                 if export.is_some() { "Export theme" } else { "Import theme" },
