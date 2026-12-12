@@ -11,6 +11,11 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+mod mount;
+mod run;
+mod ssh;
+mod url;
+
 /// Stable error codes (structured errors at the boundary, like the rest of the catalog).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorCode {
@@ -38,7 +43,18 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     pub fn as_str(self) -> &'static str {
-        unimplemented!("G.0R step 1")
+        match self {
+            ErrorCode::GitNotFound => "git_not_found",
+            ErrorCode::GitTooOld => "git_too_old",
+            ErrorCode::InvalidUrl => "invalid_url",
+            ErrorCode::UnsupportedTransport => "unsupported_transport",
+            ErrorCode::InvalidRevision => "invalid_revision",
+            ErrorCode::NotFound => "not_found",
+            ErrorCode::HostKeyUnknown => "host_key_unknown",
+            ErrorCode::HostKeyChanged => "host_key_changed",
+            ErrorCode::AuthenticationRequired => "authentication_required",
+            ErrorCode::Git => "git",
+        }
     }
 }
 
@@ -69,10 +85,6 @@ pub struct RemoteUrl {
 }
 
 impl RemoteUrl {
-    pub fn parse(_text: &str) -> Result<RemoteUrl> {
-        unimplemented!("G.0R step 1")
-    }
-
     pub fn user(&self) -> Option<&str> {
         self.user.as_deref()
     }
@@ -88,11 +100,6 @@ impl RemoteUrl {
     pub fn path(&self) -> &str {
         &self.path
     }
-
-    /// The address as passed to git (the form the user gave, normalised).
-    pub fn to_git_arg(&self) -> String {
-        unimplemented!("G.0R step 1")
-    }
 }
 
 /// The generated OpenSSH configuration (SPEC §17.2, §17.4): passed with `-F`, so neither the
@@ -105,13 +112,6 @@ pub struct SshConfig {
     pub known_hosts: PathBuf,
     /// The user's SSH agent socket; `None` = `IdentityAgent none` (anonymous or default keys).
     pub identity_agent: Option<PathBuf>,
-}
-
-impl SshConfig {
-    /// The text of the configuration file.
-    pub fn render(&self) -> Result<String> {
-        unimplemented!("G.0R step 1")
-    }
 }
 
 /// One planned start of `git`, exactly as it will be executed (no shell, `env_clear` + `env`).
@@ -134,11 +134,6 @@ pub struct Git {
 }
 
 impl Git {
-    /// Runs `git --version` isolated; creates `state_dir/home` and `state_dir/work`.
-    pub fn new(_program: &Path, _state_dir: &Path) -> Result<Git> {
-        unimplemented!("G.0R step 1")
-    }
-
     pub fn version(&self) -> (u32, u32, u32) {
         self.version
     }
@@ -150,12 +145,6 @@ impl Git {
     pub fn state_dir(&self) -> &Path {
         &self.state
     }
-
-    /// The invocation of `git <args>` for the repository `git_dir` (if any), with the SSH
-    /// configuration file `ssh_config` (if any).
-    pub fn invocation(&self, _ssh_config: Option<&Path>, _git_dir: Option<&Path>, _args: &[OsString]) -> Invocation {
-        unimplemented!("G.0R step 1")
-    }
 }
 
 /// A hexadecimal object name.
@@ -164,8 +153,12 @@ pub struct Oid(String);
 
 impl Oid {
     /// A full object name: 40 (SHA-1) or 64 (SHA-256) hexadecimal digits, stored in lower case.
-    pub fn parse(_hex: &str) -> Result<Oid> {
-        unimplemented!("G.0R step 1")
+    pub fn parse(hex: &str) -> Result<Oid> {
+        if (hex.len() == 40 || hex.len() == 64) && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            Ok(Oid(hex.to_ascii_lowercase()))
+        } else {
+            Err(GitError { code: ErrorCode::InvalidRevision, message: format!("not an object id: {hex:?}") })
+        }
     }
 
     pub fn as_str(&self) -> &str {
@@ -216,12 +209,12 @@ pub struct TreeEntry {
 
 /// A streamed blob (`git cat-file blob`); the process is reaped when the reader is dropped.
 pub struct Blob {
-    _private: (),
+    stream: run::Stream,
 }
 
 impl std::io::Read for Blob {
-    fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
-        unimplemented!("G.0R step 1")
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.stream.read(buf)
     }
 }
 
@@ -232,41 +225,5 @@ pub struct Mount {
     git: Git,
     git_dir: PathBuf,
     ssh_config: PathBuf,
-}
-
-impl Mount {
-    /// Clones `url` into `git_dir` (a missing directory) or, when the cache exists, fetches. A
-    /// failed clone leaves no `git_dir` behind.
-    pub fn open(_git: &Git, _ssh: &SshConfig, _url: &RemoteUrl, _git_dir: &Path) -> Result<Mount> {
-        unimplemented!("G.0R step 1")
-    }
-
-    pub fn git_dir(&self) -> &Path {
-        &self.git_dir
-    }
-
-    /// Updates branches and tags from the server (`--prune`).
-    pub fn fetch(&self) -> Result<()> {
-        unimplemented!("G.0R step 1")
-    }
-
-    pub fn refs(&self) -> Result<Refs> {
-        unimplemented!("G.0R step 1")
-    }
-
-    /// A branch or tag name (short or full) from [`Mount::refs`], or a hexadecimal object name
-    /// (4–64 digits) of a commit; nothing else reaches git.
-    pub fn resolve(&self, _revision: &str) -> Result<Oid> {
-        unimplemented!("G.0R step 1")
-    }
-
-    /// The entries of the directory `path` (raw, `/`-separated, empty = root) in `commit`.
-    pub fn tree(&self, _commit: &Oid, _path: &[u8]) -> Result<Vec<TreeEntry>> {
-        unimplemented!("G.0R step 1")
-    }
-
-    /// Streams the blob `oid`; a missing blob is fetched lazily from the server.
-    pub fn open_blob(&self, _oid: &Oid) -> Result<Blob> {
-        unimplemented!("G.0R step 1")
-    }
+    ssh_program: PathBuf,
 }

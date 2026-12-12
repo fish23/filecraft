@@ -986,3 +986,26 @@ Ověření před tagem (čistý klon, stable 1.97): `cargo test --workspace --lo
 Zpráva a návrh ke schválení: `docs/G00-audit.md`. Graf FileCraftu beze změny. Sonda s doporučenou sadou (`docs/g00/probe.rs`): release build PASS (stable 1.97), čtení stromu HEAD z mělkého klonu PASS, `ldd` jen libc/libgcc. NOT RUN: MSRV 1.95, skutečné SSH/HTTPS spojení, Secret Service proti démonovi, N4020. Brány po kroku: `release-audit` PASS, `trace --report` TABLE OK (beze změny 109/38/2).
 
 **G.00 — systémový git (D-36, 2026-12-12):** `sh docs/g00/git-isolation.sh` **11/11 PASS** (git 2.43.0, falešný ssh + lokální `git-upload-pack`): izolace konfigurace, past cizího `.git/config` (→ `--git-dir` a cwd mimo repo), `-F` předán, `ssh -G` se nespouští, částečný klon, `ls-tree -z`, `cat-file --batch` s líným dotažením, `file://` a `ext::` odmítnuty. NOT RUN: skutečný OpenSSH, HTTPS, jiné verze gitu.
+
+## G.0R krok 1 — crate `filecraft-git` (2026-12-12)
+
+Rozhodnutí D-37 (SPEC §17.4). TDD: `docs/tdd/G0R-1-git-RED.txt` (commit `c96718c`, 19 testů padá na `unimplemented!`) → `docs/tdd/G0R-1-git-GREEN.txt`.
+
+- `crates/git`: `Git` (jediné spouštění gitu: argv bez shellu, `env_clear` + 10 pevných proměnných, konfigurace jen `-c`, `--git-dir`, cwd = soukromý `work/`, kontrola verze ≥ 2.32), `RemoteUrl` (jen SSH, odmítá volby `-…`, `'`, řídicí znaky a jiné transporty), `SshConfig::render` (generovaná `-F` konfigurace), `Mount` (holý částečný klon přes dočasný adresář + rename, `fetch --prune`, refs s rozbalenými tagy, revize jen jména z výpisu nebo hex, strom s bajtovými jmény, streamované bloby s líným dotažením). Bez nové závislosti; v `Cargo.lock` jen nový path crate.
+- Brána: `release-audit` nově hlásí `Command::new` mimo `crates/git/src/run.rs` (platforma a testkit se kontrolují jako dřív, tj. vynechané); `layers` zná `filecraft-git`. Runtime `git` ≥ 2.32 a `ssh` zapsány v `DEPENDENCIES.md` (+ generátor).
+- **Změny očekávání oproti RED (zdůvodnění):**
+  1. `Git::invocation` bere `Some((ssh_program, ssh_config))` místo jen cesty ke konfiguraci: bez programu by `core.sshCommand` nešlo sestavit a git by použil výchozí `ssh` s uživatelskou konfigurací. Aserce testu beze změny.
+  2. Velikosti ve výpisu stromu: RED čekal velikosti všech souborů hned po klonu. V částečném klonu by to znamenalo stáhnout každý blob zvlášť (`ls-tree -l`) při pouhém otevření adresáře. Nově: výpis **nikdy nesahá na síť** (`GIT_NO_LAZY_FETCH`), velikost je jen u blobů v cache (zjištěno `rev-list --missing=print` + `cat-file --batch-check`, protože `--batch-check` v částečném klonu u chybějícího objektu končí chybou). Test nyní ověřuje `None` před čtením, žádné spojení při výpisu a správné velikosti po přečtení — přísnější vůči síti. SPEC §17.4 upraven; hromadné dotažení na příkaz = krok 2.
+  3. Oprava fixture: na větvi `dev` `git add -A` vyřazoval gitlink `sub` (nemá adresář) → přidává se jen `dev.txt`; očekávaných 7 položek beze změny.
+- Testy `filecraft-git` 5× po sobě PASS (žádná nestabilita).
+
+| Brána | Výsledek |
+|---|---|
+| fmt, clippy `-D warnings` | PASS |
+| testy debug / release | **661 / 0 / 18** / **661 / 0 / 18** (640 + 20 `filecraft-git` + 1 xtask) |
+| `layers` (13 balíků), `fs-audit`, `release-audit` (71 souborů) | PASS |
+| `trace --report` | TABLE OK (beze změny; požadavky GIT-* zatím nejsou v `docs/TRACEABILITY.md`) |
+| `docs/g00/git-isolation.sh` | 11/11 PASS |
+| skutečný OpenSSH/sshd, HTTPS, git < 2.43, MSRV 1.95 | NOT RUN |
+
+`crates/git` pracuje se svou cache cestami (interní služba s pevným umístěním jako journal); do `fs-audit` adresářů zařazen není.

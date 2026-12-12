@@ -84,13 +84,18 @@ fn configuration_comes_only_from_the_command_line() {
     let git = Git::new(&system_git(), &tmp.path().join("state")).expect("system git");
     let git_dir = tmp.path().join("cache/m.git");
     let ssh_config = tmp.path().join("cache/m.git.ssh_config");
-    let inv = git.invocation(Some(&ssh_config), Some(&git_dir), &[OsString::from("fetch")]);
+    let inv = git.invocation(Some((std::path::Path::new("/usr/bin/ssh"), &ssh_config)), Some(&git_dir), &[OsString::from("fetch")]);
     assert_eq!(inv.program, system_git());
     let args: Vec<String> = inv.args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
     let configs: Vec<&str> = args.windows(2).filter(|w| w[0] == "-c").map(|w| w[1].as_str()).collect();
-    for expected in
-        ["protocol.allow=never", "protocol.ssh.allow=always", "credential.helper=", "core.hooksPath=/dev/null", "core.fsmonitor=false", "ssh.variant=ssh"]
-    {
+    for expected in [
+        "protocol.allow=never",
+        "protocol.ssh.allow=always",
+        "credential.helper=",
+        "core.hooksPath=/dev/null",
+        "core.fsmonitor=false",
+        "ssh.variant=ssh",
+    ] {
         assert!(configs.contains(&expected), "missing -c {expected} in {args:?}");
     }
     let ssh_command = configs.iter().find(|c| c.starts_with("core.sshCommand=")).expect("core.sshCommand");

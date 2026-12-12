@@ -27,6 +27,7 @@ const CORE: &[&str] = &[
     "filecraft-thumbs",
     "filecraft-vfs",
     "filecraft-sandbox",
+    "filecraft-git",
     "filecraft-ops",
     "filecraft-engine",
     "filecraft-frontend",
@@ -182,6 +183,10 @@ fn repository() -> &'static std::path::Path {
 /// Colours the interfaces may write down: the theme wrapper builds them from tokens.
 const COLOUR_DIRS: &[&str] = &["crates/ui-egui/src", "crates/tui/src"];
 
+/// The only sources that start processes outside `filecraft-platform` (SPEC §17.4): the Git
+/// runner. The platform launcher (FC-OPEN-03) is skipped with the rest of the platform crate.
+const PROCESS_FILES: &[&str] = &["crates/git/src/run.rs"];
+
 fn release_audit() -> ExitCode {
     let root = repository();
     let mut findings = Vec::new();
@@ -210,12 +215,19 @@ fn release_audit() -> ExitCode {
         let Ok(text) = std::fs::read_to_string(f) else { continue };
         checked += 1;
         findings.extend(audit::os_cfg_lines(&text).into_iter().map(|n| format!("{rel}:{n}: OS condition outside filecraft-platform")));
+        if !PROCESS_FILES.contains(&rel.as_str()) {
+            findings.extend(
+                audit::process_spawn_lines(&text).into_iter().map(|n| format!("{rel}:{n}: process started outside the launcher and the Git runner")),
+            );
+        }
         if COLOUR_DIRS.iter().any(|d| rel.starts_with(d)) {
             findings.extend(audit::colour_literal_lines(&text).into_iter().map(|n| format!("{rel}:{n}: literal colour")));
         }
     }
     if findings.is_empty() {
-        println!("release-audit: PASS (no network package, licences present, {checked} source files without OS conditions or literal colours)");
+        println!(
+            "release-audit: PASS (no network package, licences present, {checked} source files without OS conditions, literal colours or process starts outside the Git runner)"
+        );
         ExitCode::SUCCESS
     } else {
         for f in &findings {

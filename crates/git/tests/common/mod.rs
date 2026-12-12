@@ -99,7 +99,8 @@ impl Fixture {
         fixture_git(&src, &["tag", "light"]);
         fixture_git(&src, &["checkout", "-q", "-b", "dev"]);
         tmp.file("src/dev.txt", b"dev\n");
-        fixture_git(&src, &["add", "-A"]);
+        // Only dev.txt: `add -A` would drop the gitlink `sub`, which has no directory.
+        fixture_git(&src, &["add", "dev.txt"]);
         fixture_git(&src, &["commit", "-q", "-m", "two"]);
         let c2 = fixture_git(&src, &["rev-parse", "HEAD"]);
         fixture_git(&src, &["checkout", "-q", "main"]);
@@ -162,7 +163,7 @@ GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=uploadpack.allowFilter GIT_CONFIG_VALUE_0=tr
     /// Adds a commit on `main` in the source repository; returns its id.
     pub fn commit_on_main(&self, file: &str, content: &[u8]) -> String {
         self.tmp.file(format!("src/{file}"), content);
-        fixture_git(&self.src, &["add", "-A"]);
+        fixture_git(&self.src, &["add", file]);
         fixture_git(&self.src, &["commit", "-q", "-m", file]);
         fixture_git(&self.src, &["rev-parse", "HEAD"])
     }

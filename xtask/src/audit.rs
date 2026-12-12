@@ -80,8 +80,8 @@ pub fn colour_literal_lines(source: &str) -> Vec<usize> {
 
 /// Line numbers that start a process (`Command::new`) outside test code (SPEC §17.4: only the
 /// launcher of `filecraft-platform` and the Git runner of `filecraft-git` may).
-pub fn process_spawn_lines(_source: &str) -> Vec<usize> {
-    Vec::new()
+pub fn process_spawn_lines(source: &str) -> Vec<usize> {
+    code_lines(source).filter(|(_, code, _)| code.contains("Command::new(")).map(|(n, _, _)| n).collect()
 }
 
 #[cfg(test)]

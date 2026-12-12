@@ -1,0 +1,59 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/debug/deps/filecraft_git-ce817e655841e266)
+
+running 2 tests
+test run::tests::shell_quoting_survives_quotes ... ok
+test run::tests::versions_parse ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/mount.rs (target/debug/deps/mount-a3f09c50805df09b)
+
+running 9 tests
+test a_poisoned_repository_around_the_cache_changes_nothing ... ok
+test blobs_stream_exactly_and_arrive_lazily_once ... ok
+test fetch_brings_new_commits_and_a_second_open_reuses_the_cache ... ok
+test paths_with_spaces_and_quotes_survive_the_ssh_command ... ok
+test refs_list_branches_and_peeled_tags_with_the_default_branch ... ok
+test revisions_are_names_from_the_list_or_hexadecimal_ids_and_nothing_else ... ok
+test the_clone_is_partial_and_ssh_gets_only_the_generated_configuration ... ok
+test ssh_failures_become_structured_errors_and_leave_no_half_cache ... ok
+test trees_keep_raw_names_kinds_and_sizes ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.83s
+
+     Running tests/runner.rs (target/debug/deps/runner-7f385c7eea1baed1)
+
+running 6 tests
+test a_missing_git_is_git_not_found ... ok
+test configuration_comes_only_from_the_command_line ... ok
+test the_environment_is_exactly_the_allowed_set ... ok
+test the_generated_ssh_configuration_is_hardened ... ok
+test without_ssh_there_is_no_ssh_command_and_without_a_repository_no_git_dir ... ok
+test git_older_than_2_32_is_refused_and_vendor_suffixes_parse ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/url.rs (target/debug/deps/url-d97d0ebda4c75cfe)
+
+running 3 tests
+test addresses_that_could_become_options_or_break_quoting_are_invalid ... ok
+test other_transports_are_unsupported ... ok
+test ssh_and_scp_addresses_parse ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests filecraft_git
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/main.rs (target/debug/deps/xtask-67f55d022f4d937d)
+
+running 1 test
+test audit::tests::process_starts_are_found_outside_comments_and_tests ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+

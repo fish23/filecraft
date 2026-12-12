@@ -91,12 +91,20 @@ fn trees_keep_raw_names_kinds_and_sizes() {
     let c1 = oid("main", &m);
     let root = m.tree(&c1, b"").expect("root");
     let get = |name: &[u8]| root.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("{} in {root:?}", String::from_utf8_lossy(name)));
-    assert_eq!((get(b"big.bin").kind, get(b"big.bin").size), (EntryKind::File, Some(300_000)));
-    assert_eq!((get(b"run.sh").kind, get(b"run.sh").size), (EntryKind::Executable, Some(19)));
-    assert_eq!((get(b"link").kind, get(b"link").size), (EntryKind::Symlink, Some(7)));
+    // A partial clone has no blobs yet: kinds are known, sizes only once a blob is in the cache
+    // (listing never reaches the network).
+    assert_eq!((get(b"big.bin").kind, get(b"big.bin").size), (EntryKind::File, None));
+    assert_eq!((get(b"run.sh").kind, get(b"run.sh").size), (EntryKind::Executable, None));
+    assert_eq!((get(b"link").kind, get(b"link").size), (EntryKind::Symlink, None));
     assert_eq!((get(b"d").kind, get(b"d").size), (EntryKind::Dir, None));
     assert_eq!((get(b"sub").kind, get(b"sub").size), (EntryKind::Submodule, None));
-    assert_eq!((get(LATIN1_NAME).kind, get(LATIN1_NAME).size), (EntryKind::File, Some(7)), "non-UTF-8 name kept as bytes");
+    assert_eq!(get(LATIN1_NAME).kind, EntryKind::File, "non-UTF-8 name kept as bytes");
+    assert_eq!(f.ssh_calls().len(), 1, "listing made no connection");
+    for (name, size) in [(&b"big.bin"[..], 300_000), (b"run.sh", 19), (b"link", 7), (LATIN1_NAME, 7)] {
+        read_all(m.open_blob(&get(name).oid).expect("open")).expect("read");
+        let again = m.tree(&c1, b"").expect("root again");
+        assert_eq!(again.iter().find(|e| e.name == name).expect("entry").size, Some(size), "{}", String::from_utf8_lossy(name));
+    }
     assert_eq!(root.len(), 6, "{root:?}");
     assert!(!root.iter().any(|e| e.name == b"dev.txt"), "dev.txt only exists on dev");
 

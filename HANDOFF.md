@@ -1,6 +1,6 @@
 # FileCraft — HANDOFF
 
-Stav k 2026-12-12 (večer, po D-36), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
+Stav k 2026-12-12 (večer, po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
 Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMAP.md`, skutečné výsledky `REPORT.md`, RED/GREEN záznamy `docs/tdd/`.
 
 ## Kde jsme
@@ -29,15 +29,9 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 **FC.11 provedené, ale neuzavřené** (2026-12-12, REPORT „FC.11“): `trace`, `release-audit`, benchmarky (`docs/bench/FC11.md`), AP.E, balíček. **Blokuje vydání:** `cargo xtask trace` FAIL (38 částečně, 2 chybí; seznam v `docs/TRACEABILITY.md`), první řazení velkého adresáře ve vlákně UI, N4020 BLOCKED, Wayland NOT RUN. Release binárku neměnit do G.03 (SYNC).
 
-**`v1.0.0-rc1`** (2026-12-12, rozhodnutí uživatele): kandidát = commit `2deb63e` ve `fc-00` (git tagy se nepoužívají), finální `v1.0.0` až po blokerech výše. **G.00 hotové (2026-12-12), rozhodnutí D-36 (WIP):** Git v1.1 přes **systémový `git` ≥ 2.32**, SSH i HTTPS, **nejdřív SSH** (G.0R), HTTPS v G.0H; žádná nová závislost. Izolace ověřena `docs/g00/git-isolation.sh` (11/11 PASS, git 2.43; skutečný OpenSSH NOT RUN). Pravidla volání v SPEC §17.2 (env -i, config jen `-c`, `--git-dir` + cwd mimo repa, `protocol.allow`). Gitoxide audit v `docs/G00-audit.md` je jen podklad. Runtime závislost `git` (a OpenSSH) zapsat do `DEPENDENCIES.md` (generuje `scripts/gen_dependencies.py`) spolu s kódem G.0R. **Další krok čeká na uživatele:** specifikace Git mountu (O-GIT-01) a plán G.0R — návrh níže, zatím neschválený (D-12).
+**`v1.0.0-rc1`** (2026-12-12, rozhodnutí uživatele): kandidát = commit `2deb63e` ve `fc-00` (git tagy se nepoužívají), finální `v1.0.0` až po blokerech výše. **G.00 hotové (2026-12-12), rozhodnutí D-36 (WIP):** Git v1.1 přes **systémový `git` ≥ 2.32**, SSH i HTTPS, **nejdřív SSH** (G.0R), HTTPS v G.0H; žádná nová závislost. Izolace ověřena `docs/g00/git-isolation.sh` (11/11 PASS, git 2.43; skutečný OpenSSH NOT RUN). Pravidla volání v SPEC §17.2 (env -i, config jen `-c`, `--git-dir` + cwd mimo repa, `protocol.allow`). Gitoxide audit v `docs/G00-audit.md` je jen podklad. Runtime závislost `git` (a OpenSSH) zapsat do `DEPENDENCIES.md` (generuje `scripts/gen_dependencies.py`) spolu s kódem G.0R. **G.0R krok 1 hotový (2026-12-12, D-37, SPEC §17.4):** crate `crates/git` (`filecraft-git`) — runner, SSH adresy, generovaná `-F` konfigurace, částečný klon, fetch, refs, revize, strom, bloby; 20 testů s falešným `ssh` (`crates/git/tests/common`). Výpis stromu nikdy nesahá na síť, velikost jen u blobů v cache (REPORT „G.0R krok 1“). Brána `release-audit` hlídá `Command::new` mimo `crates/git/src/run.rs`.
 
-### Návrh G.0R (2026-12-12, NÁVRH — čeká na schválení)
-
-- Adresa `ssh://…` nebo `user@host:path`; cache = holý částečný klon `$XDG_CACHE_HOME/filecraft/git/<mount-id>.git` (`--bare --filter=blob:none`).
-- Výběr commitu: větve, tagy, hash, hledání ve zprávě/autorovi; panel = strom commitu jako VFS jen pro čtení (stejná chyba jako u archivů); F3 streamem přes `cat-file --batch`; F5 ven stávajícím enginem; porovnání s druhým panelem beze změny.
-- Nový crate `crates/git`: jediná funkce spouštějící git podle pravidel SPEC §17.2 (D-36); xtask brána, že jinde se `git` nespouští.
-- Testy: falešný `ssh` + lokální `git-upload-pack` v testkitu (vzor `docs/g00/git-isolation.sh`); striktně RED → GREEN.
-- **Otevřené otázky (uživatel neodpověděl; výchozí návrh v závorce, potvrdit před RED testy):** (1) přihlašování v G.0R před brokerem — *jen SSH agent* (`SSH_AUTH_SOCK` uživatele jako `IdentityAgent` v generované konfiguraci; klíče s passphrase až G.01), alternativa jen anonymně; (2) aktualizace cache — *fetch při připojení + ručně (Ctrl+R)*, jinak bez sítě kromě líného dotažení blobů; (3) cache po odpojení — *ponechat + kvóta a ruční smazání*, alternativa mazat při odpojení.
+**Další krok (schválený plán D-37, začít RED):** G.0R krok 2 — Git mount ve VFS a enginu (`Location` pro Git, navigace, `read_only`, příkazy `git.mount`/`git.fetch`/`git.cache_remove`, kvóta cache 2 GiB, hromadné dotažení na příkaz), pak krok 3 GUI/TUI (výběr commitu s hledáním, F3, F5, Ctrl+R). Skutečný OpenSSH test NOT RUN, dokud prostředí nemá `sshd`.
 
 ## Pracovní pravidla
 
