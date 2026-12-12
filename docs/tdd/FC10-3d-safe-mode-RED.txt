@@ -1,0 +1,4 @@
+test tests::safe_mode_turns_pictures_off ... FAILED
+thread 'tests::safe_mode_turns_pictures_off' (11615) panicked at apps/filecraft/src/main.rs:474:13:
+assertion `left == right` failed: safe = true
+error: test failed, to rerun pass `-p filecraft --bin filecraft`

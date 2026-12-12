@@ -462,6 +462,19 @@ mod tests {
         assert_eq!(p(&["--theme=nord"]).unwrap().theme.as_deref(), Some("nord"));
     }
 
+    /// FC-UX-07: in safe mode no picture is decoded, in either interface.
+    #[test]
+    fn safe_mode_turns_pictures_off() {
+        let t = filecraft_testkit::TempDir::new("launcher-safe");
+        let a = t.dir("a");
+        for (safe, want) in [(true, false), (false, true)] {
+            let ctx = Context::desktop().synchronous();
+            let mut fe = filecraft_frontend::Frontend::new(Engine::new(ctx));
+            prepare(&mut fe, false, safe, Some((a.clone(), a.clone())), t.path());
+            assert_eq!(fe.previews, want, "safe = {safe}");
+        }
+    }
+
     fn gate(a: &[&str], cwd: &std::path::Path) -> Result<(Option<AccessPolicy>, Vec<std::ffi::OsString>), String> {
         access_gate(a.iter().map(std::ffi::OsString::from).collect(), cwd)
     }
