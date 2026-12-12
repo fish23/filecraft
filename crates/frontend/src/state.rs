@@ -310,6 +310,8 @@ pub struct Frontend {
     pub previews: bool,
     /// Entries per row of each panel's thumbnail grid (the graphical frontend sets it).
     pub grid_columns: [usize; 2],
+    pub(crate) pictures: crate::previews::Pictures,
+    pub(crate) preview: Option<crate::previews::Preview>,
 }
 
 impl Frontend {
@@ -341,6 +343,8 @@ impl Frontend {
             quick_view: false,
             previews: true,
             grid_columns: [1, 1],
+            pictures: Default::default(),
+            preview: None,
             colors: Value::Null,
             sizes: (30.0, 22.0, 128.0),
         };
@@ -563,7 +567,8 @@ impl Frontend {
                 self.run("cursor.move", json!({"target": target(side), "to": "first"}));
             }
         }
-        !events.is_empty() || ops_changed || viewer_changed
+        let previews_changed = self.poll_preview() | self.pictures.poll();
+        !events.is_empty() || ops_changed || viewer_changed || previews_changed
     }
 
     /// Per-frame upkeep that does not depend on drawing: the Multi-Rename preview follows the
@@ -577,6 +582,7 @@ impl Frontend {
             self.policy_rows = None;
         }
         self.review_tick();
+        self.preview_tick();
         for side in 0..2 {
             if self.view_mode[side] == ViewMode::Tree {
                 self.tree_load(side);
@@ -584,9 +590,12 @@ impl Frontend {
         }
     }
 
-    /// True while something runs in the background (copy, viewer load).
+    /// True while something runs in the background (copy, viewer load, pictures).
     pub fn busy(&self) -> bool {
-        self.operations.iter().any(|o| !finished(o["state"].as_str())) || self.viewer.as_ref().is_some_and(Viewer::loading)
+        self.operations.iter().any(|o| !finished(o["state"].as_str()))
+            || self.viewer.as_ref().is_some_and(Viewer::loading)
+            || self.preview_loading()
+            || self.pictures.busy()
     }
 
     pub fn active(&self) -> usize {
@@ -791,6 +800,23 @@ impl Frontend {
         if self.view_mode[side] == ViewMode::Tree && self.tree_act(side, action) {
             return;
         }
+        // In the thumbnail grid Up and Down move by a row, Left and Right by one (FC-VIEW-01).
+        if self.view_mode[side] == ViewMode::Thumbnails {
+            let row = i64::try_from(self.grid_columns[side].max(1)).unwrap_or(1);
+            let page = (PAGE / row).max(1) * row;
+            let by = match action {
+                Action::CursorUp => Some(-row),
+                Action::CursorDown => Some(row),
+                Action::PageUp => Some(-page),
+                Action::PageDown => Some(page),
+                Action::TreeCollapse => Some(-1),
+                Action::TreeExpand => Some(1),
+                _ => None,
+            };
+            if let Some(by) = by {
+                return self.move_cursor(by);
+            }
+        }
         let t = target(side);
         match action {
             Action::CursorUp => self.move_cursor(-1),
@@ -861,7 +887,8 @@ impl Frontend {
             Action::ViewCustom => self.set_view_mode(side, ViewMode::Custom),
             Action::ViewTree => self.tree_start(side),
             Action::TreeExpand | Action::TreeCollapse => {}
-            Action::ViewThumbnails | Action::QuickView => {}
+            Action::ViewThumbnails => self.set_view_mode(side, ViewMode::Thumbnails),
+            Action::QuickView => self.quick_view = !self.quick_view,
             Action::Filter => self.start_filter(),
             Action::Columns => self.dialog = Some(Dialog::Columns { columns: self.tab(side).columns.clone(), cursor: 0 }),
             Action::Colors => {

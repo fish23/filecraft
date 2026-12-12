@@ -189,7 +189,7 @@ fn quick_view_in_a_review_shows_both_versions() {
     let store_dir = t.path().join("state");
     let store = Store::open(&store_dir).unwrap().with_disk_reserve(DiskReserve { min_bytes: 0, percent: 0 });
     let base = RawPath::from_bytes(t.path().join("base").into_os_string().into_encoded_bytes());
-    let mut sb = store.create(&base, &CreateOptions { quota: 16 << 20, label: None }).unwrap();
+    let mut sb = store.create(&base, &CreateOptions { quota: 256 << 20, label: None }).unwrap();
     let opts = WriteOptions { replace: true, ..WriteOptions::default() };
     sb.write_file(&VPath::parse(b"a.txt").unwrap(), &mut &b"alpha changed"[..], &opts).unwrap();
     let id = sb.id().as_hex();

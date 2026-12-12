@@ -21,6 +21,7 @@ use std::process::{Command, ExitCode};
 const CORE: &[&str] = &[
     "filecraft-model",
     "filecraft-platform",
+    "filecraft-thumbs",
     "filecraft-vfs",
     "filecraft-sandbox",
     "filecraft-ops",
@@ -68,8 +69,15 @@ fn main() -> ExitCode {
 }
 
 /// Where path-based filesystem calls are not allowed.
-const FS_AUDIT_DIRS: &[&str] =
-    &["crates/ops/src", "crates/vfs/src", "crates/sandbox/src", "crates/engine/src", "crates/frontend/src", "crates/ui-egui/src"];
+const FS_AUDIT_DIRS: &[&str] = &[
+    "crates/ops/src",
+    "crates/vfs/src",
+    "crates/sandbox/src",
+    "crates/engine/src",
+    "crates/frontend/src",
+    "crates/ui-egui/src",
+    "crates/thumbs/src",
+];
 
 /// Internal services with fixed locations, outside any session's scope (ADDON §4): the crash
 /// journal and recovery (unrestricted sessions only), and the settings file.

@@ -3,11 +3,16 @@
 //! shares (D-32 P8, FC-ARC-10). Everything that changes files or panels goes through engine
 //! commands, exactly as CLI/MCP would send them.
 
+use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 
 use egui::{Align, Modifiers, RichText, Sense, Ui};
 use filecraft_engine::{COLUMN_WIDTH, Engine, FilterKind, is_parent_row};
-use filecraft_frontend::{Action, Frontend, Input, KEY_BAR, MENU, Mods, REVIEW_KEY_BAR, column_label, kind_label, shortcut, split_ext, target};
+use filecraft_frontend::{
+    Action, Frontend, Input, KEY_BAR, MENU, Mods, Picture, PreviewContent, REVIEW_KEY_BAR, Thumb, column_label, kind_label, shortcut, split_ext,
+    target,
+};
 use filecraft_model::{Entry, EntryKind, Location, RawPath};
 use serde_json::{Value, json};
 
@@ -92,7 +97,14 @@ pub struct App {
     path_edit: [Option<String>; 2],
     /// The tree's location row was outside the drawn rows: the next frame scrolls to it.
     tree_jump: [bool; 2],
+    /// Textures of the pictures drawn in the last frame, by the decoded picture they hold (kept
+    /// alive here, so the address is not reused); what was not drawn is freed.
+    textures: HashMap<usize, (Arc<Thumb>, egui::TextureHandle, u64)>,
+    frame_no: u64,
 }
+
+/// The longest side of the picture Quick View asks for, in logical pixels.
+const QUICK_VIEW_PICTURE: u32 = 1024;
 
 /// The presentation state is the shared frontend's: `app.dialog`, `app.act(…)`, `app.pump()`.
 impl Deref for App {
@@ -124,6 +136,12 @@ fn type_colour(name: &str, p: &Palette) -> Option<egui::Color32> {
     })
 }
 
+/// Brings the keyboard cursor into view at once: an animation would draw (and decode pictures
+/// for) everything it passes, and costs frames (FC-ECO).
+fn jump_to(ui: &Ui, rect: egui::Rect, align: Option<Align>) {
+    ui.scroll_to_rect_animation(rect, align, egui::style::ScrollAnimation::none());
+}
+
 /// The `..` row gets an "up" arrow, everything else its file-type icon.
 fn paint_row_icon(painter: &egui::Painter, name: &str, kind: EntryKind, up: bool, rect: egui::Rect, p: &Palette) {
     if up {
@@ -145,6 +163,8 @@ impl App {
             fonts_installed: false,
             path_edit: [None, None],
             tree_jump: [false; 2],
+            textures: HashMap::new(),
+            frame_no: 0,
         }
     }
 
@@ -400,6 +420,7 @@ impl App {
         self.update_look(&ctx);
         self.handle_keys(&ctx);
         self.fe.tick();
+        self.frame_no += 1;
         let p = self.palette;
         let chrome = egui::Frame::new().fill(p.chrome).inner_margin(egui::Margin::symmetric(10, 6));
         egui::Panel::top("fc-menu").frame(chrome).show_separator_line(false).show(ui, |ui| self.menu_bar(ui));
@@ -440,6 +461,83 @@ impl App {
         self.keys_help(&ctx);
         self.review_journal(&ctx);
         self.multi_rename_window(&ctx);
+        // Only what this frame drew stays wanted and uploaded (FC-VIEW-04).
+        self.fe.flush_pictures();
+        let frame = self.frame_no;
+        self.textures.retain(|_, (_, _, used)| *used == frame);
+    }
+
+    /// The entry's picture, decoded for at most `max` logical pixels, fitted into `rect` and
+    /// never scaled up. `None`: no picture will come; `Some(false)`: it is being decoded.
+    fn paint_picture(&mut self, ui: &Ui, side: usize, e: &Entry, max: u32, rect: egui::Rect) -> Option<bool> {
+        let ppp = ui.ctx().pixels_per_point();
+        let thumb = match self.fe.picture(side, e, (max as f32 * ppp).round() as u32) {
+            Picture::Ready(t) => t,
+            Picture::Pending => return Some(false),
+            Picture::None => return None,
+        };
+        let frame = self.frame_no;
+        let entry = self.textures.entry(Arc::as_ptr(&thumb) as usize).or_insert_with(|| {
+            let image = egui::ColorImage::from_rgba_unmultiplied([thumb.width as usize, thumb.height as usize], &thumb.rgba);
+            (thumb.clone(), ui.ctx().load_texture("fc-picture", image, egui::TextureOptions::LINEAR), frame)
+        });
+        entry.2 = frame;
+        let size = egui::vec2(thumb.width as f32, thumb.height as f32) / ppp;
+        let fit = (rect.width() / size.x).min(rect.height() / size.y).min(1.0);
+        let at = egui::Rect::from_center_size(rect.center(), size * fit);
+        let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+        ui.painter_at(rect).image(entry.1.id(), at, uv, egui::Color32::WHITE);
+        Some(true)
+    }
+
+    /// Quick View: the preview of the other panel's cursor entry in place of the list.
+    fn quick_view(&mut self, ui: &mut Ui, side: usize) {
+        let p = self.palette;
+        let area = ui.available_rect_before_wrap();
+        ui.label(RichText::new("Quick View").font(theme::strong_font(14.0)).color(p.accent));
+        let mut picture = None;
+        if let Some(preview) = self.fe.preview() {
+            ui.label(RichText::new(&preview.title).font(theme::strong_font(15.0)).color(p.text));
+            ui.label(RichText::new(&preview.info).color(p.muted));
+            ui.add_space(6.0);
+            match &preview.content {
+                PreviewContent::Picture(e) => picture = Some(e.clone()),
+                PreviewContent::Text(v) => {
+                    let row_h = ui.text_style_height(&egui::TextStyle::Monospace) + ui.spacing().item_spacing.y;
+                    let n = (ui.available_height() / row_h).floor().max(0.0) as usize;
+                    if let Some(e) = &v.error {
+                        ui.label(RichText::new(e).color(p.warn));
+                    } else {
+                        let rows = v.rows(n);
+                        if rows.is_empty() && v.loading() {
+                            ui.spinner();
+                        }
+                        for row in rows {
+                            ui.add(egui::Label::new(RichText::new(row).monospace().color(p.text)).truncate());
+                        }
+                    }
+                }
+                PreviewContent::Directory | PreviewContent::Other => {}
+            }
+        }
+        if let Some(e) = picture {
+            // The picture's panel is the other one: the source of the preview.
+            let rect = ui.available_rect_before_wrap();
+            match self.paint_picture(ui, 1 - side, &e, QUICK_VIEW_PICTURE, rect) {
+                Some(true) => {}
+                Some(false) => {
+                    ui.spinner();
+                }
+                None => {
+                    ui.label(RichText::new("No picture could be made of this file").color(p.faint));
+                }
+            }
+        }
+        let wheel: f32 =
+            ui.input(|i| i.raw.events.iter().filter_map(|e| if let egui::Event::MouseWheel { delta, .. } = e { Some(delta.y) } else { None }).sum());
+        if ui.rect_contains_pointer(area) && wheel.abs() > 0.5 {
+            self.fe.preview_scroll(if wheel < 0.0 { 3 } else { -3 });
+        }
     }
 
     /// The review's banner: what is being looked at, the counts and the filter.
@@ -790,7 +888,63 @@ impl App {
             }
         };
         let mut tree_click: Option<(usize, bool)> = None; // row, on the arrow (toggle) or the name (go)
-        if mode == ViewMode::Tree {
+        let cursor_at = view.iter().position(|e| cursor.as_ref() == Some(&e.name));
+        if self.fe.quick_view_side() == Some(side) {
+            self.quick_view(ui, side);
+        } else if mode == ViewMode::Thumbnails {
+            // A grid of pictures; only the visible rows are drawn and only they are decoded.
+            let picture_side = self.fe.density().2;
+            let (cell_w, cell_h) = (picture_side + 10.0, picture_side + 34.0);
+            let columns = ((ui.available_width() / cell_w).floor() as usize).max(1);
+            self.fe.grid_columns[side] = columns;
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, cell_h, view.len().div_ceil(columns), |ui, range| {
+                let origin = ui.max_rect().min - egui::vec2(0.0, range.start as f32 * cell_h);
+                let cell = |n: usize| {
+                    let at = egui::vec2((n % columns) as f32 * cell_w, (n / columns) as f32 * cell_h);
+                    egui::Rect::from_min_size(origin + at, egui::vec2(cell_w, cell_h))
+                };
+                if let (true, Some(c)) = (scroll, cursor_at) {
+                    jump_to(ui, cell(c), None);
+                }
+                for (n, e) in view.iter().enumerate().skip(range.start * columns).take(range.len() * columns) {
+                    let rect = cell(n).shrink(2.0);
+                    let resp = ui.interact(rect, ui.scope_id().with(("thumb", n)), Sense::click());
+                    let is_cursor = cursor_at == Some(n);
+                    let is_sel = selection.contains(&e.name);
+                    if resp.hovered() && !is_cursor {
+                        ui.painter().rect_filled(rect, 6.0, p.hover);
+                    }
+                    if is_cursor {
+                        paint_cursor(ui, rect);
+                    }
+                    let name = e.name.display_lossy();
+                    let up = is_parent_row(&e.name);
+                    let square = egui::Rect::from_min_size(rect.min + egui::vec2(3.0, 3.0), egui::vec2(picture_side, picture_side));
+                    if self.paint_picture(ui, side, e, picture_side as u32, square) != Some(true) {
+                        let icon = egui::Rect::from_center_size(square.center(), egui::Vec2::splat((picture_side * 0.45).max(icon_w)));
+                        paint_row_icon(ui.painter(), &name, e.kind, up, icon, &p);
+                    }
+                    let shown = if up {
+                        "[..]".to_owned()
+                    } else if e.kind == EntryKind::Dir {
+                        format!("[{name}]")
+                    } else {
+                        name.clone()
+                    };
+                    let color = row_color(is_sel, is_cursor, self.fe.row_color(e));
+                    let mut job = egui::text::LayoutJob::simple_singleline(decorate(n, shown), font.clone(), color);
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 8.0);
+                    let galley = ui.painter().layout_job(job);
+                    let pos = egui::pos2(rect.center().x - galley.size().x / 2.0, rect.bottom() - galley.size().y - 4.0);
+                    ui.painter().galley(pos, galley, color);
+                    if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
+                        let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
+                        clicked = Some((e.name.clone(), resp.double_clicked(), toggle));
+                    }
+                }
+            });
+        } else if mode == ViewMode::Tree {
             // Directories from the root to the location; the location is the highlighted row.
             let trows = self.fe.tree_rows(side);
             let cur = trows.iter().position(|r| r.current);
@@ -892,9 +1046,16 @@ impl App {
                 ui.add_space(6.0);
             }
             let tz = self.time_zone().clone();
+            // Rows touch: the virtualizer must count them as they are drawn.
+            ui.spacing_mut().item_spacing.y = 0.0;
             egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, view.len(), |ui, range| {
-                ui.spacing_mut().item_spacing.y = 0.0;
                 let first = range.start;
+                // By arithmetic: the cursor's row may be far from the ones drawn (End, quick search).
+                if let (true, Some(c)) = (scroll, cursor_at) {
+                    let top = ui.max_rect().top() + (c as f32 - first as f32) * row_h;
+                    let x = ui.max_rect().x_range();
+                    jump_to(ui, egui::Rect::from_x_y_ranges(x, top..=top + row_h), None);
+                }
                 for (k, e) in view[range].iter().enumerate() {
                     let name = e.name.display_lossy();
                     let (stem, _) = split_ext(&name, e.kind);
@@ -909,9 +1070,6 @@ impl App {
                     }
                     if is_cursor {
                         paint_cursor(ui, rect);
-                        if scroll {
-                            ui.scroll_to_rect(rect, None);
-                        }
                     }
                     let color = row_color(is_sel, is_cursor, self.fe.row_color(e));
                     let painter = ui.painter_at(rect);
@@ -962,52 +1120,51 @@ impl App {
                 }
             });
         } else {
-            // Brief: names in columns, column-major, like TC.
-            let col_w = 220.0;
+            // Brief: names in columns, column-major, like TC; only the visible columns are drawn.
+            let (col_w, stride) = (220.0, 226.0);
             let rows = ((ui.available_height() / row_h).floor() as usize).max(1);
             let cols = view.len().div_ceil(rows);
-            egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 0.0);
-                    for c in 0..cols {
-                        ui.vertical(|ui| {
-                            ui.set_width(col_w);
-                            for (n, e) in view.iter().enumerate().skip(c * rows).take(rows) {
-                                let is_cursor = cursor.as_ref() == Some(&e.name);
-                                let is_sel = selection.contains(&e.name);
-                                let name = e.name.display_lossy();
-                                let (rect, resp) = ui.allocate_exact_size(egui::vec2(col_w, row_h), Sense::click());
-                                if resp.hovered() && !is_cursor {
-                                    ui.painter().rect_filled(rect, 6.0, p.hover);
-                                }
-                                if is_cursor {
-                                    paint_cursor(ui, rect);
-                                    if scroll {
-                                        resp.scroll_to_me(Some(Align::Center));
-                                    }
-                                }
-                                let painter = ui.painter_at(rect);
-                                let ir = egui::Rect::from_center_size(
-                                    egui::pos2(rect.left() + 8.0 + icon_w / 2.0, rect.center().y),
-                                    egui::vec2(icon_w, icon_w),
-                                );
-                                paint_row_icon(&painter, &name, e.kind, is_parent_row(&e.name), ir, &p);
-                                let shown = decorate(n, if e.kind == EntryKind::Dir { format!("[{name}]") } else { name });
-                                painter.text(
-                                    egui::pos2(ir.right() + 8.0, rect.center().y),
-                                    egui::Align2::LEFT_CENTER,
-                                    shown,
-                                    font.clone(),
-                                    row_color(is_sel, is_cursor, self.fe.row_color(e)),
-                                );
-                                if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
-                                    let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
-                                    clicked = Some((e.name.clone(), resp.double_clicked(), toggle));
-                                }
-                            }
-                        });
+            egui::ScrollArea::horizontal().auto_shrink([false, false]).show_viewport(ui, |ui, viewport| {
+                ui.set_width((cols as f32 * stride - 6.0).max(0.0));
+                ui.set_height(rows as f32 * row_h);
+                let origin = ui.max_rect().min;
+                let cell = |n: usize| {
+                    let at = egui::vec2((n / rows) as f32 * stride, (n % rows) as f32 * row_h);
+                    egui::Rect::from_min_size(origin + at, egui::vec2(col_w, row_h))
+                };
+                if let (true, Some(c)) = (scroll, cursor_at) {
+                    jump_to(ui, cell(c), Some(Align::Center));
+                }
+                let first = (viewport.min.x / stride).floor().max(0.0) as usize;
+                let end = ((viewport.max.x / stride).ceil().max(0.0) as usize).min(cols);
+                for (n, e) in view.iter().enumerate().skip(first * rows).take(end.saturating_sub(first) * rows) {
+                    let is_cursor = cursor_at == Some(n);
+                    let is_sel = selection.contains(&e.name);
+                    let name = e.name.display_lossy();
+                    let rect = cell(n);
+                    let resp = ui.interact(rect, ui.scope_id().with(("brief", n)), Sense::click());
+                    if resp.hovered() && !is_cursor {
+                        ui.painter().rect_filled(rect, 6.0, p.hover);
                     }
-                });
+                    if is_cursor {
+                        paint_cursor(ui, rect);
+                    }
+                    let painter = ui.painter_at(rect);
+                    let ir = egui::Rect::from_center_size(egui::pos2(rect.left() + 8.0 + icon_w / 2.0, rect.center().y), egui::vec2(icon_w, icon_w));
+                    paint_row_icon(&painter, &name, e.kind, is_parent_row(&e.name), ir, &p);
+                    let shown = decorate(n, if e.kind == EntryKind::Dir { format!("[{name}]") } else { name });
+                    painter.text(
+                        egui::pos2(ir.right() + 8.0, rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        shown,
+                        font.clone(),
+                        row_color(is_sel, is_cursor, self.fe.row_color(e)),
+                    );
+                    if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
+                        let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
+                        clicked = Some((e.name.clone(), resp.double_clicked(), toggle));
+                    }
+                }
             });
         }
         // Apply clicks after drawing (the session is borrowed while drawing).

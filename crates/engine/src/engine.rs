@@ -256,6 +256,12 @@ impl Engine {
         self.waker.set(waker);
     }
 
+    /// Wakes the host from a frontend's own worker (pictures), whenever its waker was set.
+    pub fn waker_fn(&self) -> Waker {
+        let slot = self.waker.clone();
+        std::sync::Arc::new(move || slot.wake())
+    }
+
     /// Applies finished background work and returns events for the frontend: `listing`
     /// (progress of a tab's listing) and `notice`. Never blocks.
     pub fn pump(&mut self) -> Vec<Value> {

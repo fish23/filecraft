@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use filecraft_engine::{Engine, is_parent_row};
 use filecraft_frontend::{
-    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, REVIEW_KEY_BAR, ScriptInput, ViewMode, cell, column_label,
-    format_size, kind_label, shortcut,
+    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, PreviewContent, REVIEW_KEY_BAR, ScriptInput, ViewMode, cell,
+    column_label, format_size, kind_label, shortcut,
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
@@ -254,6 +254,12 @@ impl Tui {
                     self.fe.viewer_scroll(if down { 3 } else { -3 });
                 } else if let Some(mr) = &self.fe.multi_rename {
                     self.rename_scroll = step(self.rename_scroll, mr.rows.len());
+                } else if !self.modal()
+                    && self.menu.is_none()
+                    && let Some(Hit::Panel(side)) = hit
+                    && self.fe.quick_view_side() == Some(side)
+                {
+                    self.fe.preview_scroll(if down { 3 } else { -3 });
                 } else if !self.modal()
                     && self.menu.is_none()
                     && let Some(Hit::Row { side, .. } | Hit::Tree { side, .. } | Hit::Panel(side)) = hit
@@ -559,6 +565,17 @@ impl Tui {
         let block = Block::bordered().border_type(BorderType::Rounded).border_style(border).title(Line::from(title));
         let inner = block.inner(area);
         frame.render_widget(block, area);
+        // Quick View: the list gives way to the preview; the title still says where F5 copies to.
+        if fe.quick_view_side() == Some(side) {
+            return preview(frame, inner, fe);
+        }
+        let mut inner = inner;
+        if fe.view_mode[side] == ViewMode::Thumbnails && inner.height > 1 {
+            let note = Line::styled("Thumbnails (pictures: graphical window)", Style::new().fg(MUTED));
+            frame.render_widget(note, Rect::new(inner.x, inner.y, inner.width, 1));
+            inner.y += 1;
+            inner.height -= 1;
+        }
         // A review draws its own rows: marks in front, tombstones for what the agent deleted.
         let review_rows = fe.review().map(|_| fe.review_rows(side));
         let rows: Vec<filecraft_model::Entry> = match &review_rows {
@@ -651,7 +668,7 @@ impl Tui {
                 .iter()
                 .map(|k| if matches!(*k, "size") { Cell::from(Line::from(label(k)).right_aligned()) } else { Cell::from(label(k)) })
                 .collect();
-            let list = fe.view_mode[side] == ViewMode::List;
+            let list = matches!(fe.view_mode[side], ViewMode::List | ViewMode::Thumbnails);
             let body: Vec<Row> = rows
                 .iter()
                 .enumerate()
@@ -1063,6 +1080,32 @@ impl Tui {
 
 /// `text` cut to at most `room` characters from the left, marked with `…`.
 /// The terminal colour of a type-colour rule.
+/// The Quick View half: name, size and date, then the internal viewer's rows.
+fn preview(frame: &mut Frame, area: Rect, fe: &Frontend) {
+    let mut lines = vec![Line::styled("Quick View", Style::new().fg(ACCENT).add_modifier(Modifier::BOLD))];
+    if let Some(p) = fe.preview() {
+        lines.push(Line::styled(p.title.clone(), Style::new().add_modifier(Modifier::BOLD)));
+        lines.push(Line::styled(p.info.clone(), Style::new().fg(MUTED)));
+        lines.push(Line::raw(""));
+        match &p.content {
+            PreviewContent::Text(v) => {
+                if let Some(e) = &v.error {
+                    lines.push(Line::styled(e.clone(), Style::new().fg(WARN)));
+                } else {
+                    let rows = v.rows(usize::from(area.height).saturating_sub(lines.len()));
+                    if rows.is_empty() && v.loading() {
+                        lines.push(Line::styled("loading…", Style::new().fg(MUTED)));
+                    }
+                    lines.extend(rows.into_iter().map(Line::raw));
+                }
+            }
+            PreviewContent::Picture(_) => lines.push(Line::styled("Picture: shown in the graphical window", Style::new().fg(MUTED))),
+            PreviewContent::Directory | PreviewContent::Other => {}
+        }
+    }
+    frame.render_widget(Paragraph::new(lines), area);
+}
+
 fn type_colour(name: &str) -> Option<Color> {
     Some(match name {
         "accent" => ACCENT,

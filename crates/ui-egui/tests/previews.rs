@@ -76,6 +76,10 @@ impl Gui {
             Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers },
             Event::ModifiersChanged(Modifiers::NONE),
         ]);
+        // A jump scrolls at the end of its frame; the rows there are drawn in the next ones.
+        for _ in 0..3 {
+            self.frame(Vec::new());
+        }
         self.settle()
     }
 

@@ -1,0 +1,4 @@
+test full_mode_fills_the_panel_when_scrolled_to_the_end ... ok
+test brief_mode_draws_visible_columns_only_and_follows_the_cursor ... ok
+test full_mode_follows_the_cursor_across_a_large_directory ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.60s
