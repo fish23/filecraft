@@ -2,7 +2,7 @@
 //! as an option (`-…`), break the quoting of the remote command (`'`, control characters) or
 //! select another transport (`://` other than `ssh`, `::`, local paths) gets through.
 
-use crate::{ErrorCode, GitError, RemoteUrl, Result};
+use crate::{ErrorCode, GitError, RemoteUrl, Result, Transport};
 
 fn invalid(text: &str, why: &str) -> GitError {
     GitError { code: ErrorCode::InvalidUrl, message: format!("{why}: {text:?}") }
@@ -29,6 +29,29 @@ fn path_ok(p: &str) -> bool {
     !first.is_empty() && !first.starts_with('-') && !p.bytes().any(|b| b < 0x20 || b == 0x7f || b == b'\'')
 }
 
+/// `host[:port]` (`[v6]` keeps its colons); the port is 1–65535.
+fn host_port(host_port: &str, text: &str) -> Result<(String, Option<u16>)> {
+    let split_at = if host_port.starts_with('[') { host_port.find(']').map(|i| i + 1) } else { host_port.find(':') };
+    let (host, port_text) = match split_at {
+        Some(i) if i < host_port.len() => (&host_port[..i], Some(&host_port[i..])),
+        _ => (host_port, None),
+    };
+    let port = match port_text {
+        None => None,
+        Some(p) => {
+            let digits = p.strip_prefix(':').filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+            match digits.and_then(|d| d.parse::<u16>().ok()).filter(|&n| n > 0) {
+                Some(n) => Some(n),
+                None => return Err(invalid(text, "invalid port")),
+            }
+        }
+    };
+    if !host_ok(host) {
+        return Err(invalid(text, "invalid host"));
+    }
+    Ok((host.to_owned(), port))
+}
+
 fn split_user(authority: &str, text: &str) -> Result<(Option<String>, String)> {
     match authority.split_once('@') {
         Some((user, host)) => {
@@ -46,36 +69,31 @@ impl RemoteUrl {
         if text.bytes().any(|b| b < 0x20 || b == 0x7f) {
             return Err(invalid(text, "control character"));
         }
+        if let Some(rest) = text.strip_prefix("https://") {
+            let (authority, path) = match rest.find('/') {
+                Some(at) => (&rest[..at], &rest[at..]),
+                None => return Err(invalid(text, "missing repository path")),
+            };
+            if authority.contains('@') {
+                return Err(invalid(text, "credentials in the address are not allowed"));
+            }
+            let (host, port) = host_port(authority, text)?;
+            if !path_ok(path) || path.bytes().any(|b| b == b' ' || b == b'?' || b == b'#') {
+                return Err(invalid(text, "invalid repository path"));
+            }
+            return Ok(RemoteUrl { user: None, host, port, path: path.to_owned(), scp: false, transport: Transport::Https });
+        }
         if let Some(rest) = text.strip_prefix("ssh://") {
             let (authority, path) = match rest.find('/') {
                 Some(at) => (&rest[..at], &rest[at..]),
                 None => return Err(invalid(text, "missing repository path")),
             };
-            let (user, host_port) = split_user(authority, text)?;
-            // `[v6]` keeps its colons; otherwise the first `:` starts the port.
-            let split_at = if host_port.starts_with('[') { host_port.find(']').map(|i| i + 1) } else { host_port.find(':') };
-            let (host, port_text) = match split_at {
-                Some(i) if i < host_port.len() => (&host_port[..i], Some(&host_port[i..])),
-                _ => (host_port.as_str(), None),
-            };
-            let port = match port_text {
-                None => None,
-                Some(p) => {
-                    let digits = p.strip_prefix(':').filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
-                    match digits.and_then(|d| d.parse::<u16>().ok()).filter(|&n| n > 0) {
-                        Some(n) => Some(n),
-                        None => return Err(invalid(text, "invalid port")),
-                    }
-                }
-            };
-            let host = host.to_owned();
-            if !host_ok(&host) {
-                return Err(invalid(text, "invalid host"));
-            }
+            let (user, rest) = split_user(authority, text)?;
+            let (host, port) = host_port(&rest, text)?;
             if !path_ok(path) {
                 return Err(invalid(text, "invalid repository path"));
             }
-            return Ok(RemoteUrl { user, host, port, path: path.to_owned(), scp: false });
+            return Ok(RemoteUrl { user, host, port, path: path.to_owned(), scp: false, transport: Transport::Ssh });
         }
         if text.contains("://") || text.contains("::") || text.starts_with('/') || text.starts_with('.') {
             return Err(unsupported(text));
@@ -92,7 +110,7 @@ impl RemoteUrl {
         if !path_ok(path) || path.starts_with('/') && path.trim_start_matches('/').is_empty() {
             return Err(invalid(text, "invalid repository path"));
         }
-        Ok(RemoteUrl { user, host, port: None, path: path.to_owned(), scp: true })
+        Ok(RemoteUrl { user, host, port: None, path: path.to_owned(), scp: true, transport: Transport::Ssh })
     }
 
     /// The address as passed to git (the form the user gave, normalised).
@@ -102,6 +120,9 @@ impl RemoteUrl {
             return format!("{user}{}:{}", self.host, self.path);
         }
         let port = self.port.map(|p| format!(":{p}")).unwrap_or_default();
-        format!("ssh://{user}{}{port}{}", self.host, self.path)
+        match self.transport {
+            Transport::Https => format!("https://{}{port}{}", self.host, self.path),
+            Transport::Ssh => format!("ssh://{user}{}{port}{}", self.host, self.path),
+        }
     }
 }

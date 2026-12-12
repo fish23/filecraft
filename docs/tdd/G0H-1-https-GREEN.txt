@@ -1,0 +1,69 @@
+   Compiling filecraft-testkit v0.0.0 (/home/claude/filecraft/crates/testkit)
+   Compiling filecraft-git v0.0.0 (/home/claude/filecraft/crates/git)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.20s
+     Running tests/https.rs (target/debug/deps/https-fdf418446e8ef85b)
+
+running 4 tests
+test a_public_repository_mounts_partially_and_reads_lazily ... ok
+test an_untrusted_certificate_is_refused_and_leaves_no_cache ... ok
+test missing_and_private_repositories_fail_at_once_without_prompts ... ok
+test redirects_are_never_followed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.94s
+
+     Running tests/runner.rs (target/debug/deps/runner-7f385c7eea1baed1)
+
+running 7 tests
+test a_missing_git_is_git_not_found ... ok
+test configuration_comes_only_from_the_command_line ... ok
+test https_invocations_allow_only_https_with_verified_tls_and_no_redirects ... ok
+test the_environment_is_exactly_the_allowed_set ... ok
+test the_generated_ssh_configuration_is_hardened ... ok
+test without_ssh_there_is_no_ssh_command_and_without_a_repository_no_git_dir ... ok
+test git_older_than_2_32_is_refused_and_vendor_suffixes_parse ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/url.rs (target/debug/deps/url-d97d0ebda4c75cfe)
+
+running 4 tests
+test addresses_that_could_become_options_or_break_quoting_are_invalid ... ok
+test other_transports_are_unsupported ... ok
+test ssh_and_scp_addresses_parse ... ok
+test https_addresses_parse_and_never_carry_credentials ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/location.rs (target/debug/deps/location-08e85c6eea2431cb)
+
+running 1 test
+test git_error_codes_have_stable_names ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.00s
+
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.28s
+     Running tests/git_mount.rs (target/debug/deps/git_mount-1bd82ff900ed2309)
+
+running 15 tests
+test a_git_mount_is_read_only ... ok
+test another_commit_is_chosen_by_branch_tag_or_id_and_nothing_else ... ok
+test cache_removal_needs_the_id_and_an_unmounted_cache ... ok
+test copy_out_writes_files_modes_and_links_with_one_connection_for_all_blobs ... ok
+test a_public_https_repository_mounts_with_its_explicitly_trusted_ca ... ok
+test fetch_brings_new_commits_and_prefetch_makes_sizes_known ... ok
+test file_read_streams_the_blob_once ... ok
+test mounting_shows_the_default_branch_read_only_in_the_panel ... ok
+test navigation_follows_the_tree_and_stops_at_the_commit_root ... ok
+test https_trust_is_explicit_and_redirects_are_refused ... ok
+test the_catalog_publishes_the_git_commands_and_automation_may_not_mount ... ok
+test ssh_and_address_failures_are_structured_and_leave_no_mount ... ok
+test unmount_keeps_the_cache_and_a_new_mount_reuses_it ... ok
+test the_quota_evicts_the_least_recently_used_unmounted_cache ... ok
+test without_git_the_commands_say_so_and_everything_else_works ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.51s
+

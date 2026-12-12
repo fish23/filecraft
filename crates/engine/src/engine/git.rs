@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use filecraft_git::{Git, Mount, RemoteUrl, SshConfig, cache};
+use filecraft_git::{Git, HttpsConfig, Mount, RemoteUrl, SshConfig, Transport, cache};
 use filecraft_model::{ErrorCode, FcError, GitMountId, Location, RawPath};
 use filecraft_vfs::git_error;
 use serde_json::{Map, Value, json};
@@ -102,8 +102,22 @@ impl Engine {
             return Err(FcError::new(ErrorCode::Conflict, format!("the cache {} belongs to {other}", id.as_hex())));
         }
         let cached = cache::is_cached(&setup.cache_dir, raw_id);
-        let ssh = SshConfig { program: setup.ssh.clone(), known_hosts: setup.known_hosts.clone(), identity_agent: setup.identity_agent.clone() };
-        let mount = Arc::new(Mount::open(&git, &ssh, &url, &cache::git_dir(&setup.cache_dir, raw_id)).map_err(git_error)?);
+        let ca_file = match p.get("ca_file") {
+            None => None,
+            Some(v) => Some(std::path::PathBuf::from(v.as_str().ok_or_else(|| invalid("ca_file must be a string"))?)),
+        };
+        let dir = cache::git_dir(&setup.cache_dir, raw_id);
+        let mount = match url.transport() {
+            // Anonymous HTTPS (D-38): the system CAs, or only the CA the owner names here.
+            Transport::Https => Mount::open_https(&git, &HttpsConfig { ca_file }, &url, &dir),
+            Transport::Ssh if ca_file.is_some() => return Err(invalid("ca_file is for HTTPS addresses only")),
+            Transport::Ssh => {
+                let ssh =
+                    SshConfig { program: setup.ssh.clone(), known_hosts: setup.known_hosts.clone(), identity_agent: setup.identity_agent.clone() };
+                Mount::open(&git, &ssh, &url, &dir)
+            }
+        };
+        let mount = Arc::new(mount.map_err(git_error)?);
         cache::record_use(&setup.cache_dir, raw_id, &address).map_err(git_error)?;
         self.vfs.add_git_mount(id, mount.clone());
         self.git_mounts.insert(id, address.clone());

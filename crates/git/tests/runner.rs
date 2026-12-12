@@ -166,10 +166,20 @@ fn https_invocations_allow_only_https_with_verified_tls_and_no_redirects() {
         let inv = git.invocation_https(ca_file, Some(&tmp.path().join("m.git")), &[OsString::from("fetch")]);
         let args: Vec<String> = inv.args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
         let configs: Vec<&str> = args.windows(2).filter(|w| w[0] == "-c").map(|w| w[1].as_str()).collect();
-        for expected in ["protocol.allow=never", "protocol.https.allow=always", "http.followRedirects=false", "http.sslVerify=true", "http.proxy=", "credential.helper="] {
+        for expected in [
+            "protocol.allow=never",
+            "protocol.https.allow=always",
+            "http.followRedirects=false",
+            "http.sslVerify=true",
+            "http.proxy=",
+            "credential.helper=",
+        ] {
             assert!(configs.contains(&expected), "missing -c {expected} in {args:?}");
         }
-        assert!(!configs.iter().any(|c| c.starts_with("protocol.ssh.allow") || c.starts_with("core.sshCommand")), "no SSH for an HTTPS mount: {args:?}");
+        assert!(
+            !configs.iter().any(|c| c.starts_with("protocol.ssh.allow") || c.starts_with("core.sshCommand")),
+            "no SSH for an HTTPS mount: {args:?}"
+        );
         let cainfo: Vec<&&str> = configs.iter().filter(|c| c.starts_with("http.sslCAInfo=")).collect();
         match ca_file {
             None => assert!(cainfo.is_empty(), "the system CAs unless the mount names its own: {args:?}"),

@@ -1034,3 +1034,20 @@ SPEC §17.4 (doplněno: lokace, příkazy, kvóta, F5). TDD: `docs/tdd/G0R-2-git
 | `trace --report` | TABLE OK (beze změny) |
 | `docs/g00/git-isolation.sh` | 11/11 PASS |
 | skutečný OpenSSH/sshd, HTTPS, GUI/TUI pro Git (krok 3), git < 2.43, MSRV 1.95 | NOT RUN |
+
+## G.0H krok 1 — anonymní HTTPS (2026-12-12)
+
+Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-https-RED.txt` (commit `9044e19`, 9 testů padá) → `docs/tdd/G0H-1-https-GREEN.txt`.
+
+- **`filecraft-git`:** `RemoteUrl` přijímá `https://host[:port]/path` (`Transport::Https`); uživatel/heslo/token v adrese, `?`, `#`, mezera = `invalid_url`. `HttpsConfig { ca_file }`, `Mount::open_https` (CA soubor jen absolutní cesta k souboru); `Mount::open` s HTTPS adresou = systémové CA. Runner podle transportu: SSH mount dostane `protocol.ssh.allow` + `core.sshCommand`, HTTPS mount `protocol.https.allow=always`, `http.followRedirects=false`, `http.sslVerify=true`, `http.proxy=` a případně `http.sslCAInfo` — nikdy obojí. Klasifikace: `certificate_invalid` (ověření certifikátu), `redirect_refused` (30x), `authentication_required` (401/403, výzvy vypnuté), `not_found` (repo neexistuje).
+- **Engine:** `git.mount {url, ca_file?}` (SSH adresa s `ca_file` = `invalid_params`); kódy `certificate_invalid`, `redirect_refused` v modelu.
+- **Testkit:** `TestCa` (openssl: CA + certifikát pro 127.0.0.1/localhost) a `HttpsServer` (python3 + `git http-backend` za TLS, log požadavků, volitelné 301, `401` pod `/private/`).
+- **Změny očekávání oproti dřívějším krokům (zdůvodnění: D-38 mění specifikaci):** `url.rs::other_transports_are_unsupported` už nevede `https://…` (nově podporováno; `http://` zůstává nepodporované) a `git_mount.rs::ssh_and_address_failures…` místo `https://github.com/…` → `unsupported` ověřuje `http://…` → `unsupported` a nově `https://u:p@…` → `invalid_params`.
+- Testy ověřují: částečný klon a líné bloby přes HTTPS, `fetch`, žádná SSH konfigurace u HTTPS mountu, cizí/žádná CA = odmítnutí bez cache, přesměrování neprovedeno a cíl **nekontaktován** (log cílového serveru prázdný), 401 bez čekání na výzvu, F5 ven z HTTPS mountu.
+
+| Brána | Výsledek |
+|---|---|
+| fmt, clippy `-D warnings` | PASS |
+| testy debug / release | **686 / 0 / 18** / **686 / 0 / 18** (678 + 4 https + 1 runner + 1 url + 2 engine) |
+| `layers`, `fs-audit`, `release-audit`, `verify-vendor` | PASS |
+| skutečné veřejné HTTPS repo (síť) a systémové CA, proxy, tokeny (G.01), GUI/TUI (G.0R krok 3) | NOT RUN / později |

@@ -27,11 +27,12 @@ fn shell_quote(s: &OsStr) -> OsString {
     OsString::from_vec(out)
 }
 
-/// What a run of git may do besides its arguments.
+/// How a run of git may reach a server: over SSH with the generated configuration, or over
+/// HTTPS with verified TLS (the mount's own CA file, if it names one).
 #[derive(Clone, Copy)]
-pub(crate) struct Ssh<'a> {
-    pub program: &'a Path,
-    pub config: &'a Path,
+pub(crate) enum Remote<'a> {
+    Ssh { program: &'a Path, config: &'a Path },
+    Https { ca_file: Option<&'a Path> },
 }
 
 /// Parses `git version X.Y[.Z][anything]`.
@@ -47,7 +48,26 @@ fn parse_version(out: &str) -> Option<(u32, u32, u32)> {
 /// Turns git's (and ssh's) diagnostics into a stable code; the message is the last lines.
 pub(crate) fn classify(stderr: &[u8]) -> GitError {
     let text = String::from_utf8_lossy(stderr);
-    let code = if text.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
+    let code = if text.contains("server certificate verification failed")
+        || text.contains("SSL certificate problem")
+        || text.contains("certificate verify failed")
+    {
+        ErrorCode::CertificateInvalid
+    } else if ["returned error: 301", "returned error: 302", "returned error: 303", "returned error: 307", "returned error: 308"]
+        .iter()
+        .any(|s| text.contains(s))
+    {
+        ErrorCode::RedirectRefused
+    } else if text.contains("Authentication failed")
+        || text.contains("could not read Username")
+        || text.contains("terminal prompts disabled")
+        || text.contains("returned error: 401")
+        || text.contains("returned error: 403")
+    {
+        ErrorCode::AuthenticationRequired
+    } else if text.contains("repository '") && text.contains("' not found") {
+        ErrorCode::NotFound
+    } else if text.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
         ErrorCode::HostKeyChanged
     } else if text.contains("Host key verification failed") || text.contains("host key is known") {
         ErrorCode::HostKeyUnknown
@@ -96,41 +116,49 @@ impl Git {
     /// The invocation of `git <args>` for the repository `git_dir` (if any) over SSH (`ssh`:
     /// the program and the generated configuration file).
     pub fn invocation(&self, ssh: Option<(&Path, &Path)>, git_dir: Option<&Path>, args: &[OsString]) -> Invocation {
-        self.invocation_for(ssh.map(|(program, config)| Ssh { program, config }), git_dir, args, true)
+        self.invocation_for(ssh.map(|(program, config)| Remote::Ssh { program, config }), git_dir, args, true)
     }
 
     /// The invocation of `git <args>` for an HTTPS mount (`ca_file`: the only CA trusted).
-    pub fn invocation_https(&self, _ca_file: Option<&Path>, _git_dir: Option<&Path>, _args: &[OsString]) -> Invocation {
-        unimplemented!("G.0H")
+    pub fn invocation_https(&self, ca_file: Option<&Path>, git_dir: Option<&Path>, args: &[OsString]) -> Invocation {
+        self.invocation_for(Some(Remote::Https { ca_file }), git_dir, args, true)
     }
 
     /// `lazy = false` forbids fetching missing objects (`GIT_NO_LAZY_FETCH`): local reads never
     /// reach the network.
-    pub(crate) fn invocation_for(&self, ssh: Option<Ssh<'_>>, git_dir: Option<&Path>, args: &[OsString], lazy: bool) -> Invocation {
+    pub(crate) fn invocation_for(&self, remote: Option<Remote<'_>>, git_dir: Option<&Path>, args: &[OsString], lazy: bool) -> Invocation {
         let mut a: Vec<OsString> = Vec::new();
         let mut config = |kv: OsString| {
             a.push("-c".into());
             a.push(kv);
         };
         // No background maintenance or gc processes outside our control.
-        for kv in [
-            "protocol.allow=never",
-            "protocol.ssh.allow=always",
-            "credential.helper=",
-            "core.hooksPath=/dev/null",
-            "core.fsmonitor=false",
-            "maintenance.auto=false",
-            "gc.auto=0",
-        ] {
+        for kv in
+            ["protocol.allow=never", "credential.helper=", "core.hooksPath=/dev/null", "core.fsmonitor=false", "maintenance.auto=false", "gc.auto=0"]
+        {
             config(kv.into());
         }
-        if let Some(s) = ssh {
-            let mut cmd = OsString::from("core.sshCommand=");
-            cmd.push(shell_quote(s.program.as_os_str()));
-            cmd.push(" -F ");
-            cmd.push(shell_quote(s.config.as_os_str()));
-            config(cmd);
-            config("ssh.variant=ssh".into());
+        match remote {
+            Some(Remote::Ssh { program, config: file }) => {
+                config("protocol.ssh.allow=always".into());
+                let mut cmd = OsString::from("core.sshCommand=");
+                cmd.push(shell_quote(program.as_os_str()));
+                cmd.push(" -F ");
+                cmd.push(shell_quote(file.as_os_str()));
+                config(cmd);
+                config("ssh.variant=ssh".into());
+            }
+            Some(Remote::Https { ca_file }) => {
+                for kv in ["protocol.https.allow=always", "http.followRedirects=false", "http.sslVerify=true", "http.proxy="] {
+                    config(kv.into());
+                }
+                if let Some(ca) = ca_file {
+                    let mut kv = OsString::from("http.sslCAInfo=");
+                    kv.push(ca);
+                    config(kv);
+                }
+            }
+            None => {}
         }
         if let Some(d) = git_dir {
             let mut g = OsString::from("--git-dir=");

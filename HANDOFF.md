@@ -33,7 +33,9 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 **G.0R krok 2 hotový (2026-12-12):** `Location::Git` ve VFS a enginu, příkazy `git.mount/open/refs/fetch/prefetch/mounts/unmount/cache_remove`, F3/F5, kvóta cache (REPORT „G.0R krok 2“). Testy enginu `crates/engine/tests/git_mount.rs`, sdílený fixture `filecraft_testkit::git::GitServer` (falešný ssh + lokální upload-pack).
 
-**Další krok čeká na uživatele:** pořadí G.0H (HTTPS; uživatel 2026-12-12: „HTTPS to chce“) vs. G.0R krok 3 (GUI/TUI: výběr commitu s hledáním, F3, F5, Ctrl+R). Návrh: G.0H krok 1 = anonymní HTTPS pro veřejná repa (bez brokeru: TLS gitu, `followRedirects=false`, žádná proxy z prostředí, lokální HTTPS server s testovací CA nad `git http-backend`), tokeny až s G.01.
+**G.0H krok 1 hotový (2026-12-12, D-38):** anonymní HTTPS mounty (`git.mount {url: https://…, ca_file?}`), ověřené TLS, žádná přesměrování ani přihlašovací údaje; testy s `TestCa` + `HttpsServer` v testkitu (openssl, python3).
+
+**Další krok (uživatel 2026-12-12: „vše git samozřejmě v TUI i GUI“, D-28):** G.0R krok 3 — Git v GUI i TUI přes sdílenou vrstvu `crates/frontend`: dialog „Připojit Git“ (adresa, volitelně CA soubor), výběr commitu s hledáním (větve, tagy, hash; zpráva/autor), Ctrl+R = `git.fetch`, prefetch adresáře, odpojení a správa cache, indikátor Git panelu (jen pro čtení); scénář v `tests/harness/src/scenarios.rs` pro headless, GUI i TUI. Pak G.01 (broker, tokeny pro HTTPS, passphrase SSH). Uzavřeno pro dnešek na žádost uživatele.
 
 ## Pracovní pravidla
 

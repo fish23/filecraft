@@ -3,8 +3,10 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use crate::run::Ssh;
-use crate::{Blob, EntryKind, ErrorCode, Git, GitError, Mount, Oid, Ref, RefKind, Refs, RemoteUrl, Result, SshConfig, TreeEntry};
+use crate::run::Remote;
+use crate::{
+    Blob, EntryKind, ErrorCode, Git, GitError, HttpsConfig, Mount, Oid, Ref, RefKind, Refs, RemoteUrl, Result, SshConfig, Transport, TreeEntry,
+};
 
 fn io_err(what: &str, p: &Path, e: std::io::Error) -> GitError {
     GitError { code: ErrorCode::Git, message: format!("{what} {}: {e}", p.display()) }
@@ -31,25 +33,55 @@ fn write_config(path: &Path, text: &str) -> Result<()> {
     std::fs::rename(&tmp, path).map_err(|e| io_err("cannot write", path, e))
 }
 
+/// How a mount reaches its server (owned; see [`Remote`]).
+#[derive(Clone, Debug)]
+pub(crate) enum Access {
+    Ssh { program: PathBuf, config: PathBuf },
+    Https { ca_file: Option<PathBuf> },
+}
+
 fn is_hex(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 impl Mount {
-    /// [`Mount::open`] for an HTTPS address with its trust (`https`).
-    pub fn open_https(_git: &Git, _https: &crate::HttpsConfig, _url: &RemoteUrl, _git_dir: &Path) -> Result<Mount> {
-        unimplemented!("G.0H")
+    /// [`Mount::open`] for an HTTPS address with its trust (`https`): the system CAs, or only
+    /// the CA file the owner named (an absolute path to a file).
+    pub fn open_https(git: &Git, https: &HttpsConfig, url: &RemoteUrl, git_dir: &Path) -> Result<Mount> {
+        if url.transport() != Transport::Https {
+            return Err(GitError { code: ErrorCode::InvalidUrl, message: "not an HTTPS address".into() });
+        }
+        if let Some(ca) = &https.ca_file
+            && !(ca.is_absolute() && ca.is_file())
+        {
+            return Err(GitError {
+                code: ErrorCode::InvalidUrl,
+                message: format!("the CA file must be an absolute path to a file: {}", ca.display()),
+            });
+        }
+        Mount::open_with(git, Access::Https { ca_file: https.ca_file.clone() }, url, git_dir)
     }
 
     /// Clones `url` into `git_dir` (a missing directory) or, when the cache exists, fetches. A
-    /// failed clone leaves no `git_dir` behind.
+    /// failed clone leaves no `git_dir` behind. An HTTPS address trusts the system CAs (see
+    /// [`Mount::open_https`]); `ssh` is used for SSH addresses only.
     pub fn open(git: &Git, ssh: &SshConfig, url: &RemoteUrl, git_dir: &Path) -> Result<Mount> {
+        if url.transport() == Transport::Https {
+            return Mount::open_https(git, &HttpsConfig::default(), url, git_dir);
+        }
         let ssh_config = with_suffix(git_dir, ".ssh_config");
         if let Some(parent) = git_dir.parent() {
             std::fs::create_dir_all(parent).map_err(|e| io_err("cannot create", parent, e))?;
         }
         write_config(&ssh_config, &ssh.render()?)?;
-        let m = Mount { git: git.clone(), git_dir: git_dir.to_owned(), ssh_config, ssh_program: ssh.program.clone() };
+        Mount::open_with(git, Access::Ssh { program: ssh.program.clone(), config: ssh_config }, url, git_dir)
+    }
+
+    fn open_with(git: &Git, access: Access, url: &RemoteUrl, git_dir: &Path) -> Result<Mount> {
+        if let Some(parent) = git_dir.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| io_err("cannot create", parent, e))?;
+        }
+        let m = Mount { git: git.clone(), git_dir: git_dir.to_owned(), access };
         if git_dir.join("HEAD").is_file() {
             m.fetch()?;
             return Ok(m);
@@ -65,7 +97,7 @@ impl Mount {
         args.push(partial.clone().into());
         let cloned = m
             .git
-            .output(&m.git.invocation_for(Some(m.ssh()), None, &args, true))
+            .output(&m.git.invocation_for(Some(m.remote()), None, &args, true))
             .and_then(|_| {
                 let inside = Mount { git_dir: partial.clone(), ..m.clone_handles() };
                 inside.local(&["config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/heads/*"])?;
@@ -81,16 +113,19 @@ impl Mount {
     }
 
     fn clone_handles(&self) -> Mount {
-        Mount { git: self.git.clone(), git_dir: self.git_dir.clone(), ssh_config: self.ssh_config.clone(), ssh_program: self.ssh_program.clone() }
+        Mount { git: self.git.clone(), git_dir: self.git_dir.clone(), access: self.access.clone() }
     }
 
-    fn ssh(&self) -> Ssh<'_> {
-        Ssh { program: &self.ssh_program, config: &self.ssh_config }
+    fn remote(&self) -> Remote<'_> {
+        match &self.access {
+            Access::Ssh { program, config } => Remote::Ssh { program, config },
+            Access::Https { ca_file } => Remote::Https { ca_file: ca_file.as_deref() },
+        }
     }
 
     /// A local command in the cache: never reaches the network (no lazy fetch).
     fn local_os(&self, args: &[OsString]) -> Result<Vec<u8>> {
-        self.git.output(&self.git.invocation_for(Some(self.ssh()), Some(&self.git_dir), args, false))
+        self.git.output(&self.git.invocation_for(Some(self.remote()), Some(&self.git_dir), args, false))
     }
 
     fn local(&self, args: &[&str]) -> Result<Vec<u8>> {
@@ -104,7 +139,7 @@ impl Mount {
     /// Updates branches and tags from the server (`--prune`).
     pub fn fetch(&self) -> Result<()> {
         let args = os(&["fetch", "--quiet", "--prune", "origin"]);
-        self.git.output(&self.git.invocation_for(Some(self.ssh()), Some(&self.git_dir), &args, true)).map(|_| ())
+        self.git.output(&self.git.invocation_for(Some(self.remote()), Some(&self.git_dir), &args, true)).map(|_| ())
     }
 
     pub fn refs(&self) -> Result<Refs> {
@@ -204,7 +239,7 @@ impl Mount {
         if !blobs.is_empty() {
             let input: Vec<u8> = blobs.iter().flat_map(|&i| format!("{}\n", entries[i].oid.0).into_bytes()).collect();
             let args = os(&["cat-file", "--batch-check=%(objectname) %(objectsize)"]);
-            let out = self.git.output_with_input(&self.git.invocation_for(Some(self.ssh()), Some(&self.git_dir), &args, false), input)?;
+            let out = self.git.output_with_input(&self.git.invocation_for(Some(self.remote()), Some(&self.git_dir), &args, false), input)?;
             for (line, &i) in String::from_utf8_lossy(&out).lines().zip(&blobs) {
                 let mut f = line.split(' ');
                 if f.next() == Some(entries[i].oid.0.as_str()) {
@@ -265,14 +300,14 @@ impl Mount {
             "origin",
         ]);
         let input: Vec<u8> = oids.iter().flat_map(|o| format!("{}\n", o.0).into_bytes()).collect();
-        self.git.output_with_input(&self.git.invocation_for(Some(self.ssh()), Some(&self.git_dir), &args, true), input)?;
+        self.git.output_with_input(&self.git.invocation_for(Some(self.remote()), Some(&self.git_dir), &args, true), input)?;
         Ok(oids.len())
     }
 
     /// Streams the blob `oid`; a missing blob is fetched lazily from the server.
     pub fn open_blob(&self, oid: &Oid) -> Result<Blob> {
         let args = os(&["cat-file", "blob", oid.as_str()]);
-        let stream = self.git.stream(&self.git.invocation_for(Some(self.ssh()), Some(&self.git_dir), &args, true))?;
+        let stream = self.git.stream(&self.git.invocation_for(Some(self.remote()), Some(&self.git_dir), &args, true))?;
         Ok(Blob { stream })
     }
 }

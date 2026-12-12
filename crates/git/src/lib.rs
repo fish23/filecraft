@@ -104,11 +104,12 @@ pub struct RemoteUrl {
     port: Option<u16>,
     path: String,
     scp: bool,
+    transport: Transport,
 }
 
 impl RemoteUrl {
     pub fn transport(&self) -> Transport {
-        unimplemented!("G.0H")
+        self.transport
     }
 
     pub fn user(&self) -> Option<&str> {
@@ -250,6 +251,5 @@ impl std::io::Read for Blob {
 pub struct Mount {
     git: Git,
     git_dir: PathBuf,
-    ssh_config: PathBuf,
-    ssh_program: PathBuf,
+    access: mount::Access,
 }

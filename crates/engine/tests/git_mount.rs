@@ -315,9 +315,12 @@ fn ssh_and_address_failures_are_structured_and_leave_no_mount() {
         assert_eq!(ok(&mut f.e, "git.mounts", json!({}))["mounts"].as_array().unwrap().len(), 0);
     }
     f.server.set_mode(SshMode::Serve);
-    for (url, want) in
-        [("http://github.com/fish23/filecraft", "unsupported"), ("file:///tmp/x", "unsupported"), ("ssh://-oProxyCommand=x/y", "invalid_params"), ("https://u:p@github.com/x", "invalid_params")]
-    {
+    for (url, want) in [
+        ("http://github.com/fish23/filecraft", "unsupported"),
+        ("file:///tmp/x", "unsupported"),
+        ("ssh://-oProxyCommand=x/y", "invalid_params"),
+        ("https://u:p@github.com/x", "invalid_params"),
+    ] {
         let v = run(&mut f.e, "git.mount", json!({"target": {"panel": "left"}, "url": url}));
         assert_eq!(code(&v), want, "{url}: {v}");
     }
