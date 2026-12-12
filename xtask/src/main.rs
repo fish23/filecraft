@@ -15,6 +15,9 @@
 //!
 //! Uses `cargo metadata --offline` (vendored sources), no extra dependencies.
 
+mod audit;
+mod trace;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::{Command, ExitCode};
 

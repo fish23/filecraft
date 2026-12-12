@@ -1,0 +1,11 @@
+$ cargo test -p xtask
+test audit::tests::literal_colours_are_found_unless_justified ... FAILED
+test audit::tests::network_packages_are_found_by_name ... FAILED
+test audit::tests::os_conditions_are_found_outside_comments_and_tests ... FAILED
+test trace::tests::a_complete_table_passes ... ok
+test trace::tests::a_reference_must_exist_and_ok_needs_one ... FAILED
+test trace::tests::ids_come_from_the_tables_the_chapters_and_the_series ... FAILED
+test trace::tests::missing_unknown_and_double_rows_are_errors ... FAILED
+test trace::tests::what_is_not_covered_is_a_gap_and_needs_a_reason ... FAILED
+test result: FAILED. 1 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p xtask --bin xtask`
