@@ -888,4 +888,4 @@ Omezení (poctivě):
 - Tree jen v nerestriktivní lokální relaci (ne v restricted/sandbox/review/archivu); jinak stavový řádek řekne proč.
 - `tree.children` běží synchronně ve vlákně enginu (jako ostatní metadata příkazy); pomalý FS může UI zdržet — asynchronní varianta je otevřená.
 - Chybí ještě: dialog filtru v UI (příkaz existuje, v GUI/TUI zatím bez dialogu), změna pořadí/šířek sloupců z UI (jen API), persistence sloupců mezi spuštěními, výška řádku/velikost ikon (FC-VIEW-02), barvy podle typu (FC-VIEW-03), Tree v TUI bez přepínání sloupců myší.
-- Brány po kroku 2: clippy `-D warnings` čisté, testy 554/0; smoke skripty a Xvfb regrese pro krok 2 zatím NEBĚŽELY (přijdou v kroku 5).
+- Brány po kroku 2: clippy `-D warnings` čisté, testy 554/0; `tui-smoke` 27/27, `gui-smoke` 8/8, `layers`, `fs-audit` (38 souborů) PASS; Wayland a MSRV NOT RUN.
