@@ -269,6 +269,15 @@ const CATALOG: &[CommandSpec] = &[
     c("ui.dialog_open", Ui, false),
     c("ui.dialog_close", Ui, false),
     // SandboxFS (§5a.7)
+    // Git mounts (SPEC §17.4, D-37): reaching the network or changing the cache is the owner's.
+    c("git.mount", Owner, true).with(&[T, req("url", Str), opt("revision", Str)]),
+    c("git.open", Read, true).with(&[T, req("mount", Str), req("revision", Str)]),
+    c("git.refs", Read, true).with(&[req("mount", Str)]),
+    c("git.fetch", Owner, true).with(&[req("mount", Str)]),
+    c("git.prefetch", Owner, true).with(&[req("location", L)]),
+    c("git.mounts", Read, true).with(NONE),
+    c("git.unmount", Owner, true).with(&[req("mount", Str)]),
+    c("git.cache_remove", Owner, true).with(&[req("mount", Str), req("confirm", Str)]),
     c("sandbox.create", Owner, false),
     c("sandbox.open", Owner, false),
     c("sandbox.close", Session, false),

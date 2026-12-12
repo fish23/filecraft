@@ -1,8 +1,11 @@
 //! Virtual filesystem (SPEC §5): one interface over local directories, archives (FC.05,
-//! [`archive`]) and the session's sandbox (FC.08, `filecraft-sandbox`). Reads are confined to
+//! [`archive`]), the session's sandbox (FC.08, `filecraft-sandbox`) and Git mounts (§17.4). Reads are confined to
 //! the access policy of a restricted session when set.
 
 pub mod archive;
+mod git;
+
+pub use git::git_error;
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -89,6 +92,8 @@ pub struct Vfs {
     sandbox: Option<Arc<filecraft_sandbox::Shared>>,
     /// The sandbox under review (FC.10): a read-only snapshot served to the owner's panels.
     review: Mutex<Option<Arc<filecraft_sandbox::Shared>>>,
+    /// Git mounts (SPEC §17.4): `Location::Git` of a registered mount is served from it.
+    git: Mutex<HashMap<filecraft_model::GitMountId, Arc<filecraft_git::Mount>>>,
 }
 
 static SPOOL_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -126,6 +131,7 @@ impl Vfs {
             cache: Mutex::default(),
             sandbox: None,
             review: Mutex::new(None),
+            git: Mutex::default(),
         }
     }
 
@@ -227,7 +233,7 @@ impl Vfs {
                 let p = vpath(rel)?;
                 self.sandbox(id)?.with(|s| s.list(&p))
             }
-            Location::Git { .. } => Err(FcError::new(ErrorCode::Unimplemented, "G.0R step 2")),
+            Location::Git(_) => self.git_list(loc),
         }
     }
 
@@ -279,7 +285,7 @@ impl Vfs {
                                 entry.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec()))
                             }
                             Location::Sandbox { rel, .. } => rel.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec())),
-                            Location::Git { .. } => None,
+                            Location::Git(_) => None,
                         }
                         .unwrap_or_else(|| RawPath::from_bytes(b"/".to_vec()));
                         Ok(Entry {
@@ -297,7 +303,7 @@ impl Vfs {
                 let p = vpath(rel)?;
                 self.sandbox(id)?.with(|s| s.stat(&p))
             }
-            Location::Git { .. } => Err(FcError::new(ErrorCode::Unimplemented, "G.0R step 2")),
+            Location::Git(_) => self.git_stat(loc),
         }
     }
 
@@ -319,7 +325,7 @@ impl Vfs {
                 Ok(Location::Archive { container: container.clone(), entry: RawPath::from_bytes(p) })
             }
             Location::Sandbox { id, rel } => Ok(Location::Sandbox { id: *id, rel: vpath(rel)?.join(name.as_bytes())?.to_rel() }),
-            Location::Git { .. } => Err(FcError::new(ErrorCode::Unimplemented, "G.0R step 2")),
+            Location::Git(_) => Self::git_child(loc, name),
         }
     }
 
@@ -344,7 +350,7 @@ impl Vfs {
                 let (parent, name) = p.split()?;
                 Some((Location::Sandbox { id: *id, rel: parent.to_rel() }, RawPath::from_bytes(name.to_vec())))
             }
-            Location::Git { .. } => None,
+            Location::Git(_) => Self::git_parent(loc),
         }
     }
 
@@ -398,7 +404,7 @@ impl Vfs {
                 let key = Key::Local(m.dev(), m.ino(), m.size(), i128::from(m.mtime()) * 1_000_000_000 + i128::from(m.mtime_nsec()));
                 Ok((Arc::new(f), key))
             }
-            Location::Git { .. } => Err(FcError::new(ErrorCode::Unimplemented, "G.0R step 2")),
+            Location::Git(_) => Err(FcError::new(ErrorCode::Unsupported, "archives inside a Git mount: copy them out first (F5)")),
         }
     }
 
@@ -492,7 +498,7 @@ impl Vfs {
                 let mut file = self.sandbox_file(id, rel)?;
                 f(&mut file)
             }
-            Location::Git { .. } => Err(FcError::new(ErrorCode::Unimplemented, "G.0R step 2")),
+            Location::Git(_) => self.git_read(loc, f),
         }
     }
 
@@ -543,6 +549,9 @@ impl Vfs {
     /// symlinks only at the end, and nothing below a symlink or special entry of the archive is
     /// written (FC-VFS-03).
     pub fn extract_into(&self, loc: &Location, dest: &Arc<DirHandle>, ctl: &mut dyn ExtractCtl) -> Result<ExtractReport, FcError> {
+        if matches!(loc, Location::Git(_)) {
+            return self.git_extract(loc, dest, ctl);
+        }
         let (file, index, path) = self.archive_item(loc)?;
         let items: Vec<&Item> = if path.is_empty() { index.items.iter().collect() } else { index.subtree(&path) };
         let base_len = if path.is_empty() { 0 } else { path.iter().rposition(|&b| b == b'/').map_or(0, |i| i + 1) };

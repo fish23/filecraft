@@ -81,6 +81,10 @@ fn run(
     ui: &mut dyn OpUi,
 ) -> Result<Report, FcError> {
     let mut failed: Vec<(PathBuf, FcError)> = Vec::new();
+    // Git sources: all their missing blobs in one connection per mount (SPEC §17.4).
+    if let Err(e) = vfs.git_prefetch_for_copy(sources) {
+        failed.push((PathBuf::new(), e));
+    }
     let mut ctl = Ctl { ui, before: 0, last: 0 };
     for src in sources {
         match vfs.extract_into(src, target, &mut ctl) {

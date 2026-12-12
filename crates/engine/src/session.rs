@@ -291,6 +291,7 @@ impl Tab {
         match &self.location {
             Some(Location::Local(p)) => filecraft_platform::split_parent(p).is_some(),
             Some(Location::Archive { .. }) => true,
+            Some(Location::Git(g)) => g.rel.as_bytes() != b"/",
             _ => false,
         }
     }

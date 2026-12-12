@@ -210,10 +210,58 @@ impl Mount {
         Ok(entries)
     }
 
-    /// Fetches the missing blobs among `oids` in one connection; returns how many were missing
-    /// (no connection when none is).
-    pub fn prefetch(&self, _oids: &[Oid]) -> Result<usize> {
-        unimplemented!("G.0R step 2")
+    /// The blobs of the directory `path` in `commit` (with everything below it when
+    /// `recursive`) that are not in the cache; never reaches the network.
+    pub fn missing_blobs(&self, commit: &Oid, path: &[u8], recursive: bool) -> Result<Vec<Oid>> {
+        let direct = self.tree(commit, path)?;
+        let mut treeish = commit.0.as_bytes().to_vec();
+        let trimmed = path.strip_suffix(b"/").unwrap_or(path);
+        if trimmed.is_empty() {
+            treeish.extend_from_slice(b"^{tree}");
+        } else {
+            treeish.push(b':');
+            treeish.extend_from_slice(trimmed);
+        }
+        use std::os::unix::ffi::OsStringExt;
+        let mut walk = vec![OsString::from("rev-list"), "--objects".into(), "--missing=print".into()];
+        if !recursive {
+            walk.push("--filter=tree:2".into());
+        }
+        walk.push(OsString::from_vec(treeish));
+        let listed = self.local_os(&walk)?;
+        let mut missing: Vec<Oid> =
+            listed.split(|&b| b == b'\n').filter_map(|l| l.strip_prefix(b"?")).map(|o| Oid(String::from_utf8_lossy(o).trim().to_owned())).collect();
+        if !recursive {
+            let here: std::collections::HashSet<&str> = direct.iter().map(|e| e.oid.as_str()).collect();
+            missing.retain(|o| here.contains(o.as_str()));
+        }
+        missing.sort();
+        missing.dedup();
+        Ok(missing)
+    }
+
+    /// Fetches the blobs `oids` (see [`Mount::missing_blobs`]) in one connection; returns how
+    /// many were asked for (no connection for none).
+    pub fn prefetch(&self, oids: &[Oid]) -> Result<usize> {
+        if oids.is_empty() {
+            return Ok(0);
+        }
+        let args = os(&[
+            "-c",
+            "fetch.negotiationAlgorithm=noop",
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--recurse-submodules=no",
+            "--no-auto-maintenance",
+            "--filter=blob:none",
+            "--stdin",
+            "origin",
+        ]);
+        let input: Vec<u8> = oids.iter().flat_map(|o| format!("{}\n", o.0).into_bytes()).collect();
+        self.git.output_with_input(&self.git.invocation_for(Some(self.ssh()), Some(&self.git_dir), &args, true), input)?;
+        Ok(oids.len())
     }
 
     /// Streams the blob `oid`; a missing blob is fetched lazily from the server.

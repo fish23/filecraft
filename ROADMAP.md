@@ -38,7 +38,7 @@ Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokáln
 | Etapa | Obsah | Předpoklad |
 |---|---|---|
 | G.00 ✅ | Audit závislostí (gitoxide + rustls, `keyring`, `zeroize`) a izolace systémového gitu, napojení `ssh -F`, vypnutí implicitních helperů (D-22, D-36) | **hotovo 2026-12-12** (`docs/G00-audit.md`): rozhodnuto D-36 — systémový `git`, SSH i HTTPS (SSH první), žádná nová závislost |
-| G.0R | Git disk jen pro čtení přes izolovaný systémový `git` a **SSH**: holý částečný klon do cache, výběr commitu / hash, strom commitu jako VFS, F3, F5 ven; testy s lokálním `git-upload-pack` za falešným `ssh` | G.00, §17.4 (D-37) — **krok 1 hotový 2026-12-12** (`crates/git`: runner, adresy, klon, refs, revize, strom, bloby); krok 2 VFS/engine + kvóta, krok 3 GUI/TUI |
+| G.0R | Git disk jen pro čtení přes izolovaný systémový `git` a **SSH**: holý částečný klon do cache, výběr commitu / hash, strom commitu jako VFS, F3, F5 ven; testy s lokálním `git-upload-pack` za falešným `ssh` | G.00, §17.4 (D-37) — **krok 1 hotový 2026-12-12** (`crates/git`: runner, adresy, klon, refs, revize, strom, bloby); **krok 2 hotový 2026-12-12** (`Location::Git`, VFS, `git.*` příkazy, F3/F5, prefetch, kvóta); krok 3 GUI/TUI |
 | G.0H | HTTPS transport: TLS gitu, `followRedirects=false`, vlastní CA mountu, helper brokeru; lokální HTTPS server s testovací CA nad `git http-backend` | G.0R, G.01 |
 | G.01 | Credential Broker, politiky Persistent / Session only, ochrana tajemství, izolace účtů a mountů (GIT-AUTH-01–05) | G.00 |
 | G.02 | Transport security, automat připojení, MCP izolace, GUI/TUI/CLI zadávání (GIT-AUTH-06–09) | G.01, v1.0 MCP a SandboxFS |

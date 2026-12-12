@@ -1,0 +1,52 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/mount.rs (target/debug/deps/mount-a3f09c50805df09b)
+
+running 1 test
+test prefetch_brings_many_blobs_in_one_connection_and_skips_cached_ones ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.21s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/location.rs (target/debug/deps/location-08e85c6eea2431cb)
+
+running 3 tests
+test git_error_codes_have_stable_names ... ok
+test git_locations_roundtrip_with_raw_names ... ok
+test git_locations_refuse_bad_ids_commits_and_fields ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/git_mount.rs (target/debug/deps/git_mount-1bd82ff900ed2309)
+
+running 13 tests
+test a_git_mount_is_read_only ... ok
+test another_commit_is_chosen_by_branch_tag_or_id_and_nothing_else ... ok
+test cache_removal_needs_the_id_and_an_unmounted_cache ... ok
+test copy_out_writes_files_modes_and_links_with_one_connection_for_all_blobs ... ok
+test fetch_brings_new_commits_and_prefetch_makes_sizes_known ... ok
+test file_read_streams_the_blob_once ... ok
+test mounting_shows_the_default_branch_read_only_in_the_panel ... ok
+test navigation_follows_the_tree_and_stops_at_the_commit_root ... ok
+test the_catalog_publishes_the_git_commands_and_automation_may_not_mount ... ok
+test ssh_and_address_failures_are_structured_and_leave_no_mount ... ok
+test unmount_keeps_the_cache_and_a_new_mount_reuses_it ... ok
+test the_quota_evicts_the_least_recently_used_unmounted_cache ... ok
+test without_git_the_commands_say_so_and_everything_else_works ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.10s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/catalog_policy.rs (target/debug/deps/catalog_policy-5633e571819c6b73)
+
+running 7 tests
+test catalog_ids_are_unique_and_cover_the_spec ... ok
+test list_commands_comes_from_the_catalog_and_marks_availability ... ok
+test no_command_fakes_success_when_not_implemented ... ok
+test ui_only_commands_are_unsupported_headless ... ok
+test sandbox_owner_commands_are_denied_to_automation ... ok
+test write_and_launch_scopes_are_denied_by_context_not_by_payload ... ok
+test unknown_command_and_bad_envelope ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

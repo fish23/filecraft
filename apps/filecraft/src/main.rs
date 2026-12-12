@@ -335,6 +335,11 @@ fn main() -> ExitCode {
         // sandbox session never gets the store: it is the writer, not the owner.
         ctx = ctx.with_sandbox_store(dir);
     }
+    // Git mounts (SPEC §17.4) for the owner's sessions; the engine refuses them in sandbox and
+    // restricted sessions.
+    if let Some(git) = filecraft_engine::GitSetup::from_environment() {
+        ctx = ctx.with_git(git);
+    }
     if let Some(sb) = sandbox {
         // FC-SB-04: no launch capability; FC-SB-09: only the sandbox is reachable. A root stays
         // attached (indicator, and the commit's write scope later): AT-FC-AP-05B.

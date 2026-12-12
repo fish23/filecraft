@@ -106,7 +106,7 @@ fn display_is_informative_only_and_lossy() {
 fn git_locations_roundtrip_with_raw_names() {
     let mount = GitMountId::parse("0123456789abcdef").expect("mount id");
     let commit = "23cb098aeff6d9a1ddb2018d83e1fed5529b211f";
-    let loc = Location::Git { mount, commit: commit.to_owned(), rel: RawPath::from_bytes(b"/d/caf\xe9.txt".to_vec()) };
+    let loc = Location::git(mount, commit, RawPath::from_bytes(b"/d/caf\xe9.txt".to_vec()));
     let v = loc.to_json();
     assert_eq!(v["kind"], "git");
     assert_eq!(v["mount"], "0123456789abcdef");

@@ -59,7 +59,8 @@ fn last_name(loc: &Location) -> Option<RawPath> {
     let bytes = match loc {
         Location::Local(p) => p.as_bytes(),
         Location::Archive { entry, .. } => entry.as_bytes(),
-        Location::Sandbox { rel, .. } | Location::Git { rel, .. } => rel.as_bytes(),
+        Location::Sandbox { rel, .. } => rel.as_bytes(),
+        Location::Git(g) => g.rel.as_bytes(),
     };
     let n = bytes.rsplit(|&b| b == b'/').find(|c| !c.is_empty())?;
     (n != b"." && n != b"..").then(|| RawPath::from_bytes(n.to_vec()))

@@ -31,6 +31,7 @@ enum RenameDir {
     Sandbox(filecraft_sandbox::VPath),
 }
 
+mod git;
 mod open;
 mod review;
 mod sandbox;
@@ -131,6 +132,10 @@ pub struct Engine {
     foreground: Option<filecraft_platform::Launch>,
     /// The open Change Review (FC.10), with the panels it replaced.
     review: Option<review::State>,
+    /// The system git once checked (SPEC §17.4); `None` until the first Git mount.
+    git_tool: Option<Arc<filecraft_git::Git>>,
+    /// Mounted Git repositories: id → address.
+    git_mounts: std::collections::BTreeMap<filecraft_model::GitMountId, String>,
 }
 
 /// The frontend of a synchronous run (CLI/MCP): no questions (the policy must decide), no
@@ -247,6 +252,8 @@ impl Engine {
             scope,
             foreground: None,
             review: None,
+            git_tool: None,
+            git_mounts: std::collections::BTreeMap::new(),
         };
         for side in 0..2 {
             engine.session.panels[side].tabs = vec![engine.new_tab()];
@@ -537,14 +544,14 @@ impl Engine {
             return match loc {
                 Location::Sandbox { rel, .. } => Self::sandbox_display(rel),
                 Location::Archive { container, entry } => format!("{}::{}", self.display_location(container), entry.display_lossy()),
-                Location::Local(_) | Location::Git { .. } => "?".to_owned(),
+                Location::Local(_) | Location::Git(_) => "?".to_owned(),
             };
         }
         let Some(p) = self.access_policy() else { return loc.display() };
         match loc {
             Location::Local(raw) => p.virtual_of(raw).map_or_else(|| "?".to_owned(), |v| v.to_string()),
             Location::Archive { container, entry } => format!("{}::{}", self.display_location(container), entry.display_lossy()),
-            Location::Sandbox { .. } | Location::Git { .. } => loc.display(),
+            Location::Sandbox { .. } | Location::Git(_) => loc.display(),
         }
     }
 
@@ -564,7 +571,7 @@ impl Engine {
                 _ => "DENIED",
             },
             // Not reachable in a restricted session (refused by the guards).
-            Location::Git { .. } => "DENIED",
+            Location::Git(_) => "DENIED",
             Location::Sandbox { .. } => "DENIED",
         };
         Some(label)
@@ -673,6 +680,9 @@ impl Engine {
         match loc {
             Location::Local(raw) if self.restricted() => self.scope.entry(raw, filecraft_platform::EntryNeed::Read).map(drop),
             Location::Archive { container, .. } => self.guard_read(container),
+            Location::Git(_) if self.restricted() || self.in_sandbox() => {
+                Err(FcError::new(ErrorCode::PolicyDenied, "Git mounts are not available in this session"))
+            }
             _ => Ok(()),
         }
     }
@@ -683,6 +693,7 @@ impl Engine {
         match loc {
             Location::Local(raw) if self.restricted() => self.scope.dir(raw, filecraft_platform::Need::Write).map(drop),
             Location::Archive { container, .. } => self.guard_change(container),
+            Location::Git(_) => Err(FcError::new(ErrorCode::Unsupported, "Git mounts are read-only; copy entries out with F5 (SPEC §17.4)")),
             _ => Ok(()),
         }
     }
@@ -692,6 +703,7 @@ impl Engine {
         match loc {
             Location::Local(raw) if self.restricted() => self.scope.entry(raw, filecraft_platform::EntryNeed::New).map(drop),
             Location::Archive { container, .. } => self.guard_change(container),
+            Location::Git(_) => Err(FcError::new(ErrorCode::Unsupported, "Git mounts are read-only; copy entries out with F5 (SPEC §17.4)")),
             _ => Ok(()),
         }
     }
@@ -702,6 +714,7 @@ impl Engine {
         match loc {
             Location::Local(raw) if self.restricted() => self.scope.entry(raw, filecraft_platform::EntryNeed::Change).map(drop),
             Location::Archive { container, .. } => self.guard_change(container),
+            Location::Git(_) => Err(FcError::new(ErrorCode::Unsupported, "Git mounts are read-only; copy entries out with F5 (SPEC §17.4)")),
             _ => Ok(()),
         }
     }
@@ -805,6 +818,14 @@ impl Engine {
             "review.open" => self.review_open(p),
             "review.close" => self.review_close(),
             "review.filter_set" => self.review_filter_set(p),
+            "git.mount" => self.git_mount(p),
+            "git.open" => self.git_open(p),
+            "git.refs" => self.git_refs(p),
+            "git.fetch" => self.git_fetch(p),
+            "git.prefetch" => self.git_prefetch(p),
+            "git.mounts" => self.git_list_mounts(),
+            "git.unmount" => self.git_unmount(p),
+            "git.cache_remove" => self.git_cache_remove(p),
             "sandbox.inspect" => self.sandbox_inspect(p),
             "sandbox.list" => self.sandbox_list(),
             "sandbox.diff" => self.sandbox_diff(p),
@@ -1001,7 +1022,7 @@ impl Engine {
             Location::Local(p) => Ok(filecraft_platform::raw_to_path(p)),
             Location::Archive { .. } => Err(FcError::new(ErrorCode::Unsupported, "archives are read-only; copy entries out with F5 (FC-VFS-04)")),
             Location::Sandbox { .. } => Err(FcError::new(ErrorCode::Unsupported, "not available in a sandbox yet (FC.08 step 3b)")),
-            Location::Git { .. } => Err(FcError::new(ErrorCode::Unsupported, "Git mounts are read-only; copy entries out with F5 (SPEC §17.4)")),
+            Location::Git(_) => Err(FcError::new(ErrorCode::Unsupported, "Git mounts are read-only; copy entries out with F5 (SPEC §17.4)")),
         }
     }
 
@@ -1128,8 +1149,8 @@ impl Engine {
             }
             remove_after = Some((zip, paths));
         }
-        if !sources.iter().all(|s| matches!(s, Location::Archive { .. })) {
-            return Err(invalid("copy archive entries and local files in separate operations"));
+        if !sources.iter().all(|s| matches!(s, Location::Archive { .. } | Location::Git(_))) {
+            return Err(invalid("copy archive or Git entries and local files in separate operations"));
         }
         let dest_path = Self::local_path(dest)?;
         if self.background() {
@@ -1781,7 +1802,7 @@ impl Engine {
             Location::Local(path) => filecraft_platform::split_parent(path).map(|(_, n)| n),
             Location::Archive { entry, .. } => entry.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec())),
             Location::Sandbox { .. } => None,
-            Location::Git { rel, .. } => rel.as_bytes().rsplit(|&b| b == b'/').next().filter(|n| !n.is_empty()).map(|n| RawPath::from_bytes(n.to_vec())),
+            Location::Git(g) => g.rel.as_bytes().rsplit(|&b| b == b'/').next().filter(|n| !n.is_empty()).map(|n| RawPath::from_bytes(n.to_vec())),
         }
         .ok_or_else(|| invalid("not an archive"))?;
         let format = filecraft_vfs::archive_format(name.as_bytes()).ok_or_else(|| invalid("not a ZIP, TAR or TAR.GZ archive"))?;
@@ -1953,7 +1974,7 @@ impl Engine {
         }
         self.guard_dest(&dest)?;
         filecraft_ops::fault("engine.guarded"); // after the checks, before any I/O (race tests)
-        if sources.iter().any(|s| matches!(s, Location::Archive { .. })) {
+        if sources.iter().any(|s| matches!(s, Location::Archive { .. } | Location::Git(_))) {
             return self.transfer_out_of_archives(p, sources, &dest, policy, moving);
         }
         if matches!(dest, Location::Archive { .. }) {
@@ -2401,7 +2422,7 @@ fn innermost_local(loc: &Location) -> Option<std::path::PathBuf> {
     match loc {
         Location::Local(p) => Some(filecraft_platform::raw_to_path(p)),
         Location::Archive { container, .. } => innermost_local(container),
-        Location::Sandbox { .. } | Location::Git { .. } => None,
+        Location::Sandbox { .. } | Location::Git(_) => None,
     }
 }
 

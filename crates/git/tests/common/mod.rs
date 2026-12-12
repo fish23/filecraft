@@ -6,10 +6,10 @@
 use std::path::PathBuf;
 
 use filecraft_git::{Git, Mount, Oid, RemoteUrl, SshConfig};
-#[allow(unused_imports)]
-pub use filecraft_testkit::git::{LATIN1_NAME, SshMode, big_content, fixture_git, system_git};
 use filecraft_testkit::TempDir;
 use filecraft_testkit::git::GitServer;
+#[allow(unused_imports)]
+pub use filecraft_testkit::git::{LATIN1_NAME, SshMode, big_content, fixture_git, system_git};
 
 pub struct Fixture {
     pub tmp: TempDir,

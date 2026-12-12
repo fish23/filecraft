@@ -13,6 +13,7 @@ filecraft-platform.workspace = true
 filecraft-sandbox.workspace = true
 fc-sniff.workspace = true
 filecraft-vfs.workspace = true
+filecraft-git.workspace = true
 filecraft-ops.workspace = true
 fc-atomic.workspace = true
 fc-craft-assets.workspace = true

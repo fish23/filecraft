@@ -11,6 +11,7 @@ publish.workspace = true
 filecraft-model.workspace = true
 filecraft-platform.workspace = true
 filecraft-sandbox.workspace = true
+filecraft-git.workspace = true
 fc-zip.workspace = true
 fc-tar.workspace = true
 fc-sniff.workspace = true

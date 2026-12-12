@@ -192,20 +192,18 @@ fn prefetch_brings_many_blobs_in_one_connection_and_skips_cached_ones() {
     let f = Fixture::new("git-prefetch");
     let m = f.open("m");
     let c1 = oid("main", &m);
-    let blobs: Vec<Oid> = m
-        .tree(&c1, b"")
-        .expect("root")
-        .into_iter()
-        .filter(|e| matches!(e.kind, EntryKind::File | EntryKind::Executable | EntryKind::Symlink))
-        .map(|e| e.oid)
-        .collect();
-    assert_eq!(blobs.len(), 4);
-    assert_eq!(m.prefetch(&blobs).expect("prefetch"), 4, "four blobs were missing");
+    let top = m.missing_blobs(&c1, b"", false).expect("missing in the root");
+    assert_eq!(top.len(), 4, "big.bin, run.sh, link and the latin1 file; not d/a.txt");
+    assert_eq!(m.missing_blobs(&c1, b"", true).expect("recursive").len(), 5, "with d/a.txt");
+    assert_eq!(m.missing_blobs(&c1, b"d", true).expect("d").len(), 1);
+    assert_eq!(f.ssh_calls().len(), 1, "finding what is missing makes no connection");
+    assert_eq!(m.prefetch(&top).expect("prefetch"), 4);
     assert_eq!(f.ssh_calls().len(), 2, "clone + one connection for all four blobs");
     assert!(m.tree(&c1, b"").expect("root").iter().filter(|e| e.size.is_some()).count() == 4, "sizes are known now");
-    assert_eq!(m.prefetch(&blobs).expect("again"), 0, "nothing is missing any more");
+    assert_eq!(m.missing_blobs(&c1, b"", false).expect("again"), Vec::<Oid>::new(), "nothing is missing any more");
     assert_eq!(m.prefetch(&[]).expect("empty"), 0);
     assert_eq!(f.ssh_calls().len(), 2, "no connection when nothing is missing");
-    assert_eq!(read_all(m.open_blob(&blobs[0]).expect("open")).expect("read").is_empty(), false);
+    assert!(!read_all(m.open_blob(&top[0]).expect("open")).expect("read").is_empty());
     assert_eq!(f.ssh_calls().len(), 2, "a prefetched blob is read without a connection");
+    assert_eq!(m.missing_blobs(&c1, b"nope", true).expect_err("missing path").code, ErrorCode::NotFound);
 }

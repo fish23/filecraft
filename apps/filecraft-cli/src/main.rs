@@ -473,6 +473,10 @@ fn context(policy: Option<AccessPolicy>, sandbox: Option<std::sync::Arc<filecraf
     } else if let Some(dir) = filecraft_sandbox::Store::default_dir() {
         ctx = ctx.with_sandbox_store(dir);
     }
+    // Git mounts (SPEC §17.4); refused by the engine in sandbox and restricted sessions.
+    if let Some(git) = filecraft_engine::GitSetup::from_environment() {
+        ctx = ctx.with_git(git);
+    }
     if let Some(policy) = policy {
         ctx = ctx.with_access(std::sync::Arc::new(policy));
     }

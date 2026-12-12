@@ -1009,3 +1009,28 @@ Rozhodnutí D-37 (SPEC §17.4). TDD: `docs/tdd/G0R-1-git-RED.txt` (commit `c9671
 | skutečný OpenSSH/sshd, HTTPS, git < 2.43, MSRV 1.95 | NOT RUN |
 
 `crates/git` pracuje se svou cache cestami (interní služba s pevným umístěním jako journal); do `fs-audit` adresářů zařazen není.
+
+## G.0R krok 2 — Git mount ve VFS a enginu (2026-12-12)
+
+SPEC §17.4 (doplněno: lokace, příkazy, kvóta, F5). TDD: `docs/tdd/G0R-2-git-mount-RED.txt` (commit `5782842`, 16 testů padá) → `docs/tdd/G0R-2-git-mount-GREEN.txt`. Test `git_error_codes_have_stable_names` procházel už v RED: nové kódy chyb musely jako varianty enumu vzniknout, aby se RED přeložil.
+
+- **Model:** `Location::Git(Box<GitLocation>)` (`mount` 16 hex, `commit` 40/64 hex, `rel` od `/`), `GitMountId`, `Location::git(…)`; JSON `kind: "git"`, ne-UTF-8 přes `rel_bytes_hex`. Kódy chyb `authentication_required`, `host_key_unknown`, `host_key_changed`.
+- **`filecraft-git`:** `Mount::missing_blobs(commit, cesta, rekurzivně)` (bez sítě, `rev-list --missing=print`), `Mount::prefetch(oids)` (jedno spojení, `fetch --stdin` s `negotiationAlgorithm=noop`), modul `cache` (id = FNV-1a 64 adresy, `<id>.git`, `<id>.git.ssh_config`, `<id>.url` = adresa + čas použití, seznam, mazání). Runner nově `maintenance.auto=false`, `gc.auto=0` (žádné procesy na pozadí).
+- **VFS:** registr mountů; výpis, stat, child/parent (kořen commitu nemá rodiče), čtení (`with_reader`/`read_at`, dočtení do konce, aby chyba gitu nevypadala jako krátký soubor), `extract_into` (adresáře, soubory s módy 0644/0755, symlinky na konci, submoduly hlášeny), `git_prefetch`, `git_prefetch_for_copy`. Archivy uvnitř Git mountu: `unsupported` („zkopírujte ven“).
+- **Engine:** `GitSetup` (+ `from_environment()`: `git`/`ssh` z `PATH`, `~/.ssh/known_hosts`, `SSH_AUTH_SOCK`, `$XDG_STATE_HOME`/`$XDG_CACHE_HOME`, kvóta 2 GiB), `Context::with_git`; příkazy `git.mount`, `git.open`, `git.refs`, `git.fetch`, `git.prefetch`, `git.mounts`, `git.unmount`, `git.cache_remove` (`engine/git.rs`); guardy: zápis/přesun/mazání v Git mountu = `unsupported`, Git v omezené relaci nebo sandboxu = `policy_denied`; F5 z Git mountu jde cestou kopírování z archivů (staging + move s kolizními pravidly). Aplikace `filecraft` a `filecraft-cli` nastavují Git z prostředí, `filecraft-mcp` ne.
+- **Změny očekávání oproti RED (zdůvodnění):**
+  1. `Mount::prefetch` v RED sám přeskakoval bloby v cache. Spolehlivá kontrola přítomnosti jednotlivého objektu v částečném klonu ale není: `cat-file --batch-check` u chybějícího objektu končí chybou a `-c remote.origin.promisor=false` objekt přesto stáhne ze sítě (ověřeno). Nově `missing_blobs` (jedním procesem pro celý podstrom) + `prefetch` přesně zadaných. Test ověřuje stejné počty spojení (1 na vše, 0 když nic nechybí) a navíc rekurzivní/nerekurzivní hledání a chybějící cestu.
+  2. `a_git_mount_is_read_only`: `file.delete` vyžaduje `confirm: true` dřív, než dojde na guard — test ho posílá, aby ověřoval read-only, ne potvrzení.
+  3. `file_read_streams_the_blob_once`: `file.stat` vrací `{"entry": …}` — oprava cesty v testu.
+  4. `catalog_policy.rs` (`SPEC_IDS`): doplněno 8 příkazů `git.*` ze SPEC §17.4.
+  5. Konstrukce `Location::Git { … }` v testu modelu → `Location::git(…)`: varianta je zabalená v `Box`, aby `FcError` (nese `Location`) nepřekročil 128 B (clippy `result_large_err`).
+- Implementace F5 opravena podle testu: stahování chybějících blobů všech zdrojů jedním spojením na mount (původně jedno na zdroj).
+
+| Brána | Výsledek |
+|---|---|
+| fmt, clippy `-D warnings` | PASS |
+| testy debug / release | **678 / 0 / 18** / **678 / 0 / 18** (661 + 3 model + 1 git + 13 engine) |
+| `layers`, `fs-audit` (53 souborů), `release-audit` (74 souborů), `verify-vendor` | PASS |
+| `trace --report` | TABLE OK (beze změny) |
+| `docs/g00/git-isolation.sh` | 11/11 PASS |
+| skutečný OpenSSH/sshd, HTTPS, GUI/TUI pro Git (krok 3), git < 2.43, MSRV 1.95 | NOT RUN |

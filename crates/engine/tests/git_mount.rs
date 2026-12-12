@@ -167,7 +167,7 @@ fn a_git_mount_is_read_only() {
     assert_eq!(code(&v), "unsupported", "{v}");
     let mut big = root.clone();
     big["rel"] = json!("/big.bin");
-    let v = run(&mut f.e, "file.delete", json!({"sources": [big.clone()]}));
+    let v = run(&mut f.e, "file.delete", json!({"sources": [big.clone()], "confirm": true}));
     assert_eq!(code(&v), "unsupported", "{v}");
     let v = run(&mut f.e, "file.move", json!({"sources": [big], "dest": loc(&f.t.path().join("out"))}));
     assert_eq!(code(&v), "unsupported", "moving out would delete in the mount: {v}");
@@ -192,7 +192,7 @@ fn file_read_streams_the_blob_once() {
     ok(&mut f.e, "file.read", json!({"location": big, "offset": 0, "length": 8}));
     assert_eq!(f.server.ssh_calls().len(), calls, "a blob read once is in the cache");
     let s = ok(&mut f.e, "file.stat", json!({"location": big}));
-    assert_eq!(s["size"]["known"], 300_000, "the size is known once the blob is cached: {s}");
+    assert_eq!(s["entry"]["size"]["known"], 300_000, "the size is known once the blob is cached: {s}");
 }
 
 #[test]
@@ -253,7 +253,10 @@ fn unmount_keeps_the_cache_and_a_new_mount_reuses_it() {
     assert_eq!(listed["mounts"].as_array().unwrap().len(), 0);
     let cache = listed["caches"].as_array().unwrap();
     assert_eq!(cache.len(), 1, "{listed}");
-    assert_eq!((cache[0]["mount"].as_str(), cache[0]["url"].as_str(), cache[0]["mounted"].as_bool()), (Some(id.as_str()), Some(f.server.url().as_str()), Some(false)));
+    assert_eq!(
+        (cache[0]["mount"].as_str(), cache[0]["url"].as_str(), cache[0]["mounted"].as_bool()),
+        (Some(id.as_str()), Some(f.server.url().as_str()), Some(false))
+    );
     assert!(cache[0]["bytes"].as_u64().unwrap() > 0);
     let again = mount(&mut f);
     assert_eq!(again["mount"], id, "the same address is the same mount");
@@ -303,18 +306,18 @@ fn the_quota_evicts_the_least_recently_used_unmounted_cache() {
 #[test]
 fn ssh_and_address_failures_are_structured_and_leave_no_mount() {
     let mut f = fixture("egit-fail");
-    for (mode, want) in [
-        (SshMode::HostKeyUnknown, "host_key_unknown"),
-        (SshMode::HostKeyChanged, "host_key_changed"),
-        (SshMode::Denied, "authentication_required"),
-    ] {
+    for (mode, want) in
+        [(SshMode::HostKeyUnknown, "host_key_unknown"), (SshMode::HostKeyChanged, "host_key_changed"), (SshMode::Denied, "authentication_required")]
+    {
         f.server.set_mode(mode);
         let v = run(&mut f.e, "git.mount", json!({"target": {"panel": "left"}, "url": f.server.url()}));
         assert_eq!(code(&v), want, "{v}");
         assert_eq!(ok(&mut f.e, "git.mounts", json!({}))["mounts"].as_array().unwrap().len(), 0);
     }
     f.server.set_mode(SshMode::Serve);
-    for (url, want) in [("https://github.com/fish23/filecraft", "unsupported"), ("file:///tmp/x", "unsupported"), ("ssh://-oProxyCommand=x/y", "invalid_params")] {
+    for (url, want) in
+        [("https://github.com/fish23/filecraft", "unsupported"), ("file:///tmp/x", "unsupported"), ("ssh://-oProxyCommand=x/y", "invalid_params")]
+    {
         let v = run(&mut f.e, "git.mount", json!({"target": {"panel": "left"}, "url": url}));
         assert_eq!(code(&v), want, "{url}: {v}");
     }

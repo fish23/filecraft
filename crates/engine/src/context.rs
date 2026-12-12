@@ -50,6 +50,28 @@ pub struct Context {
     pub(crate) git: Option<GitSetup>,
 }
 
+impl GitSetup {
+    /// The user's environment: `git` and `ssh` from `PATH`, `~/.ssh/known_hosts`,
+    /// `SSH_AUTH_SOCK`, state in `$XDG_STATE_HOME/filecraft/git`, caches in
+    /// `$XDG_CACHE_HOME/filecraft/git`, a 2 GiB quota. A missing program is reported when a mount
+    /// is made, not here.
+    pub fn from_environment() -> Option<GitSetup> {
+        let home = std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute())?;
+        let xdg =
+            |var: &str, fallback: &str| std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(fallback));
+        let program = |name: &str| filecraft_platform::find_program(name).unwrap_or_else(|| PathBuf::from(format!("/usr/bin/{name}")));
+        Some(GitSetup {
+            git: program("git"),
+            ssh: program("ssh"),
+            known_hosts: home.join(".ssh/known_hosts"),
+            identity_agent: std::env::var_os("SSH_AUTH_SOCK").map(PathBuf::from).filter(|p| p.is_absolute()),
+            state_dir: xdg("XDG_STATE_HOME", ".local/state").join("filecraft/git"),
+            cache_dir: xdg("XDG_CACHE_HOME", ".cache").join("filecraft/git"),
+            quota_bytes: 2 << 30,
+        })
+    }
+}
+
 /// Everything a Git mount needs from the launcher (SPEC §17.4, D-37).
 #[derive(Clone, Debug)]
 pub struct GitSetup {
@@ -160,8 +182,9 @@ impl Context {
 
     /// Keeps a crash journal for multi-step operations in `dir`.
     /// Enables Git mounts with `setup` (SPEC §17.4).
-    pub fn with_git(mut self, _setup: GitSetup) -> Context {
-        unimplemented!("G.0R step 2")
+    pub fn with_git(mut self, setup: GitSetup) -> Context {
+        self.git = Some(setup);
+        self
     }
 
     pub fn with_journal_dir(mut self, dir: PathBuf) -> Context {

@@ -1,4 +1,4 @@
-//! `Location = Local | Archive | Sandbox` (FC-MOD-01, §5a.2) and its tagged JSON form.
+//! `Location = Local | Archive | Sandbox | Git` (FC-MOD-01, §5a.2, §17.4) and its tagged JSON form.
 //!
 //! JSON: every raw path field is either readable UTF-8 (`path`, `entry`, `rel`) or hex of the raw
 //! bytes (`path_bytes_hex`, `entry_bytes_hex`, `rel_bytes_hex`), exactly one of the two. The
@@ -41,24 +41,58 @@ impl GitMountId {
     }
 
     /// Accepts exactly 16 lower-case hex digits.
-    pub fn parse(_s: &str) -> Option<GitMountId> {
-        unimplemented!("G.0R step 2")
+    pub fn parse(s: &str) -> Option<GitMountId> {
+        if s.len() != 16 || !s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) {
+            return None;
+        }
+        u64::from_str_radix(s, 16).ok().map(GitMountId)
+    }
+
+    pub fn as_u64(&self) -> u64 {
+        self.0
     }
 
     pub fn as_hex(&self) -> String {
-        unimplemented!("G.0R step 2")
+        format!("{:016x}", self.0)
     }
+}
+
+/// A full Git object id: 40 (SHA-1) or 64 (SHA-256) lower-case hex digits.
+fn commit_ok(s: &str) -> bool {
+    (s.len() == 40 || s.len() == 64) && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
 /// Where an entry lives. Nesting is structural; the display string is informative only.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Location {
     Local(RawPath),
-    Archive { container: Box<Location>, entry: RawPath },
-    Sandbox { id: SandboxId, rel: RawPath },
-    /// A directory or file in a commit of a Git mount (read-only): `commit` is a full object id
-    /// (40 or 64 lower-case hex digits), `rel` starts with `/` (`/` = the commit's root).
-    Git { mount: GitMountId, commit: String, rel: RawPath },
+    Archive {
+        container: Box<Location>,
+        entry: RawPath,
+    },
+    Sandbox {
+        id: SandboxId,
+        rel: RawPath,
+    },
+    /// A directory or file in a commit of a Git mount (read-only), boxed so that a location
+    /// (and every error carrying one) stays small.
+    Git(Box<GitLocation>),
+}
+
+/// Where in a Git mount (SPEC §17.4): `commit` is a full object id (40 or 64 lower-case hex
+/// digits), `rel` starts with `/` (`/` = the commit's root).
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct GitLocation {
+    pub mount: GitMountId,
+    pub commit: String,
+    pub rel: RawPath,
+}
+
+impl Location {
+    /// `Location::Git` of `mount`, `commit` and `rel`.
+    pub fn git(mount: GitMountId, commit: impl Into<String>, rel: RawPath) -> Location {
+        Location::Git(Box::new(GitLocation { mount, commit: commit.into(), rel }))
+    }
 }
 
 fn invalid(msg: impl Into<String>) -> FcError {
@@ -131,7 +165,13 @@ impl Location {
                 obj.insert("id".into(), json!(id.as_hex()));
                 put_raw_field(&mut obj, "rel", rel);
             }
-            Location::Git { .. } => unimplemented!("G.0R step 2"),
+            Location::Git(g) => {
+                let GitLocation { mount, commit, rel } = g.as_ref();
+                obj.insert("kind".into(), json!("git"));
+                obj.insert("mount".into(), json!(mount.as_hex()));
+                obj.insert("commit".into(), json!(commit));
+                put_raw_field(&mut obj, "rel", rel);
+            }
         }
         Value::Object(obj)
     }
@@ -169,6 +209,22 @@ impl Location {
                     }
                     return Ok(loc);
                 }
+                Some("git") => {
+                    check_keys(obj, &["kind", "mount", "commit", "rel", "rel_bytes_hex"])?;
+                    let mount =
+                        obj.get("mount").and_then(Value::as_str).and_then(GitMountId::parse).ok_or_else(|| invalid("git: invalid mount id"))?;
+                    let commit =
+                        obj.get("commit").and_then(Value::as_str).filter(|c| commit_ok(c)).ok_or_else(|| invalid("git: invalid commit id"))?;
+                    let rel = raw_field(obj, "rel")?;
+                    if !rel.as_bytes().starts_with(b"/") {
+                        return Err(invalid("git: rel must start with /"));
+                    }
+                    let mut loc = Location::git(mount, commit, rel);
+                    for entry in entries.into_iter().rev() {
+                        loc = Location::Archive { container: Box::new(loc), entry };
+                    }
+                    return Ok(loc);
+                }
                 _ => return Err(invalid("location: unknown kind")),
             }
         }
@@ -180,7 +236,7 @@ impl Location {
             Location::Local(p) => p.display_lossy(),
             Location::Archive { container, entry } => format!("{}::{}", container.display(), entry.display_lossy()),
             Location::Sandbox { id, rel } => format!("sandbox://{}/{}", &id.as_hex()[..8], rel.display_lossy()),
-            Location::Git { .. } => unimplemented!("G.0R step 2"),
+            Location::Git(g) => format!("git://{}@{}{}", &g.mount.as_hex()[..8], &g.commit[..8], g.rel.display_lossy()),
         }
     }
 }

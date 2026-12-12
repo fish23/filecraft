@@ -11,6 +11,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+pub mod cache;
 mod mount;
 mod run;
 mod ssh;

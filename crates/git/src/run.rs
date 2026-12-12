@@ -107,7 +107,16 @@ impl Git {
             a.push("-c".into());
             a.push(kv);
         };
-        for kv in ["protocol.allow=never", "protocol.ssh.allow=always", "credential.helper=", "core.hooksPath=/dev/null", "core.fsmonitor=false"] {
+        // No background maintenance or gc processes outside our control.
+        for kv in [
+            "protocol.allow=never",
+            "protocol.ssh.allow=always",
+            "credential.helper=",
+            "core.hooksPath=/dev/null",
+            "core.fsmonitor=false",
+            "maintenance.auto=false",
+            "gc.auto=0",
+        ] {
             config(kv.into());
         }
         if let Some(s) = ssh {
