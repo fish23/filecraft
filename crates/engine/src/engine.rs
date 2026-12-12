@@ -2287,7 +2287,7 @@ impl Engine {
         if limit > MAX_PAGE {
             return Err(invalid(format!("limit must be at most {MAX_PAGE}")));
         }
-        let view = tab.view();
+        let view = tab.rows(false);
         let start = usize::try_from(offset).unwrap_or(usize::MAX).min(view.len());
         let end = start.saturating_add(usize::try_from(limit).unwrap_or(usize::MAX)).min(view.len());
         Ok(json!({
@@ -2295,7 +2295,7 @@ impl Engine {
             "total": view.len(),
             "missing": tab.missing,
             "offset": start,
-            "entries": view[start..end].iter().map(|e| e.to_json()).collect::<Vec<_>>(),
+            "entries": (start..end).map(|i| view[i].to_json()).collect::<Vec<_>>(),
         }))
     }
 

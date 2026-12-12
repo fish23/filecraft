@@ -115,20 +115,23 @@ fn is_dir(e: &Entry) -> bool {
 /// Sorts entries in place. Directories stay first regardless of direction; ties fall back to
 /// the natural name order, so the result is deterministic.
 pub fn sort_entries(entries: &mut [Entry], spec: SortSpec) {
-    entries.sort_by(|a, b| {
-        if spec.dirs_first && is_dir(a) != is_dir(b) {
-            return is_dir(b).cmp(&is_dir(a));
-        }
-        let by_name = natural_cmp(a.name.as_bytes(), b.name.as_bytes());
-        let primary = match spec.key {
-            SortKey::Name => Ordering::Equal,
-            SortKey::Extension => cmp_text(extension(a.name.as_bytes()), extension(b.name.as_bytes())),
-            SortKey::Size => a.size.known().cmp(&b.size.known()),
-            SortKey::Modified => a.modified_ns.known().cmp(&b.modified_ns.known()),
-        };
-        let ord = primary.then(by_name);
-        if spec.descending { ord.reverse() } else { ord }
-    });
+    entries.sort_by(|a, b| compare_entries(a, b, spec));
+}
+
+/// The order of [`sort_entries`] for two entries.
+pub fn compare_entries(a: &Entry, b: &Entry, spec: SortSpec) -> Ordering {
+    if spec.dirs_first && is_dir(a) != is_dir(b) {
+        return is_dir(b).cmp(&is_dir(a));
+    }
+    let by_name = natural_cmp(a.name.as_bytes(), b.name.as_bytes());
+    let primary = match spec.key {
+        SortKey::Name => Ordering::Equal,
+        SortKey::Extension => cmp_text(extension(a.name.as_bytes()), extension(b.name.as_bytes())),
+        SortKey::Size => a.size.known().cmp(&b.size.known()),
+        SortKey::Modified => a.modified_ns.known().cmp(&b.modified_ns.known()),
+    };
+    let ord = primary.then(by_name);
+    if spec.descending { ord.reverse() } else { ord }
 }
 
 /// What a tab's filter lets through (FC-VIEW-03): name masks (`*`, `?`, several separated by

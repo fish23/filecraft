@@ -8,7 +8,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use egui::{Align, Modifiers, RichText, Sense, Ui};
-use filecraft_engine::{COLUMN_WIDTH, Engine, FilterKind, is_parent_row};
+use filecraft_engine::{COLUMN_WIDTH, Engine, FilterKind, Rows, is_parent_row};
 use filecraft_frontend::{
     Action, Frontend, Input, KEY_BAR, MENU, Mods, Picture, PreviewContent, REVIEW_KEY_BAR, Thumb, column_label, kind_label, shortcut, split_ext,
     target,
@@ -217,7 +217,7 @@ impl App {
             return;
         }
         let p = self.palette;
-        let tab_entries: Vec<Entry> = self.tab(self.active()).entries.clone();
+        let tab_entries = self.tab(self.active()).entries.clone();
         let location = self.tab(self.active()).location.as_ref().map(Location::display).unwrap_or_default();
         let undo = self.engine().rename_undo_available();
         let Some(m) = self.fe.multi_rename.as_mut() else { return };
@@ -717,7 +717,7 @@ impl App {
             icons::paint(ui.painter(), "info", r, p.muted);
             ui.add_space(6.0);
             let tab = self.tab(self.active());
-            let total = tab.view().len();
+            let total = tab.view_len();
             let sel = tab.selection.len();
             let bytes: u64 = tab.entries.iter().filter(|e| tab.selection.contains(&e.name)).filter_map(|e| e.size.known()).sum();
             ui.label(RichText::new(format!("{sel} / {total} selected, {} B", format_size(bytes))).color(p.muted));
@@ -962,8 +962,8 @@ impl App {
             &panel.tabs[panel.active_tab]
         };
         let review_rows = self.fe.review().map(|_| self.fe.review_rows(side));
-        let view: Vec<Entry> = match &review_rows {
-            Some(r) => r.iter().map(|x| x.entry.clone()).collect(),
+        let view: Rows = match &review_rows {
+            Some(r) => r.iter().map(|x| x.entry.clone()).collect::<Vec<_>>().into(),
             None => tab.rows(self.engine().parent_row()),
         };
         let decorate = |i: usize, shown: String| match review_rows.as_ref().and_then(|r| r.get(i)) {
@@ -1170,7 +1170,7 @@ impl App {
                     let x = ui.max_rect().x_range();
                     jump_to(ui, egui::Rect::from_x_y_ranges(x, top..=top + row_h), None);
                 }
-                for (k, e) in view[range].iter().enumerate() {
+                for (k, e) in range.filter_map(|i| view.get(i)).enumerate() {
                     let name = e.name.display_lossy();
                     let (stem, _) = split_ext(&name, e.kind);
                     let is_cursor = cursor.as_ref() == Some(&e.name);

@@ -649,7 +649,7 @@ impl Frontend {
         let tab = self.tab(self.active());
         let c = tab.cursor.as_ref()?;
         if is_parent_row(c) {
-            return tab.rows(self.engine.parent_row()).into_iter().next().filter(|e| is_parent_row(&e.name));
+            return tab.rows(self.engine.parent_row()).get(0).filter(|e| is_parent_row(&e.name)).cloned();
         }
         tab.entries.iter().find(|e| &e.name == c).cloned()
     }
@@ -817,7 +817,8 @@ impl Frontend {
     fn quick_jump(&mut self, q: &str) {
         let side = self.active();
         let needle = q.to_lowercase();
-        let hit = self.tab(side).view().into_iter().find(|e| e.name.display_lossy().to_lowercase().starts_with(&needle)).map(|e| e.name);
+        let rows = self.tab(side).rows(false);
+        let hit = rows.iter().find(|e| e.name.display_lossy().to_lowercase().starts_with(&needle)).map(|e| e.name.clone());
         if let Some(name) = hit {
             self.set_cursor(side, &name);
             self.scroll_to_cursor = true;

@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
 use std::time::{Duration, Instant};
 
-use filecraft_engine::{Engine, is_parent_row};
+use filecraft_engine::{Engine, Rows, is_parent_row};
 use filecraft_frontend::{
     Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, PreviewContent, REVIEW_KEY_BAR, ScriptInput, ViewMode, cell,
     column_label, format_size, kind_label, shortcut,
@@ -638,8 +638,8 @@ impl Tui {
         }
         // A review draws its own rows: marks in front, tombstones for what the agent deleted.
         let review_rows = fe.review().map(|_| fe.review_rows(side));
-        let rows: Vec<filecraft_model::Entry> = match &review_rows {
-            Some(r) => r.iter().map(|x| x.entry.clone()).collect(),
+        let rows: Rows = match &review_rows {
+            Some(r) => r.iter().map(|x| x.entry.clone()).collect::<Vec<_>>().into(),
             None => tab.rows(fe.engine().parent_row()),
         };
         let decorate = |i: usize, shown: String| match review_rows.as_ref().and_then(|r| r.get(i)) {
@@ -850,7 +850,7 @@ impl Tui {
     fn status_line(&self, frame: &mut Frame, area: Rect) {
         let fe = &self.fe;
         let tab = fe.tab(fe.active());
-        let total = tab.view().len();
+        let total = tab.view_len();
         let sel = tab.selection.len();
         let bytes: u64 = tab.entries.iter().filter(|e| tab.selection.contains(&e.name)).filter_map(|e| e.size.known()).sum();
         let mut spans = vec![Span::styled(format!(" {sel} / {total} selected, {} B", format_size(bytes)), Style::new().fg(MUTED))];

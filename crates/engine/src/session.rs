@@ -2,14 +2,15 @@
 //! selection. Frontends hold only presentation state.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::ops::{Deref, DerefMut, Index};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use filecraft_model::{Entry, EntryKind, Field, Location, RawPath, put_raw_field};
 use filecraft_platform::WatchId;
 use serde_json::{Map, Value, json};
 
-use crate::view::{Column, Filter, SortSpec, ViewMode, default_columns, sort_entries};
+use crate::view::{Column, Filter, SortSpec, ViewMode, compare_entries, default_columns};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
@@ -93,7 +94,9 @@ pub struct Tab {
     pub history: Vec<Location>,
     pub history_index: usize,
     /// Raw listing as read from the VFS.
-    pub entries: Vec<Entry>,
+    pub entries: Entries,
+    /// The view of `entries` last built, shared by everyone who reads it.
+    cache: ViewCache,
     /// Bumped on every new listing; stale async results are discarded by it (FC-PNL-05).
     pub generation: u64,
     /// Cursor and selection are kept by entry name (identity within the directory).
@@ -119,7 +122,8 @@ impl Default for Tab {
             location: None,
             history: Vec::new(),
             history_index: 0,
-            entries: Vec::new(),
+            entries: Entries::default(),
+            cache: Arc::default(),
             generation: 0,
             cursor: None,
             selection: BTreeSet::new(),
@@ -130,6 +134,96 @@ impl Default for Tab {
             mode: ViewMode::default(),
             missing: false,
         }
+    }
+}
+
+/// The entries of a listing. Every change gives it a new version, which tells a built view apart.
+#[derive(Clone, Default)]
+pub struct Entries {
+    items: Arc<Vec<Entry>>,
+    version: u64,
+}
+
+static NEXT_VERSION: AtomicU64 = AtomicU64::new(1);
+
+impl From<Vec<Entry>> for Entries {
+    fn from(items: Vec<Entry>) -> Entries {
+        Entries { items: Arc::new(items), version: NEXT_VERSION.fetch_add(1, Ordering::Relaxed) }
+    }
+}
+
+impl Deref for Entries {
+    type Target = Vec<Entry>;
+
+    fn deref(&self) -> &Vec<Entry> {
+        &self.items
+    }
+}
+
+impl DerefMut for Entries {
+    fn deref_mut(&mut self) -> &mut Vec<Entry> {
+        self.version = NEXT_VERSION.fetch_add(1, Ordering::Relaxed);
+        Arc::make_mut(&mut self.items)
+    }
+}
+
+/// The last built order and the state it was built from.
+type ViewCache = Arc<Mutex<Option<(ViewKey, Arc<[u32]>)>>>;
+
+#[derive(PartialEq, Eq)]
+struct ViewKey {
+    version: u64,
+    sort: SortSpec,
+    show_hidden: bool,
+    filter: Filter,
+}
+
+/// The rows of a panel: an optional row in front, then entries in display order.
+#[derive(Clone, Default)]
+pub struct Rows {
+    head: Option<Entry>,
+    list: Arc<Vec<Entry>>,
+    /// Positions in `list` in display order; `None`: the list as it is.
+    ids: Option<Arc<[u32]>>,
+}
+
+impl From<Vec<Entry>> for Rows {
+    fn from(list: Vec<Entry>) -> Rows {
+        Rows { head: None, list: Arc::new(list), ids: None }
+    }
+}
+
+impl Rows {
+    pub fn len(&self) -> usize {
+        usize::from(self.head.is_some()) + self.ids.as_ref().map_or(self.list.len(), |i| i.len())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn get(&self, index: usize) -> Option<&Entry> {
+        let index = match &self.head {
+            Some(head) if index == 0 => return Some(head),
+            Some(_) => index - 1,
+            None => index,
+        };
+        match &self.ids {
+            Some(ids) => ids.get(index).map(|&i| &self.list[i as usize]),
+            None => self.list.get(index),
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Entry> {
+        (0..self.len()).filter_map(|i| self.get(i))
+    }
+}
+
+impl Index<usize> for Rows {
+    type Output = Entry;
+
+    fn index(&self, index: usize) -> &Entry {
+        self.get(index).expect("row index within len()")
     }
 }
 
@@ -146,36 +240,50 @@ pub fn view_builds() -> u64 {
 impl Tab {
     /// Visible entries in display order.
     pub fn view(&self) -> Vec<Entry> {
+        self.view_ids().iter().map(|&i| self.entries[i as usize].clone()).collect()
+    }
+
+    /// How many entries the view shows.
+    pub fn view_len(&self) -> usize {
+        self.view_ids().len()
+    }
+
+    /// Positions in `entries` of the visible ones, in display order. Built once per state of the
+    /// listing, the sort, the hidden switch and the filter (FC-ECO-02).
+    fn view_ids(&self) -> Arc<[u32]> {
+        let key = ViewKey { version: self.entries.version, sort: self.sort, show_hidden: self.show_hidden, filter: self.filter.clone() };
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((built, ids)) = &*cache
+            && *built == key
+        {
+            return ids.clone();
+        }
         VIEW_BUILDS.set(VIEW_BUILDS.get() + 1);
-        let mut v: Vec<Entry> = self
+        let visible = self
             .entries
             .iter()
-            .filter(|e| self.show_hidden || !filecraft_platform::is_hidden(&e.name))
-            .filter(|e| self.filter.accepts(e))
-            .cloned()
-            .collect();
-        sort_entries(&mut v, self.sort);
-        v
+            .enumerate()
+            .filter(|(_, e)| self.show_hidden || !filecraft_platform::is_hidden(&e.name))
+            .filter(|(_, e)| self.filter.accepts(e));
+        let mut refs: Vec<(u32, &Entry)> = visible.map(|(i, e)| (u32::try_from(i).unwrap_or(u32::MAX), e)).collect();
+        refs.sort_by(|a, b| compare_entries(a.1, b.1, self.sort));
+        let ids: Arc<[u32]> = refs.into_iter().map(|(i, _)| i).collect();
+        *cache = Some((key, ids.clone()));
+        ids
     }
 
     /// Rows in display order: the `..` row first when `parent_row` is on and there is a parent,
-    /// then [`Tab::view`].
-    pub fn rows(&self, parent_row: bool) -> Vec<Entry> {
-        let mut v = self.view();
-        if parent_row && self.has_parent() {
-            v.insert(
-                0,
-                Entry {
-                    name: RawPath::from_bytes(PARENT_ROW.to_vec()),
-                    kind: EntryKind::Dir,
-                    size: Field::Unknown,
-                    modified_ns: Field::Unknown,
-                    mode: Field::Unknown,
-                    identity: None,
-                },
-            );
-        }
-        v
+    /// then the view. Cheap to make; it shares the listing and the built order.
+    pub fn rows(&self, parent_row: bool) -> Rows {
+        let head = (parent_row && self.has_parent()).then(|| Entry {
+            name: RawPath::from_bytes(PARENT_ROW.to_vec()),
+            kind: EntryKind::Dir,
+            size: Field::Unknown,
+            modified_ns: Field::Unknown,
+            mode: Field::Unknown,
+            identity: None,
+        });
+        Rows { head, list: self.entries.items.clone(), ids: Some(self.view_ids()) }
     }
 
     /// Whether the location has a parent to go up to (same rule as `Vfs::parent`).
@@ -202,7 +310,7 @@ impl Tab {
             self.cursor = None;
             self.selection.clear();
         }
-        self.entries = entries;
+        self.entries = entries.into();
     }
 
     /// Records a newly visited location, dropping the forward branch.
