@@ -1,0 +1,50 @@
+
+thread 'colouring_by_type_is_optional_validated_and_persisted' (19312) panicked at crates/engine/tests/view_state.rs:17:5:
+assertion `left == right` failed: view.colors_set: {"error":{"code":"unimplemented","message":"view.colors_set is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_damaged_session_entry_falls_back_to_the_defaults stdout ----
+
+thread 'a_damaged_session_entry_falls_back_to_the_defaults' (19311) panicked at crates/engine/tests/view_state.rs:45:40:
+called `Option::unwrap()` on a `None` value
+
+---- density_is_validated_and_persisted stdout ----
+
+thread 'density_is_validated_and_persisted' (19314) panicked at crates/engine/tests/view_state.rs:17:5:
+assertion `left == right` failed: view.density_set: {"error":{"code":"unimplemented","message":"view.density_set is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+
+---- columns_filter_and_mode_survive_a_restart stdout ----
+
+thread 'columns_filter_and_mode_survive_a_restart' (19313) panicked at crates/engine/tests/view_state.rs:17:5:
+assertion `left == right` failed: view.mode_set: {"error":{"code":"unimplemented","message":"view.mode_set is not implemented yet","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+
+---- the_default_columns_of_new_tabs_are_a_setting stdout ----
+
+thread 'the_default_columns_of_new_tabs_are_a_setting' (19315) panicked at crates/engine/tests/view_state.rs:17:5:
+assertion `left == right` failed: settings.set: {"error":{"code":"invalid_params","message":"unknown setting view.columns","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+
+---- the_view_mode_is_per_tab_and_a_new_tab_inherits_it stdout ----
+
+thread 'the_view_mode_is_per_tab_and_a_new_tab_inherits_it' (19316) panicked at crates/engine/tests/view_state.rs:45:40:
+called `Option::unwrap()` on a `None` value
+
+
+failures:
+    a_damaged_session_entry_falls_back_to_the_defaults
+    colouring_by_type_is_optional_validated_and_persisted
+    columns_filter_and_mode_survive_a_restart
+    density_is_validated_and_persisted
+    the_default_columns_of_new_tabs_are_a_setting
+    the_view_mode_is_per_tab_and_a_new_tab_inherits_it
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-engine --test view_state`
