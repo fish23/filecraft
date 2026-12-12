@@ -1,0 +1,14 @@
+      1 error: could not compile `filecraft-frontend` (test "review") due to 45 previous errors
+      1 error[E0432]: unresolved imports `filecraft_frontend::Mark`, `filecraft_frontend::ReviewRow`
+      3 error[E0599]: no method named `open_review` found for struct `Frontend` in the current scope
+      1 error[E0599]: no method named `refresh_review` found for struct `Frontend` in the current scope
+      3 error[E0599]: no method named `review_ask` found for struct `Frontend` in the current scope
+      1 error[E0599]: no method named `review_close` found for struct `Frontend` in the current scope
+      2 error[E0599]: no method named `review_filter_toggle` found for struct `Frontend` in the current scope
+      1 error[E0599]: no method named `review_header` found for struct `Frontend` in the current scope
+      2 error[E0599]: no method named `review_journal_toggle` found for struct `Frontend` in the current scope
+      5 error[E0599]: no method named `review_rows` found for struct `Frontend` in the current scope
+      2 error[E0599]: no method named `review_validate` found for struct `Frontend` in the current scope
+      2 error[E0599]: no method named `review_waiting` found for struct `Frontend` in the current scope
+     17 error[E0599]: no method named `review` found for struct `Frontend` in the current scope
+      5 error[E0599]: no variant named `ReviewConfirm` found for enum `Dialog`
