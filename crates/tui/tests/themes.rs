@@ -1,0 +1,66 @@
+//! FC.10 step 4b in the terminal: the theme list and editor, and the theme's colours on screen.
+
+mod common;
+
+use common::Term;
+use filecraft_frontend::{Action, Key, Mods};
+use filecraft_testkit::TempDir;
+use filecraft_tests::scenarios::fixture;
+use ratatui::style::Color;
+
+const N: Mods = Mods::NONE;
+
+fn term() -> (Term, TempDir) {
+    let t = TempDir::new("tui-themes");
+    fixture(t.path());
+    let engine = filecraft_engine::Engine::new(common::context(t.path()).with_config_dir(t.path().join("config")));
+    (Term::with(engine, t.path(), 100, 40), t)
+}
+
+/// A cell inside the left panel's list, below the rows.
+fn background(t: &Term) -> Color {
+    t.term.backend().buffer()[(10, 30)].bg
+}
+
+#[test]
+fn the_default_theme_keeps_the_terminals_colours_and_others_paint_theirs() {
+    let (mut t, _root) = term();
+    t.draw();
+    assert_eq!(background(&t), Color::Reset);
+    t.tui.act(Action::Themes);
+    t.draw();
+    for text in ["Themes", "FileCraft", "Classic Commander", "High Contrast", "Nord", "c clone", "e edit"] {
+        assert!(t.shows(text), "{text}:\n{}", t.screen().join("\n"));
+    }
+    t.key(N, Key::Down);
+    assert_eq!(background(&t), Color::Rgb(0, 0, 0x84), "Classic Commander's blue, previewed");
+    t.key(N, Key::Enter);
+    assert_eq!(background(&t), Color::Rgb(0, 0, 0x84));
+    t.tui.act(Action::Themes);
+    t.key(N, Key::Up);
+    t.key(N, Key::Enter);
+    assert_eq!(background(&t), Color::Reset);
+}
+
+#[test]
+fn a_value_typed_into_the_editor_changes_the_screen() {
+    let (mut t, _root) = term();
+    t.tui.act(Action::Themes);
+    t.key(N, Key::Char('e'));
+    for text in ["Edit theme", "Window background", "Panel", "#151923", "Tab dark/light"] {
+        assert!(t.shows(text), "{text}:\n{}", t.screen().join("\n"));
+    }
+    // Down to "Panel" (window, menu bar, toolbar, panel).
+    for _ in 0..3 {
+        t.key(N, Key::Down);
+    }
+    for _ in 0..7 {
+        t.key(N, Key::Backspace);
+    }
+    t.typed("#102030");
+    t.key(N, Key::Enter);
+    assert!(t.shows("#102030"), "{}", t.screen().join("\n"));
+    t.key(N, Key::Escape);
+    t.key(N, Key::Enter);
+    assert_eq!(background(&t), Color::Rgb(0x10, 0x20, 0x30));
+}

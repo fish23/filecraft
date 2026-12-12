@@ -1,0 +1,28 @@
+$ cargo test -p filecraft-frontend --test themes
+      5 error[E0599]: no variant, associated function, or constant named `Themes` found for enum `Action` in the current scope
+      3 error[E0599]: no variant named `ThemeEdit` found for enum `Dialog`
+      3 error[E0599]: no method named `theme_edit_dark` found for struct `Frontend` in the current scope
+      2 error[E0599]: no variant named `ThemeFile` found for enum `Dialog`
+      1 error[E0599]: no variant named `Themes` found for enum `Dialog`
+      1 error: could not compile `filecraft-frontend` (test "themes") due to 14 previous errors
+      1   --> crates/frontend/tests/themes.rs:97:19
+      1   --> crates/frontend/tests/themes.rs:94:20
+      1   --> crates/frontend/tests/themes.rs:83:20
+      1   --> crates/frontend/tests/themes.rs:73:20
+      1   --> crates/frontend/tests/themes.rs:53:26
+      1   --> crates/frontend/tests/themes.rs:52:26
+      1   --> crates/frontend/tests/themes.rs:42:22
+$ cargo test -p filecraft-tui --test themes
+      3 error[E0599]: no variant, associated function, or constant named `Themes` found for enum `Action` in the current scope
+      1 error: could not compile `filecraft-tui` (test "themes") due to 3 previous errors
+      1   --> crates/tui/tests/themes.rs:48:23
+      1   --> crates/tui/tests/themes.rs:39:23
+      1   --> crates/tui/tests/themes.rs:30:23
+$ cargo test -p filecraft-ui-egui --test themes
+      1 error[E0599]: no variant, associated function, or constant named `Themes` found for enum `filecraft_frontend::Action` in the current scope
+      1 error[E0599]: no variant named `ThemeEdit` found for enum `filecraft_frontend::Dialog`
+      1 error[E0599]: no method named `theme_set` found for struct `App` in the current scope
+      1 error: could not compile `filecraft-ui-egui` (test "themes") due to 3 previous errors
+      1   --> crates/ui-egui/tests/themes.rs:81:11
+      1   --> crates/ui-egui/tests/themes.rs:78:22
+      1   --> crates/ui-egui/tests/themes.rs:66:23
