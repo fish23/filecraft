@@ -180,6 +180,7 @@ const CATALOG: &[CommandSpec] = &[
     c("selection.mask", Session, false),
     c("cursor.move", Session, true).with(&[T, opt("to", Str), opt("by", Int)]),
     c("cursor.set", Session, true).with(&[T, req("name", Name)]),
+    c("tree.children", Read, true).with(&[req("location", L), opt("hidden", B), opt("limit", UInt)]),
     c("view.mode_set", Session, false),
     c("view.sort_set", Session, true).with(&[T, req("key", Str), opt("descending", B), opt("dirs_first", B)]),
     c("view.filter_set", Session, true).with(&[T, opt("mask", Str), opt("extensions", Any), opt("kind", Str)]),

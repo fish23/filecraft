@@ -1,0 +1,11 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.45s
+     Running tests/tree_children.rs (target/debug/deps/tree_children-e8923a34cbecc817)
+
+running 3 tests
+test errors_are_the_listings_errors ... ok
+test a_huge_directory_is_cut_and_says_so ... ok
+test lists_directories_only_in_natural_order ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

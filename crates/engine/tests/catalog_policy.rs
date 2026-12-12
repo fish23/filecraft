@@ -133,6 +133,7 @@ const SPEC_IDS: &[&str] = &[
     "review.open",
     "review.close",
     "review.filter_set",
+    "tree.children",
     "list_commands",
     "session.inspect",
 ];

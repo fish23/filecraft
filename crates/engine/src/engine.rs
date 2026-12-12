@@ -938,6 +938,7 @@ impl Engine {
             "file.rename" => self.rename(p),
             "file.trash" => self.remove(p, false),
             "file.delete" => self.remove(p, true),
+            "tree.children" => self.tree_children(p),
             "view.filter_set" => self.view_filter_set(p),
             "view.columns_set" => self.view_columns_set(p),
             "view.hidden_set" => {
@@ -2077,6 +2078,24 @@ impl Engine {
         let tab = self.tab_mut(p)?;
         tab.set_listing(loc, entries, true);
         Ok(json!({"generation": tab.generation}))
+    }
+
+    /// `tree.children`: the sub-directories of a location, for the tree view. Only real
+    /// directories (a symlink never becomes a node, so a tree cannot loop), natural order.
+    fn tree_children(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let loc = Location::from_json(p.get("location").ok_or_else(|| invalid("location required"))?)?;
+        let hidden = opt_bool(p, "hidden")?.unwrap_or(false);
+        let limit = opt_u64(p, "limit")?.unwrap_or(1000);
+        if limit > MAX_PAGE {
+            return Err(invalid(format!("limit must be at most {MAX_PAGE}")));
+        }
+        let mut dirs: Vec<filecraft_model::Entry> =
+            self.vfs.list(&loc)?.into_iter().filter(|e| e.kind == EntryKind::Dir && (hidden || !filecraft_platform::is_hidden(&e.name))).collect();
+        crate::view::sort_entries(&mut dirs, crate::view::SortSpec::default());
+        let total = dirs.len();
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        dirs.truncate(limit);
+        Ok(json!({"total": total, "truncated": total > limit, "entries": dirs.iter().map(|e| e.to_json()).collect::<Vec<_>>()}))
     }
 
     /// `view.filter_set`: mask, extensions and type of this tab; nothing given clears it.

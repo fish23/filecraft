@@ -58,7 +58,7 @@ fn errors_are_the_listings_errors() {
 fn a_huge_directory_is_cut_and_says_so() {
     let t = TempDir::new("tree-children-big");
     for i in 0..30 {
-        t.dir(&format!("d{i:02}"));
+        t.dir(format!("d{i:02}"));
     }
     let mut e = Engine::new(Context::headless_cli());
     let v = children(&mut e, t.path(), json!({"limit": 10}));

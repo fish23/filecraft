@@ -563,6 +563,7 @@ Všechny níže uvedené ID mají individuální automatizované testy `AT-CMD-<
 | `nav.mounts`, `nav.mount_open`, `nav.list` | target, page token, mount | read, scoped metadata |
 | `selection.set`, `selection.toggle`, `selection.all`, `selection.clear`, `selection.invert`, `selection.mask`, `cursor.move`, `cursor.set` | target, IDs/mask/direction | session; Insert/Space (NÁVRH) |
 | `view.mode_set`, `view.sort_set`, `view.filter_set`, `view.hidden_set`, `view.columns_set`, `view.density_set`, `view.colors_set`, `view.quick_search` | target, mode/config/query | session |
+| `tree.children` | location, hidden?, limit? | podadresáře jednoho umístění pro režim Tree (FC-VIEW-01): jen skutečné adresáře (symlink není uzel), přirozené řazení, `truncated` při oříznutí | read |
 | `file.copy`, `file.move`, `file.rename`, `file.mkdir`, `file.trash`, `file.delete` | source/target/dest/policy/confirmation, job ID | write (+read dle operace); F5/F6/F6/F7/F8/Shift+F8 |
 | `operation.list`, `operation.status`, `operation.cancel`, `operation.pause`, `operation.resume`, `operation.set_mode`, `operation.reorder`, `operation.resolve_collision`, `operation.recover` | job, decision, mode `foreground`/`background`, queue index, item/page | scoped jobs; recover/mutation write |
 | `archive.pack`, `archive.unpack` | sources/container, dest, format/policy | read+write; Alt+F5/Alt+F9 |
