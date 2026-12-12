@@ -78,6 +78,12 @@ impl Context {
 
     /// File operations answer with a handle and run in the background (FC-MCP-02); the client
     /// follows them with `operation.status` and may cancel them or answer their questions.
+    /// Listings run on the calling thread (tests and tools that cannot pump events).
+    pub fn synchronous(mut self) -> Context {
+        self.asynchronous = false;
+        self
+    }
+
     pub fn with_background_operations(mut self) -> Context {
         self.background_operations = true;
         self
