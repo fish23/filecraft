@@ -9,7 +9,7 @@ use filecraft_model::{Entry, EntryKind, Field, Location, RawPath, put_raw_field}
 use filecraft_platform::WatchId;
 use serde_json::{Map, Value, json};
 
-use crate::view::{Column, Filter, SortSpec, default_columns, sort_entries};
+use crate::view::{Column, Filter, SortSpec, ViewMode, default_columns, sort_entries};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
@@ -105,6 +105,7 @@ pub struct Tab {
     pub filter: Filter,
     /// Custom Columns and Full: order, visibility, widths (FC-VIEW-02).
     pub columns: Vec<Column>,
+    pub mode: ViewMode,
     /// A review's counterpart that does not exist: shown empty and marked, never created.
     pub missing: bool,
 }
@@ -126,6 +127,7 @@ impl Default for Tab {
             show_hidden: false,
             filter: Filter::default(),
             columns: default_columns(),
+            mode: ViewMode::default(),
             missing: false,
         }
     }
@@ -224,6 +226,8 @@ impl Tab {
         obj.insert("sort".into(), json!({"key": self.sort.key.as_str(), "descending": self.sort.descending, "dirs_first": self.sort.dirs_first}));
         obj.insert("show_hidden".into(), json!(self.show_hidden));
         obj.insert("filter".into(), crate::view::filter_json(&self.filter));
+        obj.insert("mode".into(), json!(self.mode.as_str()));
+        obj.insert("columns".into(), crate::view::columns_json(&self.columns)["columns"].clone());
         Value::Object(obj)
     }
 }

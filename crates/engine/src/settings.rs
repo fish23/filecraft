@@ -35,6 +35,15 @@ fn known(key: &str) -> Option<Spec> {
         // FC-OPEN-02: user associations, first match wins: `{match, argv}`, `match` a name mask
         // (`*.md`) or a media type (`text/markdown`), `%f` in `argv` the file.
         "associations" => (json!([]), valid_associations),
+        // FC-VIEW-02: the columns a new tab starts with (empty: the built-in set), and sizes.
+        "view.columns" => (json!([]), |v| crate::view::arrange_columns(&crate::view::default_columns(), v).is_ok()),
+        "view.row_height" => (json!(30), |v| v.as_u64().is_some_and(|n| (18..=96).contains(&n))),
+        "view.icon_size" => (json!(22), |v| v.as_u64().is_some_and(|n| (12..=64).contains(&n))),
+        "view.thumbnail_size" => (json!(128), |v| v.as_u64().is_some_and(|n| (48..=512).contains(&n))),
+        // FC-VIEW-03: optional colouring by type.
+        "view.colors" => (json!({"enabled": false, "rules": crate::view::default_color_rules()}), |v| {
+            v.as_object().is_some_and(|o| o.len() == 2) && v["enabled"].is_boolean() && crate::view::valid_color_rules(&v["rules"])
+        }),
         _ => return None,
     })
 }
@@ -49,6 +58,11 @@ pub const KEYS: &[&str] = &[
     "open.confirm_execute",
     "associations",
     "editor",
+    "view.columns",
+    "view.row_height",
+    "view.icon_size",
+    "view.thumbnail_size",
+    "view.colors",
 ];
 
 /// A list of `{match, argv}`: a non-empty match, a non-empty argv of non-empty strings.
@@ -123,6 +137,23 @@ impl Settings {
             return Err(invalid(format!("invalid value for {key}")));
         }
         self.data.insert(key.to_owned(), value);
+        self.save()
+    }
+
+    /// Sets several keys at once: every value is checked before any is changed.
+    pub fn set_all(&mut self, values: Vec<(&str, Value)>) -> Result<(), FcError> {
+        for (key, value) in &values {
+            let (_, valid) = known(key).ok_or_else(|| invalid(format!("unknown setting {key}")))?;
+            if !valid(value) {
+                return Err(invalid(format!("invalid value for {key}")));
+            }
+        }
+        if values.is_empty() {
+            return Ok(());
+        }
+        for (key, value) in values {
+            self.data.insert(key.to_owned(), value);
+        }
         self.save()
     }
 

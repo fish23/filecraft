@@ -224,7 +224,7 @@ impl Engine {
             vfs.set_max_depth(usize::try_from(d).unwrap_or(5));
         }
         let queued = settings_notice.map(|m| notice_json(NoticeLevel::Warning, None, m)).into_iter().collect();
-        Engine {
+        let mut engine = Engine {
             ctx,
             vfs,
             session: Session::default(),
@@ -243,7 +243,11 @@ impl Engine {
             scope,
             foreground: None,
             review: None,
+        };
+        for side in 0..2 {
+            engine.session.panels[side].tabs = vec![engine.new_tab()];
         }
+        engine
     }
 
     /// The host's wake-up callback (e.g. a winit event-loop proxy): called from worker threads
@@ -940,6 +944,17 @@ impl Engine {
             "file.delete" => self.remove(p, true),
             "tree.children" => self.tree_children(p),
             "view.filter_set" => self.view_filter_set(p),
+            "view.mode_set" => {
+                let mode = p.get("mode").and_then(Value::as_str).unwrap_or_default();
+                let mode = crate::view::ViewMode::parse(mode).ok_or_else(|| {
+                    let all: Vec<&str> = crate::view::ViewMode::ALL.iter().map(|m| m.as_str()).collect();
+                    invalid(format!("unknown mode `{mode}` ({})", all.join(", ")))
+                })?;
+                self.tab_mut(p)?.mode = mode;
+                Ok(json!({"mode": mode.as_str()}))
+            }
+            "view.density_set" => self.view_density_set(p),
+            "view.colors_set" => self.view_colors_set(p),
             "view.columns_set" => self.view_columns_set(p),
             "view.hidden_set" => {
                 let show = opt_bool(p, "show")?.ok_or_else(|| invalid("show required"))?;
@@ -1484,6 +1499,9 @@ impl Engine {
                         "location": l.to_json(),
                         "sort": {"key": t.sort.key.as_str(), "descending": t.sort.descending, "dirs_first": t.sort.dirs_first},
                         "show_hidden": t.show_hidden,
+                        "mode": t.mode.as_str(),
+                        "columns": crate::view::columns_json(&t.columns)["columns"],
+                        "filter": {"masks": t.filter.masks, "extensions": t.filter.extensions, "kind": t.filter.kind.map(crate::view::FilterKind::as_str)},
                     }))).collect::<Vec<_>>(),
                 })
             })
@@ -1514,7 +1532,15 @@ impl Engine {
             let mut new_tabs = Vec::new();
             for t in tabs {
                 let Ok(loc) = Location::from_json(&t["location"]) else { continue };
-                let mut tab = Tab::default();
+                let mut tab = self.new_tab();
+                // Damaged view settings fall back to the defaults one by one (FC-SET-02).
+                if let Some(m) = t["mode"].as_str().and_then(crate::view::ViewMode::parse) {
+                    tab.mode = m;
+                }
+                if let Ok(columns) = crate::view::arrange_columns(&tab.columns, &t["columns"]) {
+                    tab.columns = columns;
+                }
+                tab.filter = restored_filter(&t["filter"]);
                 if let Some(k) = t["sort"]["key"].as_str().and_then(SortKey::parse) {
                     tab.sort.key = k;
                 }
@@ -2134,39 +2160,51 @@ impl Engine {
         let Some(list) = p.get("columns") else {
             return Ok(crate::view::columns_json(&self.tab(p)?.columns));
         };
-        let list = list.as_array().ok_or_else(|| invalid("columns must be a list"))?;
-        let mut next: Vec<crate::view::Column> = Vec::new();
-        let current = self.tab(p)?.columns.clone();
-        for item in list {
-            let key = item.get("key").and_then(Value::as_str).ok_or_else(|| invalid("a column needs a key"))?;
-            let old = current
-                .iter()
-                .find(|c| c.key == key)
-                .ok_or_else(|| invalid(format!("unknown column {key} (one of: {})", crate::view::COLUMN_KEYS.join(", "))))?;
-            if next.iter().any(|c| c.key == key) {
-                return Err(invalid(format!("column {key} is listed twice")));
-            }
-            let width =
-                match item.get("width") {
-                    None => old.width,
-                    Some(w) => w.as_u64().and_then(|w| u32::try_from(w).ok()).filter(|w| crate::view::COLUMN_WIDTH.contains(w)).ok_or_else(|| {
-                        invalid(format!("width must be {}..{}", crate::view::COLUMN_WIDTH.start(), crate::view::COLUMN_WIDTH.end()))
-                    })?,
-                };
-            let visible = opt_bool(item.as_object().unwrap_or(&Map::new()), "visible")?.unwrap_or(true);
-            if key == "name" && !visible {
-                return Err(invalid("the name column cannot be hidden"));
-            }
-            next.push(crate::view::Column { key: old.key, visible, width });
-        }
-        for old in &current {
-            if !next.iter().any(|c| c.key == old.key) {
-                next.push(crate::view::Column { key: old.key, visible: old.key == "name", width: old.width });
-            }
-        }
+        let next = crate::view::arrange_columns(&self.tab(p)?.columns, list).map_err(invalid)?;
         let tab = self.tab_mut(p)?;
         tab.columns = next;
         Ok(crate::view::columns_json(&tab.columns))
+    }
+
+    /// `view.density_set`: the given sizes (all or nothing), kept as settings; returns them all.
+    fn view_density_set(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        const SIZES: [(&str, &str); 3] =
+            [("row_height", "view.row_height"), ("icon_size", "view.icon_size"), ("thumbnail_size", "view.thumbnail_size")];
+        let given: Vec<(&str, Value)> = SIZES.iter().filter_map(|(param, key)| p.get(*param).map(|v| (*key, v.clone()))).collect();
+        self.settings.set_all(given)?;
+        let mut out = Map::new();
+        for (param, key) in SIZES {
+            out.insert(param.to_owned(), self.settings.get(key)?);
+        }
+        Ok(Value::Object(out))
+    }
+
+    /// `view.colors_set`: switch colouring by type and/or replace its rules; returns both.
+    fn view_colors_set(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let mut now = self.settings.get("view.colors")?;
+        let mut changed = false;
+        for key in ["enabled", "rules"] {
+            if let Some(v) = p.get(key) {
+                now[key] = v.clone();
+                changed = true;
+            }
+        }
+        if changed {
+            self.settings.set("view.colors", now.clone())?;
+        }
+        Ok(now)
+    }
+
+    /// A new tab: the default columns of the settings.
+    fn new_tab(&self) -> Tab {
+        let mut tab = Tab::default();
+        if let Ok(cols) = self.settings.get("view.columns")
+            && cols.as_array().is_some_and(|a| !a.is_empty())
+            && let Ok(columns) = crate::view::arrange_columns(&tab.columns, &cols)
+        {
+            tab.columns = columns;
+        }
+        tab
     }
 
     fn list(&self, p: &Map<String, Value>) -> Result<Value, FcError> {
@@ -2228,16 +2266,23 @@ impl Engine {
             Some(v) => Location::from_json(v)?,
             None => self.current(p)?,
         };
+        // The view of the tab it was opened from (mode and columns; not its filter or marks).
+        let mut opened = self.new_tab();
+        let from = &self.session.panels[side.index()];
+        if let Some(from) = from.tabs.get(from.active_tab) {
+            opened.mode = from.mode;
+            opened.columns.clone_from(&from.columns);
+        }
         if self.listing.is_some() {
             let panel = &mut self.session.panels[side.index()];
-            panel.tabs.push(Tab::default());
+            panel.tabs.push(opened);
             panel.active_tab = panel.tabs.len() - 1;
             let i = panel.active_tab;
             let generation = self.start_listing(side, i, vec![loc], Pending::navigation(None, true));
             return Ok(json!({"index": i, "pending": true, "generation": generation}));
         }
         let entries = self.vfs.list(&loc)?;
-        let mut tab = Tab::default();
+        let mut tab = opened;
         tab.push_history(loc.clone());
         tab.set_listing(loc, entries, false);
         let panel = &mut self.session.panels[side.index()];
@@ -2269,6 +2314,15 @@ impl Engine {
 }
 
 /// The local file an archive location ultimately lives in (for operation conflict checks).
+/// The filter of a saved tab; anything that does not parse is left out.
+fn restored_filter(v: &Value) -> crate::view::Filter {
+    let strings = |key: &str| -> Vec<String> { v[key].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(str::to_owned)).collect() };
+    let masks = crate::view::Filter::parse_masks(&strings("masks").join(";")).unwrap_or_default();
+    let extensions = strings("extensions").into_iter().filter(|x| !x.is_empty() && x.len() <= 64 && !x.contains(['/', '.', '\0'])).collect();
+    let kind = v["kind"].as_str().and_then(crate::view::FilterKind::parse);
+    crate::view::Filter { masks, extensions, kind }
+}
+
 fn innermost_local(loc: &Location) -> Option<std::path::PathBuf> {
     match loc {
         Location::Local(p) => Some(filecraft_platform::raw_to_path(p)),

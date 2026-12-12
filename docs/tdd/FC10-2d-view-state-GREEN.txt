@@ -1,0 +1,7 @@
+test a_damaged_session_entry_falls_back_to_the_defaults ... ok
+test colouring_by_type_is_optional_validated_and_persisted ... ok
+test density_is_validated_and_persisted ... ok
+test columns_filter_and_mode_survive_a_restart ... ok
+test the_default_columns_of_new_tabs_are_a_setting ... ok
+test the_view_mode_is_per_tab_and_a_new_tab_inherits_it ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

@@ -41,7 +41,7 @@ fn fixture() -> TempDir {
 
 fn tab(e: &mut Engine, side: &str) -> Value {
     let v = ok(e, "session.inspect", json!({}));
-    let p = &v["panels"][side];
+    let p = &v["panels"][usize::from(side == "right")];
     p["tabs"][p["active_tab"].as_u64().unwrap() as usize].clone()
 }
 

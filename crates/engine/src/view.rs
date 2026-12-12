@@ -259,3 +259,144 @@ pub fn filter_json(f: &Filter) -> serde_json::Value {
 pub fn columns_json(columns: &[Column]) -> serde_json::Value {
     serde_json::json!({"columns": columns.iter().map(|c| serde_json::json!({"key": c.key, "visible": c.visible, "width": c.width})).collect::<Vec<_>>()})
 }
+
+/// How a tab shows its directory (FC-VIEW-01). Quick View is not one of these: it is the other
+/// panel looking at this one, and belongs to the frontend.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ViewMode {
+    Brief,
+    #[default]
+    Full,
+    /// Directories from the root to the location.
+    Tree,
+    /// File List: one column of names.
+    List,
+    /// Custom Columns: the columns the tab was given.
+    Custom,
+    /// Pictures of the entries (drawn by a graphical frontend).
+    Thumbnails,
+}
+
+impl ViewMode {
+    pub const ALL: [ViewMode; 6] = [ViewMode::Full, ViewMode::Brief, ViewMode::List, ViewMode::Custom, ViewMode::Tree, ViewMode::Thumbnails];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ViewMode::Brief => "brief",
+            ViewMode::Full => "full",
+            ViewMode::Tree => "tree",
+            ViewMode::List => "list",
+            ViewMode::Custom => "custom",
+            ViewMode::Thumbnails => "thumbnails",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<ViewMode> {
+        ViewMode::ALL.into_iter().find(|m| m.as_str() == s)
+    }
+}
+
+/// Applies a `[{key, width?, visible?}]` list to `current`: the listed columns come first, in
+/// that order; the rest follow hidden. The name column never hides.
+pub fn arrange_columns(current: &[Column], list: &serde_json::Value) -> Result<Vec<Column>, String> {
+    let list = list.as_array().ok_or("columns must be a list")?;
+    let mut next: Vec<Column> = Vec::new();
+    for item in list {
+        let o = item.as_object().ok_or("a column is an object with a key")?;
+        let key = o.get("key").and_then(serde_json::Value::as_str).ok_or("a column needs a key")?;
+        let old = current.iter().find(|c| c.key == key).ok_or_else(|| format!("unknown column {key} (one of: {})", COLUMN_KEYS.join(", ")))?;
+        if next.iter().any(|c| c.key == key) {
+            return Err(format!("column {key} is listed twice"));
+        }
+        let width = match o.get("width") {
+            None => old.width,
+            Some(w) => w
+                .as_u64()
+                .and_then(|w| u32::try_from(w).ok())
+                .filter(|w| COLUMN_WIDTH.contains(w))
+                .ok_or_else(|| format!("width must be {}..{}", COLUMN_WIDTH.start(), COLUMN_WIDTH.end()))?,
+        };
+        let visible = match o.get("visible") {
+            None => true,
+            Some(v) => v.as_bool().ok_or("visible must be true or false")?,
+        };
+        if key == "name" && !visible {
+            return Err("the name column cannot be hidden".into());
+        }
+        next.push(Column { key: old.key, visible, width });
+    }
+    for old in current {
+        if !next.iter().any(|c| c.key == old.key) {
+            next.push(Column { key: old.key, visible: old.key == "name", width: old.width });
+        }
+    }
+    Ok(next)
+}
+
+/// Colours a rule may name besides `#rrggbb`: tokens every theme has.
+pub const COLOR_NAMES: [&str; 6] = ["accent", "good", "warn", "bad", "info", "muted"];
+/// The most colour rules kept.
+pub const MAX_COLOR_RULES: usize = 200;
+
+const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"];
+const ARCHIVE_EXTENSIONS: [&str; 5] = ["zip", "tar", "gz", "tgz", "7z"];
+
+/// The rule set offered until the user writes one.
+pub fn default_color_rules() -> serde_json::Value {
+    serde_json::json!([
+        {"kind": "dir", "color": "accent"},
+        {"kind": "link", "color": "info"},
+        {"kind": "executable", "color": "good"},
+        {"extensions": ARCHIVE_EXTENSIONS, "color": "warn"},
+        {"extensions": IMAGE_EXTENSIONS, "color": "info"},
+    ])
+}
+
+fn valid_color(c: &str) -> bool {
+    COLOR_NAMES.contains(&c) || c.strip_prefix('#').is_some_and(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// A colour rule: exactly one of `kind`, `extensions`, `mask`, and a `color`.
+fn valid_rule(r: &serde_json::Value) -> bool {
+    let Some(o) = r.as_object() else { return false };
+    if o.len() != 2 || !o.get("color").and_then(serde_json::Value::as_str).is_some_and(valid_color) {
+        return false;
+    }
+    if let Some(k) = o.get("kind") {
+        matches!(k.as_str(), Some("dir" | "file" | "link" | "executable"))
+    } else if let Some(x) = o.get("extensions") {
+        x.as_array().is_some_and(|a| {
+            !a.is_empty() && a.len() <= 64 && a.iter().all(|e| e.as_str().is_some_and(|e| !e.is_empty() && e.len() <= 64 && !e.contains(['.', '/'])))
+        })
+    } else if let Some(m) = o.get("mask") {
+        m.as_str().is_some_and(|m| Filter::parse_masks(m).is_ok_and(|m| !m.is_empty()))
+    } else {
+        false
+    }
+}
+
+pub fn valid_color_rules(rules: &serde_json::Value) -> bool {
+    rules.as_array().is_some_and(|a| a.len() <= MAX_COLOR_RULES && a.iter().all(valid_rule))
+}
+
+/// The colour of `e` under `rules` (first match wins): a token name or `#rrggbb`.
+pub fn color_of(rules: &serde_json::Value, e: &Entry) -> Option<String> {
+    let name = e.name.display_lossy().to_lowercase();
+    let ext = String::from_utf8_lossy(extension(e.name.as_bytes())).to_lowercase();
+    rules.as_array()?.iter().filter(|r| valid_rule(r)).find_map(|r| {
+        let hit = if let Some(k) = r["kind"].as_str() {
+            match k {
+                "dir" => is_dir(e),
+                "file" => e.kind == EntryKind::File,
+                "link" => e.kind == EntryKind::Symlink,
+                _ => e.kind == EntryKind::File && e.mode.known().is_some_and(|m| m & 0o111 != 0),
+            }
+        } else if let Some(list) = r["extensions"].as_array() {
+            !is_dir(e) && list.iter().any(|x| x.as_str().is_some_and(|x| x.eq_ignore_ascii_case(&ext)))
+        } else {
+            let chars: Vec<char> = name.chars().collect();
+            !is_dir(e) && Filter::parse_masks(r["mask"].as_str()?).ok()?.iter().any(|m| glob(&m.chars().collect::<Vec<_>>(), &chars))
+        };
+        hit.then(|| r["color"].as_str().unwrap_or_default().to_owned())
+    })
+}
