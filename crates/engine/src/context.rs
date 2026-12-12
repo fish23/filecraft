@@ -45,6 +45,28 @@ pub struct Context {
     /// File operations run as background jobs and answer with a handle (`operation.status`,
     /// `cancel`, `resolve_collision`) although listing stays synchronous: MCP (FC-MCP-02).
     pub(crate) background_operations: bool,
+    /// Git mounts (SPEC §17.4): the programs, private directories and cache quota; `None`:
+    /// `git.*` answers `unsupported`.
+    pub(crate) git: Option<GitSetup>,
+}
+
+/// Everything a Git mount needs from the launcher (SPEC §17.4, D-37).
+#[derive(Clone, Debug)]
+pub struct GitSetup {
+    /// The system `git` (≥ 2.32).
+    pub git: PathBuf,
+    /// The OpenSSH client.
+    pub ssh: PathBuf,
+    /// The user's `known_hosts`, only read.
+    pub known_hosts: PathBuf,
+    /// The user's SSH agent socket (`SSH_AUTH_SOCK`), if any.
+    pub identity_agent: Option<PathBuf>,
+    /// Private state (empty `HOME`, working directory) for git.
+    pub state_dir: PathBuf,
+    /// The caches (`<cache_dir>/<mount>.git`).
+    pub cache_dir: PathBuf,
+    /// Upper bound for all caches; the least recently used unmounted ones go first.
+    pub quota_bytes: u64,
 }
 
 impl Context {
@@ -137,6 +159,11 @@ impl Context {
     }
 
     /// Keeps a crash journal for multi-step operations in `dir`.
+    /// Enables Git mounts with `setup` (SPEC §17.4).
+    pub fn with_git(mut self, _setup: GitSetup) -> Context {
+        unimplemented!("G.0R step 2")
+    }
+
     pub fn with_journal_dir(mut self, dir: PathBuf) -> Context {
         self.journal_dir = Some(dir);
         self
@@ -174,6 +201,7 @@ impl Context {
             sandbox: None,
             sandbox_store: None,
             background_operations: false,
+            git: None,
         }
     }
 
@@ -204,6 +232,7 @@ impl Context {
             sandbox: None,
             sandbox_store: None,
             background_operations: false,
+            git: None,
         })
     }
 
@@ -231,6 +260,7 @@ impl Context {
             sandbox: Some(sandbox),
             sandbox_store: None,
             background_operations: false,
+            git: None,
         }
     }
 
@@ -256,6 +286,7 @@ impl Context {
             sandbox: None,
             sandbox_store: None,
             background_operations: false,
+            git: None,
         }
     }
 

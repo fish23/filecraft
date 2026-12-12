@@ -1,0 +1,204 @@
+   Compiling filecraft-git v0.0.0 (/home/claude/filecraft/crates/git)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
+     Running tests/mount.rs (target/debug/deps/mount-a3f09c50805df09b)
+
+running 1 test
+test prefetch_brings_many_blobs_in_one_connection_and_skips_cached_ones ... FAILED
+
+failures:
+
+---- prefetch_brings_many_blobs_in_one_connection_and_skips_cached_ones stdout ----
+
+thread 'prefetch_brings_many_blobs_in_one_connection_and_skips_cached_ones' (16847) panicked at crates/git/src/mount.rs:216:9:
+not implemented: G.0R step 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    prefetch_brings_many_blobs_in_one_connection_and_skips_cached_ones
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p filecraft-git --test mount`
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling memchr v2.8.4
+   Compiling serde_json v1.0.157
+   Compiling syn v3.0.10
+   Compiling serde_derive v1.0.230
+   Compiling serde v1.0.230
+   Compiling filecraft-model v0.0.0 (/home/claude/filecraft/crates/model)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.38s
+     Running tests/location.rs (target/debug/deps/location-08e85c6eea2431cb)
+
+running 3 tests
+test git_error_codes_have_stable_names ... ok
+test git_locations_refuse_bad_ids_commits_and_fields ... FAILED
+test git_locations_roundtrip_with_raw_names ... FAILED
+
+failures:
+
+---- git_locations_refuse_bad_ids_commits_and_fields stdout ----
+
+thread 'git_locations_refuse_bad_ids_commits_and_fields' (17189) panicked at crates/model/src/location.rs:45:9:
+not implemented: G.0R step 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- git_locations_roundtrip_with_raw_names stdout ----
+
+thread 'git_locations_roundtrip_with_raw_names' (17190) panicked at crates/model/src/location.rs:45:9:
+not implemented: G.0R step 2
+
+
+failures:
+    git_locations_refuse_bad_ids_commits_and_fields
+    git_locations_roundtrip_with_raw_names
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-model --test location`
+   Compiling syn v3.0.10
+   Compiling hashbrown v0.17.2
+   Compiling indexmap v2.14.2
+   Compiling fc-atomic v0.1.0 (/home/claude/filecraft/third_party/craft-bits/atomic)
+   Compiling serde_derive v1.0.230
+   Compiling thiserror-impl v2.0.21
+   Compiling zip v9.9.0
+   Compiling serde v1.0.230
+   Compiling filecraft-model v0.0.0 (/home/claude/filecraft/crates/model)
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling thiserror v2.0.21
+   Compiling fc-zip v0.1.0 (/home/claude/filecraft/third_party/craft-bits/zip)
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+warning: variable does not need to be mutable
+   --> crates/engine/src/context.rs:163:21
+    |
+163 |     pub fn with_git(mut self, _setup: GitSetup) -> Context {
+    |                     ----^^^^
+    |                     |
+    |                     help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `git` is never read
+  --> crates/engine/src/context.rs:50:16
+   |
+10 | pub struct Context {
+   |            ------- field in this struct
+...
+50 |     pub(crate) git: Option<GitSetup>,
+   |                ^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `filecraft-engine` (lib) generated 2 warnings (run `cargo fix --lib -p filecraft-engine` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.11s
+     Running tests/git_mount.rs (target/debug/deps/git_mount-76695ffbcc160822)
+
+running 13 tests
+test another_commit_is_chosen_by_branch_tag_or_id_and_nothing_else ... FAILED
+test a_git_mount_is_read_only ... FAILED
+test cache_removal_needs_the_id_and_an_unmounted_cache ... FAILED
+test copy_out_writes_files_modes_and_links_with_one_connection_for_all_blobs ... FAILED
+test file_read_streams_the_blob_once ... FAILED
+test fetch_brings_new_commits_and_prefetch_makes_sizes_known ... FAILED
+test mounting_shows_the_default_branch_read_only_in_the_panel ... FAILED
+test navigation_follows_the_tree_and_stops_at_the_commit_root ... FAILED
+test the_catalog_publishes_the_git_commands_and_automation_may_not_mount ... FAILED
+test ssh_and_address_failures_are_structured_and_leave_no_mount ... FAILED
+test unmount_keeps_the_cache_and_a_new_mount_reuses_it ... FAILED
+test the_quota_evicts_the_least_recently_used_unmounted_cache ... FAILED
+test without_git_the_commands_say_so_and_everything_else_works ... FAILED
+
+failures:
+
+---- another_commit_is_chosen_by_branch_tag_or_id_and_nothing_else stdout ----
+
+thread 'another_commit_is_chosen_by_branch_tag_or_id_and_nothing_else' (18740) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_git_mount_is_read_only stdout ----
+
+thread 'a_git_mount_is_read_only' (18739) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+---- cache_removal_needs_the_id_and_an_unmounted_cache stdout ----
+
+thread 'cache_removal_needs_the_id_and_an_unmounted_cache' (18769) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+---- copy_out_writes_files_modes_and_links_with_one_connection_for_all_blobs stdout ----
+
+thread 'copy_out_writes_files_modes_and_links_with_one_connection_for_all_blobs' (18771) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+---- file_read_streams_the_blob_once stdout ----
+
+thread 'file_read_streams_the_blob_once' (18801) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+---- fetch_brings_new_commits_and_prefetch_makes_sizes_known stdout ----
+
+thread 'fetch_brings_new_commits_and_prefetch_makes_sizes_known' (18799) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+---- mounting_shows_the_default_branch_read_only_in_the_panel stdout ----
+
+thread 'mounting_shows_the_default_branch_read_only_in_the_panel' (18829) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+---- navigation_follows_the_tree_and_stops_at_the_commit_root stdout ----
+
+thread 'navigation_follows_the_tree_and_stops_at_the_commit_root' (18830) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+---- the_catalog_publishes_the_git_commands_and_automation_may_not_mount stdout ----
+
+thread 'the_catalog_publishes_the_git_commands_and_automation_may_not_mount' (18861) panicked at crates/engine/tests/git_mount.rs:343:81:
+git.mount
+
+---- ssh_and_address_failures_are_structured_and_leave_no_mount stdout ----
+
+thread 'ssh_and_address_failures_are_structured_and_leave_no_mount' (18859) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+---- unmount_keeps_the_cache_and_a_new_mount_reuses_it stdout ----
+
+thread 'unmount_keeps_the_cache_and_a_new_mount_reuses_it' (18890) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+---- the_quota_evicts_the_least_recently_used_unmounted_cache stdout ----
+
+thread 'the_quota_evicts_the_least_recently_used_unmounted_cache' (18863) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+---- without_git_the_commands_say_so_and_everything_else_works stdout ----
+
+thread 'without_git_the_commands_say_so_and_everything_else_works' (18918) panicked at crates/engine/src/context.rs:164:9:
+not implemented: G.0R step 2
+
+
+failures:
+    a_git_mount_is_read_only
+    another_commit_is_chosen_by_branch_tag_or_id_and_nothing_else
+    cache_removal_needs_the_id_and_an_unmounted_cache
+    copy_out_writes_files_modes_and_links_with_one_connection_for_all_blobs
+    fetch_brings_new_commits_and_prefetch_makes_sizes_known
+    file_read_streams_the_blob_once
+    mounting_shows_the_default_branch_read_only_in_the_panel
+    navigation_follows_the_tree_and_stops_at_the_commit_root
+    ssh_and_address_failures_are_structured_and_leave_no_mount
+    the_catalog_publishes_the_git_commands_and_automation_may_not_mount
+    the_quota_evicts_the_least_recently_used_unmounted_cache
+    unmount_keeps_the_cache_and_a_new_mount_reuses_it
+    without_git_the_commands_say_so_and_everything_else_works
+
+test result: FAILED. 0 passed; 13 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+error: test failed, to rerun pass `-p filecraft-engine --test git_mount`
+error: 1 target failed:
+    `-p filecraft-engine --test git_mount`

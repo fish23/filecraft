@@ -210,6 +210,12 @@ impl Mount {
         Ok(entries)
     }
 
+    /// Fetches the missing blobs among `oids` in one connection; returns how many were missing
+    /// (no connection when none is).
+    pub fn prefetch(&self, _oids: &[Oid]) -> Result<usize> {
+        unimplemented!("G.0R step 2")
+    }
+
     /// Streams the blob `oid`; a missing blob is fetched lazily from the server.
     pub fn open_blob(&self, oid: &Oid) -> Result<Blob> {
         let args = os(&["cat-file", "blob", oid.as_str()]);

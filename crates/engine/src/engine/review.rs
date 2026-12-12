@@ -163,7 +163,7 @@ impl Engine {
         match loc {
             Location::Local(raw) => below(&r.base, raw.as_bytes()).is_some_and(|v| v.is_root()),
             Location::Sandbox { rel, .. } => VPath::from_rel(rel).is_ok_and(|v| v.is_root()),
-            Location::Archive { .. } => false,
+            Location::Archive { .. } | Location::Git { .. } => false,
         }
     }
 

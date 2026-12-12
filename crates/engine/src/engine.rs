@@ -537,14 +537,14 @@ impl Engine {
             return match loc {
                 Location::Sandbox { rel, .. } => Self::sandbox_display(rel),
                 Location::Archive { container, entry } => format!("{}::{}", self.display_location(container), entry.display_lossy()),
-                Location::Local(_) => "?".to_owned(),
+                Location::Local(_) | Location::Git { .. } => "?".to_owned(),
             };
         }
         let Some(p) = self.access_policy() else { return loc.display() };
         match loc {
             Location::Local(raw) => p.virtual_of(raw).map_or_else(|| "?".to_owned(), |v| v.to_string()),
             Location::Archive { container, entry } => format!("{}::{}", self.display_location(container), entry.display_lossy()),
-            Location::Sandbox { .. } => loc.display(),
+            Location::Sandbox { .. } | Location::Git { .. } => loc.display(),
         }
     }
 
@@ -563,6 +563,8 @@ impl Engine {
                 Some("RW" | "RO") => "RO",
                 _ => "DENIED",
             },
+            // Not reachable in a restricted session (refused by the guards).
+            Location::Git { .. } => "DENIED",
             Location::Sandbox { .. } => "DENIED",
         };
         Some(label)
@@ -999,6 +1001,7 @@ impl Engine {
             Location::Local(p) => Ok(filecraft_platform::raw_to_path(p)),
             Location::Archive { .. } => Err(FcError::new(ErrorCode::Unsupported, "archives are read-only; copy entries out with F5 (FC-VFS-04)")),
             Location::Sandbox { .. } => Err(FcError::new(ErrorCode::Unsupported, "not available in a sandbox yet (FC.08 step 3b)")),
+            Location::Git { .. } => Err(FcError::new(ErrorCode::Unsupported, "Git mounts are read-only; copy entries out with F5 (SPEC §17.4)")),
         }
     }
 
@@ -1778,6 +1781,7 @@ impl Engine {
             Location::Local(path) => filecraft_platform::split_parent(path).map(|(_, n)| n),
             Location::Archive { entry, .. } => entry.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec())),
             Location::Sandbox { .. } => None,
+            Location::Git { rel, .. } => rel.as_bytes().rsplit(|&b| b == b'/').next().filter(|n| !n.is_empty()).map(|n| RawPath::from_bytes(n.to_vec())),
         }
         .ok_or_else(|| invalid("not an archive"))?;
         let format = filecraft_vfs::archive_format(name.as_bytes()).ok_or_else(|| invalid("not a ZIP, TAR or TAR.GZ archive"))?;
@@ -2397,7 +2401,7 @@ fn innermost_local(loc: &Location) -> Option<std::path::PathBuf> {
     match loc {
         Location::Local(p) => Some(filecraft_platform::raw_to_path(p)),
         Location::Archive { container, .. } => innermost_local(container),
-        Location::Sandbox { .. } => None,
+        Location::Sandbox { .. } | Location::Git { .. } => None,
     }
 }
 

@@ -227,6 +227,7 @@ impl Vfs {
                 let p = vpath(rel)?;
                 self.sandbox(id)?.with(|s| s.list(&p))
             }
+            Location::Git { .. } => Err(FcError::new(ErrorCode::Unimplemented, "G.0R step 2")),
         }
     }
 
@@ -278,6 +279,7 @@ impl Vfs {
                                 entry.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec()))
                             }
                             Location::Sandbox { rel, .. } => rel.as_bytes().rsplit(|&b| b == b'/').next().map(|n| RawPath::from_bytes(n.to_vec())),
+                            Location::Git { .. } => None,
                         }
                         .unwrap_or_else(|| RawPath::from_bytes(b"/".to_vec()));
                         Ok(Entry {
@@ -295,6 +297,7 @@ impl Vfs {
                 let p = vpath(rel)?;
                 self.sandbox(id)?.with(|s| s.stat(&p))
             }
+            Location::Git { .. } => Err(FcError::new(ErrorCode::Unimplemented, "G.0R step 2")),
         }
     }
 
@@ -316,6 +319,7 @@ impl Vfs {
                 Ok(Location::Archive { container: container.clone(), entry: RawPath::from_bytes(p) })
             }
             Location::Sandbox { id, rel } => Ok(Location::Sandbox { id: *id, rel: vpath(rel)?.join(name.as_bytes())?.to_rel() }),
+            Location::Git { .. } => Err(FcError::new(ErrorCode::Unimplemented, "G.0R step 2")),
         }
     }
 
@@ -340,6 +344,7 @@ impl Vfs {
                 let (parent, name) = p.split()?;
                 Some((Location::Sandbox { id: *id, rel: parent.to_rel() }, RawPath::from_bytes(name.to_vec())))
             }
+            Location::Git { .. } => None,
         }
     }
 
@@ -393,6 +398,7 @@ impl Vfs {
                 let key = Key::Local(m.dev(), m.ino(), m.size(), i128::from(m.mtime()) * 1_000_000_000 + i128::from(m.mtime_nsec()));
                 Ok((Arc::new(f), key))
             }
+            Location::Git { .. } => Err(FcError::new(ErrorCode::Unimplemented, "G.0R step 2")),
         }
     }
 
@@ -486,6 +492,7 @@ impl Vfs {
                 let mut file = self.sandbox_file(id, rel)?;
                 f(&mut file)
             }
+            Location::Git { .. } => Err(FcError::new(ErrorCode::Unimplemented, "G.0R step 2")),
         }
     }
 

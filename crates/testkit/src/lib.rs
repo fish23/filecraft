@@ -1,6 +1,8 @@
 //! Hermetic fixtures (FC-QA-04): every test works in its own temporary directory, never in user
 //! data. Only `rustix` (already in the graph) for hostile fixtures such as FIFOs.
 
+pub mod git;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 

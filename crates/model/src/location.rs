@@ -31,12 +31,34 @@ impl SandboxId {
     }
 }
 
+/// A Git mount (SPEC §17.4): 64 bits as 16 lower-case hex digits, derived from the address.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct GitMountId(u64);
+
+impl GitMountId {
+    pub fn from_u64(v: u64) -> Self {
+        GitMountId(v)
+    }
+
+    /// Accepts exactly 16 lower-case hex digits.
+    pub fn parse(_s: &str) -> Option<GitMountId> {
+        unimplemented!("G.0R step 2")
+    }
+
+    pub fn as_hex(&self) -> String {
+        unimplemented!("G.0R step 2")
+    }
+}
+
 /// Where an entry lives. Nesting is structural; the display string is informative only.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Location {
     Local(RawPath),
     Archive { container: Box<Location>, entry: RawPath },
     Sandbox { id: SandboxId, rel: RawPath },
+    /// A directory or file in a commit of a Git mount (read-only): `commit` is a full object id
+    /// (40 or 64 lower-case hex digits), `rel` starts with `/` (`/` = the commit's root).
+    Git { mount: GitMountId, commit: String, rel: RawPath },
 }
 
 fn invalid(msg: impl Into<String>) -> FcError {
@@ -109,6 +131,7 @@ impl Location {
                 obj.insert("id".into(), json!(id.as_hex()));
                 put_raw_field(&mut obj, "rel", rel);
             }
+            Location::Git { .. } => unimplemented!("G.0R step 2"),
         }
         Value::Object(obj)
     }
@@ -157,6 +180,7 @@ impl Location {
             Location::Local(p) => p.display_lossy(),
             Location::Archive { container, entry } => format!("{}::{}", container.display(), entry.display_lossy()),
             Location::Sandbox { id, rel } => format!("sandbox://{}/{}", &id.as_hex()[..8], rel.display_lossy()),
+            Location::Git { .. } => unimplemented!("G.0R step 2"),
         }
     }
 }

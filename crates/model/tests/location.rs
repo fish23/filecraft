@@ -1,6 +1,6 @@
 //! AT-FC-MOD-01: lossless locations and their JSON form.
 
-use filecraft_model::{ErrorCode, Location, RawPath, SandboxId};
+use filecraft_model::{ErrorCode, FcError, GitMountId, Location, RawPath, SandboxId};
 use serde_json::json;
 
 fn local(bytes: &[u8]) -> Location {
@@ -98,4 +98,56 @@ fn display_is_informative_only_and_lossy() {
     assert_eq!(loc.display(), "/tmp/\u{FFFD}a");
     // Two different raw paths can look alike; equality is on raw bytes.
     assert_ne!(local(b"/tmp/\xffa"), local(b"/tmp/\xfea"));
+}
+
+// --- Git mounts (SPEC §17.4, D-37) ------------------------------------------------------------
+
+#[test]
+fn git_locations_roundtrip_with_raw_names() {
+    let mount = GitMountId::parse("0123456789abcdef").expect("mount id");
+    let commit = "23cb098aeff6d9a1ddb2018d83e1fed5529b211f";
+    let loc = Location::Git { mount, commit: commit.to_owned(), rel: RawPath::from_bytes(b"/d/caf\xe9.txt".to_vec()) };
+    let v = loc.to_json();
+    assert_eq!(v["kind"], "git");
+    assert_eq!(v["mount"], "0123456789abcdef");
+    assert_eq!(v["commit"], commit);
+    assert_eq!(v["rel_bytes_hex"], "2f642f636166e92e747874");
+    assert_eq!(Location::from_json(&v).expect("parse"), loc);
+    let root = Location::from_json(&serde_json::json!({"kind": "git", "mount": "0123456789abcdef", "commit": commit, "rel": "/"})).expect("root");
+    assert_eq!(root.display(), "git://01234567@23cb098a/");
+    let sha256 = "a".repeat(64);
+    assert!(Location::from_json(&serde_json::json!({"kind": "git", "mount": "0123456789abcdef", "commit": sha256, "rel": "/"})).is_ok());
+    assert_eq!(mount.as_hex(), "0123456789abcdef");
+}
+
+#[test]
+fn git_locations_refuse_bad_ids_commits_and_fields() {
+    let good = "23cb098aeff6d9a1ddb2018d83e1fed5529b211f";
+    for v in [
+        serde_json::json!({"kind": "git", "mount": "0123456789ABCDEF", "commit": good, "rel": "/"}),
+        serde_json::json!({"kind": "git", "mount": "0123", "commit": good, "rel": "/"}),
+        serde_json::json!({"kind": "git", "mount": "0123456789abcdef", "commit": "23CB098AEFF6D9A1DDB2018D83E1FED5529B211F", "rel": "/"}),
+        serde_json::json!({"kind": "git", "mount": "0123456789abcdef", "commit": "23cb098a", "rel": "/"}),
+        serde_json::json!({"kind": "git", "mount": "0123456789abcdef", "commit": "main", "rel": "/"}),
+        serde_json::json!({"kind": "git", "mount": "0123456789abcdef", "commit": good, "rel": "d"}),
+        serde_json::json!({"kind": "git", "mount": "0123456789abcdef", "commit": good}),
+        serde_json::json!({"kind": "git", "mount": "0123456789abcdef", "commit": good, "rel": "/", "extra": 1}),
+    ] {
+        let e = Location::from_json(&v).expect_err(&v.to_string());
+        assert_eq!(e.code, ErrorCode::InvalidParams, "{v}");
+    }
+    assert!(GitMountId::parse("0123456789abcdeg").is_none());
+}
+
+#[test]
+fn git_error_codes_have_stable_names() {
+    for (code, name) in [
+        (ErrorCode::AuthenticationRequired, "authentication_required"),
+        (ErrorCode::HostKeyUnknown, "host_key_unknown"),
+        (ErrorCode::HostKeyChanged, "host_key_changed"),
+    ] {
+        assert_eq!(code.as_str(), name);
+        assert_eq!(ErrorCode::from_name(name), Some(code));
+        assert!(!FcError::new(code, "x").retryable);
+    }
 }

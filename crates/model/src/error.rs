@@ -52,6 +52,10 @@ error_codes! {
     Conflict => "conflict", false;
     Busy => "busy", true;
     Io => "io", true;
+    // Git mounts (SPEC §17.4, GIT-AUTH-06/07).
+    AuthenticationRequired => "authentication_required", false;
+    HostKeyUnknown => "host_key_unknown", false;
+    HostKeyChanged => "host_key_changed", false;
 }
 
 /// A structured error. `details` must not carry raw file contents (FC-SET-03).

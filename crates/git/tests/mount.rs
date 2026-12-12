@@ -186,3 +186,26 @@ fn paths_with_spaces_and_quotes_survive_the_ssh_command() {
     assert!(!f.tmp.path().join("PWNED").exists() && !f.git.state_dir().join("work/PWNED").exists(), "nothing in a path was executed");
     assert_eq!(f.ssh_calls().len(), 1);
 }
+
+#[test]
+fn prefetch_brings_many_blobs_in_one_connection_and_skips_cached_ones() {
+    let f = Fixture::new("git-prefetch");
+    let m = f.open("m");
+    let c1 = oid("main", &m);
+    let blobs: Vec<Oid> = m
+        .tree(&c1, b"")
+        .expect("root")
+        .into_iter()
+        .filter(|e| matches!(e.kind, EntryKind::File | EntryKind::Executable | EntryKind::Symlink))
+        .map(|e| e.oid)
+        .collect();
+    assert_eq!(blobs.len(), 4);
+    assert_eq!(m.prefetch(&blobs).expect("prefetch"), 4, "four blobs were missing");
+    assert_eq!(f.ssh_calls().len(), 2, "clone + one connection for all four blobs");
+    assert!(m.tree(&c1, b"").expect("root").iter().filter(|e| e.size.is_some()).count() == 4, "sizes are known now");
+    assert_eq!(m.prefetch(&blobs).expect("again"), 0, "nothing is missing any more");
+    assert_eq!(m.prefetch(&[]).expect("empty"), 0);
+    assert_eq!(f.ssh_calls().len(), 2, "no connection when nothing is missing");
+    assert_eq!(read_all(m.open_blob(&blobs[0]).expect("open")).expect("read").is_empty(), false);
+    assert_eq!(f.ssh_calls().len(), 2, "a prefetched blob is read without a connection");
+}

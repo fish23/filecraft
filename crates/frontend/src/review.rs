@@ -353,7 +353,7 @@ impl Frontend {
                 let rest = raw.as_bytes().strip_prefix(r.base.as_bytes())?;
                 Some(String::from_utf8_lossy(rest).trim_matches('/').to_owned())
             }
-            Location::Archive { .. } => None,
+            Location::Archive { .. } | Location::Git { .. } => None,
         }
     }
 
