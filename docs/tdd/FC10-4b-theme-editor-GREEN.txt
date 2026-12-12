@@ -1,0 +1,17 @@
+$ cargo test --workspace --offline: 616 passed, 0 failed, 11 ignored
+$ cargo test -p filecraft-frontend --test themes
+test a_session_preview_survives_leaving_the_list ... ok
+test a_built_in_theme_is_cloned_to_be_edited_and_edits_show_at_once ... ok
+test moving_in_the_list_previews_escape_reverts_and_enter_keeps ... ok
+test clone_export_import_and_reset_from_the_list ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+$ cargo test -p filecraft-tui --test themes
+test the_default_theme_keeps_the_terminals_colours_and_others_paint_theirs ... ok
+test a_value_typed_into_the_editor_changes_the_screen ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+$ cargo test -p filecraft-ui-egui --test themes
+test the_theme_sets_corner_radius_and_text_size ... ok
+test the_theme_list_previews_live_and_the_editor_changes_the_palette ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+$ cargo clippy --workspace --all-targets -- -D warnings: bez nálezů
+Vizuální kontrola snímky obrazovky: NOT RUN.

@@ -17,6 +17,8 @@ use filecraft_frontend::{
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
+mod look;
+
 pub use ratatui::crossterm;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -151,6 +153,8 @@ pub struct Tui {
     hits: RefCell<Vec<(Rect, Hit)>>,
     last_click: Option<(usize, usize, Instant)>,
     rename_scroll: usize,
+    /// The colours of the active theme, for the generation and mode they were resolved at.
+    look: look::Cache,
 }
 
 impl Deref for Tui {
@@ -182,6 +186,7 @@ impl Tui {
             hits: RefCell::new(Vec::new()),
             last_click: None,
             rename_scroll: 0,
+            look: look::Cache::default(),
         }
     }
 
@@ -446,6 +451,7 @@ impl Tui {
     /// Draws the whole screen.
     pub fn draw(&mut self, frame: &mut Frame) {
         self.hits.get_mut().clear();
+        self.look.update(&self.fe);
         if self.fe.multi_rename.is_none() {
             self.rename_scroll = 0;
             self.rename_field = 0;
@@ -502,6 +508,7 @@ impl Tui {
             let items = menu(frame, area, m.item);
             self.hits.get_mut().extend(items.into_iter().map(|(r, i)| (r, Hit::MenuItem(i))));
         }
+        self.look.paint(frame.buffer_mut(), area);
     }
 
     fn title_bar(&self, frame: &mut Frame, area: Rect) {
@@ -561,7 +568,12 @@ impl Tui {
             title.push(Span::styled("loading… ", Style::new().fg(MUTED)));
         }
         self.hits.get_mut().push((area, Hit::Panel(side)));
-        let border = if active { Style::new().fg(ACCENT) } else { Style::new().fg(MUTED) };
+        let border = match self.look.colors() {
+            Some(c) => Style::new().fg(look::color(if active { c.panel_active } else { c.panel_inactive })),
+            None if active => Style::new().fg(ACCENT),
+            None => Style::new().fg(MUTED),
+        };
+        let folder = self.look.colors().map(|c| look::color(c.text_dir));
         let block = Block::bordered().border_type(BorderType::Rounded).border_style(border).title(Line::from(title));
         let inner = block.inner(area);
         frame.render_widget(block, area);
@@ -595,6 +607,9 @@ impl Tui {
             let mut s = Style::new();
             if dir {
                 s = s.add_modifier(Modifier::BOLD);
+                if let Some(c) = folder {
+                    s = s.fg(c);
+                }
             }
             if let Some(c) = colour.as_deref().and_then(type_colour) {
                 s = s.fg(c);
@@ -844,7 +859,20 @@ impl Tui {
         let field = |text: &str| Line::from(vec![Span::raw("> "), Span::styled(format!("{text}_"), Style::new().add_modifier(Modifier::UNDERLINED))]);
         let check = |on: bool, label: &str| Line::raw(format!("[{}] {label} (F2)", if on { "x" } else { " " }));
         let ok = Line::styled("Enter OK · Esc Cancel", Style::new().fg(MUTED));
+        let room = usize::from(area.height.saturating_sub(10)).max(5);
         let (title, lines): (&str, Vec<Line>) = match d {
+            Dialog::Themes { cursor, rows } => {
+                let (title, lines) = look::list(*cursor, rows, room);
+                return popup(frame, area, title, lines, 72);
+            }
+            Dialog::ThemeEdit { id, dark, cursor, value, rows } => {
+                let title = format!("Edit theme {id} ({})", if *dark { "dark" } else { "light" });
+                return popup(frame, area, &title, look::editor(*cursor, value, rows, room), 72);
+            }
+            Dialog::ThemeFile { export, path } => (
+                if export.is_some() { "Export theme" } else { "Import theme" },
+                vec![Line::raw("Theme file:"), field(path), Line::styled(fe.status.clone().unwrap_or_default(), Style::new().fg(WARN)), ok],
+            ),
             Dialog::Transfer { moving, dest, background } => (
                 if *moving { "Move" } else { "Copy" },
                 vec![Line::raw(format!("{what} to:")), field(dest), check(*background, "Run in background"), ok],

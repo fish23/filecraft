@@ -83,6 +83,24 @@ pub enum Dialog {
         columns: Vec<Column>,
         cursor: usize,
     },
+    /// View → Themes…: the themes; the one under the cursor is previewed (FC-THM-03).
+    Themes {
+        cursor: usize,
+        rows: Vec<crate::themes::ThemeRow>,
+    },
+    /// The token editor of a user theme; `value` is the text of the row under the cursor.
+    ThemeEdit {
+        id: String,
+        dark: bool,
+        cursor: usize,
+        value: String,
+        rows: Vec<crate::themes::EditRow>,
+    },
+    /// The path of a theme file to import, or to export `export` to.
+    ThemeFile {
+        export: Option<String>,
+        path: String,
+    },
     /// Commit or discard of the reviewed sandbox: the whole sandbox, confirmed by its typed ID.
     ReviewConfirm {
         commit: bool,
@@ -100,7 +118,9 @@ impl Dialog {
             Dialog::ReviewConfirm { typed, .. } => Some(typed),
             Dialog::OpenWith { command, .. } => Some(command),
             Dialog::Filter { mask, .. } => Some(mask),
-            Dialog::Columns { .. } => None,
+            Dialog::ThemeEdit { value, .. } => Some(value),
+            Dialog::ThemeFile { path, .. } => Some(path),
+            Dialog::Columns { .. } | Dialog::Themes { .. } => None,
             Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Execute { .. } | Dialog::EditCopy { .. } => {
                 None
             }
@@ -312,6 +332,8 @@ pub struct Frontend {
     pub grid_columns: [usize; 2],
     pub(crate) pictures: crate::previews::Pictures,
     pub(crate) preview: Option<crate::previews::Preview>,
+    /// What was previewed when the theme list opened (Escape returns to it).
+    pub(crate) theme_before: Option<String>,
 }
 
 impl Frontend {
@@ -345,6 +367,7 @@ impl Frontend {
             grid_columns: [1, 1],
             pictures: Default::default(),
             preview: None,
+            theme_before: None,
             colors: Value::Null,
             sizes: (30.0, 22.0, 128.0),
         };
@@ -677,7 +700,7 @@ impl Frontend {
             input.discard_text();
             return;
         }
-        if self.column_keys(input) {
+        if self.column_keys(input) || self.theme_keys(input) {
             return;
         }
         if let Some(Dialog::Filter { kind, .. }) = self.dialog.as_mut() {
@@ -918,6 +941,7 @@ impl Frontend {
             Action::Unpack => self.start_unpack(),
             Action::MultiRename => self.start_multi_rename(),
             Action::Hotlist => self.dialog = Some(Dialog::Hotlist),
+            Action::Themes => self.open_themes(),
             Action::AccessPolicy => self.open_access_policy(),
             Action::Recover => match self.cmd("operation.recover", json!({})) {
                 Ok(v) => self.status = Some(format!("{} journal(s) recovered", v["reports"].as_array().map_or(0, Vec::len))),
@@ -1052,7 +1076,14 @@ impl Frontend {
         self.scroll_to_cursor = true;
     }
 
-    fn other_location(&self) -> Option<Location> {
+    /// Re-reads both panels (a command wrote a file one of them may show).
+    pub(crate) fn refresh_panels(&mut self) {
+        for side in 0..2 {
+            self.run("nav.refresh", json!({"target": target(side)}));
+        }
+    }
+
+    pub(crate) fn other_location(&self) -> Option<Location> {
         self.tab(1 - self.active()).location.clone()
     }
 
@@ -1126,6 +1157,9 @@ impl Frontend {
 
     /// Closes the open dialog without doing anything (Esc, Cancel).
     pub fn close_dialog(&mut self) {
+        if matches!(self.dialog, Some(Dialog::Themes { .. } | Dialog::ThemeEdit { .. } | Dialog::ThemeFile { .. })) {
+            return self.theme_cancel();
+        }
         self.dialog = None;
         self.policy_rows = None;
     }
@@ -1136,6 +1170,9 @@ impl Frontend {
         let t = target(self.active());
         if let Dialog::ReviewConfirm { commit, typed } = &d {
             return self.review_confirm(*commit, typed);
+        }
+        if matches!(d, Dialog::Themes { .. } | Dialog::ThemeEdit { .. } | Dialog::ThemeFile { .. }) {
+            return self.theme_confirm(d);
         }
         // The view dialogs change no files: they keep the selection.
         match &d {
@@ -1158,7 +1195,9 @@ impl Frontend {
         }
         let r = match d {
             Dialog::ReviewConfirm { .. } => return,
-            Dialog::Filter { .. } | Dialog::Columns { .. } => Ok(json!({})),
+            Dialog::Filter { .. } | Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::ThemeEdit { .. } | Dialog::ThemeFile { .. } => {
+                Ok(json!({}))
+            }
             Dialog::Transfer { moving, dest, background } => {
                 // The other panel may be inside an archive: its display form is not a path.
                 let dest = match self.other_location() {

@@ -94,6 +94,8 @@ pub struct App {
     /// The theme menu's entries, for the theme generation they were read at.
     theme_list: (u64, Vec<ThemeInfo>),
     applied: Option<(u64, bool)>,
+    /// An editor value being dragged, not yet saved: row and text.
+    theme_drag: Option<(usize, String)>,
     fonts_installed: bool,
     /// Text of a path box while it is being edited.
     path_edit: [Option<String>; 2],
@@ -162,6 +164,7 @@ impl App {
             palette: theme::base_palette(true),
             theme_list: (u64::MAX, Vec::new()),
             applied: None,
+            theme_drag: None,
             fonts_installed: false,
             path_edit: [None, None],
             tree_jump: [false; 2],
@@ -365,11 +368,12 @@ impl App {
         if self.applied.is_none_or(|a| a.0 != generation) && self.appearance_seen.is_some() {
             self.load_look_settings();
         }
-        let dark = match self.mode {
+        // While a theme's set is edited, that set is shown.
+        let dark = self.fe.theme_edit_dark().unwrap_or_else(|| match self.mode {
             ModePref::Dark => true,
             ModePref::Light => false,
             ModePref::System => ctx.system_theme().is_none_or(|t| t == egui::Theme::Dark),
-        };
+        });
         if self.applied == Some((generation, dark)) {
             return;
         }
@@ -1289,6 +1293,141 @@ impl App {
         }
     }
 
+    /// View → Themes…: a click or the arrows preview, Enter uses, Escape returns (FC-THM-03).
+    fn theme_list_window(&mut self, ctx: &egui::Context) {
+        let Some(Dialog::Themes { cursor, rows }) = self.fe.dialog.clone() else { return };
+        let p = self.palette;
+        let status = self.fe.status.clone();
+        let (mut pick, mut action, mut ok, mut cancel) = (None, None, false, false);
+        egui::Modal::new(egui::Id::unique("fc-themes")).show(ctx, |ui| {
+            ui.set_min_width(460.0);
+            ui.heading("Themes");
+            egui::ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.6).show(ui, |ui| {
+                for (i, r) in rows.iter().enumerate() {
+                    let mut label = r.name.clone();
+                    if !r.builtin {
+                        label.push_str(" (yours)");
+                    }
+                    if !r.has_dark {
+                        label.push_str(" (light only)");
+                    }
+                    if !r.has_light {
+                        label.push_str(" (dark only)");
+                    }
+                    let item = ui.selectable_label(i == cursor, label);
+                    if item.clicked() {
+                        pick = Some(i);
+                    }
+                }
+            });
+            if let Some(s) = &status {
+                ui.label(RichText::new(s).color(p.muted));
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                for (n, label) in ["Clone (C)", "Edit (E)", "Import (I)", "Export (X)", "Reset (R)", "Dark/light (M)"].into_iter().enumerate() {
+                    if ui.button(label).clicked() {
+                        action = Some(n);
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ok = ui.button("Use (Enter)").clicked();
+                cancel = ui.button("Cancel (Esc)").clicked();
+            });
+        });
+        if let Some(i) = pick {
+            self.fe.theme_select(i);
+        }
+        match action {
+            Some(0) => self.fe.theme_clone(),
+            Some(1) => self.fe.theme_edit(),
+            Some(2) => self.fe.theme_import_dialog(),
+            Some(3) => self.fe.theme_export_dialog(),
+            Some(4) => self.fe.theme_reset(),
+            Some(5) => self.fe.theme_appearance(),
+            _ => {}
+        }
+        if ok {
+            self.fe.confirm_dialog();
+        } else if cancel {
+            self.fe.close_dialog();
+        }
+    }
+
+    /// The token editor: a colour picker or a number per row, applied when the mouse is released
+    /// (every change is saved, so not on each step of a drag).
+    fn theme_editor_window(&mut self, ctx: &egui::Context) {
+        let Some(Dialog::ThemeEdit { id, dark, rows, cursor, .. }) = self.fe.dialog.clone() else {
+            self.theme_drag = None;
+            return;
+        };
+        let p = self.palette;
+        let status = self.fe.status.clone();
+        let mut drag = self.theme_drag.take();
+        let (mut set, mut toggle, mut back) = (None, false, false);
+        egui::Modal::new(egui::Id::unique("fc-theme-edit")).show(ctx, |ui| {
+            ui.set_min_width(640.0);
+            ui.heading(format!("Edit theme {id} ({})", if dark { "dark" } else { "light" }));
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let colours = rows.iter().filter(|r| !r.metric).count();
+            ui.columns(2, |columns| {
+                for (i, r) in rows.iter().enumerate() {
+                    // Colours fill the first column and half of the second, the sizes follow.
+                    let ui = &mut columns[usize::from(i >= colours.div_ceil(2) + 2)];
+                    ui.horizontal(|ui| {
+                        let label = RichText::new(r.label).color(if i == cursor { p.accent } else { p.text });
+                        ui.add_sized([170.0, 18.0], egui::Label::new(label));
+                        if r.token == "font" {
+                            for font in ["sans", "mono"] {
+                                if ui.selectable_label(r.value == font, font).clicked() {
+                                    set = Some((i, font.to_owned()));
+                                }
+                            }
+                        } else if r.metric {
+                            let (_, min, max, step) =
+                                filecraft_engine::theme::METRICS.iter().copied().find(|m| m.0 == r.token).unwrap_or(("", 0.0, 100.0, 1.0));
+                            let held = drag.as_ref().filter(|d| d.0 == i).and_then(|d| d.1.parse::<f64>().ok());
+                            let mut v = held.unwrap_or_else(|| r.value.parse().unwrap_or(min));
+                            if ui.add(egui::DragValue::new(&mut v).range(min..=max).speed(step / 4.0)).changed() {
+                                drag = Some((i, v.to_string()));
+                            }
+                        } else {
+                            let held = drag.as_ref().filter(|d| d.0 == i).map(|d| d.1.clone());
+                            let shown = held.unwrap_or_else(|| r.value.clone());
+                            let channel = |i: usize| shown.get(i..i + 2).and_then(|s| u8::from_str_radix(s, 16).ok()).unwrap_or(0);
+                            let mut rgb = [channel(1), channel(3), channel(5)];
+                            if ui.color_edit_button_srgb(&mut rgb).changed() {
+                                drag = Some((i, format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])));
+                            }
+                            ui.label(RichText::new(if shown.is_empty() { "none" } else { &shown }).monospace().color(p.muted));
+                        }
+                    });
+                }
+            });
+            if let Some(s) = &status {
+                ui.colored_label(p.warn, s);
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                toggle = ui.button("Dark/light (Tab)").clicked();
+                back = ui.button("Back (Esc)").clicked();
+            });
+        });
+        if drag.is_some() && !ctx.input(|i| i.pointer.any_down()) {
+            set = drag.take();
+        }
+        self.theme_drag = drag;
+        if let Some((row, value)) = set {
+            self.fe.theme_set(row, &value);
+        }
+        if toggle {
+            self.fe.theme_toggle_mode();
+        } else if back {
+            self.fe.close_dialog();
+        }
+    }
+
     fn dialogs(&mut self, ctx: &egui::Context) {
         if self.dialog == Some(Dialog::Hotlist) {
             self.hotlist(ctx);
@@ -1298,10 +1437,17 @@ impl App {
             self.access_policy_window(ctx);
             return;
         }
+        match self.dialog {
+            Some(Dialog::Themes { .. }) => return self.theme_list_window(ctx),
+            Some(Dialog::ThemeEdit { .. }) => return self.theme_editor_window(ctx),
+            _ => {}
+        }
         let what = self.selection_label().unwrap_or_default();
         let in_archive = self.in_archive();
         let history = self.history(self.active());
         let review_id = self.review().map(|r| r.id.clone()).unwrap_or_default();
+        let status = self.status.clone();
+        let warn = self.palette.warn;
         let Some(dialog) = self.dialog.as_mut() else { return };
         let mut ok = false;
         let mut cancel = false;
@@ -1410,6 +1556,16 @@ impl App {
                     }
                     ui.label(RichText::new("Space show/hide · Shift+Up/Down move · Left/Right width. The name takes the room left.").small());
                 }
+                Dialog::ThemeFile { export, path } => {
+                    ui.heading(if export.is_some() { "Export theme" } else { "Import theme" });
+                    ui.label("Theme file:");
+                    ui.add(egui::TextEdit::singleline(path).desired_width(f32::INFINITY)).request_focus();
+                    if let Some(s) = &status {
+                        ui.colored_label(warn, s);
+                    }
+                }
+                // Drawn by their own windows.
+                Dialog::Themes { .. } | Dialog::ThemeEdit { .. } => {}
                 Dialog::EditCopy { what } => {
                     ui.heading("Edit a copy?");
                     ui.label(format!(

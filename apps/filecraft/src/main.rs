@@ -29,7 +29,8 @@ const USAGE: &str = "usage: filecraft [--gui | --tui] [--hw | --soft] [--safe-mo
   --soft       CPU renderer only
   --safe-mode  CPU renderer, no GPU code at all
   --appearance=system|dark|light   colour mode (default: follow the system)
-  --theme=ID   colour theme: filecraft (default) or a Craft theme (pro, adwaita, nord, tokyo-night, …)
+  --theme=ID   show a theme for this run: filecraft, classic-commander, high-contrast, a Craft
+               theme (pro, adwaita, nord, tokyo-night, …) or one of yours
   --version    print the version
 
 restricted session (ADDON Access Policy):

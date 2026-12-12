@@ -9,6 +9,7 @@ pub mod keys;
 pub mod previews;
 pub mod review;
 pub mod state;
+pub mod themes;
 pub mod tree;
 pub mod viewer;
 
@@ -23,4 +24,5 @@ pub use state::{
     AccessRows, CASES, Dialog, Frontend, MultiRename, PAGE, ViewMode, Viewer, cell, column_label, format_mode, format_size, format_time,
     format_time_in, is_archive, kind_label, side_name, split_ext, target,
 };
+pub use themes::{EditRow, ThemeRow};
 pub use tree::{TreeRow, TreeState};

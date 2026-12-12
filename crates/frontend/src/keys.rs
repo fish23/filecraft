@@ -100,6 +100,8 @@ pub enum Action {
     Columns,
     /// Colouring by type on or off (FC-VIEW-03).
     Colors,
+    /// The theme list and editor (FC-THM).
+    Themes,
     /// Row height and icon size (FC-VIEW-02).
     RowsTaller,
     RowsShorter,
@@ -356,6 +358,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Columns…", Action::Columns),
             ("Filter…", Action::Filter),
             ("Colours by type", Action::Colors),
+            ("Themes…", Action::Themes),
             ("Taller rows", Action::RowsTaller),
             ("Shorter rows", Action::RowsShorter),
             ("Larger icons", Action::IconsLarger),
