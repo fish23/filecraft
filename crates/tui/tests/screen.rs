@@ -280,3 +280,24 @@ fn open_with_and_edit_copy_are_drawn() {
     term.key(N, Key::Escape);
     assert!(term.shows("F4 Edit"), "the key bar has F4");
 }
+
+/// FC-VIEW-01/02: File List shows names only, Full adds the permissions, Custom Columns follow
+/// the tab's columns (Ctrl+F7 / Ctrl+F2 / Ctrl+F8; the View menu switches a column).
+#[test]
+fn file_list_full_and_custom_columns() {
+    use filecraft_frontend::Action;
+    let root = TempDir::new("tui-view-modes");
+    fixture(root.path());
+    let mut t = Term::new(root.path());
+    t.key(Mods::NONE, Key::Home);
+    assert!(t.shows("-rw-r--r--") && t.shows("Perm"), "Full shows the permissions:\n{}", t.screen().join("\n"));
+    t.key(Mods::CTRL, Key::F(7));
+    assert!(t.shows("alpha.txt") && !t.shows("-rw-r--r--") && !t.shows("Size"), "File List is names only:\n{}", t.screen().join("\n"));
+    t.key(Mods::CTRL, Key::F(8));
+    t.tui.act(Action::ColumnPermissions);
+    t.tui.act(Action::ColumnSize);
+    t.draw();
+    assert!(t.shows("Date") && !t.shows("Size") && !t.shows("-rw-r--r--"), "Custom follows the columns:\n{}", t.screen().join("\n"));
+    t.key(Mods::CTRL, Key::F(2));
+    assert!(t.shows("Size") && t.shows("-rw-r--r--"), "Full is the full set again:\n{}", t.screen().join("\n"));
+}

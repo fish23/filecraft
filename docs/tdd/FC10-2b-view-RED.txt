@@ -1,0 +1,110 @@
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+error[E0432]: unresolved imports `filecraft_frontend::cell`, `filecraft_frontend::format_mode`
+ --> crates/frontend/tests/view_modes.rs:7:54
+  |
+7 | use filecraft_frontend::{Action, Frontend, ViewMode, cell, format_mode};
+  |                                                      ^^^^  ^^^^^^^^^^^ no `format_mode` in the root
+  |                                                      |
+  |                                                      no `cell` in the root
+  |
+  = help: consider importing this module instead:
+          std::cell
+help: a similar name exists in the module
+  |
+7 - use filecraft_frontend::{Action, Frontend, ViewMode, cell, format_mode};
+7 + use filecraft_frontend::{Action, Frontend, ViewMode, cell, format_size};
+  |
+
+error[E0433]: cannot find `TimeZone` in `filecraft_frontend`
+  --> crates/frontend/tests/view_modes.rs:73:34
+   |
+73 |     let tz = filecraft_frontend::TimeZone::utc();
+   |                                  ^^^^^^^^ could not find `TimeZone` in `filecraft_frontend`
+
+error[E0599]: no method named `columns` found for reference `&Frontend` in the current scope
+  --> crates/frontend/tests/view_modes.rs:24:8
+   |
+24 |     fe.columns(side).iter().map(|c| c.key).collect()
+   |        ^^^^^^^ method not found in `&Frontend`
+
+error[E0599]: no variant, associated function, or constant named `ViewList` found for enum `Action` in the current scope
+  --> crates/frontend/tests/view_modes.rs:31:20
+   |
+31 |     fe.act(Action::ViewList);
+   |                    ^^^^^^^^ variant, associated function, or constant not found in `Action`
+
+error[E0599]: no variant, associated function, or constant named `List` found for enum `ViewMode` in the current scope
+  --> crates/frontend/tests/view_modes.rs:32:41
+   |
+32 |     assert_eq!(fe.view_mode, [ViewMode::List, ViewMode::Full]);
+   |                                         ^^^^ variant, associated function, or constant not found in `ViewMode`
+
+error[E0599]: no variant, associated function, or constant named `ViewCustom` found for enum `Action` in the current scope
+  --> crates/frontend/tests/view_modes.rs:34:20
+   |
+34 |     fe.act(Action::ViewCustom);
+   |                    ^^^^^^^^^^ variant, associated function, or constant not found in `Action`
+
+error[E0599]: no variant, associated function, or constant named `List` found for enum `ViewMode` in the current scope
+  --> crates/frontend/tests/view_modes.rs:35:41
+   |
+35 |     assert_eq!(fe.view_mode, [ViewMode::List, ViewMode::Custom]);
+   |                                         ^^^^ variant, associated function, or constant not found in `ViewMode`
+
+error[E0599]: no variant, associated function, or constant named `Custom` found for enum `ViewMode` in the current scope
+  --> crates/frontend/tests/view_modes.rs:35:57
+   |
+35 |     assert_eq!(fe.view_mode, [ViewMode::List, ViewMode::Custom]);
+   |                                                         ^^^^^^ variant, associated function, or constant not found in `ViewMode`
+
+error[E0599]: no variant, associated function, or constant named `Custom` found for enum `ViewMode` in the current scope
+  --> crates/frontend/tests/view_modes.rs:37:41
+   |
+37 |     assert_eq!(fe.view_mode, [ViewMode::Custom, ViewMode::List]);
+   |                                         ^^^^^^ variant, associated function, or constant not found in `ViewMode`
+
+error[E0599]: no variant, associated function, or constant named `List` found for enum `ViewMode` in the current scope
+  --> crates/frontend/tests/view_modes.rs:37:59
+   |
+37 |     assert_eq!(fe.view_mode, [ViewMode::Custom, ViewMode::List]);
+   |                                                           ^^^^ variant, associated function, or constant not found in `ViewMode`
+
+error[E0599]: no variant, associated function, or constant named `ViewList` found for enum `Action` in the current scope
+  --> crates/frontend/tests/view_modes.rs:44:20
+   |
+44 |     fe.act(Action::ViewList);
+   |                    ^^^^^^^^ variant, associated function, or constant not found in `Action`
+
+error[E0599]: no variant, associated function, or constant named `ViewCustom` found for enum `Action` in the current scope
+  --> crates/frontend/tests/view_modes.rs:48:20
+   |
+48 |     fe.act(Action::ViewCustom);
+   |                    ^^^^^^^^^^ variant, associated function, or constant not found in `Action`
+
+error[E0599]: no variant, associated function, or constant named `ViewCustom` found for enum `Action` in the current scope
+  --> crates/frontend/tests/view_modes.rs:55:20
+   |
+55 |     fe.act(Action::ViewCustom);
+   |                    ^^^^^^^^^^ variant, associated function, or constant not found in `Action`
+
+error[E0599]: no variant, associated function, or constant named `ColumnPermissions` found for enum `Action` in the current scope
+  --> crates/frontend/tests/view_modes.rs:56:20
+   |
+56 |     fe.act(Action::ColumnPermissions);
+   |                    ^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `Action`
+
+error[E0599]: no variant, associated function, or constant named `ColumnSize` found for enum `Action` in the current scope
+  --> crates/frontend/tests/view_modes.rs:57:20
+   |
+57 |     fe.act(Action::ColumnSize);
+   |                    ^^^^^^^^^^ variant, associated function, or constant not found in `Action`
+
+error[E0599]: no variant, associated function, or constant named `ColumnSize` found for enum `Action` in the current scope
+  --> crates/frontend/tests/view_modes.rs:60:20
+   |
+60 |     fe.act(Action::ColumnSize);
+   |                    ^^^^^^^^^^ variant, associated function, or constant not found in `Action`
+
+Some errors have detailed explanations: E0432, E0433, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `filecraft-frontend` (test "view_modes") due to 16 previous errors
