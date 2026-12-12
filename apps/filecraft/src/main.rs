@@ -228,6 +228,8 @@ fn graphical_session() -> bool {
 /// Recovery, then the saved session or the start directories: the same for GUI and TUI. A
 /// sandbox session opens both panels at the sandbox root, without recovery or session.
 fn prepare(fe: &mut filecraft_frontend::Frontend, restricted: bool, safe: bool, start: Option<(PathBuf, PathBuf)>, cwd: &std::path::Path) {
+    // FC-UX-07: safe mode decodes no pictures; the internal viewer stays.
+    fe.previews = !safe;
     prepare_session(fe, restricted, safe, start, cwd);
 }
 
