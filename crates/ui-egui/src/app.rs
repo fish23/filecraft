@@ -6,8 +6,8 @@
 use std::ops::{Deref, DerefMut};
 
 use egui::{Align, Modifiers, RichText, Sense, Ui};
-use filecraft_engine::{Engine, is_parent_row};
-use filecraft_frontend::{Action, Frontend, Input, KEY_BAR, MENU, Mods, REVIEW_KEY_BAR, shortcut, split_ext, target};
+use filecraft_engine::{COLUMN_WIDTH, Engine, FilterKind, is_parent_row};
+use filecraft_frontend::{Action, Frontend, Input, KEY_BAR, MENU, Mods, REVIEW_KEY_BAR, column_label, kind_label, shortcut, split_ext, target};
 use filecraft_model::{Entry, EntryKind, Location, RawPath};
 use serde_json::{Value, json};
 
@@ -106,6 +106,22 @@ impl DerefMut for App {
     fn deref_mut(&mut self) -> &mut Frontend {
         &mut self.fe
     }
+}
+
+/// The colour a type-colour rule names, in this theme.
+fn type_colour(name: &str, p: &Palette) -> Option<egui::Color32> {
+    Some(match name {
+        "accent" => p.accent,
+        "good" => p.good,
+        "warn" => p.warn,
+        "bad" => p.bad,
+        "info" => p.info,
+        "muted" => p.faint,
+        hex => {
+            let v = u32::from_str_radix(hex.strip_prefix('#')?, 16).ok()?;
+            egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
+        }
+    })
 }
 
 /// The `..` row gets an "up" arrow, everything else its file-type icon.
@@ -705,7 +721,7 @@ impl App {
             }
             let brief = self.view_mode[side] == ViewMode::Brief;
             if self.icon_button(ui, if brief { "layout-grid" } else { "list" }, false, true, "Full / Brief (Ctrl+F1, Ctrl+F2)") {
-                self.view_mode[side] = if brief { ViewMode::Full } else { ViewMode::Brief };
+                self.fe.set_view_mode(side, if brief { ViewMode::Full } else { ViewMode::Brief });
                 focus = true;
             }
         });
@@ -728,6 +744,9 @@ impl App {
                 });
             }
         }
+        if let Some(label) = self.fe.filter_label(side) {
+            ui.label(RichText::new(label).color(p.warn).small());
+        }
         ui.add_space(6.0);
         let tab = {
             let panel = &self.engine().session().panels[side];
@@ -747,20 +766,20 @@ impl App {
         let selection = tab.selection.clone();
         let sort = tab.sort;
         let mode = self.view_mode[side];
-        let row_h = 30.0;
-        let icon_w = 22.0;
+        let (row_h, icon_w, _) = self.fe.density();
         let mut clicked: Option<(RawPath, bool, bool)> = None; // name, double, toggle
         let mut sort_click: Option<&str> = None;
         let scroll = self.scroll_to_cursor && active;
         let font = egui::TextStyle::Body.resolve(ui.style());
         let marked = p.warn;
-        let row_color = |is_sel: bool, is_cursor: bool| {
+        // `colour`: the type colour of the row (FC-VIEW-03); marks and the cursor win over it.
+        let row_color = |is_sel: bool, is_cursor: bool, colour: Option<String>| {
             if is_sel {
                 marked
             } else if is_cursor && active {
                 p.selected_text
             } else {
-                p.muted
+                colour.and_then(|c| type_colour(&c, &p)).unwrap_or(p.muted)
             }
         };
         let paint_cursor = |ui: &Ui, rect: egui::Rect| {
@@ -811,7 +830,13 @@ impl App {
                     }
                     let ir = egui::Rect::from_center_size(egui::pos2(x + 16.0 + icon_w / 2.0 + 4.0, y), egui::vec2(icon_w, icon_w));
                     paint_row_icon(&painter, &r.name, EntryKind::Dir, false, ir, &p);
-                    painter.text(egui::pos2(ir.right() + 8.0, y), egui::Align2::LEFT_CENTER, &r.name, font.clone(), row_color(false, is_cursor));
+                    painter.text(
+                        egui::pos2(ir.right() + 8.0, y),
+                        egui::Align2::LEFT_CENTER,
+                        &r.name,
+                        font.clone(),
+                        row_color(false, is_cursor, None),
+                    );
                     if resp.clicked() || resp.double_clicked() {
                         let on_arrow = resp.interact_pointer_pos().is_some_and(|q| q.x < arrow.right() + 2.0);
                         tree_click = Some((n, on_arrow || resp.double_clicked()));
@@ -888,7 +913,7 @@ impl App {
                             ui.scroll_to_rect(rect, None);
                         }
                     }
-                    let color = row_color(is_sel, is_cursor);
+                    let color = row_color(is_sel, is_cursor, self.fe.row_color(e));
                     let painter = ui.painter_at(rect);
                     let y = rect.center().y;
                     let up = is_parent_row(&e.name);
@@ -973,7 +998,7 @@ impl App {
                                     egui::Align2::LEFT_CENTER,
                                     shown,
                                     font.clone(),
-                                    row_color(is_sel, is_cursor),
+                                    row_color(is_sel, is_cursor, self.fe.row_color(e)),
                                 );
                                 if resp.clicked() || resp.double_clicked() || resp.secondary_clicked() {
                                     let toggle = resp.secondary_clicked() || ui.input(|i| i.modifiers.command);
@@ -1172,7 +1197,46 @@ impl App {
                     ui.add(egui::TextEdit::singleline(dest).desired_width(f32::INFINITY)).request_focus();
                     ui.checkbox(subdir, "Into a subdirectory named after the archive");
                 }
-                Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Filter { .. } | Dialog::Columns { .. } => {}
+                Dialog::Hotlist | Dialog::AccessPolicy => {}
+                Dialog::Filter { mask, kind } => {
+                    ui.heading("Filter");
+                    ui.label("Name masks (*, ?, several with ;), for files:");
+                    ui.add(egui::TextEdit::singleline(mask).desired_width(f32::INFINITY)).request_focus();
+                    ui.horizontal(|ui| {
+                        for k in [None, Some(FilterKind::File), Some(FilterKind::Dir), Some(FilterKind::Link)] {
+                            ui.radio_value(kind, k, kind_label(k));
+                        }
+                    });
+                    ui.label(RichText::new("Up/Down changes the type").small());
+                }
+                Dialog::Columns { columns, cursor } => {
+                    ui.heading("Columns");
+                    let mut swap = None;
+                    egui::Grid::new("fc-columns").num_columns(5).spacing([12.0, 4.0]).show(ui, |ui| {
+                        for (i, c) in columns.iter_mut().enumerate() {
+                            let name = c.key == "name";
+                            ui.add_enabled(!name, egui::Checkbox::without_text(&mut c.visible));
+                            if ui.selectable_label(i == *cursor, column_label(c.key)).clicked() {
+                                *cursor = i;
+                            }
+                            ui.add(egui::DragValue::new(&mut c.width).range(COLUMN_WIDTH).suffix(" px"));
+                            if ui.small_button("Up").clicked() && i > 0 {
+                                swap = Some((i, i - 1));
+                            }
+                            if ui.small_button("Down").clicked() {
+                                swap = Some((i, i + 1));
+                            }
+                            ui.end_row();
+                        }
+                    });
+                    if let Some((from, to)) = swap
+                        && to < columns.len()
+                    {
+                        columns.swap(from, to);
+                        *cursor = to;
+                    }
+                    ui.label(RichText::new("Space show/hide · Shift+Up/Down move · Left/Right width. The name takes the room left.").small());
+                }
                 Dialog::EditCopy { what } => {
                     ui.heading("Edit a copy?");
                     ui.label(format!(

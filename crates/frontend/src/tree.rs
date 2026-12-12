@@ -127,7 +127,7 @@ impl Frontend {
             self.status = Some("Tree needs a local folder in an unrestricted session".into());
             return;
         }
-        self.view_mode[side] = ViewMode::Tree;
+        self.set_view_mode(side, ViewMode::Tree);
         self.tree_load(side);
         self.scroll_to_cursor = true;
     }

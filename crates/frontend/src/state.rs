@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use filecraft_engine::{Column, Engine, FilterKind, Tab, is_parent_row};
+use filecraft_engine::{COLUMN_WIDTH, Column, Engine, FilterKind, Tab, color_of, is_parent_row};
 use filecraft_model::{CommandEnvelope, Entry, EntryKind, FcError, Location, RawPath, ResponseEnvelope, put_raw_field};
 use filecraft_platform::TimeZone;
 use serde_json::{Map, Value, json};
@@ -18,17 +18,7 @@ use crate::keys::{Action, Input, KEYMAP, Key, Mods, REVIEW_KEYMAP};
 /// How many rows PgUp/PgDn move.
 pub const PAGE: i64 = 20;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ViewMode {
-    Brief,
-    Full,
-    /// Tree: directories from the root to the location (FC-VIEW-01).
-    Tree,
-    /// File List: one column of names (FC-VIEW-01).
-    List,
-    /// Custom Columns: the columns the tab was given (FC-VIEW-02).
-    Custom,
-}
+pub use filecraft_engine::ViewMode;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Dialog {
@@ -199,6 +189,27 @@ impl AccessRows {
     }
 }
 
+/// The type choice of the filter dialog.
+pub fn kind_label(kind: Option<FilterKind>) -> &'static str {
+    match kind {
+        None => "all entries",
+        Some(FilterKind::File) => "files only",
+        Some(FilterKind::Dir) => "directories only",
+        Some(FilterKind::Link) => "links only",
+    }
+}
+
+/// The header of a column.
+pub fn column_label(key: &str) -> &'static str {
+    match key {
+        "name" => "Name",
+        "extension" => "Extension",
+        "size" => "Size",
+        "modified" => "Date",
+        _ => "Permissions",
+    }
+}
+
 pub fn side_name(i: usize) -> &'static str {
     if i == 0 { "left" } else { "right" }
 }
@@ -287,13 +298,17 @@ pub struct Frontend {
     pub(crate) review: Option<crate::review::Review>,
     pub(crate) review_wait: Option<String>,
     pub(crate) review_poll: Option<std::time::Instant>,
+    /// `view.colors` as last read: asked for every visible row, so it is not read per row.
+    colors: Value,
+    /// Row height, icon size, thumbnail size (`view.*` settings).
+    sizes: (f32, f32, f32),
     /// Started with `--review`: closing the review ends the program.
     pub review_exit: bool,
 }
 
 impl Frontend {
     pub fn new(engine: Engine) -> Frontend {
-        Frontend {
+        let mut fe = Frontend {
             engine,
             next_request: 1,
             view_mode: [ViewMode::Full; 2],
@@ -317,7 +332,29 @@ impl Frontend {
             review_wait: None,
             review_poll: None,
             review_exit: false,
+            colors: Value::Null,
+            sizes: (30.0, 22.0, 128.0),
+        };
+        fe.sync_settings();
+        fe.sync_view();
+        fe
+    }
+
+    fn sync_settings(&mut self) {
+        self.colors = self.engine.setting("view.colors").unwrap_or(Value::Null);
+        let size = |key: &str, default: f32| self.engine.setting(key).and_then(|v| v.as_u64()).map_or(default, |n| n as f32);
+        self.sizes = (size("view.row_height", 30.0), size("view.icon_size", 22.0), size("view.thumbnail_size", 128.0));
+    }
+
+    /// The panels' view modes are the engine's (per tab); this copy is what the frontends draw.
+    pub(crate) fn sync_view(&mut self) {
+        for side in 0..2 {
+            self.view_mode[side] = self.tab(side).mode;
         }
+    }
+
+    pub fn set_view_mode(&mut self, side: usize, mode: ViewMode) {
+        self.run("view.mode_set", json!({"target": target(side), "mode": mode.as_str()}));
     }
 
     pub fn engine(&self) -> &Engine {
@@ -334,35 +371,115 @@ impl Frontend {
         match self.view_mode[side] {
             ViewMode::Full => filecraft_engine::default_columns(),
             ViewMode::Custom => self.tab(side).columns.iter().filter(|c| c.visible).cloned().collect(),
-            ViewMode::Brief | ViewMode::List | ViewMode::Tree => filecraft_engine::default_columns().into_iter().take(1).collect(),
+            ViewMode::Brief | ViewMode::List | ViewMode::Tree | ViewMode::Thumbnails => {
+                filecraft_engine::default_columns().into_iter().take(1).collect()
+            }
         }
     }
 
     /// Shows or hides one column of the active tab's custom set (the name never hides).
     pub fn toggle_column(&mut self, key: &str) {
         let side = self.active();
-        let columns: Vec<Value> = self
-            .tab(side)
-            .columns
-            .iter()
-            .map(|c| json!({"key": c.key, "width": c.width, "visible": if c.key == key { !c.visible } else { c.visible }}))
-            .collect();
-        self.run("view.columns_set", json!({"target": target(side), "columns": columns}));
+        let mut columns = self.tab(side).columns.clone();
+        for c in &mut columns {
+            if c.key == key {
+                c.visible = !c.visible;
+            }
+        }
+        self.apply_columns(side, &columns);
     }
 
     /// The colour of `e`'s row when colouring by type is on: a token name or `#rrggbb`.
-    pub fn row_color(&self, _e: &Entry) -> Option<String> {
-        None
+    pub fn row_color(&self, e: &Entry) -> Option<String> {
+        if self.colors["enabled"] != true || is_parent_row(&e.name) {
+            return None;
+        }
+        color_of(&self.colors["rules"], e)
     }
 
     /// Row height, icon size and thumbnail size in logical pixels (FC-VIEW-02).
     pub fn density(&self) -> (f32, f32, f32) {
-        (30.0, 22.0, 128.0)
+        self.sizes
+    }
+
+    /// One step taller or shorter rows, larger or smaller icons; silently stops at the limits.
+    fn resize_view(&mut self, row: f32, icon: f32) {
+        let (h, i, _) = self.sizes;
+        let row_height = (h + row).clamp(18.0, 96.0) as u64;
+        let icon_size = (i + icon).clamp(12.0, 64.0) as u64;
+        self.run("view.density_set", json!({"row_height": row_height, "icon_size": icon_size}));
     }
 
     /// What a panel's filter lets through, for its header; `None` without a filter.
-    pub fn filter_label(&self, _side: usize) -> Option<String> {
-        None
+    pub fn filter_label(&self, side: usize) -> Option<String> {
+        let f = &self.tab(side).filter;
+        if !f.is_active() {
+            return None;
+        }
+        let mut parts = Vec::new();
+        if !f.masks.is_empty() {
+            parts.push(f.masks.join(";"));
+        }
+        if !f.extensions.is_empty() {
+            parts.push(f.extensions.iter().map(|x| format!("*.{x}")).collect::<Vec<_>>().join(";"));
+        }
+        if f.kind.is_some() {
+            parts.push(kind_label(f.kind).to_owned());
+        }
+        Some(format!("Filter: {}", parts.join(", ")))
+    }
+
+    fn start_filter(&mut self) {
+        let f = &self.tab(self.active()).filter;
+        let mask = if f.masks.is_empty() { f.extensions.iter().map(|x| format!("*.{x}")).collect::<Vec<_>>().join(";") } else { f.masks.join(";") };
+        self.dialog = Some(Dialog::Filter { mask, kind: f.kind });
+    }
+
+    /// Keys of the column dialog; `true` when one was used.
+    fn column_keys(&mut self, input: &mut dyn Input) -> bool {
+        let Some(Dialog::Columns { columns, cursor }) = self.dialog.as_mut() else { return false };
+        let last = columns.len().saturating_sub(1);
+        // Shift first: an unshifted pattern also takes the shifted key.
+        if input.consume(Mods::SHIFT, Key::Up) {
+            if *cursor > 0 {
+                columns.swap(*cursor, *cursor - 1);
+                *cursor -= 1;
+            }
+        } else if input.consume(Mods::SHIFT, Key::Down) {
+            if *cursor < last {
+                columns.swap(*cursor, *cursor + 1);
+                *cursor += 1;
+            }
+        } else if input.consume(Mods::NONE, Key::Up) {
+            *cursor = cursor.saturating_sub(1);
+        } else if input.consume(Mods::NONE, Key::Down) {
+            *cursor = (*cursor + 1).min(last);
+        } else if input.consume(Mods::NONE, Key::Space) {
+            if let Some(c) = columns.get_mut(*cursor)
+                && c.key != "name"
+            {
+                c.visible = !c.visible;
+            }
+        } else if input.consume(Mods::NONE, Key::Left) {
+            if let Some(c) = columns.get_mut(*cursor) {
+                c.width = c.width.saturating_sub(10).max(*COLUMN_WIDTH.start());
+            }
+        } else if input.consume(Mods::NONE, Key::Right) {
+            if let Some(c) = columns.get_mut(*cursor) {
+                c.width = (c.width + 10).min(*COLUMN_WIDTH.end());
+            }
+        } else {
+            return false;
+        }
+        input.discard_text();
+        true
+    }
+
+    /// Makes `columns` the panel's Custom Columns and what new tabs start with.
+    fn apply_columns(&mut self, side: usize, columns: &[Column]) {
+        let list: Vec<Value> = columns.iter().map(|c| json!({"key": c.key, "visible": c.visible, "width": c.width})).collect();
+        self.run("view.columns_set", json!({"target": target(side), "columns": list}));
+        self.run("settings.set", json!({"key": "view.columns", "value": list}));
     }
 
     pub fn set_time_zone(&mut self, tz: TimeZone) {
@@ -392,11 +509,16 @@ impl Frontend {
     pub fn cmd(&mut self, command: &str, params: Value) -> Result<Value, FcError> {
         let env = CommandEnvelope { request_id: format!("gui{}", self.next_request), command: command.to_owned(), params };
         self.next_request += 1;
-        match self.engine.execute(&env) {
+        let result = match self.engine.execute(&env) {
             ResponseEnvelope::Ok { data, .. } => Ok(data),
             ResponseEnvelope::Accepted { operation_id, .. } => Ok(json!({"operation_id": operation_id})),
             ResponseEnvelope::Error { error, .. } => Err(error),
+        };
+        if command.starts_with("settings.") || command.starts_with("view.") {
+            self.sync_settings();
         }
+        self.sync_view();
+        result
     }
 
     /// Runs a command; an error goes to the status line.
@@ -414,6 +536,7 @@ impl Frontend {
     /// Applies background results. Returns true when anything changed (the host redraws).
     pub fn pump(&mut self) -> bool {
         let events = self.engine.pump();
+        self.sync_view();
         for ev in &events {
             if ev["event"] == "notice"
                 && let Some(m) = ev["message"].as_str()
@@ -535,6 +658,21 @@ impl Frontend {
             }
             input.discard_text();
             return;
+        }
+        if self.column_keys(input) {
+            return;
+        }
+        if let Some(Dialog::Filter { kind, .. }) = self.dialog.as_mut() {
+            const KINDS: [Option<FilterKind>; 4] = [None, Some(FilterKind::File), Some(FilterKind::Dir), Some(FilterKind::Link)];
+            let at = KINDS.iter().position(|k| k == kind).unwrap_or(0);
+            if input.consume(N, Key::Up) {
+                *kind = KINDS[(at + KINDS.len() - 1) % KINDS.len()];
+                return;
+            }
+            if input.consume(N, Key::Down) {
+                *kind = KINDS[(at + 1) % KINDS.len()];
+                return;
+            }
         }
         if matches!(self.dialog, Some(Dialog::GoTo { .. })) {
             // Up/Down walk the panel's history into the path field.
@@ -678,7 +816,6 @@ impl Frontend {
             Action::OtherPanel => self.focus(1 - side),
             Action::SwapPanels => {
                 self.run("panel.swap", json!({}));
-                self.view_mode.swap(0, 1);
                 self.tree.swap(0, 1);
             }
             Action::SelectAdvance => self.toggle_selection_at_cursor(true),
@@ -709,19 +846,22 @@ impl Frontend {
                 let show = !self.tab(side).show_hidden;
                 self.run("view.hidden_set", json!({"target": t, "show": show}));
             }
-            Action::ViewBrief => self.view_mode[side] = ViewMode::Brief,
-            Action::ViewFull => self.view_mode[side] = ViewMode::Full,
-            Action::ViewList => self.view_mode[side] = ViewMode::List,
-            Action::ViewCustom => self.view_mode[side] = ViewMode::Custom,
+            Action::ViewBrief => self.set_view_mode(side, ViewMode::Brief),
+            Action::ViewFull => self.set_view_mode(side, ViewMode::Full),
+            Action::ViewList => self.set_view_mode(side, ViewMode::List),
+            Action::ViewCustom => self.set_view_mode(side, ViewMode::Custom),
             Action::ViewTree => self.tree_start(side),
             Action::TreeExpand | Action::TreeCollapse => {}
-            Action::Filter
-            | Action::Columns
-            | Action::Colors
-            | Action::RowsTaller
-            | Action::RowsShorter
-            | Action::IconsLarger
-            | Action::IconsSmaller => {}
+            Action::Filter => self.start_filter(),
+            Action::Columns => self.dialog = Some(Dialog::Columns { columns: self.tab(side).columns.clone(), cursor: 0 }),
+            Action::Colors => {
+                let on = self.colors["enabled"] == true;
+                self.run("view.colors_set", json!({"enabled": !on}));
+            }
+            Action::RowsTaller => self.resize_view(4.0, 0.0),
+            Action::RowsShorter => self.resize_view(-4.0, 0.0),
+            Action::IconsLarger => self.resize_view(0.0, 4.0),
+            Action::IconsSmaller => self.resize_view(0.0, -4.0),
             Action::ColumnExtension => self.toggle_column("extension"),
             Action::ColumnSize => self.toggle_column("size"),
             Action::ColumnDate => self.toggle_column("modified"),
@@ -959,6 +1099,25 @@ impl Frontend {
         let t = target(self.active());
         if let Dialog::ReviewConfirm { commit, typed } = &d {
             return self.review_confirm(*commit, typed);
+        }
+        // The view dialogs change no files: they keep the selection.
+        match &d {
+            Dialog::Filter { mask, kind } => {
+                let mut p = json!({"target": t});
+                if !mask.trim().is_empty() {
+                    p["mask"] = json!(mask.trim());
+                }
+                if let Some(k) = kind {
+                    p["kind"] = json!(k.as_str());
+                }
+                return self.run("view.filter_set", p);
+            }
+            Dialog::Columns { columns, .. } => {
+                let side = self.active();
+                self.apply_columns(side, columns);
+                return self.set_view_mode(side, ViewMode::Custom);
+            }
+            _ => {}
         }
         let r = match d {
             Dialog::ReviewConfirm { .. } => return,

@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use filecraft_engine::{Engine, is_parent_row};
 use filecraft_frontend::{
-    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, REVIEW_KEY_BAR, ScriptInput, ViewMode, cell, format_size, shortcut,
+    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, REVIEW_KEY_BAR, ScriptInput, ViewMode, cell, column_label,
+    format_size, kind_label, shortcut,
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
@@ -103,8 +104,13 @@ struct Menu {
     item: usize,
 }
 
+/// Row height and icon size mean nothing in a terminal's cells.
+fn in_terminal(action: Action) -> bool {
+    !matches!(action, Action::RowsTaller | Action::RowsShorter | Action::IconsLarger | Action::IconsSmaller)
+}
+
 fn menu_items() -> Vec<(&'static str, &'static str, Action)> {
-    MENU.iter().flat_map(|(title, items)| items.iter().map(move |(label, a)| (*title, *label, *a))).collect()
+    MENU.iter().flat_map(|(title, items)| items.iter().filter(|(_, a)| in_terminal(*a)).map(move |(label, a)| (*title, *label, *a))).collect()
 }
 
 /// What a screen cell is, for the mouse (rebuilt on every draw).
@@ -535,6 +541,9 @@ impl Tui {
         if let Some(tag) = rights {
             title.push(Span::styled(format!("[{tag}] "), Style::new().fg(if tag == "RW" { MUTED } else { WARN })));
         }
+        if let Some(label) = fe.filter_label(side) {
+            title.push(Span::styled(format!("{label} "), Style::new().fg(MARKED)));
+        }
         // Long paths lose their beginning, not the directory the panel shows (as in MC).
         let room = (area.width as usize).saturating_sub(4 + title.iter().map(Span::width).sum::<usize>());
         title.push(Span::styled(elide_left(&path, room), if active { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() }));
@@ -565,10 +574,13 @@ impl Tui {
         let sort = tab.sort;
         let tz = fe.time_zone().clone();
         let cur_idx = rows.iter().position(|e| Some(&e.name) == cursor.as_ref());
-        let style_of = |is_sel: bool, is_cursor: bool, dir: bool| {
+        let style_of = |is_sel: bool, is_cursor: bool, dir: bool, colour: Option<String>| {
             let mut s = Style::new();
             if dir {
                 s = s.add_modifier(Modifier::BOLD);
+            }
+            if let Some(c) = colour.as_deref().and_then(type_colour) {
+                s = s.fg(c);
             }
             if is_sel {
                 s = s.fg(MARKED);
@@ -605,11 +617,11 @@ impl Tui {
                 };
                 let text = format!("{}{} {}", "  ".repeat(r.depth.min(inner.width as usize / 4)), mark, r.name);
                 let y = inner.y + (n - off) as u16;
-                let line = Line::styled(text, style_of(false, r.current, true));
+                let line = Line::styled(text, style_of(false, r.current, true, None));
                 frame.render_widget(line, Rect::new(inner.x, y, inner.width, 1));
                 self.hits.get_mut().push((Rect::new(inner.x, y, inner.width, 1), Hit::Tree { side, index: n }));
             }
-        } else if matches!(fe.view_mode[side], ViewMode::Full | ViewMode::Custom | ViewMode::List) {
+        } else if matches!(fe.view_mode[side], ViewMode::Full | ViewMode::Custom | ViewMode::List | ViewMode::Thumbnails) {
             let arrow = if sort.descending { "↓" } else { "↑" };
             let head = |label: &str, key: &str| if sort.key.as_str() == key { format!("{label}{arrow}") } else { label.to_owned() };
             // The name carries its extension here, so that column is not drawn; the others drop
@@ -655,7 +667,7 @@ impl Tui {
                             other => Cell::from(if up { String::new() } else { cell(e, other, &tz) }),
                         })
                         .collect();
-                    Row::new(cells).style(style_of(selection.contains(&e.name), Some(i) == cur_idx, e.kind == EntryKind::Dir))
+                    Row::new(cells).style(style_of(selection.contains(&e.name), Some(i) == cur_idx, e.kind == EntryKind::Dir, fe.row_color(e)))
                 })
                 .collect();
             let mut table = Table::new(body, widths).column_spacing(1);
@@ -702,7 +714,7 @@ impl Tui {
                         let up = is_parent_row(&e.name);
                         Line::styled(
                             decorate(i, shown(&e.name.display_lossy(), e.kind, up)),
-                            style_of(selection.contains(&e.name), Some(i) == cur_idx, e.kind == EntryKind::Dir),
+                            style_of(selection.contains(&e.name), Some(i) == cur_idx, e.kind == EntryKind::Dir, fe.row_color(e)),
                         )
                     })
                     .collect();
@@ -924,7 +936,30 @@ impl Tui {
                 lines.push(Line::styled("Esc close · arrows scroll", Style::new().fg(MUTED)));
                 return popup(frame, area, "Access Policy", lines, 76);
             }
-            Dialog::Filter { .. } | Dialog::Columns { .. } => return,
+            Dialog::Filter { mask, kind } => (
+                "Filter",
+                vec![
+                    Line::raw("Name masks (`*`, `?`, several with `;`), for files:"),
+                    field(mask),
+                    Line::raw(format!("Type: {} (Up/Down)", kind_label(*kind))),
+                    ok,
+                ],
+            ),
+            Dialog::Columns { columns, cursor } => {
+                let mut lines: Vec<Line> = columns
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| {
+                        let text = format!("[{}] {:<12} {:>5}", if c.visible { "x" } else { " " }, column_label(c.key), c.width);
+                        let style = if i == *cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+                        Line::styled(text, style)
+                    })
+                    .collect();
+                lines.push(Line::styled("Space show/hide · Shift+Up/Down move · Left/Right width", Style::new().fg(MUTED)));
+                lines.push(Line::styled("Widths apply in the graphical window.", Style::new().fg(MUTED)));
+                lines.push(ok);
+                ("Columns", lines)
+            }
         };
         popup(frame, area, title, lines, 72);
     }
@@ -1027,6 +1062,22 @@ impl Tui {
 }
 
 /// `text` cut to at most `room` characters from the left, marked with `…`.
+/// The terminal colour of a type-colour rule.
+fn type_colour(name: &str) -> Option<Color> {
+    Some(match name {
+        "accent" => ACCENT,
+        "good" => Color::Green,
+        "warn" => Color::Yellow,
+        "bad" => WARN,
+        "info" => Color::Blue,
+        "muted" => MUTED,
+        hex => {
+            let v = u32::from_str_radix(hex.strip_prefix('#')?, 16).ok()?;
+            Color::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
+        }
+    })
+}
+
 pub fn elide_left(text: &str, room: usize) -> String {
     let n = text.chars().count();
     if n <= room {
@@ -1111,30 +1162,56 @@ fn key_help(frame: &mut Frame, area: Rect) {
 }
 
 fn menu(frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {
-    // Every menu at once, in columns; Up/Down walk the items in menu order.
-    let mut cols: Vec<Vec<Line>> = vec![Vec::new()];
-    // (column, line in column, item index) of every item.
-    let mut at: Vec<(usize, usize, usize)> = Vec::new();
-    let col_h = area.height.saturating_sub(4).max(4) as usize;
+    // Every menu at once, flowing down the columns; Up/Down walk the items in menu order.
+    enum Entry {
+        Gap,
+        Title(&'static str),
+        Item(&'static str, Action, usize),
+    }
+    let mut flow = Vec::new();
     let mut i = 0;
-    for (title, items) in MENU {
-        if cols.last().is_some_and(|c| !c.is_empty() && c.len() + items.len() + 2 > col_h) {
-            cols.push(Vec::new());
-        }
-        let ci = cols.len() - 1;
-        let col = cols.last_mut().expect("one column at least");
-        if !col.is_empty() {
-            col.push(Line::raw(""));
-        }
-        col.push(Line::styled(*title, Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)));
-        for (label, action) in *items {
-            let style = if i == item { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
-            col.push(Line::styled(format!(" {label:<32}{:>10}", shortcut(*action)), style));
-            at.push((ci, col.len() - 1, i));
+    for (title, group) in MENU {
+        flow.push(Entry::Gap);
+        flow.push(Entry::Title(title));
+        for (label, action) in group.iter().filter(|(_, a)| in_terminal(*a)) {
+            flow.push(Entry::Item(label, *action, i));
             i += 1;
         }
     }
-    let w = (cols.len() as u16 * 45).min(area.width);
+    let col_h = area.height.saturating_sub(4).max(4) as usize;
+    let mut columns: Vec<Vec<Entry>> = vec![Vec::new()];
+    for e in flow {
+        // A title never ends a column, a gap never starts one.
+        let full = columns.last().is_some_and(|c| c.len() >= col_h || (matches!(e, Entry::Title(_)) && c.len() + 1 >= col_h));
+        if full {
+            columns.push(Vec::new());
+        }
+        let col = columns.last_mut().expect("one column at least");
+        if !(col.is_empty() && matches!(e, Entry::Gap)) {
+            col.push(e);
+        }
+    }
+    let width = (area.width.saturating_sub(2) as usize / columns.len()).clamp(20, 45);
+    let mut cols: Vec<Vec<Line>> = Vec::new();
+    // (column, line in column, item index) of every item.
+    let mut at: Vec<(usize, usize, usize)> = Vec::new();
+    for (ci, column) in columns.into_iter().enumerate() {
+        let lines = column.into_iter().enumerate().map(|(row, e)| match e {
+            Entry::Gap => Line::raw(""),
+            Entry::Title(t) => Line::styled(t, Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
+            Entry::Item(label, action, n) => {
+                at.push((ci, row, n));
+                let style = if n == item { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+                let key = shortcut(action);
+                let room = width.saturating_sub(1 + key.len() + usize::from(!key.is_empty()));
+                let label: String = label.chars().take(room).collect();
+                let gap = if key.is_empty() { "" } else { " " };
+                Line::styled(format!(" {label:<room$}{gap}{key}"), style)
+            }
+        });
+        cols.push(lines.collect());
+    }
+    let w = (cols.len() as u16 * width as u16 + 2).min(area.width);
     let h = (cols.iter().map(Vec::len).max().unwrap_or(1) as u16 + 3).min(area.height);
     let r = Rect::new(area.x + area.width.saturating_sub(w) / 2, area.y + area.height.saturating_sub(h) / 2, w, h);
     let block = Block::bordered().title(" Menu ").title_bottom(" ↑↓ choose · Enter run · Esc close ").border_style(Style::new().fg(ACCENT));

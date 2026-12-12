@@ -1,0 +1,17 @@
+test a_bad_mask_is_reported_and_changes_nothing ... ok
+test ctrl_f_filters_the_active_panel_and_says_so ... ok
+test colouring_by_type_is_switched_on_and_off ... ok
+test escape_leaves_the_columns_alone ... ok
+test the_column_dialog_changes_order_visibility_and_width_and_is_remembered ... ok
+test the_view_mode_follows_the_tab ... ok
+test rows_and_icons_grow_and_shrink_within_limits ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test rows_are_coloured_by_type_when_switched_on ... ok
+test the_column_dialog_lists_the_columns_in_order ... ok
+test the_filter_dialog_is_drawn_and_the_panel_says_it_is_filtered ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test rows_are_coloured_by_type_when_switched_on ... ok
+test taller_rows_move_the_entries_apart ... ok
+test the_column_dialog_is_drawn_and_applies ... ok
+test the_filter_dialog_takes_a_mask_and_the_panel_says_so ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
