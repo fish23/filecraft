@@ -50,6 +50,11 @@ fn known(key: &str) -> Option<Spec> {
     })
 }
 
+/// The default of a known setting (the launcher reads it before any settings file, D-39).
+pub fn default_of(key: &str) -> Option<Value> {
+    known(key).map(|(v, _)| v)
+}
+
 pub const KEYS: &[&str] = &[
     "appearance",
     "theme",

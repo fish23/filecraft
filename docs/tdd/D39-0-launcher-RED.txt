@@ -1,0 +1,302 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling cfg-if v1.0.5
+   Compiling bitflags v2.13.2
+   Compiling libc v0.2.191
+   Compiling syn v3.0.10
+   Compiling rustix v1.1.6
+   Compiling linux-raw-sys v0.12.1
+   Compiling log v0.4.35
+   Compiling syn v2.0.119
+   Compiling smallvec v1.16.6
+   Compiling once_cell v1.21.4
+   Compiling memchr v2.8.4
+   Compiling pkg-config v0.3.34
+   Compiling equivalent v1.0.3
+   Compiling foldhash v0.2.0
+   Compiling allocator-api2 v0.2.22
+   Compiling libloading v0.8.9
+   Compiling bytemuck_derive v1.12.0
+   Compiling hashbrown v0.17.2
+   Compiling thiserror v2.0.21
+   Compiling dlib v0.5.3
+   Compiling bytemuck v1.25.2
+   Compiling wayland-sys v0.31.11
+   Compiling thiserror-impl v2.0.21
+   Compiling find-msvc-tools v0.1.17
+   Compiling shlex v2.0.1
+   Compiling cc v1.13.0
+   Compiling getrandom v0.4.4
+   Compiling rustversion v1.0.23
+   Compiling downcast-rs v1.2.1
+   Compiling scoped-tls v1.0.1
+   Compiling wayland-backend v0.3.17
+   Compiling quick-xml v0.41.0
+   Compiling wayland-client v0.31.15
+   Compiling wayland-scanner v0.31.11
+   Compiling unicode-segmentation v1.14.0
+   Compiling arrayvec v0.7.9
+   Compiling itoa v1.0.19
+   Compiling indexmap v2.14.2
+   Compiling parking_lot_core v0.9.12
+   Compiling either v1.19.0
+   Compiling scopeguard v1.2.0
+   Compiling cfg_aliases v0.2.2
+   Compiling rustix v0.38.44
+   Compiling autocfg v1.5.1
+   Compiling khronos_api v3.1.0
+   Compiling thiserror v1.0.69
+   Compiling serde_core v1.0.230
+   Compiling num-traits v0.2.19
+   Compiling wayland-protocols v0.32.13
+   Compiling lock_api v0.4.14
+   Compiling thiserror-impl v1.0.69
+   Compiling zmij v1.0.23
+   Compiling version_check v0.9.5
+   Compiling crc32fast v1.5.6
+   Compiling linux-raw-sys v0.4.15
+   Compiling zerocopy v0.8.66
+   Compiling wayland-protocols-wlr v0.3.12
+   Compiling ahash v0.8.17
+   Compiling parking_lot v0.12.5
+   Compiling polling v3.12.0
+   Compiling xml-rs v0.8.29
+   Compiling slab v0.4.12
+   Compiling adler2 v2.0.1
+   Compiling serde v1.0.230
+   Compiling serde_json v1.0.157
+   Compiling simd-adler32 v0.3.10
+   Compiling gl_generator v0.14.0
+   Compiling miniz_oxide v0.9.1
+   Compiling calloop v0.13.0
+   Compiling polycool v0.4.0
+   Compiling constant_time_eq v0.6.2
+   Compiling x11-dl v2.21.0
+   Compiling serde_derive v1.0.230
+   Compiling memmap2 v0.9.12
+   Compiling xcursor v0.3.12
+   Compiling smithay-client-toolkit v0.19.2
+   Compiling as-raw-xcb-connection v1.0.1
+   Compiling xkeysym v0.2.1
+   Compiling cursor-icon v1.2.0
+   Compiling wayland-csd-frame v0.3.0
+   Compiling wayland-cursor v0.31.14
+   Compiling kurbo v0.13.1
+   Compiling flate2 v1.1.11
+   Compiling euclid v0.22.14
+   Compiling calloop-wayland-source v0.3.0
+   Compiling color v0.3.3
+   Compiling font-types v0.12.7
+   Compiling zeroize_derive v1.5.0
+   Compiling gethostname v1.1.0
+   Compiling linebender_resource_handle v0.1.1
+   Compiling ttf-parser v0.25.1
+   Compiling x11rb-protocol v0.13.2
+   Compiling strict-num v0.1.1
+   Compiling pin-project-lite v0.2.19
+   Compiling tracing-core v0.1.36
+   Compiling arrayref v0.3.9
+   Compiling tiny-skia-path v0.11.4
+   Compiling tracing v0.1.44
+   Compiling owned_ttf_parser v0.25.1
+   Compiling zeroize v1.9.2
+   Compiling peniko v0.6.1
+   Compiling read-fonts v0.41.0
+   Compiling x11rb v0.13.2
+   Compiling guillotiere v0.7.0
+   Compiling filecraft-model v0.0.0 (/home/claude/filecraft/crates/model)
+   Compiling fc-atomic v0.1.0 (/home/claude/filecraft/third_party/craft-bits/atomic)
+   Compiling fearless_simd v0.4.1
+   Compiling unicode-general-category v1.1.0
+   Compiling ident_case v1.0.1
+   Compiling foldhash v0.1.5
+   Compiling ab_glyph_rasterizer v0.1.10
+   Compiling strsim v0.11.1
+   Compiling typed-path v0.13.0
+   Compiling raw-window-handle v0.6.2
+   Compiling vello_common v0.2.0
+   Compiling zip v9.9.0
+   Compiling darling_core v0.24.1
+   Compiling ab_glyph v0.2.32
+   Compiling hashbrown v0.15.5
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling tiny-skia v0.11.4
+   Compiling winit v0.30.13 (/home/claude/filecraft/third_party/winit)
+   Compiling emath v0.37.0 (/home/claude/filecraft/third_party/emath)
+   Compiling errno v0.3.15
+   Compiling heck v0.5.0
+   Compiling fixedbitset v0.5.9
+   Compiling signal-hook v0.3.18
+   Compiling percent-encoding v2.3.2
+   Compiling regex-syntax v0.8.12
+   Compiling petgraph v0.8.3
+   Compiling strum_macros v0.28.0
+   Compiling regex-automata v0.4.19
+   Compiling signal-hook-registry v1.4.9
+   Compiling sctk-adwaita v0.10.1
+   Compiling ecolor v0.37.0 (/home/claude/filecraft/third_party/ecolor)
+   Compiling darling_macro v0.24.1
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+   Compiling fc-zip v0.1.0 (/home/claude/filecraft/third_party/craft-bits/zip)
+   Compiling vello_cpu v0.2.0
+   Compiling harfrust v0.12.0
+   Compiling skrifa v0.44.0
+   Compiling xkbcommon-dl v0.4.2
+   Compiling glutin_glx_sys v0.6.1
+   Compiling glutin_egl_sys v0.7.1
+   Compiling itertools v0.14.0
+   Compiling convert_case v0.10.0
+   Compiling castaway v0.2.4
+   Compiling nom v8.0.0
+   Compiling dpi v0.1.2
+   Compiling epaint_default_fonts v0.37.0 (/home/claude/filecraft/third_party/epaint_default_fonts)
+   Compiling unicode-properties v0.1.5
+   Compiling smol_str v0.2.2
+   Compiling ryu v1.0.23
+   Compiling unicode-width v0.2.3
+   Compiling filecraft-git v0.0.0 (/home/claude/filecraft/crates/git)
+   Compiling uuid v1.29.3
+   Compiling static_assertions v1.1.0
+   Compiling nohash-hasher v0.2.0
+   Compiling self_cell v1.3.0
+   Compiling unicode-bidi v0.3.18
+   Compiling fc-sniff v0.1.0 (/home/claude/filecraft/third_party/craft-bits/sniff)
+   Compiling fc-tar v0.1.0 (/home/claude/filecraft/third_party/craft-bits/tar)
+   Compiling profiling v1.0.18
+   Compiling epaint v0.37.0 (/home/claude/filecraft/third_party/epaint)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling compact_str v0.9.1
+   Compiling accesskit v0.25.2
+   Compiling tree_magic_mini v3.2.2
+   Compiling unicode-truncate v2.0.1
+   Compiling derive_more-impl v2.1.1
+   Compiling darling v0.24.1
+   Compiling regex v1.13.2
+   Compiling strum v0.28.0
+   Compiling glutin v0.32.3
+   Compiling itertools v0.15.0
+   Compiling kasuari v0.4.13
+   Compiling lru v0.18.5
+   Compiling mio v1.2.5
+   Compiling os_pipe v1.2.4
+   Compiling litrs v1.1.0
+   Compiling indoc v2.0.8
+   Compiling instability v0.3.14
+   Compiling document-features v0.2.12
+   Compiling wl-clipboard-rs v0.9.5
+   Compiling signal-hook-mio v0.2.5
+   Compiling ratatui-core v0.1.2
+   Compiling egui v0.37.0 (/home/claude/filecraft/third_party/egui)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling derive_more v2.1.1
+   Compiling glutin-winit v0.5.0
+   Compiling tiny-xlib v0.2.5
+   Compiling fc-craft-assets v0.1.0 (/home/claude/filecraft/third_party/craft-assets)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling crossterm v0.29.0
+   Compiling arboard v3.7.0
+   Compiling smithay-clipboard v0.7.2
+   Compiling filecraft-thumbs v0.0.0 (/home/claude/filecraft/crates/thumbs)
+   Compiling line-clipping v0.3.8
+   Compiling glow v0.17.0
+   Compiling web-time v1.1.0
+   Compiling ctor v0.10.1
+   Compiling egui-winit v0.37.0 (/home/claude/filecraft/third_party/egui-winit)
+   Compiling ratatui-widgets v0.3.2
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling ratatui-crossterm v0.1.2
+   Compiling constify v0.0.1
+   Compiling fastrand v2.5.0
+   Compiling strength_reduce v0.2.4
+   Compiling fc-softrender v0.2.0 (/home/claude/filecraft/third_party/softrender)
+   Compiling softbuffer v0.4.8
+   Compiling ratatui v0.30.2
+   Compiling fc-glhost v0.1.0 (/home/claude/filecraft/third_party/glhost)
+   Compiling egui_glow v0.37.0 (/home/claude/filecraft/third_party/egui_glow)
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+   Compiling filecraft-ui-egui v0.0.0 (/home/claude/filecraft/crates/ui-egui)
+   Compiling filecraft-testkit v0.0.0 (/home/claude/filecraft/crates/testkit)
+   Compiling filecraft v0.0.0 (/home/claude/filecraft/apps/filecraft)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 04s
+     Running unittests src/main.rs (target/debug/deps/filecraft-55131401bd8f262a)
+
+running 8 tests
+test tests::a_terminal_opens_the_tui_by_default_d39 ... FAILED
+test tests::access_flags_are_checked_before_the_launcher_options ... ok
+test tests::interface_choice_follows_d28 ... ok
+test tests::launcher_flags_follow_d13 ... ok
+test tests::sandbox_flags_follow_5a8 ... ok
+test tests::start_directories_with_and_without_root ... ok
+test tests::safe_mode_turns_pictures_off ... ok
+test tests::the_desktop_entry_asks_for_the_gui_d39 ... FAILED
+
+failures:
+
+---- tests::a_terminal_opens_the_tui_by_default_d39 stdout ----
+
+thread 'tests::a_terminal_opens_the_tui_by_default_d39' (7349) panicked at apps/filecraft/src/main.rs:593:9:
+assertion `left == right` failed: D-39: in a terminal always the TUI unless --gui
+  left: Some(false)
+ right: Some(true)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::the_desktop_entry_asks_for_the_gui_d39 stdout ----
+
+thread 'tests::the_desktop_entry_asks_for_the_gui_d39' (7356) panicked at apps/filecraft/src/main.rs:606:9:
+a menu or file manager start never depends on inherited stdin
+
+
+failures:
+    tests::a_terminal_opens_the_tui_by_default_d39
+    tests::the_desktop_entry_asks_for_the_gui_d39
+
+test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft --bin filecraft`
+   Compiling syn v3.0.10
+   Compiling rustix v1.1.6
+   Compiling linux-raw-sys v0.12.1
+   Compiling serde_derive v1.0.230
+   Compiling hashbrown v0.17.2
+   Compiling indexmap v2.14.2
+   Compiling fc-atomic v0.1.0 (/home/claude/filecraft/third_party/craft-bits/atomic)
+   Compiling serde v1.0.230
+   Compiling filecraft-model v0.0.0 (/home/claude/filecraft/crates/model)
+   Compiling thiserror-impl v2.0.21
+   Compiling zip v9.9.0
+   Compiling thiserror v2.0.21
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling fc-zip v0.1.0 (/home/claude/filecraft/third_party/craft-bits/zip)
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-testkit v0.0.0 (/home/claude/filecraft/crates/testkit)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.26s
+     Running tests/settings.rs (target/debug/deps/settings-97110962cb274f04)
+
+running 5 tests
+test automation_cannot_change_configuration ... ok
+test session_saves_and_restores_panels_without_running_anything ... ok
+test bookmarks_including_archive_locations ... ok
+test settings_have_defaults_validate_and_persist ... FAILED
+test unknown_keys_survive_and_a_corrupted_file_is_kept_aside ... ok
+
+failures:
+
+---- settings_have_defaults_validate_and_persist stdout ----
+
+thread 'settings_have_defaults_validate_and_persist' (9036) panicked at crates/engine/tests/settings.rs:39:5:
+assertion `left == right` failed: D-39: in a terminal always the TUI
+  left: Bool(false)
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    settings_have_defaults_validate_and_persist
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p filecraft-engine --test settings`

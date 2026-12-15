@@ -36,7 +36,7 @@ fn settings_have_defaults_validate_and_persist() {
     assert_eq!(all["settings"]["archives.max_depth"], 5);
     assert_eq!(all["settings"]["archives.zip_write"], false);
     assert_eq!(all["settings"]["appearance"], "system");
-    assert_eq!(all["settings"]["terminal.always_tui"], false);
+    assert_eq!(all["settings"]["terminal.always_tui"], true, "D-39: in a terminal always the TUI");
     ok(&mut e, "settings.set", json!({"key": "archives.max_depth", "value": 8}));
     assert_eq!(code(&run(&mut e, "settings.set", json!({"key": "archives.max_depth", "value": 11}))), "invalid_params", "1..10");
     assert_eq!(code(&run(&mut e, "settings.set", json!({"key": "appearance", "value": "purple"}))), "invalid_params");

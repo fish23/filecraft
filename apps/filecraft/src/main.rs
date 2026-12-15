@@ -221,6 +221,12 @@ fn wants_tui(flag: Option<Ui>, stdin_tty: bool, stdout_tty: bool, graphical: boo
     }
 }
 
+/// Why the GUI cannot start here: the choice fell on the GUI (a flag or no terminal) but no
+/// graphical session is reachable. `None` = go ahead (RED stub, D-39).
+fn gui_unavailable(_graphical: bool) -> Option<String> {
+    None
+}
+
 /// Whether a graphical session is reachable (X11 or Wayland).
 fn graphical_session() -> bool {
     ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|s| !s.is_empty()))
@@ -578,5 +584,26 @@ mod tests {
         // The setting: in a terminal always the TUI, even inside a desktop.
         assert!(wants_tui(None, true, true, true, true));
         assert!(!wants_tui(None, false, false, true, true), "the setting is about terminals only");
+    }
+
+    #[test]
+    fn a_terminal_opens_the_tui_by_default_d39() {
+        // D-39: `terminal.always_tui` is on by default, so a terminal inside a desktop gets the TUI.
+        let default = filecraft_engine::settings::default_of("terminal.always_tui").and_then(|v| v.as_bool());
+        assert_eq!(default, Some(true), "D-39: in a terminal always the TUI unless --gui");
+        assert!(wants_tui(None, true, true, true, default.unwrap_or(false)));
+        assert!(!wants_tui(Some(Ui::Gui), true, true, true, true), "--gui still wins");
+        assert!(!wants_tui(None, false, false, true, true), "a file manager or menu (no terminal) opens the GUI");
+        // The GUI without any graphical session: a clear message instead of a winit error.
+        let why = gui_unavailable(false).expect("no DISPLAY/WAYLAND_DISPLAY: the GUI cannot start");
+        assert!(why.contains("--tui"), "{why}");
+        assert_eq!(gui_unavailable(true), None);
+    }
+
+    #[test]
+    fn the_desktop_entry_asks_for_the_gui_d39() {
+        let package = include_str!("../../../scripts/package.py");
+        assert!(package.contains("\nExec=filecraft --gui %f\n"), "a menu or file manager start never depends on inherited stdin");
+        assert!(package.contains("\nTerminal=false\n"));
     }
 }

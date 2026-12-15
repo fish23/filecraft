@@ -10,7 +10,7 @@ pub mod launch;
 mod listing;
 mod queue;
 mod session;
-mod settings;
+pub mod settings;
 pub mod theme;
 
 pub use session::view_builds;
