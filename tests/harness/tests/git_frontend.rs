@@ -82,3 +82,121 @@ fn a_bad_address_keeps_the_panel_and_says_why() {
     assert_eq!(fe.git_label(0), None);
     assert!(matches!(fe.tab(0).location, Some(filecraft_model::Location::Local(_))));
 }
+
+// --- G.0R step 3b: the commit picker (Alt+C) over `git.log` --------------------------------
+
+fn rows(fe: &Frontend) -> Vec<String> {
+    fe.git_commit_rows().iter().map(|r| format!("{} {}", r["kind"].as_str().unwrap(), r["label"].as_str().unwrap())).collect()
+}
+
+#[test]
+fn git_log_lists_commits_and_finds_by_message_author_or_hash_without_the_network() {
+    let t = TempDir::new("fe-git-log");
+    fixture(t.path());
+    let server = git_server(t.path());
+    let mut fe = open(&t);
+    mount(&mut fe, GIT_URL);
+    let id = fe.git_mount_of_panel(0).unwrap();
+    let all = fe.cmd("git.log", json!({"mount": id})).unwrap();
+    let commits: Vec<&str> = all["commits"].as_array().unwrap().iter().map(|c| c["commit"].as_str().unwrap()).collect();
+    assert_eq!(commits.len(), 2, "{all}");
+    assert!(commits.contains(&server.c1.as_str()) && commits.contains(&server.c2.as_str()));
+    let c = all["commits"].as_array().unwrap().iter().find(|c| c["commit"] == server.c2.as_str()).unwrap();
+    assert_eq!((c["subject"].as_str(), c["author"].as_str()), (Some("two"), Some("Fixture")));
+    assert!(c["time"].as_u64().is_some_and(|s| s > 1_700_000_000), "{c}");
+    assert_eq!(c["refs"], json!(["dev"]));
+    let log_before = server.ssh_calls();
+    let found = fe.cmd("git.log", json!({"mount": id, "query": "TWO"})).unwrap();
+    assert_eq!(found["commits"].as_array().unwrap().len(), 1, "message, case aside: {found}");
+    let found = fe.cmd("git.log", json!({"mount": id, "query": "fixture"})).unwrap();
+    assert_eq!(found["commits"].as_array().unwrap().len(), 2, "author");
+    let found = fe.cmd("git.log", json!({"mount": id, "query": &server.c1[..7]})).unwrap();
+    assert_eq!(found["commits"][0]["commit"], server.c1.as_str(), "hash prefix");
+    let found = fe.cmd("git.log", json!({"mount": id, "query": "--all; rm -rf"})).unwrap();
+    assert!(found["commits"].as_array().unwrap().is_empty(), "the query is only text to match, never git syntax");
+    assert_eq!(fe.cmd("git.log", json!({"mount": id, "limit": 1})).unwrap()["more"], true);
+    assert_eq!(server.ssh_calls(), log_before, "no connection for the log");
+}
+
+#[test]
+fn alt_c_picks_a_branch_tag_or_commit_by_typing() {
+    let t = TempDir::new("fe-git-pick");
+    fixture(t.path());
+    let server = git_server(t.path());
+    let mut fe = open(&t);
+    key(&mut fe, Mods::ALT, Key::Char('c'));
+    assert_eq!(fe.dialog, None, "outside a Git panel Alt+C does nothing");
+    assert!(fe.status.as_deref().is_some_and(|s| s.contains("Git")), "{:?}", fe.status);
+    mount(&mut fe, GIT_URL);
+    key(&mut fe, Mods::ALT, Key::Char('c'));
+    assert!(matches!(fe.dialog, Some(Dialog::GitCommits { .. })), "{:?}", fe.dialog);
+    assert_eq!(rows(&fe), ["branch dev", "branch main", "tag light", "tag v1", "commit two", "commit one"], "refs first, then commits");
+    type_in(&mut fe, "tw");
+    key(&mut fe, Mods::NONE, Key::Backspace);
+    type_in(&mut fe, "wo");
+    assert_eq!(rows(&fe), ["commit two"], "typing narrows: {:?}", fe.dialog);
+    key(&mut fe, Mods::NONE, Key::Enter);
+    assert_eq!(fe.dialog, None);
+    let shown = fe.tab(0).location.as_ref().unwrap().to_json();
+    assert_eq!(shown["commit"], server.c2.as_str());
+    assert!(fe.git_label(0).unwrap().contains("dev"), "{:?}", fe.git_label(0));
+    // Arrows and Enter: back to v1.
+    key(&mut fe, Mods::ALT, Key::Char('c'));
+    type_in(&mut fe, "v");
+    assert_eq!(rows(&fe), ["branch dev", "tag v1"], "names hold the text");
+    key(&mut fe, Mods::NONE, Key::Down);
+    key(&mut fe, Mods::NONE, Key::Enter);
+    assert_eq!(fe.tab(0).location.as_ref().unwrap().to_json()["commit"], server.c1.as_str());
+}
+
+// --- G.0R step 3c: mounts and cache (Alt+G), prefetch, unmount -----------------------------
+
+#[test]
+fn alt_g_lists_mounts_and_caches_prefetches_unmounts_and_removes() {
+    let t = TempDir::new("fe-git-manage");
+    fixture(t.path());
+    let _server = git_server(t.path());
+    let mut fe = open(&t);
+    mount(&mut fe, GIT_URL);
+    key(&mut fe, Mods::ALT, Key::Char('g'));
+    assert!(matches!(fe.dialog, Some(Dialog::GitMounts { .. })), "{:?}", fe.dialog);
+    let r = fe.git_mount_rows();
+    assert_eq!(r.len(), 1);
+    assert_eq!((r[0]["url"].as_str(), r[0]["mounted"].as_bool()), (Some(GIT_URL), Some(true)));
+    assert!(r[0]["bytes"].as_u64().is_some_and(|b| b > 0));
+    // P: download the files of the directory the active panel shows.
+    key(&mut fe, Mods::NONE, Key::Char('p'));
+    assert!(fe.status.as_deref().is_some_and(|s| s.contains("Downloaded")), "{:?}", fe.status);
+    // U while a panel shows the mount: refused, says why.
+    key(&mut fe, Mods::NONE, Key::Char('u'));
+    assert!(fe.status.as_deref().is_some_and(|s| s.contains("panel")), "{:?}", fe.status);
+    key(&mut fe, Mods::NONE, Key::Escape);
+    fe.cmd("nav.goto", json!({"location": {"kind": "local", "path": t.path().join("a").to_str().unwrap()}})).unwrap();
+    settle(&mut fe);
+    key(&mut fe, Mods::ALT, Key::Char('g'));
+    key(&mut fe, Mods::NONE, Key::Char('u'));
+    assert_eq!(fe.git_mount_rows()[0]["mounted"], false, "unmounted, the cache stays");
+    // Del asks once more, the second Del removes the cache.
+    key(&mut fe, Mods::NONE, Key::Delete);
+    assert!(matches!(fe.dialog, Some(Dialog::GitMounts { confirm: true, .. })));
+    assert_eq!(fe.git_mount_rows().len(), 1, "not yet");
+    key(&mut fe, Mods::NONE, Key::Delete);
+    assert!(fe.git_mount_rows().is_empty(), "removed");
+    key(&mut fe, Mods::NONE, Key::Escape);
+    assert_eq!(fe.dialog, None);
+}
+
+#[test]
+fn enter_in_alt_g_opens_a_cached_repository_again() {
+    let t = TempDir::new("fe-git-reopen");
+    fixture(t.path());
+    let _server = git_server(t.path());
+    let mut fe = open(&t);
+    mount(&mut fe, GIT_URL);
+    fe.cmd("nav.goto", json!({"location": {"kind": "local", "path": t.path().join("a").to_str().unwrap()}})).unwrap();
+    settle(&mut fe);
+    key(&mut fe, Mods::ALT, Key::Char('g'));
+    key(&mut fe, Mods::NONE, Key::Enter);
+    assert_eq!(fe.dialog, None);
+    assert!(fe.git_label(0).is_some_and(|l| l.contains("main")), "{:?} {:?}", fe.git_label(0), fe.status);
+}

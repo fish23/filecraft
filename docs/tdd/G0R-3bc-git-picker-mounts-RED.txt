@@ -1,0 +1,43 @@
+
+running 7 tests
+test a_bad_address_keeps_the_panel_and_says_why ... ok
+test alt_c_picks_a_branch_tag_or_commit_by_typing ... FAILED
+test a_mounted_repository_is_marked_read_only_and_ctrl_r_fetches ... ok
+test ctrl_g_asks_for_an_address_and_a_ca_file ... ok
+test alt_g_lists_mounts_and_caches_prefetches_unmounts_and_removes ... FAILED
+test enter_in_alt_g_opens_a_cached_repository_again ... FAILED
+test git_log_lists_commits_and_finds_by_message_author_or_hash_without_the_network ... FAILED
+
+failures:
+
+---- alt_c_picks_a_branch_tag_or_commit_by_typing stdout ----
+
+thread 'alt_c_picks_a_branch_tag_or_commit_by_typing' (5489) panicked at tests/harness/tests/git_frontend.rs:129:5:
+None
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- alt_g_lists_mounts_and_caches_prefetches_unmounts_and_removes stdout ----
+
+thread 'alt_g_lists_mounts_and_caches_prefetches_unmounts_and_removes' (5531) panicked at tests/harness/tests/git_frontend.rs:162:5:
+None
+
+---- enter_in_alt_g_opens_a_cached_repository_again stdout ----
+
+thread 'enter_in_alt_g_opens_a_cached_repository_again' (5611) panicked at tests/harness/tests/git_frontend.rs:201:5:
+None Some("Mounted git@fakehost:src read-only")
+
+---- git_log_lists_commits_and_finds_by_message_author_or_hash_without_the_network stdout ----
+
+thread 'git_log_lists_commits_and_finds_by_message_author_or_hash_without_the_network' (5613) panicked at tests/harness/tests/git_frontend.rs:100:55:
+called `Result::unwrap()` on an `Err` value: FcError { code: UnknownCommand, message: "unknown command git.log", retryable: false, operation_id: None, details: Null, subject: None }
+
+
+failures:
+    alt_c_picks_a_branch_tag_or_commit_by_typing
+    alt_g_lists_mounts_and_caches_prefetches_unmounts_and_removes
+    enter_in_alt_g_opens_a_cached_repository_again
+    git_log_lists_commits_and_finds_by_message_author_or_hash_without_the_network
+
+test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+error: test failed, to rerun pass `-p filecraft-tests --test git_frontend`

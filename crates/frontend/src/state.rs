@@ -67,6 +67,18 @@ pub enum Dialog {
         select: bool,
         dirs: bool,
     },
+    /// Alt+C on a Git panel (G.0R step 3b): branches, tags and commits, narrowed by typing;
+    /// Enter shows the row's commit.
+    GitCommits {
+        query: String,
+        cursor: usize,
+    },
+    /// Alt+G (G.0R step 3c): Git mounts and caches; Enter open, P prefetch the active panel's
+    /// directory, U unmount, Del twice remove the cache.
+    GitMounts {
+        cursor: usize,
+        confirm: bool,
+    },
     /// Alt+F1 / Alt+F2 (D-44): the virtual drives (bookmarks with a letter C to Z) for panel
     /// `side`; a letter or Enter opens one.
     Drives {
@@ -160,6 +172,7 @@ impl Dialog {
             Dialog::BookmarkAdd { label, url, on_url } => Some(if *on_url { url } else { label }),
             Dialog::GitMount { url, ca_file, on_ca } => Some(if *on_ca { ca_file } else { url }),
             Dialog::SelectMask { mask, .. } => Some(mask),
+            Dialog::GitCommits { query, .. } => Some(query),
             Dialog::ThemeEdit { value, .. } => Some(value),
             Dialog::ThemeFile { path, .. } => Some(path),
             Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::Toolbar { .. } | Dialog::Context { .. } => None,
@@ -167,6 +180,7 @@ impl Dialog {
             | Dialog::ZipWrite
             | Dialog::Hotlist
             | Dialog::Drives { .. }
+            | Dialog::GitMounts { .. }
             | Dialog::AccessPolicy
             | Dialog::Execute { .. }
             | Dialog::EditCopy { .. } => None,
@@ -1462,7 +1476,7 @@ impl Frontend {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
             }
-            Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Drives { .. } => Ok(json!({})),
+            Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Drives { .. } | Dialog::GitCommits { .. } | Dialog::GitMounts { .. } => Ok(json!({})),
             Dialog::BookmarkAdd { label, url, .. } => self.add_bookmark_named(label.trim(), url.trim()),
             Dialog::EditCopy { what } => {
                 // D-34 c: a copy in the other panel, edited there (nothing is written back).

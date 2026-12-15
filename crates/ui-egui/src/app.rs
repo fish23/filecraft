@@ -1647,6 +1647,9 @@ impl App {
         let review_id = self.review().map(|r| r.id.clone()).unwrap_or_default();
         let status = self.status.clone();
         let warn = self.palette.warn;
+        let git_rows = self.git_commit_rows();
+        let mount_rows = self.git_mount_rows();
+        let quota = self.git_quota();
         let Some(dialog) = self.dialog.as_mut() else { return };
         let mut chosen = false;
         let mut ok = false;
@@ -1734,6 +1737,55 @@ impl App {
                         name.request_focus()
                     }
                     ui.label(RichText::new("Tab switches the field").small());
+                }
+                Dialog::GitCommits { query, cursor } => {
+                    ui.heading("Choose a commit");
+                    ui.label("Type to find a branch, tag, message, author or hash:");
+                    ui.add(egui::TextEdit::singleline(query).desired_width(f32::INFINITY)).request_focus();
+                    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                        for (i, r) in git_rows.iter().enumerate() {
+                            let text = format!(
+                                "{:<6} {:<24} {}",
+                                r["kind"].as_str().unwrap_or(""),
+                                r["label"].as_str().unwrap_or(""),
+                                r["detail"].as_str().unwrap_or("")
+                            );
+                            let row = ui.selectable_label(i == *cursor, RichText::new(text).monospace());
+                            if i == *cursor {
+                                row.scroll_to_me(None);
+                            }
+                            if row.clicked() {
+                                *cursor = i;
+                                ok = true;
+                            }
+                        }
+                    });
+                    if git_rows.is_empty() {
+                        ui.label("Nothing found.");
+                    }
+                    ui.label(RichText::new("Enter show · Up/Down · Esc").small());
+                }
+                Dialog::GitMounts { cursor, confirm } => {
+                    ui.heading("Git mounts and cache");
+                    ui.label(format!("Cache quota {}", format_size(quota)));
+                    if mount_rows.is_empty() {
+                        ui.label("No Git repositories cached (Ctrl+G mounts one).");
+                    }
+                    for (i, r) in mount_rows.iter().enumerate() {
+                        let text = format!(
+                            "{} {}   {}",
+                            if r["mounted"] == true { "[mounted]" } else { "[cached]" },
+                            r["url"].as_str().unwrap_or("?"),
+                            format_size(r["bytes"].as_u64().unwrap_or(0))
+                        );
+                        if ui.selectable_label(i == *cursor, text).clicked() {
+                            *cursor = i;
+                        }
+                    }
+                    if *confirm {
+                        ui.label(RichText::new("Del again removes this cache; any other key keeps it").color(warn));
+                    }
+                    ui.label(RichText::new("Enter open · P download the panel's directory · U unmount · Del remove · Esc").small());
                 }
                 Dialog::SelectMask { mask, select, dirs } => {
                     ui.heading(if *select { "Select by mask" } else { "Unselect by mask" });

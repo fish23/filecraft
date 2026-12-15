@@ -73,6 +73,26 @@ impl Frontend {
         key_of(self.tab(side).location.as_ref()).map(|k| k.0)
     }
 
+    /// The mount the panel `side` shows (for tests and frontends).
+    pub fn git_mount_of_panel(&self, side: usize) -> Option<String> {
+        self.git_mount_of(side)
+    }
+
+    /// The rows of the commit picker (Alt+C): `{kind, label, commit, detail}`.
+    pub fn git_commit_rows(&self) -> Vec<Value> {
+        Vec::new()
+    }
+
+    /// The rows of Alt+G: the caches, `{mount, url, bytes, mounted}`.
+    pub fn git_mount_rows(&self) -> Vec<Value> {
+        Vec::new()
+    }
+
+    /// The cache quota in bytes (Alt+G).
+    pub fn git_quota(&self) -> u64 {
+        0
+    }
+
     /// Ctrl+G: an empty "Mount Git" dialog.
     pub(crate) fn git_mount_dialog(&mut self) {
         self.dialog = Some(Dialog::GitMount { url: String::new(), ca_file: String::new(), on_ca: false });

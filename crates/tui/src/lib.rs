@@ -1061,6 +1061,48 @@ impl Tui {
                     ],
                 )
             }
+            Dialog::GitCommits { query, cursor } => {
+                let rows = fe.git_commit_rows();
+                let mut lines = vec![Line::raw("Type to find a branch, tag, message, author or hash:"), field(query)];
+                if rows.is_empty() {
+                    lines.push(Line::styled("Nothing found.", Style::new().fg(MUTED)));
+                }
+                let from = cursor.saturating_sub(room.saturating_sub(1));
+                for (i, r) in rows.iter().enumerate().skip(from).take(room) {
+                    let style = if i == *cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+                    let text = format!(
+                        "{:<6} {:<24} {}",
+                        r["kind"].as_str().unwrap_or(""),
+                        r["label"].as_str().unwrap_or(""),
+                        r["detail"].as_str().unwrap_or("")
+                    );
+                    lines.push(Line::styled(text, style));
+                }
+                lines.push(Line::styled("Enter show · Up/Down · Esc", Style::new().fg(MUTED)));
+                ("Choose a commit", lines)
+            }
+            Dialog::GitMounts { cursor, confirm } => {
+                let (rows, quota) = (fe.git_mount_rows(), fe.git_quota());
+                let mut lines = vec![Line::styled(format!("Cache quota {}", format_size(quota)), Style::new().fg(MUTED))];
+                if rows.is_empty() {
+                    lines.push(Line::styled("No Git repositories cached (Ctrl+G mounts one).", Style::new().fg(MUTED)));
+                }
+                for (i, r) in rows.iter().enumerate() {
+                    let style = if i == *cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+                    let text = format!(
+                        "{} {:<44} {:>10}",
+                        if r["mounted"] == true { "[mounted]" } else { "[cached] " },
+                        r["url"].as_str().unwrap_or("?"),
+                        format_size(r["bytes"].as_u64().unwrap_or(0))
+                    );
+                    lines.push(Line::styled(text, style));
+                }
+                if *confirm {
+                    lines.push(Line::styled("Del again removes this cache; any other key keeps it", Style::new().fg(WARN)));
+                }
+                lines.push(Line::styled("Enter open · P download the panel's directory · U unmount · Del remove · Esc", Style::new().fg(MUTED)));
+                ("Git mounts and cache", lines)
+            }
             Dialog::SelectMask { mask, select, dirs } => (
                 if *select { "Select by mask" } else { "Unselect by mask" },
                 vec![Line::raw("Mask: *, abc.*, several with ; or spaces (empty = *)"), field(mask), check(*dirs, "Directories too"), ok],
