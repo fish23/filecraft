@@ -41,6 +41,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 - **SYNC (uživatel, 2026-12-11):** binárka v repu je buď aktuální, nebo tam není. Od konce FC.09 je v kořeni repa `filecraft` (release); další výměna až po G.03, do té doby ji při změně kódu neaktualizovat bez domluvy. Kdo spouští FileCraft lokálně, sestaví si ho: `cargo build --release -p filecraft` → `target/release/filecraft`.
 
+- **Commit a push (uživatel, 2026-12-15):** po každém dokončeném kroku (RED i GREEN commit, brány zelené) automaticky `git push` do hlavní větve `fc-00`, bez ptaní.
 - D-12: před každým krokem, který není výslovně odsouhlasený, zastavit a zeptat se.
 - Dlouhé buildy a testy pouštět na pozadí a stav kontrolovat po ~90 s (`sleep 90`), ne po 540 s (uživatel, 2026-12-11).
 - Striktní TDD: RED testy v samostatném commitu, výstupy do `docs/tdd/`, pak GREEN. Neoslabovat dřívější testy; každou změnu očekávání zdůvodnit v REPORT.

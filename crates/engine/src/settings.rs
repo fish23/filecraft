@@ -28,7 +28,8 @@ fn known(key: &str) -> Option<Spec> {
         "theme" => (json!("filecraft"), |v| v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 64)),
         "archives.zip_write" => (json!(false), is_bool),
         "archives.max_depth" => (json!(5), |v| v.as_u64().is_some_and(|d| (1..=10).contains(&d))),
-        "terminal.always_tui" => (json!(false), is_bool),
+        // D-39: a terminal start opens the TUI even inside a desktop; `--gui` overrides.
+        "terminal.always_tui" => (json!(true), is_bool),
         "session.restore" => (json!(true), is_bool),
         // D-34 a: ask before Smart Open runs a program.
         "open.confirm_execute" => (json!(true), is_bool),

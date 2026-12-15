@@ -1051,3 +1051,12 @@ Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-h
 | testy debug / release | **686 / 0 / 18** / **686 / 0 / 18** (678 + 4 https + 1 runner + 1 url + 2 engine) |
 | `layers`, `fs-audit`, `release-audit`, `verify-vendor` | PASS |
 | skutečné veřejné HTTPS repo (síť) a systémové CA, proxy, tokeny (G.01), GUI/TUI (G.0R krok 3) | NOT RUN / později |
+
+## D-39 krok 0 — launcher: v terminálu TUI (2026-12-15)
+
+- `terminal.always_tui` výchozí `true`: start v terminálu otevře TUI i v grafické relaci, `--gui` vyhrává, start ze správce souborů nebo menu (bez TTY) otevře GUI. Uložené `false` platí dál (uživatel to výslovně zvolil).
+- `.desktop` v balíčku: `Exec=filecraft --gui %f`.
+- GUI bez `DISPLAY`/`WAYLAND_DISPLAY`: hláška s `--tui` a exit 1 místo chyby winitu (2 zůstává pro chybnou konfiguraci; `startup_gate` to hlídá).
+- Změna očekávání: `crates/engine/tests/settings.rs` výchozí `terminal.always_tui` `false` → `true` (D-39).
+- RED `3e1cefb` (`docs/tdd/D39-0-launcher-RED.txt`), GREEN `docs/tdd/D39-0-launcher-GREEN.txt`.
+- Brány: fmt PASS, clippy `-p filecraft -p filecraft-engine` PASS, testy `filecraft`, `filecraft-engine`, `filecraft-frontend`, `filecraft-tui` PASS (312 + 11). Celý workspace, release testy, gui-smoke a tui-smoke NOT RUN (změna jen v launcheru a výchozím nastavení); release binárku podle SYNC neměním.

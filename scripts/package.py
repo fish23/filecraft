@@ -28,7 +28,7 @@ Type=Application
 Name=FileCraft
 GenericName=File Manager
 Comment=Two-panel file manager
-Exec=filecraft %f
+Exec=filecraft --gui %f
 Terminal=false
 Categories=System;FileTools;FileManager;
 """

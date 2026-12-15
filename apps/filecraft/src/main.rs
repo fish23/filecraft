@@ -3,8 +3,8 @@
 //! `filecraft [--gui | --tui] [--hw | --soft] [--safe-mode] [ACCESS] [LEFT_DIR [RIGHT_DIR]]`
 //! The GUI: GL with automatic CPU fallback; `--hw` insists on GL, `--soft` and `--safe-mode`
 //! never touch GL. `--tui` is the terminal interface (FC.06b, D-28); without `--gui`/`--tui` the
-//! TUI starts when stdin and stdout are terminals and there is no graphical session, or when the
-//! setting `terminal.always_tui` says so for terminals.
+//! TUI starts when stdin and stdout are terminals (setting `terminal.always_tui`, on by default,
+//! D-39; off: only without a graphical session); a file manager or menu start opens the GUI.
 //!
 //! `--sandbox DIR` / `--sandbox-open ID` (§5a.8) open a sandbox session: both panels show only
 //! the sandbox, changes go to its overlay, nothing is launched (FC-SB-04).
@@ -23,8 +23,8 @@ use filecraft_ui_egui::{App, HostOptions, ModePref, Renderer};
 const USAGE: &str = "usage: filecraft [--gui | --tui] [--hw | --soft] [--safe-mode] [LEFT_DIR [RIGHT_DIR]]
   --gui        graphical interface: OpenGL, CPU renderer if GL fails
   --tui        terminal interface
-               neither: the terminal interface in a terminal without a graphical session
-               (or always in a terminal with the setting terminal.always_tui), else the GUI
+               neither: the terminal interface in a terminal (setting terminal.always_tui,
+               on by default; off: only without a graphical session), else the GUI
   --hw         OpenGL only; fail instead of falling back
   --soft       CPU renderer only
   --safe-mode  CPU renderer, no GPU code at all
@@ -213,7 +213,7 @@ fn start_dirs(policy: Option<&AccessPolicy>, dirs: &[PathBuf], cwd: &std::path::
 }
 
 /// D-28: the TUI when asked for, or without a flag when stdin and stdout are terminals and there
-/// is no graphical session (`always_tui`: the setting "in a terminal always TUI").
+/// is no graphical session (`always_tui`: the setting "in a terminal always TUI", default on, D-39).
 fn wants_tui(flag: Option<Ui>, stdin_tty: bool, stdout_tty: bool, graphical: bool, always_tui: bool) -> bool {
     match flag {
         Some(ui) => ui == Ui::Tui,
@@ -222,9 +222,9 @@ fn wants_tui(flag: Option<Ui>, stdin_tty: bool, stdout_tty: bool, graphical: boo
 }
 
 /// Why the GUI cannot start here: the choice fell on the GUI (a flag or no terminal) but no
-/// graphical session is reachable. `None` = go ahead (RED stub, D-39).
-fn gui_unavailable(_graphical: bool) -> Option<String> {
-    None
+/// graphical session is reachable. `None` = go ahead (D-39).
+fn gui_unavailable(graphical: bool) -> Option<String> {
+    (!graphical).then(|| "no graphical session (neither DISPLAY nor WAYLAND_DISPLAY is set); in a terminal run filecraft --tui".to_owned())
 }
 
 /// Whether a graphical session is reachable (X11 or Wayland).
@@ -377,7 +377,7 @@ fn main() -> ExitCode {
         }
     }
     let engine = Engine::new(ctx);
-    let always_tui = engine.setting("terminal.always_tui").and_then(|v| v.as_bool()).unwrap_or(false);
+    let always_tui = engine.setting("terminal.always_tui").and_then(|v| v.as_bool()).unwrap_or(true);
     {
         use std::io::IsTerminal;
         if wants_tui(args.ui, std::io::stdin().is_terminal(), std::io::stdout().is_terminal(), graphical_session(), always_tui) {
@@ -398,6 +398,11 @@ fn main() -> ExitCode {
                 }
             };
         }
+    }
+    if let Some(why) = gui_unavailable(graphical_session()) {
+        // Exit 1 like any failed start; 2 stays for a bad configuration (startup gate).
+        eprintln!("filecraft: {why}");
+        return ExitCode::FAILURE;
     }
     let mut app = App::new(engine);
     app.load_look_settings();
