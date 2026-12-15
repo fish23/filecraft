@@ -487,7 +487,11 @@ impl Tui {
             lines.push(Line::styled("Ctrl+J or Esc closes", Style::new().fg(MUTED)));
             popup(frame, area, "Journal", lines, area.width.saturating_sub(4));
         }
-        let marks = if self.fe.dialog == Some(Dialog::Hotlist) { self.bookmark_lines() } else { Vec::new() };
+        let marks = match self.fe.dialog {
+            Some(Dialog::Hotlist) => self.bookmark_lines(),
+            Some(Dialog::Drives { .. }) => self.drive_lines(),
+            _ => Vec::new(),
+        };
         self.dialog(frame, area, marks);
         self.collision(frame, area);
         if self.fe.multi_rename.is_some() {
@@ -1037,6 +1041,9 @@ impl Tui {
             Dialog::Hotlist => {
                 return popup(frame, area, "Bookmarks", marks, 76);
             }
+            Dialog::Drives { side, .. } => {
+                return popup(frame, area, if *side == 0 { "Drive: left panel" } else { "Drive: right panel" }, marks, 76);
+            }
             Dialog::BookmarkAdd { label, url, on_url } => {
                 let focus = |on: bool, text: &str| {
                     let style = if on { Style::new().add_modifier(Modifier::UNDERLINED) } else { Style::new().fg(MUTED) };
@@ -1147,6 +1154,7 @@ impl Tui {
         }
         for (i, b) in rows.iter().enumerate() {
             let key = if i < 9 && h.filter.is_none() { format!("{} ", i + 1) } else { "  ".to_owned() };
+            let drive = b["drive"].as_str().map_or("   ".to_owned(), |d| format!("{d}: "));
             let place = if b["git"].is_object() {
                 format!("git  {}", b["git"]["url"].as_str().unwrap_or(""))
             } else {
@@ -1155,15 +1163,42 @@ impl Tui {
             let style = if i == h.cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
             lines.push(Line::from(vec![
                 Span::styled(key, Style::new().add_modifier(Modifier::BOLD)),
+                Span::styled(drive, Style::new().add_modifier(Modifier::BOLD)),
                 Span::styled(format!("{:<20} {place}", b["label"].as_str().unwrap_or("?")), style),
             ]));
         }
-        let help = if h.filter.is_some() {
+        let help = if h.assign {
+            "Drive letter for the row: C to Z · Del none · Esc keep"
+        } else if h.filter.is_some() {
             "Enter open · F3 detail · Esc end search"
         } else {
-            "Enter/1-9 open · / find · D detail · A add · Del remove · Esc"
+            "Enter/1-9 open · / find · D detail · F2 drive letter · A add · Del remove · Esc"
         };
         lines.push(Line::styled(help, Style::new().fg(MUTED)));
+        lines
+    }
+
+    /// Alt+F1 / Alt+F2 (D-44): the drives by letter, the cursor row highlighted.
+    fn drive_lines(&mut self) -> Vec<Line<'static>> {
+        let rows = self.fe.drive_rows();
+        let cursor = match self.fe.dialog {
+            Some(Dialog::Drives { cursor, .. }) => cursor,
+            _ => 0,
+        };
+        let mut lines = Vec::new();
+        for (i, b) in rows.iter().enumerate() {
+            let place = if b["git"].is_object() {
+                format!("git  {}", b["git"]["url"].as_str().unwrap_or(""))
+            } else {
+                Location::from_json(&b["location"]).map(|l| self.fe.engine().display_location(&l)).unwrap_or_default()
+            };
+            let style = if i == cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+            lines.push(Line::from(vec![
+                Span::styled(format!("{}: ", b["drive"].as_str().unwrap_or("?")), Style::new().add_modifier(Modifier::BOLD)),
+                Span::styled(format!("{:<20} {place}", b["label"].as_str().unwrap_or("?")), style),
+            ]));
+        }
+        lines.push(Line::styled("Letter or Enter open · Esc", Style::new().fg(MUTED)));
         lines
     }
 

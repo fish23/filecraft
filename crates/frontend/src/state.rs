@@ -67,6 +67,12 @@ pub enum Dialog {
         select: bool,
         dirs: bool,
     },
+    /// Alt+F1 / Alt+F2 (D-44): the virtual drives (bookmarks with a letter C to Z) for panel
+    /// `side`; a letter or Enter opens one.
+    Drives {
+        side: usize,
+        cursor: usize,
+    },
     /// Ctrl+G (G.0R step 3): a Git address (SSH or anonymous HTTPS) and, for HTTPS, an optional
     /// CA file to trust; Tab, Up or Down switch the field.
     GitMount {
@@ -157,9 +163,13 @@ impl Dialog {
             Dialog::ThemeEdit { value, .. } => Some(value),
             Dialog::ThemeFile { path, .. } => Some(path),
             Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::Toolbar { .. } | Dialog::Context { .. } => None,
-            Dialog::Remove { .. } | Dialog::ZipWrite | Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Execute { .. } | Dialog::EditCopy { .. } => {
-                None
-            }
+            Dialog::Remove { .. }
+            | Dialog::ZipWrite
+            | Dialog::Hotlist
+            | Dialog::Drives { .. }
+            | Dialog::AccessPolicy
+            | Dialog::Execute { .. }
+            | Dialog::EditCopy { .. } => None,
         }
     }
 }
@@ -323,6 +333,8 @@ pub struct Hotlist {
     pub cursor: usize,
     pub filter: Option<String>,
     pub detail: bool,
+    /// F2 (D-44): the next letter C to Z becomes the drive of the row, Delete takes it away.
+    pub assign: bool,
 }
 
 pub struct Frontend {
@@ -1435,7 +1447,7 @@ impl Frontend {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
             }
-            Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
+            Dialog::Hotlist | Dialog::AccessPolicy | Dialog::Drives { .. } => Ok(json!({})),
             Dialog::BookmarkAdd { label, url, .. } => self.add_bookmark_named(label.trim(), url.trim()),
             Dialog::EditCopy { what } => {
                 // D-34 c: a copy in the other panel, edited there (nothing is written back).
@@ -1494,6 +1506,16 @@ impl Frontend {
             Some(f) if !f.is_empty() => all.into_iter().filter(|b| b["label"].as_str().unwrap_or("").to_lowercase().contains(&f)).collect(),
             _ => all,
         }
+    }
+
+    /// The virtual drives (D-44): bookmarks with a letter, by letter.
+    pub fn drive_rows(&mut self) -> Vec<Value> {
+        Vec::new()
+    }
+
+    /// Opens drive row `i` of [`Frontend::drive_rows`] in panel `side`.
+    pub fn open_drive(&mut self, side: usize, i: usize) {
+        let _ = (side, i);
     }
 
     /// Opens row `i` of [`Frontend::hotlist_rows`].

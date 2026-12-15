@@ -1,0 +1,42 @@
+
+running 4 tests
+test alt_f1_and_alt_f2_open_a_drive_in_the_left_or_right_panel ... FAILED
+test a_letter_is_assigned_in_the_bookmark_list_with_f2 ... FAILED
+test bookmarks_take_a_drive_letter_c_to_z_one_bookmark_per_letter ... FAILED
+test f7_puts_the_cursor_on_the_new_directory ... FAILED
+
+failures:
+
+---- alt_f1_and_alt_f2_open_a_drive_in_the_left_or_right_panel stdout ----
+
+thread 'alt_f1_and_alt_f2_open_a_drive_in_the_left_or_right_panel' (5433) panicked at tests/harness/tests/drives.rs:71:109:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown parameter `drive` for bookmark.add (accepted: target, label, location, git)", retryable: false, operation_id: None, details: Null, subject: None }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_letter_is_assigned_in_the_bookmark_list_with_f2 stdout ----
+
+thread 'a_letter_is_assigned_in_the_bookmark_list_with_f2' (5432) panicked at tests/harness/tests/drives.rs:103:5:
+F2 asks for the letter
+
+---- bookmarks_take_a_drive_letter_c_to_z_one_bookmark_per_letter stdout ----
+
+thread 'bookmarks_take_a_drive_letter_c_to_z_one_bookmark_per_letter' (5440) panicked at tests/harness/tests/drives.rs:50:115:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown parameter `drive` for bookmark.add (accepted: target, label, location, git)", retryable: false, operation_id: None, details: Null, subject: None }
+
+---- f7_puts_the_cursor_on_the_new_directory stdout ----
+
+thread 'f7_puts_the_cursor_on_the_new_directory' (5444) panicked at tests/harness/tests/drives.rs:41:5:
+assertion `left == right` failed
+  left: Some("..")
+ right: Some("zz new")
+
+
+failures:
+    a_letter_is_assigned_in_the_bookmark_list_with_f2
+    alt_f1_and_alt_f2_open_a_drive_in_the_left_or_right_panel
+    bookmarks_take_a_drive_letter_c_to_z_one_bookmark_per_letter
+    f7_puts_the_cursor_on_the_new_directory
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p filecraft-tests --test drives`
