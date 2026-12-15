@@ -110,6 +110,7 @@ fn a_letter_is_assigned_in_the_bookmark_list_with_f2() {
     key(&mut fe, Mods::NONE, Key::F(2));
     key(&mut fe, Mods::NONE, Key::Escape);
     assert!(!fe.hotlist.assign && fe.dialog == Some(Dialog::Hotlist), "Esc leaves the letter as it was");
+    key(&mut fe, Mods::NONE, Key::Escape);
     key(&mut fe, Mods::ALT, Key::F(1));
     assert!(fe.drive_rows().is_empty());
     assert!(fe.status.as_deref().is_some_and(|s| s.contains("Ctrl+D")), "an empty list says how to make drives: {:?}", fe.status);

@@ -275,6 +275,33 @@ impl Settings {
         self.save()
     }
 
+    /// D-44: gives bookmark `id` the drive letter (`None` takes it away); a bookmark that had the
+    /// letter loses it.
+    pub fn bookmark_set_drive(&mut self, id: &str, drive: Option<char>) -> Result<(), FcError> {
+        self.bookmark(id)?;
+        self.with_bookmarks(|list| {
+            for b in list.iter_mut() {
+                let mine = b["id"] == id;
+                let same = drive.is_some_and(|d| b["drive"].as_str() == Some(d.to_string().as_str()));
+                if let Some(o) = b.as_object_mut() {
+                    if mine {
+                        match drive {
+                            Some(d) => {
+                                o.insert("drive".into(), json!(d.to_string()));
+                            }
+                            None => {
+                                o.remove("drive");
+                            }
+                        }
+                    } else if same {
+                        o.remove("drive");
+                    }
+                }
+            }
+        });
+        self.save()
+    }
+
     pub fn bookmark_remove(&mut self, id: &str) -> Result<(), FcError> {
         self.bookmark(id)?;
         self.with_bookmarks(|list| list.retain(|b| b["id"] != id));

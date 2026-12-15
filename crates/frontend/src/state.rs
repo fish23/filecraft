@@ -280,6 +280,15 @@ pub fn side_name(i: usize) -> &'static str {
     if i == 0 { "left" } else { "right" }
 }
 
+/// A letter A to Z pressed as a key or typed as text (D-44: drive letters).
+fn typed_letter(input: &mut dyn Input) -> Option<char> {
+    if let Some(c) = ('a'..='z').find(|&c| input.consume(Mods::NONE, Key::Char(c)) || input.consume(Mods::SHIFT, Key::Char(c))) {
+        return Some(c);
+    }
+    let text = input.take_text(&mut |t| t.chars().count() == 1 && t.chars().all(|c| c.is_ascii_alphabetic()));
+    text.chars().next()
+}
+
 pub fn target(i: usize) -> Value {
     json!({"panel": side_name(i)})
 }
@@ -796,6 +805,10 @@ impl Frontend {
             }
             return;
         }
+        if matches!(self.dialog, Some(Dialog::Drives { .. })) {
+            self.drive_keys(input);
+            return;
+        }
         if self.dialog == Some(Dialog::Hotlist) {
             self.hotlist_keys(input);
             input.discard_text();
@@ -1086,6 +1099,8 @@ impl Frontend {
                 }
             }
             Action::GitMount => self.git_mount_dialog(),
+            Action::DrivesLeft => self.drives_dialog(0),
+            Action::DrivesRight => self.drives_dialog(1),
             Action::BookmarkAdd => self.dialog = Some(Dialog::BookmarkAdd { label: String::new(), url: String::new(), on_url: false }),
             Action::Themes => self.open_themes(),
             Action::Toolbar => self.open_toolbar(),
@@ -1510,12 +1525,59 @@ impl Frontend {
 
     /// The virtual drives (D-44): bookmarks with a letter, by letter.
     pub fn drive_rows(&mut self) -> Vec<Value> {
-        Vec::new()
+        let mut rows: Vec<Value> = self.bookmarks().into_iter().filter(|b| b["drive"].is_string()).collect();
+        rows.sort_by(|a, b| a["drive"].as_str().cmp(&b["drive"].as_str()));
+        rows
     }
 
-    /// Opens drive row `i` of [`Frontend::drive_rows`] in panel `side`.
+    /// Alt+F1 / Alt+F2: the drive list for panel `side`, or how to make drives when there are none.
+    fn drives_dialog(&mut self, side: usize) {
+        if self.drive_rows().is_empty() {
+            self.status = Some("No drives yet: in the bookmarks (Ctrl+D) F2 and a letter C to Z makes a bookmark a drive".into());
+        } else {
+            self.dialog = Some(Dialog::Drives { side, cursor: 0 });
+        }
+    }
+
+    /// The drive list owns the keyboard (D-44): arrows move, Enter or a drive's letter opens it.
+    fn drive_keys(&mut self, input: &mut dyn Input) {
+        const N: Mods = Mods::NONE;
+        let Some(Dialog::Drives { side, cursor }) = self.dialog else { return };
+        let rows = self.drive_rows();
+        let last = rows.len().saturating_sub(1);
+        let to = |c: usize| Some(Dialog::Drives { side, cursor: c });
+        if input.consume(N, Key::Escape) {
+            self.dialog = None;
+        } else if input.consume(N, Key::Up) {
+            self.dialog = to(cursor.saturating_sub(1));
+        } else if input.consume(N, Key::Down) {
+            self.dialog = to((cursor + 1).min(last));
+        } else if input.consume(N, Key::Home) || input.consume(N, Key::PageUp) {
+            self.dialog = to(0);
+        } else if input.consume(N, Key::End) || input.consume(N, Key::PageDown) {
+            self.dialog = to(last);
+        } else if input.consume(N, Key::Enter) {
+            self.open_drive(side, cursor);
+        } else {
+            let typed = typed_letter(input);
+            if let Some(i) = typed.and_then(|c| {
+                let c = c.to_ascii_uppercase().to_string();
+                rows.iter().position(|b| b["drive"].as_str() == Some(c.as_str()))
+            }) {
+                self.open_drive(side, i);
+            }
+        }
+        input.discard_text();
+    }
+
+    /// Opens drive row `i` of [`Frontend::drive_rows`] in panel `side`, which becomes active.
     pub fn open_drive(&mut self, side: usize, i: usize) {
-        let _ = (side, i);
+        let Some(id) = self.drive_rows().get(i).and_then(|b| b["id"].as_str().map(str::to_owned)) else { return };
+        self.dialog = None;
+        self.run("panel.focus", json!({"panel": side_name(side)}));
+        let r = self.cmd("bookmark.open", json!({"target": target(side), "id": id}));
+        self.scroll_to_cursor = true;
+        self.report(r);
     }
 
     /// Opens row `i` of [`Frontend::hotlist_rows`].
@@ -1538,6 +1600,30 @@ impl Frontend {
         let n = self.hotlist_rows().len();
         let last = n.saturating_sub(1);
         let h = &mut self.hotlist;
+        if h.assign {
+            // D-44: the next letter C to Z is the row's drive; Delete takes it away; Esc keeps it.
+            let i = h.cursor;
+            let id = self.hotlist_rows().get(i).and_then(|b| b["id"].as_str().map(str::to_owned));
+            if input.consume(N, Key::Escape) {
+                self.hotlist.assign = false;
+            } else if input.consume(N, Key::Delete) || input.consume(N, Key::Backspace) {
+                self.hotlist.assign = false;
+                if let Some(id) = id {
+                    self.run("bookmark.edit", json!({"id": id, "drive": null}));
+                }
+            } else {
+                let typed = typed_letter(input);
+                let letter = typed.map(|c| c.to_ascii_uppercase()).filter(|c| ('C'..='Z').contains(c));
+                if let (Some(l), Some(id)) = (letter, id) {
+                    self.hotlist.assign = false;
+                    self.run("bookmark.edit", json!({"id": id, "drive": l.to_string()}));
+                } else if typed.is_some() {
+                    self.status = Some("A drive is a letter C to Z".into());
+                }
+            }
+            input.discard_text();
+            return;
+        }
         if h.detail {
             if input.consume(N, Key::Escape) || input.consume(N, Key::F(3)) || input.consume(N, Key::Char('d')) {
                 h.detail = false;
@@ -1561,6 +1647,8 @@ impl Frontend {
             return;
         } else if input.consume(N, Key::F(3)) {
             h.detail = n > 0;
+        } else if input.consume(N, Key::F(2)) {
+            h.assign = n > 0;
         } else if let Some(f) = h.filter.as_mut() {
             if input.consume(N, Key::Escape) {
                 h.filter = None;

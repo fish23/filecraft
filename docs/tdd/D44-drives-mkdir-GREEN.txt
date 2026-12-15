@@ -1,0 +1,15 @@
+
+running 4 tests
+test alt_f1_and_alt_f2_open_a_drive_in_the_left_or_right_panel ... ok
+test a_letter_is_assigned_in_the_bookmark_list_with_f2 ... ok
+test f7_puts_the_cursor_on_the_new_directory ... ok
+test bookmarks_take_a_drive_letter_c_to_z_one_bookmark_per_letter ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+
+running 1 test
+test drive_letters_in_the_bookmarks_and_the_drive_list ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+

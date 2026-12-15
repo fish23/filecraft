@@ -144,6 +144,9 @@ pub enum Action {
     Hotlist,
     /// Ctrl+B: add a bookmark, a place or a public Git repository, under a name (D-39).
     BookmarkAdd,
+    /// Alt+F1 / Alt+F2: the drive list for the left / right panel (D-44).
+    DrivesLeft,
+    DrivesRight,
     /// Ctrl+G: mount a Git repository (G.0R step 3).
     GitMount,
     /// Ctrl+O (MC): a shell in the active panel's directory (D-39).
@@ -236,6 +239,8 @@ pub const KEYMAP: &[Binding] = &[
     b(Mods::CTRL_SHIFT, Key::Char('b'), Action::OpBackground),
     b(C, Key::Char('b'), Action::BookmarkAdd),
     b(C, Key::Char('g'), Action::GitMount),
+    b(A, Key::F(1), Action::DrivesLeft),
+    b(A, Key::F(2), Action::DrivesRight),
     b(C, Key::Char('o'), Action::Shell),
     b(C, Key::Char('k'), Action::OpCancel),
     b(Mods::CTRL_SHIFT, Key::F(1), Action::ViewThumbnails),
@@ -345,6 +350,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Ctrl+P / Ctrl+Shift+B / Ctrl+K", "operation: pause / background / cancel"),
     ("Ctrl+R / Ctrl+H", "refresh (Git panel: fetch) / hidden files"),
     ("Ctrl+G", "mount a Git repository read-only"),
+    ("Alt+F1 / Alt+F2", "drive C: to Z: for the left / right panel (Ctrl+D, F2: give a bookmark a letter)"),
     ("Ctrl+F1 / F2 / F7 / F8 / F9", "Brief / Full / File List / Custom Columns / Tree"),
     ("Ctrl+Shift+F1 / Ctrl+Q", "Thumbnails / Quick View in the other panel"),
     ("Right / Left (Tree)", "open / fold a directory, Left again goes up"),

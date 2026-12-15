@@ -973,19 +973,33 @@ impl Engine {
                     if p.contains_key("location") {
                         return Err(invalid("a bookmark is a location or a Git repository, not both"));
                     }
+                    let drive = drive_letter(p.get("drive"))?;
                     let git = Self::git_bookmark_target(git)?;
-                    return Ok(json!({"id": self.settings.bookmark_add_git(label, git)?}));
+                    let id = self.settings.bookmark_add_git(label, git)?;
+                    if drive.is_some() {
+                        self.settings.bookmark_set_drive(&id, drive)?;
+                    }
+                    return Ok(json!({"id": id}));
                 }
+                let drive = drive_letter(p.get("drive"))?;
                 let location = match p.get("location") {
                     Some(v) => Location::from_json(v)?,
                     None => self.current(p)?,
                 };
-                Ok(json!({"id": self.settings.bookmark_add(label, &location)?}))
+                let id = self.settings.bookmark_add(label, &location)?;
+                if drive.is_some() {
+                    self.settings.bookmark_set_drive(&id, drive)?;
+                }
+                Ok(json!({"id": id}))
             }
             "bookmark.edit" => {
                 let id = p.get("id").and_then(Value::as_str).ok_or_else(|| invalid("id required"))?;
                 let location = p.get("location").map(Location::from_json).transpose()?;
+                let drive = p.get("drive").map(|d| drive_letter(Some(d))).transpose()?;
                 self.settings.bookmark_edit(id, p.get("label").and_then(Value::as_str), location.as_ref())?;
+                if let Some(d) = drive {
+                    self.settings.bookmark_set_drive(id, d)?;
+                }
                 Ok(json!({}))
             }
             "bookmark.remove" => {
@@ -1083,6 +1097,17 @@ impl Engine {
     }
 
     fn mkdir(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let name = raw_field(p, "name")?;
+        let made = self.mkdir_at(p)?;
+        // D-44: in the panel's own place the cursor goes to the new directory (the listing that
+        // follows keeps it there once the directory shows).
+        if !p.contains_key("parent") {
+            self.tab_mut(p)?.cursor = Some(name);
+        }
+        Ok(made)
+    }
+
+    fn mkdir_at(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let parent = match p.get("parent") {
             Some(v) => Location::from_json(v)?,
             None => self.current(p)?,
@@ -2740,6 +2765,21 @@ fn decode_hex(s: &str) -> Option<Vec<u8>> {
 }
 
 /// `*` and `?` over characters (already lowercased).
+/// D-44: a drive letter `"C"`..`"Z"` (either case) or `null`; anything else is refused.
+fn drive_letter(v: Option<&Value>) -> Result<Option<char>, FcError> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            let mut chars = s.chars();
+            match (chars.next().map(|c| c.to_ascii_uppercase()), chars.next()) {
+                (Some(c @ 'C'..='Z'), None) => Ok(Some(c)),
+                _ => Err(invalid(format!("a drive is one letter C to Z, not {s:?}"))),
+            }
+        }
+        Some(other) => Err(invalid(format!("a drive is one letter C to Z or null, not {other}"))),
+    }
+}
+
 fn glob(mask: &[char], name: &[char]) -> bool {
     let (mut m, mut n) = (0, 0);
     let (mut star, mut mark) = (None, 0);
