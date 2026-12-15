@@ -1091,3 +1091,12 @@ Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-h
 - Změny očekávání: testy, které popisují výchozí motiv (engine `themes.rs`), mají `classic-commander`; testy seznamu/editoru motivů a barev podle typu (frontend, TUI, GUI) si na začátku výslovně nastaví motiv „FileCraft“, protože ověřují mechaniku, ne výchozí vzhled; náhled Classic Commanderu je teď #0000AA místo #000084; světlá sada NC je modrá.
 - Nové testy: engine (paleta a výchozí), TUI (pozadí a kurzor na obrazovce), GUI (paleta po prvním snímku v obou režimech). Snímek GUI pod Xvfb: `docs/tdd/D40-nc-gui.png`.
 - RED `87d289c`, GREEN `docs/tdd/D40-nc-colours-GREEN.txt`. Brány: fmt, clippy workspace PASS, testy 439 / 0. Release a smoke po změně NOT RUN.
+
+## D-41 — skryté soubory viditelné ve výchozím stavu (2026-12-15)
+
+- Engine: nové nastavení `view.show_hidden` (výchozí `true`); panely při startu i nové taby (`tab.open`) začínají jeho hodnotou, `view.hidden_set` dál přepíná jeden tab. Obnovená relace drží přepínač každého tabu; tab bez `show_hidden` (starší `session.json`) dostane hodnotu nastavení místo `false`.
+- Frontend (GUI i TUI): Ctrl+H / menu „Show hidden files“ přepne aktivní tab a volbu uloží do `view.show_hidden` (nové taby, další start); druhý panel se hned nemění.
+- Nové testy: `crates/engine/tests/hidden_default.rs` (3), `crates/frontend/tests/hidden.rs` (1). Oprava v RED testu po RED commitu: `tab.open` bez místa v panelu je `invalid_params`, test nejdřív panel otevře.
+- Změny očekávání (D-41): testy mechaniky v `navigation.rs`, `view_cache.rs` a `view_columns_filter.rs` si na začátku nastaví `view.hidden_set false` (počítají pohled bez teček, ověřují řazení, stránkování, filtr, ne výchozí vzhled); sdílený scénář „view mode and sorting“ a `crates/tui/tests/mouse.rs`: Ctrl+H / položka menu teď skryté soubory **skryje**.
+- `scripts/tui-smoke.py`: kontrola „Enter on a program asks first“ selhávala už od D-40 (ověřeno na `08902e5`): ratatui vynechá buňku s mezerou stejné barvy, takže „Run program?“ nebylo v proudu doslova. Kontrola teď porovnává text bez escape sekvencí a mezer.
+- RED `b0f83c9` (`docs/tdd/D41-hidden-RED.txt`), GREEN `docs/tdd/D41-hidden-GREEN.txt`. Brány: fmt, clippy workspace, `xtask layers` PASS; testy workspace 700 / 0 (debug); tui-smoke 34/34 a gui-smoke PASS s debug binárkou. Release testy a release binárka (SYNC: až po G.03) NOT RUN.

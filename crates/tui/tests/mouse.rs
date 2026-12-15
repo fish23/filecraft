@@ -65,7 +65,8 @@ fn key_bar_and_menu_items_are_clickable() {
     t.key(N, Key::Escape);
     t.key(N, Key::F(9));
     t.click("Show hidden files");
-    assert!(t.tui.tab(0).show_hidden, "a click runs the menu item");
+    // D-41: shown by default, so the item hides them.
+    assert!(!t.tui.tab(0).show_hidden, "a click runs the menu item");
     assert!(!t.shows("Show hidden files"), "and closes the menu");
 }
 

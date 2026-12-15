@@ -13,6 +13,7 @@ import pty
 import struct
 import termios
 import select
+import re
 import shutil
 import sys
 import tempfile
@@ -130,7 +131,9 @@ def run_program():
     for k in [b"go", b"\x1b", b"\r"]:
         os.write(fd, k)
         read_for(0.5)
-    asked = b"Run program?" in out
+    # ratatui leaves cells that already hold a blank of the same colour (D-40 blue panels), so
+    # the space may be a cursor move: compare the text without escapes and spaces.
+    asked = b"Runprogram?" in re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", out).replace(b" ", b"")
     os.write(fd, b"\r")
     read_for(1.0)
     ran = os.path.exists(marker) and b"hello from the script" in out and b"Press Enter to return" in out

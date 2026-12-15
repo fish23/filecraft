@@ -213,7 +213,8 @@ pub fn scenarios() -> Vec<Scenario> {
                 let t = tab(v, 0);
                 ensure(v["view_mode"] == "[Brief, Full]", || format!("Ctrl+F1 is Brief: {}", v["view_mode"]))?;
                 ensure(t["sort"]["key"] == "extension" && t["sort"]["descending"] == true, || format!("sort {}", t["sort"]))?;
-                ensure(t["show_hidden"] == true, || "Ctrl+H shows hidden files".into())
+                // D-41: hidden entries are shown by default, so Ctrl+H hides them.
+                ensure(t["show_hidden"] == false, || "Ctrl+H hides hidden files (shown by default, D-41)".into())
             },
         },
         Scenario {

@@ -36,6 +36,16 @@ fn names(list: &Value) -> Vec<String> {
         .collect()
 }
 
+/// An engine whose panels hide dotfiles: these tests describe the mechanics with the pre-D-41 view
+/// (D-41 shows hidden entries by default, `hidden_default.rs`).
+fn classic() -> Engine {
+    let mut e = Engine::new(Context::headless_cli());
+    for panel in ["left", "right"] {
+        ok(&mut e, "view.hidden_set", json!({"target": {"panel": panel}, "show": false}));
+    }
+    e
+}
+
 fn fixture() -> TempDir {
     let t = TempDir::new("nav");
     for f in ["file10.txt", "file2.txt", "File1.txt", "zeta", ".hidden"] {
@@ -50,7 +60,7 @@ fn fixture() -> TempDir {
 #[test]
 fn goto_lists_naturally_sorted_dirs_first_and_hides_dotfiles() {
     let t = fixture();
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     ok(&mut e, "nav.goto", json!({"target": {"panel": "left"}, "location": loc(t.path())}));
     let list = ok(&mut e, "nav.list", json!({"target": {"panel": "left"}}));
     assert_eq!(names(&list), ["Alpha", "sub", "File1.txt", "file2.txt", "file10.txt", "hex:726177ff", "zeta"]);
@@ -66,7 +76,7 @@ fn sort_by_name_descending_and_by_size() {
     t.file("small", b"1");
     t.file("big", &[0u8; 100]);
     t.file("mid", &[0u8; 10]);
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     ok(&mut e, "nav.goto", json!({"location": loc(t.path())}));
     ok(&mut e, "view.sort_set", json!({"key": "size", "descending": true}));
     assert_eq!(names(&ok(&mut e, "nav.list", json!({}))), ["big", "mid", "small"]);
@@ -78,7 +88,7 @@ fn sort_by_name_descending_and_by_size() {
 #[test]
 fn list_is_paginated() {
     let t = fixture();
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     ok(&mut e, "nav.goto", json!({"location": loc(t.path())}));
     let page = ok(&mut e, "nav.list", json!({"offset": 2, "limit": 3}));
     assert_eq!(names(&page), ["File1.txt", "file2.txt", "file10.txt"]);
@@ -89,7 +99,7 @@ fn list_is_paginated() {
 #[test]
 fn enter_parent_restores_the_cursor_and_history_branches() {
     let t = fixture();
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     ok(&mut e, "nav.goto", json!({"location": loc(t.path())}));
     ok(&mut e, "cursor.set", json!({"name": "sub"}));
     ok(&mut e, "nav.enter", json!({}));
@@ -110,7 +120,7 @@ fn enter_parent_restores_the_cursor_and_history_branches() {
 #[test]
 fn failed_navigation_leaves_the_tab_unchanged() {
     let t = fixture();
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     ok(&mut e, "nav.goto", json!({"location": loc(t.path())}));
     let before = ok(&mut e, "session.inspect", json!({}));
     assert_eq!(code(&run(&mut e, "nav.goto", json!({"location": loc(&t.path().join("missing"))}))), "not_found");
@@ -122,7 +132,7 @@ fn failed_navigation_leaves_the_tab_unchanged() {
 #[test]
 fn refresh_sees_external_changes_and_keeps_cursor_by_name() {
     let t = fixture();
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     ok(&mut e, "nav.goto", json!({"location": loc(t.path())}));
     ok(&mut e, "cursor.set", json!({"name": "zeta"}));
     let g1 = ok(&mut e, "session.inspect", json!({}))["panels"][0]["tabs"][0]["generation"].as_u64().unwrap();
@@ -140,7 +150,7 @@ fn refresh_sees_external_changes_and_keeps_cursor_by_name() {
 #[test]
 fn panels_are_independent_and_can_swap() {
     let t = fixture();
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     ok(&mut e, "nav.goto", json!({"target": {"panel": "left"}, "location": loc(t.path())}));
     ok(&mut e, "nav.goto", json!({"target": {"panel": "right"}, "location": loc(&t.path().join("sub"))}));
     ok(&mut e, "panel.focus", json!({"panel": "right"}));
@@ -156,7 +166,7 @@ fn panels_are_independent_and_can_swap() {
 #[test]
 fn tabs_open_activate_and_close_but_never_the_last_one() {
     let t = fixture();
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     ok(&mut e, "nav.goto", json!({"location": loc(t.path())}));
     ok(&mut e, "tab.open", json!({"location": loc(&t.path().join("Alpha"))}));
     let s = ok(&mut e, "session.inspect", json!({}));
@@ -174,7 +184,7 @@ fn tabs_open_activate_and_close_but_never_the_last_one() {
 #[test]
 fn selection_is_separate_from_the_cursor() {
     let t = fixture();
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     ok(&mut e, "nav.goto", json!({"location": loc(t.path())}));
     ok(&mut e, "selection.toggle", json!({"name": "zeta"}));
     ok(&mut e, "selection.toggle", json!({"name_bytes_hex": "726177ff"}));
@@ -193,7 +203,7 @@ fn selection_is_separate_from_the_cursor() {
 #[test]
 fn cursor_moves_within_bounds() {
     let t = fixture();
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     ok(&mut e, "nav.goto", json!({"location": loc(t.path())}));
     let cur = |e: &mut Engine| ok(e, "session.inspect", json!({}))["panels"][0]["tabs"][0]["cursor"].clone();
     ok(&mut e, "cursor.move", json!({"to": "first"}));
@@ -238,7 +248,7 @@ fn automation(root: &std::path::Path, extra: &[&str]) -> Context {
 #[test]
 fn enter_into_the_other_panel_and_goto_with_a_cursor_d39() {
     let t = fixture();
-    let mut e = Engine::new(Context::headless_cli());
+    let mut e = classic();
     let left = json!({"panel": "left"});
     let right = json!({"panel": "right"});
     ok(&mut e, "nav.goto", json!({"target": left, "location": loc(t.path())}));

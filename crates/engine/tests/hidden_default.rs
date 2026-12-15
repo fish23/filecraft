@@ -64,8 +64,9 @@ fn the_setting_off_hides_them_in_new_tabs_and_at_start() {
     let t = fixture();
     let mut e = engine(&t);
     ok(&mut e, "settings.set", json!({"key": "view.show_hidden", "value": false}));
+    assert_eq!(listing(&mut e, "left", &t).len(), 4, "the open tab keeps its switch");
     ok(&mut e, "tab.open", json!({"target": {"panel": "left"}}));
-    assert_eq!(listing(&mut e, "left", &t), ["src", "visible.txt"]);
+    assert_eq!(names(&ok(&mut e, "nav.list", json!({"target": {"panel": "left"}}))), ["src", "visible.txt"], "a new tab takes the setting");
     drop(e);
     let mut e = engine(&t);
     assert_eq!(listing(&mut e, "left", &t), ["src", "visible.txt"], "the start panels take the setting");

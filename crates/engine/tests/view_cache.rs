@@ -27,6 +27,8 @@ fn moving_and_paging_reuse_the_view_and_every_change_rebuilds_it() {
     t.file("d/.hidden", b"");
     let dir = t.path().join("d");
     let mut e = Engine::new(Context::headless_cli());
+    // D-41 shows hidden entries by default; this test counts the view without `.hidden`.
+    ok(&mut e, "view.hidden_set", json!({"show": false}));
     ok(&mut e, "nav.goto", json!({"location": {"kind": "local", "path": dir.to_str().unwrap()}}));
     assert_eq!(names(&mut e)[0], "f000.txt");
 

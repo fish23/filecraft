@@ -1,6 +1,6 @@
 # FileCraft — HANDOFF
 
-Stav k 2026-12-15 (po D-39 krocích 0–3; dřív 2026-12-12 po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
+Stav k 2026-12-15 (po D-39 krocích 0–3, D-40 a D-41; dřív 2026-12-12 po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
 Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMAP.md`, skutečné výsledky `REPORT.md`, RED/GREEN záznamy `docs/tdd/`.
 
 ## Kde jsme
@@ -36,6 +36,8 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 **G.0H krok 1 hotový (2026-12-12, D-38):** anonymní HTTPS mounty (`git.mount {url: https://…, ca_file?}`), ověřené TLS, žádná přesměrování ani přihlašovací údaje; testy s `TestCa` + `HttpsServer` v testkitu (openssl, python3).
 
 **D-39 hotové (2026-12-15):** krok 0 v terminálu výchozí TUI (`terminal.always_tui` = true, `.desktop` s `--gui`), krok 1 Alt+I/Alt+O (`nav.goto {cursor}`, `nav.enter {into}`), krok 2 bookmarky v2 (cesta i veřejné Git repo, Ctrl+B, Ctrl+D s `/` a D/F3 detailem; operace do pozadí Ctrl+Shift+B), krok 3 Ctrl+O (`shell.open`, `terminal.program`). Viz REPORT „D-39 krok 0–3“.
+
+**D-40 hotové (2026-12-15):** výchozí motiv Norton Commander v GUI i TUI. **D-41 hotové (2026-12-15):** skryté soubory a adresáře viditelné ve výchozím stavu (`view.show_hidden` = true, Ctrl+H přepne tab a volbu uloží). Viz REPORT.
 
 **Další krok (uživatel 2026-12-12: „vše git samozřejmě v TUI i GUI“, D-28):** G.0R krok 3 — Git v GUI i TUI přes sdílenou vrstvu `crates/frontend`: dialog „Připojit Git“ (adresa, volitelně CA soubor), výběr commitu s hledáním (větve, tagy, hash; zpráva/autor), Ctrl+R = `git.fetch`, prefetch adresáře, odpojení a správa cache, indikátor Git panelu (jen pro čtení); scénář v `tests/harness/src/scenarios.rs` pro headless, GUI i TUI. Pak G.01 (broker, tokeny pro HTTPS, passphrase SSH). Uzavřeno pro dnešek na žádost uživatele.
 

@@ -35,6 +35,10 @@ fn engine() -> (Engine, TempDir) {
     std::fs::create_dir(t.path().join("docs.txt")).unwrap();
     std::fs::create_dir(t.path().join("sub")).unwrap();
     let mut e = Engine::new(Context::desktop().synchronous());
+    // D-41 shows hidden entries by default; the filter tests count without `.hidden.txt`.
+    for panel in ["left", "right"] {
+        ok(&mut e, "view.hidden_set", json!({"target": {"panel": panel}, "show": false}));
+    }
     ok(&mut e, "nav.goto", json!({"target": {"panel": "left"}, "location": {"kind": "local", "path": t.path().to_str().unwrap()}}));
     ok(&mut e, "nav.goto", json!({"target": {"panel": "right"}, "location": {"kind": "local", "path": t.path().to_str().unwrap()}}));
     (e, t)

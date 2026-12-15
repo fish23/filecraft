@@ -1665,7 +1665,9 @@ impl Engine {
                 }
                 tab.sort.descending = t["sort"]["descending"].as_bool().unwrap_or(false);
                 tab.sort.dirs_first = t["sort"]["dirs_first"].as_bool().unwrap_or(true);
-                tab.show_hidden = t["show_hidden"].as_bool().unwrap_or(false);
+                if let Some(show) = t["show_hidden"].as_bool() {
+                    tab.show_hidden = show;
+                }
                 new_tabs.push((tab, loc));
             }
             if new_tabs.is_empty() {
@@ -2341,9 +2343,10 @@ impl Engine {
         Ok(now)
     }
 
-    /// A new tab: the default columns of the settings.
+    /// A new tab: the default columns and the hidden switch of the settings (D-41).
     fn new_tab(&self) -> Tab {
         let mut tab = Tab::default();
+        tab.show_hidden = self.settings.get("view.show_hidden").ok().and_then(|v| v.as_bool()).unwrap_or(true);
         if let Ok(cols) = self.settings.get("view.columns")
             && cols.as_array().is_some_and(|a| !a.is_empty())
             && let Ok(columns) = crate::view::arrange_columns(&tab.columns, &cols)

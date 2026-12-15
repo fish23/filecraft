@@ -946,6 +946,8 @@ impl Frontend {
             Action::ToggleHidden => {
                 let show = !self.tab(side).show_hidden;
                 self.run("view.hidden_set", json!({"target": t, "show": show}));
+                // D-41: the choice is remembered for new tabs and the next start.
+                self.run("settings.set", json!({"key": "view.show_hidden", "value": show}));
             }
             Action::ViewBrief => self.set_view_mode(side, ViewMode::Brief),
             Action::ViewFull => self.set_view_mode(side, ViewMode::Full),
