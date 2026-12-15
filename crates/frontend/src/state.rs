@@ -375,6 +375,8 @@ pub struct Frontend {
     pub(crate) theme_before: Option<String>,
     /// The `toolbar` setting as last read.
     pub(crate) toolbar: Vec<(Action, &'static str)>,
+    /// The Git indicators by mount and commit (G.0R step 3).
+    pub(crate) git_labels: crate::git::GitLabels,
 }
 
 impl Frontend {
@@ -387,6 +389,7 @@ impl Frontend {
             quick: None,
             dialog: None,
             hotlist: Hotlist::default(),
+            git_labels: Default::default(),
             viewer: None,
             status: None,
             operations: Vec::new(),
@@ -492,12 +495,6 @@ impl Frontend {
     }
 
     /// What a panel's filter lets through, for its header; `None` without a filter.
-    /// The Git indicator of panel `side` (G.0R step 3): `None` outside a Git mount.
-    pub fn git_label(&self, side: usize) -> Option<String> {
-        let _ = side;
-        None
-    }
-
     pub fn filter_label(&self, side: usize) -> Option<String> {
         let f = &self.tab(side).filter;
         if !f.is_active() {
@@ -624,6 +621,7 @@ impl Frontend {
     pub fn pump(&mut self) -> bool {
         let events = self.engine.pump();
         self.sync_view();
+        self.git_sync();
         for ev in &events {
             if ev["event"] == "notice"
                 && let Some(m) = ev["message"].as_str()
@@ -743,6 +741,13 @@ impl Frontend {
         if self.dialog == Some(Dialog::Hotlist) {
             self.hotlist_keys(input);
             input.discard_text();
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::GitMount { .. }))
+            && (input.consume(N, Key::Tab) || input.consume(N, Key::Up) || input.consume(N, Key::Down))
+            && let Some(Dialog::GitMount { on_ca, .. }) = self.dialog.as_mut()
+        {
+            *on_ca = !*on_ca;
             return;
         }
         if matches!(self.dialog, Some(Dialog::BookmarkAdd { .. }))
@@ -911,6 +916,10 @@ impl Frontend {
             Action::Back => self.run("nav.back", json!({"target": t})),
             Action::Forward => self.run("nav.forward", json!({"target": t})),
             Action::Refresh => {
+                // On a Git panel Ctrl+R fetches (SPEC §17.4); the listing is redone either way.
+                if let Some(mount) = self.git_mount_of(side) {
+                    self.git_fetch(&mount);
+                }
                 self.run("nav.refresh", json!({"target": t}));
                 self.tree_forget(side);
             }
@@ -1010,7 +1019,7 @@ impl Frontend {
                     Err(e) => self.status = Some(e.message),
                 }
             }
-            Action::GitMount => {}
+            Action::GitMount => self.git_mount_dialog(),
             Action::BookmarkAdd => self.dialog = Some(Dialog::BookmarkAdd { label: String::new(), url: String::new(), on_url: false }),
             Action::Themes => self.open_themes(),
             Action::Toolbar => self.open_toolbar(),
@@ -1276,6 +1285,13 @@ impl Frontend {
         }
         if let Dialog::Toolbar { items, .. } = &d {
             return self.toolbar_apply(items);
+        }
+        if let Dialog::GitMount { url, ca_file, .. } = &d {
+            if !self.git_mount_submit(t, url, ca_file) {
+                // An error keeps what was typed (status says why).
+                self.dialog = Some(d);
+            }
+            return;
         }
         if let Dialog::Context { cursor, items, .. } = &d {
             // The chosen action, exactly as its key or menu item would run it.

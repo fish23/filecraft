@@ -338,7 +338,8 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Ctrl+L", "go to a path (Up/Down: history)"),
     ("Ctrl+F", "filter the panel (Up/Down: type)"),
     ("Ctrl+P / Ctrl+Shift+B / Ctrl+K", "operation: pause / background / cancel"),
-    ("Ctrl+R / Ctrl+H", "refresh / hidden files"),
+    ("Ctrl+R / Ctrl+H", "refresh (Git panel: fetch) / hidden files"),
+    ("Ctrl+G", "mount a Git repository read-only"),
     ("Ctrl+F1 / F2 / F7 / F8 / F9", "Brief / Full / File List / Custom Columns / Tree"),
     ("Ctrl+Shift+F1 / Ctrl+Q", "Thumbnails / Quick View in the other panel"),
     ("Right / Left (Tree)", "open / fold a directory, Left again goes up"),
@@ -429,7 +430,11 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Open in the other panel", Action::OpenInOther),
         ],
     ),
-    ("Bookmarks", &[("Bookmarks…", Action::Hotlist), ("Add bookmark…", Action::BookmarkAdd), ("Home", Action::Home)]),
+    // G.0R step 3: Git sits with the bookmarks, which can hold Git addresses (D-39).
+    (
+        "Bookmarks",
+        &[("Bookmarks…", Action::Hotlist), ("Add bookmark…", Action::BookmarkAdd), ("Home", Action::Home), ("Mount Git…", Action::GitMount)],
+    ),
     (
         "Tools",
         &[

@@ -953,6 +953,10 @@ impl App {
                 });
             }
         }
+        // G.0R step 3: a Git panel is read-only; the address and the commit it shows.
+        if let Some(label) = self.fe.git_label(side) {
+            ui.label(RichText::new(label).color(p.warn).small());
+        }
         if let Some(label) = self.fe.filter_label(side) {
             ui.label(RichText::new(label).color(p.warn).small());
         }

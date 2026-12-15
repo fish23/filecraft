@@ -562,6 +562,11 @@ impl Tui {
         if let Some(tag) = rights {
             title.push(Span::styled(format!("[{tag}] "), Style::new().fg(if tag == "RW" { MUTED } else { WARN })));
         }
+        // G.0R step 3: a Git panel is read-only; the title says so with the commit it shows.
+        if let Some(label) = fe.git_label(side) {
+            let at = label.rsplit_once(" @ ").map_or("", |(_, at)| at);
+            title.push(Span::styled(format!("[GIT RO {at}] "), Style::new().fg(WARN)));
+        }
         if let Some(label) = fe.filter_label(side) {
             title.push(Span::styled(format!("{label} "), Style::new().fg(MARKED)));
         }

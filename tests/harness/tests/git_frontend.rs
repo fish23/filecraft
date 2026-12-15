@@ -5,19 +5,19 @@
 use filecraft_engine::Engine;
 use filecraft_frontend::{Dialog, Frontend, Key, Mods, ScriptInput};
 use filecraft_testkit::TempDir;
-use filecraft_tests::scenarios::{GIT_URL, context, fixture, git_server};
+use filecraft_tests::scenarios::{GIT_URL, context, fixture, git_server, settle};
 use serde_json::json;
 
 fn open(t: &TempDir) -> Frontend {
     let mut fe = Frontend::new(Engine::new(context(t.path())));
     fe.open(&t.path().join("a"), &t.path().join("b"));
-    fe.pump();
+    settle(&mut fe);
     fe
 }
 
 fn key(fe: &mut Frontend, m: Mods, k: Key) {
     fe.handle_input(&mut ScriptInput::key(m, k));
-    fe.pump();
+    settle(fe);
 }
 
 fn type_in(fe: &mut Frontend, text: &str) {

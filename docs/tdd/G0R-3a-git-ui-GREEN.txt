@@ -1,0 +1,38 @@
+
+running 2 tests
+test the_keymap_is_one_unambiguous_table ... ok
+test every_shared_scenario_passes_headless ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+
+running 3 tests
+test a_bad_address_keeps_the_panel_and_says_why ... ok
+test ctrl_g_asks_for_an_address_and_a_ca_file ... ok
+test a_mounted_repository_is_marked_read_only_and_ctrl_r_fetches ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+
+running 1 test
+test the_git_dialog_and_the_read_only_title ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+
+running 2 tests
+test shared_scenarios_pass_in_the_tui_and_match_headless ... ok
+test every_binding_a_terminal_can_send_does_the_same_in_the_tui_and_headless ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.61s
+
+
+running 5 tests
+test shared_scenarios_pass_in_the_gui_and_match_headless ... ok
+test the_gui_asks_before_running_a_program ... ok
+test the_gui_menu_bar_is_the_shared_menu_table ... ok
+test the_gui_reports_every_key_of_the_shared_keymap ... ok
+test every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.55s
+
