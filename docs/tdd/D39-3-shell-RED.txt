@@ -1,0 +1,105 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.27s
+     Running tests/shell.rs (target/debug/deps/shell-78fba9e3972fc448)
+
+running 3 tests
+test in_a_terminal_the_shell_runs_here_in_the_panels_directory ... FAILED
+test only_a_local_directory_where_launching_is_allowed ... FAILED
+test the_gui_starts_a_terminal_in_the_panels_directory ... FAILED
+
+failures:
+
+---- in_a_terminal_the_shell_runs_here_in_the_panels_directory stdout ----
+
+thread 'in_a_terminal_the_shell_runs_here_in_the_panels_directory' (25024) panicked at crates/engine/tests/shell.rs:20:5:
+assertion `left == right` failed: shell.open: {"error":{"code":"unknown_command","message":"unknown command shell.open","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- only_a_local_directory_where_launching_is_allowed stdout ----
+
+thread 'only_a_local_directory_where_launching_is_allowed' (25025) panicked at crates/engine/tests/shell.rs:99:5:
+assertion `left == right` failed: not inside an archive
+  left: "unknown_command"
+ right: "policy_denied"
+
+---- the_gui_starts_a_terminal_in_the_panels_directory stdout ----
+
+thread 'the_gui_starts_a_terminal_in_the_panels_directory' (25026) panicked at crates/engine/tests/shell.rs:20:5:
+assertion `left == right` failed: settings.set: {"error":{"code":"invalid_params","message":"unknown setting terminal.program","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+
+
+failures:
+    in_a_terminal_the_shell_runs_here_in_the_panels_directory
+    only_a_local_directory_where_launching_is_allowed
+    the_gui_starts_a_terminal_in_the_panels_directory
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-engine --test shell`
+error: 1 target failed:
+    `-p filecraft-engine --test shell`
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.27s
+     Running tests/frontend_keys.rs (target/debug/deps/frontend_keys-1bf0259ece362f04)
+
+running 2 tests
+test the_keymap_is_one_unambiguous_table ... FAILED
+test every_shared_scenario_passes_headless ... ok
+
+failures:
+
+---- the_keymap_is_one_unambiguous_table stdout ----
+
+thread 'the_keymap_is_one_unambiguous_table' (25590) panicked at tests/harness/tests/frontend_keys.rs:59:5:
+assertion `left == right` failed: D-39: Ctrl+O as in MC
+  left: None
+ right: Some(Shell)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_keymap_is_one_unambiguous_table
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+error: test failed, to rerun pass `-p filecraft-tests --test frontend_keys`
+PASS tui draws panels
+PASS tui F7 makes a directory
+PASS tui F10 exits 0: 0
+PASS tui restores the terminal: leaves the alternate screen
+PASS auto-in-terminal draws panels
+PASS auto-in-terminal F7 makes a directory
+PASS auto-in-terminal F10 exits 0: 0
+PASS auto-in-terminal restores the terminal: leaves the alternate screen
+PASS auto-in-desktop-terminal draws panels
+PASS auto-in-desktop-terminal F7 makes a directory
+PASS auto-in-desktop-terminal F10 exits 0: 0
+PASS auto-in-desktop-terminal restores the terminal: leaves the alternate screen
+PASS F4 runs $EDITOR on the file in the terminal
+PASS back from the editor, F10 exits 0: 0
+PASS Enter on a program asks first
+PASS the program runs in the terminal and FileCraft waits
+PASS back in FileCraft, F10 exits 0: 0
+PASS mouse click on F10 quits: 0
+PASS mouse capture switched on and off
+PASS tui rejects GUI renderer options
+PASS sandbox: indicator and the base in the panels
+PASS sandbox: F10 exits 0: 0
+PASS sandbox: F7 changed only the overlay
+PASS sandbox: Enter on a script ran nothing
+PASS sandbox: closed on exit: closed
+PASS sandbox: --sandbox-open continues it
+PASS sandbox: second F10 exits 0: 0
+PASS sandbox under a root: both indicators
+PASS sandbox under a root: F10 exits 0: 0
+PASS sandbox under a root: F7 only in the overlay
+PASS sandbox: a missing base exits 2: 512
+FAIL Ctrl+O: the shell runs in the panel's directory
+FAIL Ctrl+O: says how to return
+PASS Ctrl+O: after exit, F10 exits 0: 0

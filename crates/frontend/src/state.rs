@@ -984,6 +984,7 @@ impl Frontend {
                 self.hotlist = Hotlist::default();
                 self.dialog = Some(Dialog::Hotlist);
             }
+            Action::Shell => {} // RED stub (D-39)
             Action::BookmarkAdd => self.dialog = Some(Dialog::BookmarkAdd { label: String::new(), url: String::new(), on_url: false }),
             Action::Themes => self.open_themes(),
             Action::Toolbar => self.open_toolbar(),

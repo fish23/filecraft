@@ -56,6 +56,7 @@ fn the_keymap_is_one_unambiguous_table() {
     assert_eq!(lookup(Mods::CTRL_SHIFT, Key::Char('b')), Some(Action::OpBackground), "D-39: Ctrl+Shift+B");
     assert_eq!(lookup(Mods::CTRL, Key::Char('b')), Some(Action::BookmarkAdd), "D-39: Ctrl+B adds a bookmark");
     assert_eq!(lookup(Mods::CTRL, Key::Char('d')), Some(Action::Hotlist));
+    assert_eq!(lookup(Mods::CTRL, Key::Char('o')), Some(Action::Shell), "D-39: Ctrl+O as in MC");
     assert_eq!(lookup(Mods::CTRL, Key::Char('k')), Some(Action::OpCancel));
     // Menus and the key bar show the keymap's own keys.
     assert_eq!(shortcut(Action::Rename), "Shift+F6");

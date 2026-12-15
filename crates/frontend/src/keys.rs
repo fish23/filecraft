@@ -140,6 +140,8 @@ pub enum Action {
     Hotlist,
     /// Ctrl+B: add a bookmark, a place or a public Git repository, under a name (D-39).
     BookmarkAdd,
+    /// Ctrl+O (MC): a shell in the active panel's directory (D-39).
+    Shell,
     AccessPolicy,
     Recover,
     ZipWrite,

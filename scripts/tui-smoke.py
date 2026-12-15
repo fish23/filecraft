@@ -82,7 +82,8 @@ def check(name, ok, detail=""):
     fail |= not ok
 
 
-for name, args, extra in [("tui", ["--tui"], {}), ("auto-in-terminal", [], {})]:
+# D-39: without a flag a terminal opens the TUI, also inside a desktop (DISPLAY set).
+for name, args, extra in [("tui", ["--tui"], {}), ("auto-in-terminal", [], {}), ("auto-in-desktop-terminal", [], {"DISPLAY": ":99"})]:
     first, out, status, made = run(args, [F7, b"smoke", ENTER, F10], extra)
     # The screen as drawn: escape sequences removed (text runs between them stay whole).
     import re
@@ -318,4 +319,24 @@ def sandbox_session():
 
 
 sandbox_session()
+
+
+# D-39 Ctrl+O: $SHELL in the panel's directory, `exit` returns to the panels, F10 quits.
+def shell_session():
+    work = tempfile.mkdtemp(prefix="fc-tui-shell-")
+    os.mkdir(os.path.join(work, "a"))
+    open(os.path.join(work, "a", "hello.txt"), "w").write("hi\n")
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    env.update({"TERM": "xterm-256color", "HOME": work, "SHELL": "/bin/sh", "PS1": "$ ", "XDG_STATE_HOME": os.path.join(work, "state"),
+                "XDG_CONFIG_HOME": os.path.join(work, "config"), "XDG_CACHE_HOME": os.path.join(work, "cache")})
+    first, out, status = pty_run(["--tui", os.path.join(work, "a")], work, env,
+                                 [b"\x0f", b"pwd > ../shell-pwd.txt\r", b"exit\r", F10], pause=0.8)
+    pwd = open(os.path.join(work, "shell-pwd.txt")).read().strip() if os.path.exists(os.path.join(work, "shell-pwd.txt")) else ""
+    check("Ctrl+O: the shell runs in the panel's directory", pwd == os.path.join(work, "a"), pwd)
+    check("Ctrl+O: says how to return", b"exit" in out and b"FileCraft" in out)
+    check("Ctrl+O: after exit, F10 exits 0", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
+    shutil.rmtree(work, ignore_errors=True)
+
+
+shell_session()
 sys.exit(fail)
