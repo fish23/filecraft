@@ -1691,6 +1691,12 @@ impl App {
                     }
                     ui.label(RichText::new("Tab switches the field").small());
                 }
+                Dialog::SelectMask { mask, select, dirs } => {
+                    ui.heading(if *select { "Select by mask" } else { "Unselect by mask" });
+                    ui.label("Mask: *, abc.*, several with ; or spaces (empty = *)");
+                    ui.add(egui::TextEdit::singleline(mask).hint_text("*").desired_width(f32::INFINITY)).request_focus();
+                    ui.checkbox(dirs, "Directories too (F2)");
+                }
                 Dialog::GitMount { url, ca_file, on_ca } => {
                     ui.heading("Mount Git (read-only)");
                     ui.label("Address: ssh://host/path, user@host:path or https://host/path");

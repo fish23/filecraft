@@ -1,0 +1,44 @@
+
+running 4 tests
+test in_an_empty_directory_the_cursor_stands_on_the_parent_row ... FAILED
+test plus_and_minus_select_and_unselect_by_mask ... FAILED
+test finished_operations_leave_the_strip_and_report_in_the_status_line ... FAILED
+test selection_mask_in_the_engine ... FAILED
+
+failures:
+
+---- in_an_empty_directory_the_cursor_stands_on_the_parent_row stdout ----
+
+thread 'in_an_empty_directory_the_cursor_stands_on_the_parent_row' (4864) panicked at tests/harness/tests/quick_fixes.rs:43:5:
+assertion `left == right` failed
+  left: None
+ right: Some("..")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- plus_and_minus_select_and_unselect_by_mask stdout ----
+
+thread 'plus_and_minus_select_and_unselect_by_mask' (4872) panicked at tests/harness/tests/quick_fixes.rs:75:5:
+assertion `left == right` failed
+  left: None
+ right: Some(SelectMask { mask: "", select: true, dirs: false })
+
+---- finished_operations_leave_the_strip_and_report_in_the_status_line stdout ----
+
+thread 'finished_operations_leave_the_strip_and_report_in_the_status_line' (4863) panicked at tests/harness/tests/quick_fixes.rs:64:5:
+a finished operation is not shown as running: [Object {"decision": Null, "dest": Object {"kind": String("local"), "path": String("/tmp/filecraft-test-fix-ops-4862-0-1797361388590353242/b")}, "id": Number(1), "kind": String("copy"), "lane": String("now"), "mode": String("foreground"), "paused": Bool(false), "progress": Object {"done_bytes": Number(6), "done_items": Number(0), "operation_id": Number(0), "total_bytes": Number(6), "total_items": Number(1)}, "report": Object {"copied": Number(1), "failed": Array [], "skipped": Number(0)}, "sources": Array [Object {"kind": String("local"), "path": String("/tmp/filecraft-test-fix-ops-4862-0-1797361388590353242/a/alpha.txt")}], "state": String("completed")}]
+
+---- selection_mask_in_the_engine stdout ----
+
+thread 'selection_mask_in_the_engine' (4876) panicked at tests/harness/tests/quick_fixes.rs:107:86:
+called `Result::unwrap()` on an `Err` value: FcError { code: Unimplemented, message: "selection.mask is not implemented yet", retryable: false, operation_id: None, details: Null, subject: None }
+
+
+failures:
+    finished_operations_leave_the_strip_and_report_in_the_status_line
+    in_an_empty_directory_the_cursor_stands_on_the_parent_row
+    plus_and_minus_select_and_unselect_by_mask
+    selection_mask_in_the_engine
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p filecraft-tests --test quick_fixes`

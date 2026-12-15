@@ -1054,6 +1054,10 @@ impl Tui {
                     ],
                 )
             }
+            Dialog::SelectMask { mask, select, dirs } => (
+                if *select { "Select by mask" } else { "Unselect by mask" },
+                vec![Line::raw("Mask: *, abc.*, several with ; or spaces (empty = *)"), field(mask), check(*dirs, "Directories too"), ok],
+            ),
             Dialog::GitMount { url, ca_file, on_ca } => {
                 let focus = |on: bool, text: &str| {
                     let style = if on { Style::new().add_modifier(Modifier::UNDERLINED) } else { Style::new().fg(MUTED) };

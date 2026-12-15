@@ -60,6 +60,13 @@ pub enum Dialog {
         url: String,
         on_url: bool,
     },
+    /// + / - (D-43): select or unselect by mask (`*`, `abc.*`, several split by `;` or spaces;
+    /// empty = `*`); F2 takes directories too.
+    SelectMask {
+        mask: String,
+        select: bool,
+        dirs: bool,
+    },
     /// Ctrl+G (G.0R step 3): a Git address (SSH or anonymous HTTPS) and, for HTTPS, an optional
     /// CA file to trust; Tab, Up or Down switch the field.
     GitMount {
@@ -146,6 +153,7 @@ impl Dialog {
             Dialog::Filter { mask, .. } => Some(mask),
             Dialog::BookmarkAdd { label, url, on_url } => Some(if *on_url { url } else { label }),
             Dialog::GitMount { url, ca_file, on_ca } => Some(if *on_ca { ca_file } else { url }),
+            Dialog::SelectMask { mask, .. } => Some(mask),
             Dialog::ThemeEdit { value, .. } => Some(value),
             Dialog::ThemeFile { path, .. } => Some(path),
             Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::Toolbar { .. } | Dialog::Context { .. } => None,
@@ -1337,7 +1345,7 @@ impl Frontend {
             _ => {}
         }
         let r = match d {
-            Dialog::ReviewConfirm { .. } | Dialog::GitMount { .. } => return,
+            Dialog::ReviewConfirm { .. } | Dialog::GitMount { .. } | Dialog::SelectMask { .. } => return,
             Dialog::Filter { .. }
             | Dialog::Columns { .. }
             | Dialog::Themes { .. }
@@ -1783,6 +1791,11 @@ impl Frontend {
         let apply = self.apply_to_rest && d["apply_to_rest"].as_bool().unwrap_or(false);
         self.run("operation.resolve_collision", json!({"id": op["id"], "request_id": d["id"], "option": option, "apply_to_rest": apply}));
         self.apply_to_rest = false;
+    }
+
+    /// The operations the strip shows (D-43).
+    pub fn shown_operations(&self) -> Vec<&Value> {
+        self.operations.iter().collect()
     }
 
     /// The operation the operation keys act on: the oldest one not finished.
