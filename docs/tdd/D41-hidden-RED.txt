@@ -1,0 +1,60 @@
+
+running 3 tests
+test hidden_entries_are_shown_by_default ... FAILED
+test the_setting_off_hides_them_in_new_tabs_and_at_start ... FAILED
+test a_saved_session_keeps_each_tabs_switch_and_old_sessions_take_the_setting ... FAILED
+
+failures:
+
+---- hidden_entries_are_shown_by_default stdout ----
+
+thread 'hidden_entries_are_shown_by_default' (18480) panicked at crates/engine/tests/hidden_default.rs:16:5:
+assertion `left == right` failed: settings.get: {"error":{"code":"invalid_params","message":"unknown setting view.show_hidden","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- the_setting_off_hides_them_in_new_tabs_and_at_start stdout ----
+
+thread 'the_setting_off_hides_them_in_new_tabs_and_at_start' (18481) panicked at crates/engine/tests/hidden_default.rs:16:5:
+assertion `left == right` failed: settings.set: {"error":{"code":"invalid_params","message":"unknown setting view.show_hidden","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+
+---- a_saved_session_keeps_each_tabs_switch_and_old_sessions_take_the_setting stdout ----
+
+thread 'a_saved_session_keeps_each_tabs_switch_and_old_sessions_take_the_setting' (18479) panicked at crates/engine/tests/hidden_default.rs:86:5:
+assertion `left == right` failed
+  left: ["src", "visible.txt"]
+ right: [".config", "src", ".profile", "visible.txt"]
+
+
+failures:
+    a_saved_session_keeps_each_tabs_switch_and_old_sessions_take_the_setting
+    hidden_entries_are_shown_by_default
+    the_setting_off_hides_them_in_new_tabs_and_at_start
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-engine --test hidden_default`
+
+running 1 test
+test hidden_shown_by_default_and_ctrl_h_is_remembered ... FAILED
+
+failures:
+
+---- hidden_shown_by_default_and_ctrl_h_is_remembered stdout ----
+
+thread 'hidden_shown_by_default_and_ctrl_h_is_remembered' (19645) panicked at crates/frontend/tests/hidden.rs:28:5:
+assertion `left == right` failed
+  left: ["plain"]
+ right: [".dot", "plain"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    hidden_shown_by_default_and_ctrl_h_is_remembered
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-frontend --test hidden`
