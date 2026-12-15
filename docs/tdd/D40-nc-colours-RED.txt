@@ -1,0 +1,60 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.55s
+     Running tests/settings.rs (target/debug/deps/settings-97110962cb274f04)
+
+running 5 tests
+test automation_cannot_change_configuration ... ok
+test session_saves_and_restores_panels_without_running_anything ... ok
+test settings_have_defaults_validate_and_persist ... FAILED
+test bookmarks_including_archive_locations ... ok
+test unknown_keys_survive_and_a_corrupted_file_is_kept_aside ... ok
+
+failures:
+
+---- settings_have_defaults_validate_and_persist stdout ----
+
+thread 'settings_have_defaults_validate_and_persist' (697) panicked at crates/engine/tests/settings.rs:40:5:
+assertion `left == right` failed: D-40: Norton Commander colours by default
+  left: String("filecraft")
+ right: "classic-commander"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    settings_have_defaults_validate_and_persist
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p filecraft-engine --test settings`
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/themes.rs (target/debug/deps/themes-841ada3c0e20c33b)
+
+running 10 tests
+test a_damaged_user_theme_is_listed_as_such_and_never_breaks_the_look ... ok
+test automation_cannot_touch_themes ... ok
+test a_clone_can_be_edited_and_survives_a_restart ... ok
+test export_and_import_round_trip_and_bad_files_are_refused ... ok
+test icon_colours_are_theme_tokens ... ok
+test preview_is_temporary_and_apply_is_kept ... ok
+test every_built_in_theme_can_be_cloned_and_looks_the_same ... ok
+test the_default_theme_is_norton_commander_d40 ... FAILED
+test the_built_in_themes_include_classic_commander_and_high_contrast ... ok
+test what_is_invalid_is_refused_and_changes_nothing ... ok
+
+failures:
+
+---- the_default_theme_is_norton_commander_d40 stdout ----
+
+thread 'the_default_theme_is_norton_commander_d40' (717) panicked at crates/engine/tests/themes.rs:282:5:
+assertion `left == right` failed
+  left: "filecraft"
+ right: "classic-commander"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_default_theme_is_norton_commander_d40
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+error: test failed, to rerun pass `-p filecraft-engine --test themes`

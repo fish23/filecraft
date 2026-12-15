@@ -37,6 +37,7 @@ fn settings_have_defaults_validate_and_persist() {
     assert_eq!(all["settings"]["archives.zip_write"], false);
     assert_eq!(all["settings"]["appearance"], "system");
     assert_eq!(all["settings"]["terminal.always_tui"], true, "D-39: in a terminal always the TUI");
+    assert_eq!(all["settings"]["theme"], "classic-commander", "D-40: Norton Commander colours by default");
     ok(&mut e, "settings.set", json!({"key": "archives.max_depth", "value": 8}));
     assert_eq!(code(&run(&mut e, "settings.set", json!({"key": "archives.max_depth", "value": 11}))), "invalid_params", "1..10");
     assert_eq!(code(&run(&mut e, "settings.set", json!({"key": "appearance", "value": "purple"}))), "invalid_params");

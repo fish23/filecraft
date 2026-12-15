@@ -271,3 +271,25 @@ fn icon_colours_are_theme_tokens() {
     ok(&mut e, "theme.set_token", json!({"id": "mine", "mode": "dark", "token": "icon.folder", "value": "#ff0000"}));
     assert_eq!(colour(&mut e, "mine", "dark", "icon.folder"), "#ff0000");
 }
+
+/// D-40 (uživatel 2026-12-15): the default look is DOS Norton Commander in the GUI and the TUI:
+/// blue panels, light cyan names, white directories, the cursor black on cyan, marks yellow; the
+/// same in light and dark (no grey variant).
+#[test]
+fn the_default_theme_is_norton_commander_d40() {
+    let t = TempDir::new("themes-nc");
+    let mut e = engine(&t);
+    assert_eq!(current(&mut e), "classic-commander");
+    for mode in ["dark", "light"] {
+        for (token, want) in [
+            ("surface.panel", "#0000aa"),
+            ("text.normal", "#55ffff"),
+            ("text.dir", "#ffffff"),
+            ("state.selected", "#00aaaa"),
+            ("text.on_accent", "#000000"),
+            ("text.marked", "#ffff55"),
+        ] {
+            assert_eq!(colour(&mut e, "classic-commander", mode, token), want, "{mode} {token}");
+        }
+    }
+}
