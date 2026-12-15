@@ -1,0 +1,80 @@
+
+running 2 tests
+test the_keymap_is_one_unambiguous_table ... ok
+test every_shared_scenario_passes_headless ... FAILED
+
+failures:
+
+---- every_shared_scenario_passes_headless stdout ----
+
+thread 'every_shared_scenario_passes_headless' (24317) panicked at tests/harness/tests/frontend_keys.rs:33:5:
+headless scenarios failed:
+Ctrl+G mounts Git read-only, Ctrl+R fetches: the left panel in the mount's d/: {"kind":"local","path":"<root>/a"}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    every_shared_scenario_passes_headless
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+error: test failed, to rerun pass `-p filecraft-tests --test frontend_keys`
+
+running 2 tests
+test shared_scenarios_pass_in_the_tui_and_match_headless ... FAILED
+test every_binding_a_terminal_can_send_does_the_same_in_the_tui_and_headless ... ok
+
+failures:
+
+---- shared_scenarios_pass_in_the_tui_and_match_headless stdout ----
+
+thread 'shared_scenarios_pass_in_the_tui_and_match_headless' (26136) panicked at crates/tui/tests/parity.rs:46:5:
+parity failures:
+Ctrl+G mounts Git read-only, Ctrl+R fetches (TUI): the left panel in the mount's d/: {"kind":"local","path":"<root>"}
+Ctrl+G mounts Git read-only, Ctrl+R fetches: TUI and headless differ
+  TUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"git":[null,null],"multi_rename":false,"operations":[],"quick":null,"quit":false,"session":{"access":null,"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"columns":[{"key":"name","visible":true,"width":300},{"key":"extension","visible":true,"width":70},{"key":"size","visible":true,"width":110},{"key":"modified","visible":true,"width":150},{"key":"permissions","visible":true,"width":100}],"cursor":"a","filter":{"active":false,"extensions":[],"kind":null,"masks":[]},"history_index":1,"history_len":2,"loading":false,"location":{"kind":"local","path":"<root>"},"mode":"full","selection_count":0,"show_hidden":true,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"columns":[{"key":"name","visible":true,"width":300},{"key":"extension","visible":true,"width":70},{"key":"size","visible":true,"width":110},{"key":"modified","visible":true,"width":150},{"key":"permissions","visible":true,"width":100}],"cursor":null,"filter":{"active":false,"extensions":[],"kind":null,"masks":[]},"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"mode":"full","selection_count":0,"show_hidden":true,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}],"sandbox":null},"status":null,"view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"git":[null,null],"multi_rename":false,"operations":[],"quick":null,"quit":false,"session":{"access":null,"active_panel":"left","panels":[{"active_tab":0,"tabs":[{"columns":[{"key":"name","visible":true,"width":300},{"key":"extension","visible":true,"width":70},{"key":"size","visible":true,"width":110},{"key":"modified","visible":true,"width":150},{"key":"permissions","visible":true,"width":100}],"cursor":"..","filter":{"active":false,"extensions":[],"kind":null,"masks":[]},"history_index":2,"history_len":3,"loading":false,"location":{"kind":"local","path":"<root>/a"},"mode":"full","selection_count":0,"show_hidden":true,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"columns":[{"key":"name","visible":true,"width":300},{"key":"extension","visible":true,"width":70},{"key":"size","visible":true,"width":110},{"key":"modified","visible":true,"width":150},{"key":"permissions","visible":true,"width":100}],"cursor":null,"filter":{"active":false,"extensions":[],"kind":null,"masks":[]},"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"mode":"full","selection_count":0,"show_hidden":true,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}],"sandbox":null},"status":null,"view_mode":"[Full, Full]","viewer":null}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    shared_scenarios_pass_in_the_tui_and_match_headless
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.91s
+
+error: test failed, to rerun pass `-p filecraft-tui --test parity`
+
+running 3 tests
+test a_bad_address_keeps_the_panel_and_says_why ... FAILED
+test ctrl_g_asks_for_an_address_and_a_ca_file ... FAILED
+test a_mounted_repository_is_marked_read_only_and_ctrl_r_fetches ... FAILED
+
+failures:
+
+---- a_bad_address_keeps_the_panel_and_says_why stdout ----
+
+thread 'a_bad_address_keeps_the_panel_and_says_why' (26695) panicked at tests/harness/tests/git_frontend.rs:24:52:
+a text field
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- ctrl_g_asks_for_an_address_and_a_ca_file stdout ----
+
+thread 'ctrl_g_asks_for_an_address_and_a_ca_file' (26702) panicked at tests/harness/tests/git_frontend.rs:39:5:
+assertion `left == right` failed
+  left: None
+ right: Some(GitMount { url: "", ca_file: "", on_ca: false })
+
+---- a_mounted_repository_is_marked_read_only_and_ctrl_r_fetches stdout ----
+
+thread 'a_mounted_repository_is_marked_read_only_and_ctrl_r_fetches' (26696) panicked at tests/harness/tests/git_frontend.rs:24:52:
+a text field
+
+
+failures:
+    a_bad_address_keeps_the_panel_and_says_why
+    a_mounted_repository_is_marked_read_only_and_ctrl_r_fetches
+    ctrl_g_asks_for_an_address_and_a_ca_file
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+error: test failed, to rerun pass `-p filecraft-tests --test git_frontend`

@@ -1034,6 +1034,23 @@ impl Tui {
                     ],
                 )
             }
+            Dialog::GitMount { url, ca_file, on_ca } => {
+                let focus = |on: bool, text: &str| {
+                    let style = if on { Style::new().add_modifier(Modifier::UNDERLINED) } else { Style::new().fg(MUTED) };
+                    Line::from(vec![Span::raw(if on { "> " } else { "  " }), Span::styled(format!("{text}{}", if on { "_" } else { "" }), style)])
+                };
+                (
+                    "Mount Git (read-only)",
+                    vec![
+                        Line::raw("Address: ssh://host/path, user@host:path or https://host/path"),
+                        focus(!*on_ca, url),
+                        Line::raw("CA file to trust (HTTPS only, empty: the system CAs):"),
+                        focus(*on_ca, ca_file),
+                        Line::styled("Tab switches the field", Style::new().fg(MUTED)),
+                        ok,
+                    ],
+                )
+            }
             Dialog::AccessPolicy => {
                 let Some(rows) = fe.access_rows() else { return };
                 let mut lines = vec![

@@ -60,6 +60,13 @@ pub enum Dialog {
         url: String,
         on_url: bool,
     },
+    /// Ctrl+G (G.0R step 3): a Git address (SSH or anonymous HTTPS) and, for HTTPS, an optional
+    /// CA file to trust; Tab, Up or Down switch the field.
+    GitMount {
+        url: String,
+        ca_file: String,
+        on_ca: bool,
+    },
     /// Ctrl+I or the RESTRICTED SESSION indicator: the session's access policy, read-only (FC-AP-06).
     AccessPolicy,
     /// F4 on a file inside an archive (D-34 c): copy it to the other panel to edit it there?
@@ -138,6 +145,7 @@ impl Dialog {
             Dialog::OpenWith { command, .. } => Some(command),
             Dialog::Filter { mask, .. } => Some(mask),
             Dialog::BookmarkAdd { label, url, on_url } => Some(if *on_url { url } else { label }),
+            Dialog::GitMount { url, ca_file, on_ca } => Some(if *on_ca { ca_file } else { url }),
             Dialog::ThemeEdit { value, .. } => Some(value),
             Dialog::ThemeFile { path, .. } => Some(path),
             Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::Toolbar { .. } | Dialog::Context { .. } => None,
@@ -484,6 +492,12 @@ impl Frontend {
     }
 
     /// What a panel's filter lets through, for its header; `None` without a filter.
+    /// The Git indicator of panel `side` (G.0R step 3): `None` outside a Git mount.
+    pub fn git_label(&self, side: usize) -> Option<String> {
+        let _ = side;
+        None
+    }
+
     pub fn filter_label(&self, side: usize) -> Option<String> {
         let f = &self.tab(side).filter;
         if !f.is_active() {
@@ -996,6 +1010,7 @@ impl Frontend {
                     Err(e) => self.status = Some(e.message),
                 }
             }
+            Action::GitMount => {}
             Action::BookmarkAdd => self.dialog = Some(Dialog::BookmarkAdd { label: String::new(), url: String::new(), on_url: false }),
             Action::Themes => self.open_themes(),
             Action::Toolbar => self.open_toolbar(),
@@ -1289,7 +1304,7 @@ impl Frontend {
             _ => {}
         }
         let r = match d {
-            Dialog::ReviewConfirm { .. } => return,
+            Dialog::ReviewConfirm { .. } | Dialog::GitMount { .. } => return,
             Dialog::Filter { .. }
             | Dialog::Columns { .. }
             | Dialog::Themes { .. }

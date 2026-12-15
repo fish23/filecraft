@@ -4,13 +4,13 @@
 
 use std::collections::HashSet;
 
-use filecraft_engine::{Context, Engine};
+use filecraft_engine::Engine;
 use filecraft_frontend::{Action, Frontend, KEY_BAR, KEYMAP, Key, Mods, lookup, shortcut};
 use filecraft_testkit::TempDir;
 use filecraft_tests::scenarios::{fixture, headless_snapshot, run_headless, scenarios};
 
 fn frontend(root: &std::path::Path) -> Frontend {
-    let ctx = Context::desktop().with_trash_dir(root.join("trash")).with_journal_dir(root.join("journal"));
+    let ctx = filecraft_tests::scenarios::context(root);
     let mut fe = Frontend::new(Engine::new(ctx));
     fe.open(&root.join("a"), &root.join("b"));
     fe

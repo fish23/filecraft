@@ -1680,6 +1680,24 @@ impl App {
                     }
                     ui.label(RichText::new("Tab switches the field").small());
                 }
+                Dialog::GitMount { url, ca_file, on_ca } => {
+                    ui.heading("Mount Git (read-only)");
+                    ui.label("Address: ssh://host/path, user@host:path or https://host/path");
+                    let address = ui.add(egui::TextEdit::singleline(url).desired_width(f32::INFINITY));
+                    ui.label("CA file to trust (HTTPS only, empty: the system CAs):");
+                    let ca = ui.add(egui::TextEdit::singleline(ca_file).desired_width(f32::INFINITY));
+                    if address.clicked() {
+                        *on_ca = false;
+                    } else if ca.clicked() {
+                        *on_ca = true;
+                    }
+                    if *on_ca {
+                        ca.request_focus()
+                    } else {
+                        address.request_focus()
+                    }
+                    ui.label(RichText::new("Tab switches the field").small());
+                }
                 Dialog::Filter { mask, kind } => {
                     ui.heading("Filter");
                     ui.label("Name masks (*, ?, several with ;), for files:");

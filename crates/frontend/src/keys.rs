@@ -140,6 +140,8 @@ pub enum Action {
     Hotlist,
     /// Ctrl+B: add a bookmark, a place or a public Git repository, under a name (D-39).
     BookmarkAdd,
+    /// Ctrl+G: mount a Git repository (G.0R step 3).
+    GitMount,
     /// Ctrl+O (MC): a shell in the active panel's directory (D-39).
     Shell,
     AccessPolicy,
@@ -229,6 +231,7 @@ pub const KEYMAP: &[Binding] = &[
     // D-39: Ctrl+Shift+B before Ctrl+B (an unshifted binding also takes the shifted key).
     b(Mods::CTRL_SHIFT, Key::Char('b'), Action::OpBackground),
     b(C, Key::Char('b'), Action::BookmarkAdd),
+    b(C, Key::Char('g'), Action::GitMount),
     b(C, Key::Char('o'), Action::Shell),
     b(C, Key::Char('k'), Action::OpCancel),
     b(Mods::CTRL_SHIFT, Key::F(1), Action::ViewThumbnails),

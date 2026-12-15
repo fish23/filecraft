@@ -15,8 +15,9 @@ use filecraft_tests::scenarios::{Shown, Step, decision_key_of, fixture, headless
 use filecraft_ui_egui::App;
 use serde_json::{Value, json};
 
+/// The shared scenario context (trash, journal, Git through the fake `ssh`).
 fn context(root: &Path) -> Context {
-    Context::desktop().with_trash_dir(root.join("trash")).with_journal_dir(root.join("journal"))
+    filecraft_tests::scenarios::context(root)
 }
 
 /// The egui key a neutral key is reported as.

@@ -14,8 +14,9 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use serde_json::{Value, json};
 
+/// The shared scenario context (trash, journal, Git through the fake `ssh`).
 pub fn context(root: &Path) -> Context {
-    Context::desktop().with_trash_dir(root.join("trash")).with_journal_dir(root.join("journal"))
+    filecraft_tests::scenarios::context(root)
 }
 
 /// The crossterm event a terminal sends for a neutral key (an independent table: the TUI has

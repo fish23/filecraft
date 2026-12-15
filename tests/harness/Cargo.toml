@@ -12,11 +12,11 @@ filecraft-engine.workspace = true
 filecraft-frontend.workspace = true
 filecraft-model.workspace = true
 filecraft-sandbox.workspace = true
+filecraft-testkit.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 fc-zip.workspace = true
-filecraft-testkit.workspace = true
 
 [lints]
 workspace = true

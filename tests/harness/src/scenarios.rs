@@ -8,6 +8,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use filecraft_engine::{Context, GitSetup};
 use filecraft_frontend::{Frontend, Key, Mods, ScriptInput};
 use serde_json::{Value, json};
 
@@ -77,9 +78,35 @@ pub fn fixture(root: &Path) {
         std::fs::create_dir_all(p.parent().expect("fixture paths have a parent")).expect("fixture dir");
         std::fs::write(p, body).expect("fixture file");
     }
-    for d in ["b", "trash", "journal"] {
+    for d in ["b", "trash", "journal", "git/state", "git/cache"] {
         std::fs::create_dir_all(root.join(d)).expect("fixture dir");
     }
+    std::fs::write(root.join("git/known_hosts"), b"").expect("known_hosts");
+}
+
+/// The fixed address of the scenario Git server (G.0R step 3): the fake `ssh` of
+/// [`git_server`] serves `root/git/src` for it, so the steps can type it.
+pub const GIT_URL: &str = "git@fakehost:src";
+
+/// The Git server of the Git scenarios: `root/git/src` with `c1` on `main`, `c2` on `dev`.
+pub fn git_server(root: &Path) -> filecraft_testkit::git::GitServer {
+    filecraft_testkit::git::GitServer::new_in(&root.join("git"), "src")
+}
+
+/// The context every frontend of the shared scenarios runs in: the desktop with the fixture's
+/// trash and journal, and Git mounts through the fake `ssh` of [`git_server`] (G.0R step 3).
+pub fn context(root: &Path) -> Context {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let git = std::env::split_paths(&path).map(|d| d.join("git")).find(|p| p.is_file()).unwrap_or_else(|| "git".into());
+    Context::desktop().with_trash_dir(root.join("trash")).with_journal_dir(root.join("journal")).with_git(GitSetup {
+        git,
+        ssh: root.join("git/bin/ssh-src"),
+        known_hosts: root.join("git/known_hosts"),
+        identity_agent: None,
+        state_dir: root.join("git/state"),
+        cache_dir: root.join("git/cache"),
+        quota_bytes: 2 << 30,
+    })
 }
 
 fn key(k: Key) -> Step {
@@ -119,6 +146,20 @@ pub fn location(v: &Value, side: usize) -> String {
 
 pub fn scenarios() -> Vec<Scenario> {
     vec![
+        Scenario {
+            name: "Ctrl+G mounts Git read-only, Ctrl+R fetches",
+            setup: |root| drop(git_server(root)),
+            steps: vec![ctrl('g'), Step::Field(GIT_URL), key(Key::Enter), Step::Text("d"), key(Key::Escape), key(Key::Enter), ctrl('r')],
+            check: |_, v| {
+                let loc = &tab(v, 0)["location"];
+                ensure(loc["kind"] == "git" && loc["rel"] == "/d", || format!("the left panel in the mount's d/: {loc}"))?;
+                ensure(v["dialog"] == "None", || format!("dialog {}", v["dialog"]))?;
+                let label = v["git"][0].as_str().unwrap_or_default();
+                ensure(label.contains("read-only") && label.contains(GIT_URL) && label.contains("main"), || format!("indicator: {label:?}"))?;
+                ensure(v["git"][1].is_null(), || format!("the right panel is local: {}", v["git"][1]))?;
+                ensure(v["status"].as_str().is_some_and(|s| s.contains("Fetched")), || format!("status after Ctrl+R: {}", v["status"]))
+            },
+        },
         Scenario {
             name: "filter dialog",
             setup: none,
@@ -419,6 +460,8 @@ pub struct Shown {
     pub viewer: Option<Vec<String>>,
     /// State, pause and mode of each operation (`operation.list`).
     pub operations: Vec<Value>,
+    /// The Git indicator of each panel (G.0R step 3).
+    pub git: [Option<String>; 2],
 }
 
 impl Shown {
@@ -432,6 +475,7 @@ impl Shown {
             multi_rename: fe.multi_rename.is_some(),
             viewer: fe.viewer.as_ref().map(|v| v.rows(20)),
             operations: fe.operations.iter().map(|o| json!({"state": o["state"], "paused": o["paused"], "mode": o["mode"]})).collect(),
+            git: [fe.git_label(0), fe.git_label(1)],
         }
     }
 }
@@ -460,6 +504,7 @@ pub fn snapshot(mut session: Value, shown: Shown, root: &Path) -> Value {
         "multi_rename": shown.multi_rename,
         "viewer": shown.viewer,
         "operations": shown.operations,
+        "git": shown.git,
         "files": files,
     });
     serde_json::from_str(&v.to_string().replace(&root.display().to_string(), "<root>")).expect("snapshot stays JSON")
@@ -485,7 +530,8 @@ fn list(root: &Path, dir: &Path, out: &mut Vec<String>) {
     for p in names {
         let rel = p.strip_prefix(root).map(|r| r.display().to_string()).unwrap_or_default();
         // The trash and the journal name their entries by time and process: not comparable.
-        if rel.starts_with("trash/") || rel.starts_with("journal/") {
+        // The Git server and cache hold logs and times of their own (G.0R step 3).
+        if rel.starts_with("trash/") || rel.starts_with("journal/") || rel == "git" || rel.starts_with("git/") {
             continue;
         }
         out.push(rel);

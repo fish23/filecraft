@@ -72,11 +72,25 @@ pub struct GitServer {
 impl GitServer {
     /// Builds the repository in `tmp/<name>` and its fake `ssh` in `tmp/bin/ssh-<name>`.
     pub fn new(tmp: &TempDir, name: &str) -> GitServer {
-        let src = tmp.dir(name);
+        GitServer::new_in(tmp.path(), name)
+    }
+
+    /// [`GitServer::new`] under any directory `root`. The fake `ssh` runs the remote command in
+    /// `root`, so the scp form `git@fakehost:<name>` (a relative path) reaches it too: a fixed
+    /// address for scenarios typed as keys (G.0R step 3).
+    pub fn new_in(root: &Path, name: &str) -> GitServer {
+        let put = |rel: &str, content: &[u8]| -> PathBuf {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().expect("parent")).expect("fixture dir");
+            std::fs::write(&p, content).expect("fixture file");
+            p
+        };
+        let src = root.join(name);
+        std::fs::create_dir_all(&src).expect("repository dir");
         fixture_git(&src, &["init", "-q"]);
-        tmp.file(format!("{name}/d/a.txt"), b"hello\n");
-        tmp.file(format!("{name}/big.bin"), &big_content());
-        tmp.file(format!("{name}/run.sh"), b"#!/bin/sh\necho run\n");
+        put(&format!("{name}/d/a.txt"), b"hello\n");
+        put(&format!("{name}/big.bin"), &big_content());
+        put(&format!("{name}/run.sh"), b"#!/bin/sh\necho run\n");
         std::fs::set_permissions(src.join("run.sh"), std::fs::Permissions::from_mode(0o755)).expect("chmod");
         std::os::unix::fs::symlink("d/a.txt", src.join("link")).expect("symlink");
         std::fs::write(src.join(std::ffi::OsStr::from_bytes(LATIN1_NAME)), b"latin1\n").expect("latin1 name");
@@ -87,17 +101,17 @@ impl GitServer {
         fixture_git(&src, &["tag", "-a", "v1", "-m", "release one"]);
         fixture_git(&src, &["tag", "light"]);
         fixture_git(&src, &["checkout", "-q", "-b", "dev"]);
-        tmp.file(format!("{name}/dev.txt"), b"dev\n");
+        put(&format!("{name}/dev.txt"), b"dev\n");
         // Only dev.txt: `add -A` would drop the gitlink `sub`, which has no directory.
         fixture_git(&src, &["add", "dev.txt"]);
         fixture_git(&src, &["commit", "-q", "-m", "two"]);
         let c2 = fixture_git(&src, &["rev-parse", "HEAD"]);
         fixture_git(&src, &["checkout", "-q", "main"]);
 
-        let log = tmp.path().join(format!("ssh-{name}.log"));
-        let mode_file = tmp.path().join(format!("ssh-{name}.mode"));
-        let ssh = tmp.file(
-            format!("bin/ssh-{name}"),
+        let log = root.join(format!("ssh-{name}.log"));
+        let mode_file = root.join(format!("ssh-{name}.mode"));
+        let ssh = put(
+            &format!("bin/ssh-{name}"),
             format!(
                 r#"#!/bin/sh
 printf '%s\n' "$*" >> '{log}'
@@ -107,10 +121,12 @@ case "$(cat '{mode}' 2>/dev/null)" in
   denied) echo "git@fakehost: Permission denied (publickey)." >&2; exit 255;;
 esac
 for last; do :; done
+cd '{root}' || exit 1
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=uploadpack.allowFilter GIT_CONFIG_VALUE_0=true exec sh -c "$last"
 "#,
                 log = log.display(),
-                mode = mode_file.display()
+                mode = mode_file.display(),
+                root = root.display()
             )
             .as_bytes(),
         );
