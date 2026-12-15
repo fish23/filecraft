@@ -1084,3 +1084,10 @@ Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-h
 - Změna očekávání: `catalog_policy` (seznam SPEC příkazů + `shell.open`), D-39.
 - `tui-smoke.py`: nově Ctrl+O (pwd v pty = adresář panelu, `exit`, F10 = 0) a start bez přepínače v terminálu s `DISPLAY` (krok 0) — 34/34 PASS s debug binárkou. `gui-smoke.sh` 8/8 PASS s debug binárkou.
 - RED `5276d69` (`docs/tdd/D39-3-shell-RED.txt`), GREEN `docs/tdd/D39-3-shell-GREEN.txt`. Brány: fmt, clippy celý workspace PASS; testy engine/frontend/tui/tests/ui-egui/filecraft/cli/mcp PASS (436). Release testy, `xtask` brány a release binárka (SYNC: až po G.03) NOT RUN.
+
+## D-40 — výchozí barvy Norton Commander (2026-12-15)
+
+- Výchozí motiv `classic-commander` (název „Norton Commander“) s paletou NC pro oba režimy: modré panely #0000AA, světle tyrkysová jména, bílé adresáře, kurzor černě na #00AAAA, označené žlutě, bez hover zvýraznění. TUI ho kreslí true colour přes celou obrazovku, GUI vyplní řádek kurzoru tyrkysovou.
+- Změny očekávání: testy, které popisují výchozí motiv (engine `themes.rs`), mají `classic-commander`; testy seznamu/editoru motivů a barev podle typu (frontend, TUI, GUI) si na začátku výslovně nastaví motiv „FileCraft“, protože ověřují mechaniku, ne výchozí vzhled; náhled Classic Commanderu je teď #0000AA místo #000084; světlá sada NC je modrá.
+- Nové testy: engine (paleta a výchozí), TUI (pozadí a kurzor na obrazovce), GUI (paleta po prvním snímku v obou režimech). Snímek GUI pod Xvfb: `docs/tdd/D40-nc-gui.png`.
+- RED `87d289c`, GREEN `docs/tdd/D40-nc-colours-GREEN.txt`. Brány: fmt, clippy workspace PASS, testy 439 / 0. Release a smoke po změně NOT RUN.

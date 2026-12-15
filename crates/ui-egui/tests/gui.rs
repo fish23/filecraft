@@ -382,6 +382,8 @@ fn panel_dates_use_the_apps_time_zone() {
 #[test]
 fn appearance_switches_between_dark_and_light_and_themes_apply() {
     let mut g = Gui::new();
+    // FileCraft's theme has distinct light and dark sets (NC, the default, has one, D-40).
+    g.app.set_theme("filecraft");
     g.app.set_mode(filecraft_ui_egui::ModePref::Dark);
     g.frame(Vec::new());
     assert!(g.ctx.global_style().visuals.dark_mode);

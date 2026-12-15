@@ -20,6 +20,8 @@ impl Gui {
         let mut app = App::new(Engine::new(Context::desktop().synchronous().with_config_dir(t.path().join("config"))));
         app.open(&t.path().join("a"), &t.path().join("b"));
         app.set_mode(ModePref::Dark);
+        // The list and editor are tested from FileCraft's theme (the default is NC, D-40).
+        app.set_theme("filecraft");
         Gui { app, ctx: egui::Context::default(), _t: t }
     }
 
@@ -65,11 +67,11 @@ fn the_theme_list_previews_live_and_the_editor_changes_the_palette() {
     g.settle();
     g.app.act(Action::Themes);
     let texts = g.settle();
-    for needle in ["Themes", "FileCraft", "Classic Commander", "High Contrast", "Nord", "Clone (C)", "Edit (E)", "Import (I)", "Export (X)"] {
+    for needle in ["Themes", "FileCraft", "Norton Commander", "High Contrast", "Nord", "Clone (C)", "Edit (E)", "Import (I)", "Export (X)"] {
         assert!(has(&texts, needle), "{needle}: {texts:?}");
     }
     g.key(Key::ArrowDown);
-    assert_eq!(g.app.palette().panel, Color32::from_rgb(0, 0, 0x84), "previewed");
+    assert_eq!(g.app.palette().panel, Color32::from_rgb(0, 0, 0xaa), "previewed");
     let texts = g.letter(Key::E, "e");
     for needle in ["Edit theme", "Window background", "Cursor row", "Folder names", "radius", "font_size"] {
         assert!(has(&texts, needle), "{needle}: {texts:?}");
@@ -84,7 +86,8 @@ fn the_theme_list_previews_live_and_the_editor_changes_the_palette() {
     // The light set is shown while it is edited, whatever the appearance.
     g.key(Key::Tab);
     assert!(!g.app.palette().dark);
-    assert_eq!(g.app.palette().panel, Color32::WHITE);
+    // Norton Commander's light set is its blue too (D-40); the dark edit is not shown.
+    assert_eq!(g.app.palette().panel, Color32::from_rgb(0, 0, 0xaa));
     g.key(Key::Escape);
     assert!(g.app.palette().dark);
     g.key(Key::Escape);
@@ -103,4 +106,25 @@ fn the_theme_sets_corner_radius_and_text_size() {
     g.app.set_theme("high-contrast");
     g.settle();
     assert_eq!(g.ctx.global_style().text_styles[&egui::TextStyle::Body].size, 16.0);
+}
+
+/// D-40: without any choice the window shows Norton Commander: blue panels, cyan cursor row with
+/// black text, yellow marks.
+#[test]
+fn the_default_look_is_norton_commander_d40() {
+    let t = TempDir::new("gui-nc");
+    t.file("a/x", b"x");
+    t.dir("b");
+    let mut app = App::new(Engine::new(Context::desktop().synchronous().with_config_dir(t.path().join("config"))));
+    app.open(&t.path().join("a"), &t.path().join("b"));
+    let mut g = Gui { app, ctx: egui::Context::default(), _t: t };
+    for mode in [ModePref::Dark, ModePref::Light] {
+        g.app.set_mode(mode);
+        g.frame(Vec::new());
+        let p = g.app.palette();
+        assert_eq!(p.panel, Color32::from_rgb(0, 0, 0xaa), "{mode:?}: NC blue");
+        assert_eq!(p.selected, Color32::from_rgb(0, 0xaa, 0xaa), "{mode:?}: the cursor row");
+        assert_eq!(p.selected_text, Color32::BLACK, "{mode:?}: black on cyan");
+        assert_eq!(p.text_marked, Color32::from_rgb(0xff, 0xff, 0x55), "{mode:?}: marks");
+    }
 }

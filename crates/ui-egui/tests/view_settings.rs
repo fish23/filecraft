@@ -130,6 +130,9 @@ fn taller_rows_move_the_entries_apart() {
 #[test]
 fn rows_are_coloured_by_type_when_switched_on() {
     let mut g = Gui::new();
+    // FileCraft's theme: its `warn` differs from the row colour (in NC both are yellow, D-40).
+    g.app.set_theme("filecraft");
+    g.settle();
     let before = g.find("pack").0;
     g.app.act(Action::Colors);
     g.settle();

@@ -14,7 +14,11 @@ fn term() -> (Term, TempDir) {
     let t = TempDir::new("tui-themes");
     fixture(t.path());
     let engine = filecraft_engine::Engine::new(common::context(t.path()).with_config_dir(t.path().join("config")));
-    (Term::with(engine, t.path(), 100, 40), t)
+    let mut term = Term::with(engine, t.path(), 100, 40);
+    // These tests start from FileCraft's theme (terminal colours); the default is NC (D-40).
+    term.tui.cmd("theme.apply", serde_json::json!({"id": "filecraft"})).expect("theme");
+    term.draw();
+    (term, t)
 }
 
 /// A cell inside the left panel's list, below the rows.
@@ -23,19 +27,19 @@ fn background(t: &Term) -> Color {
 }
 
 #[test]
-fn the_default_theme_keeps_the_terminals_colours_and_others_paint_theirs() {
+fn filecrafts_theme_keeps_the_terminals_colours_and_others_paint_theirs() {
     let (mut t, _root) = term();
     t.draw();
     assert_eq!(background(&t), Color::Reset);
     t.tui.act(Action::Themes);
     t.draw();
-    for text in ["Themes", "FileCraft", "Classic Commander", "High Contrast", "Nord", "c clone", "e edit"] {
+    for text in ["Themes", "FileCraft", "Norton Commander", "High Contrast", "Nord", "c clone", "e edit"] {
         assert!(t.shows(text), "{text}:\n{}", t.screen().join("\n"));
     }
     t.key(N, Key::Down);
-    assert_eq!(background(&t), Color::Rgb(0, 0, 0x84), "Classic Commander's blue, previewed");
+    assert_eq!(background(&t), Color::Rgb(0, 0, 0xaa), "Norton Commander's blue, previewed");
     t.key(N, Key::Enter);
-    assert_eq!(background(&t), Color::Rgb(0, 0, 0x84));
+    assert_eq!(background(&t), Color::Rgb(0, 0, 0xaa));
     t.tui.act(Action::Themes);
     t.key(N, Key::Up);
     t.key(N, Key::Enter);
@@ -80,4 +84,20 @@ fn colours_by_type_follow_the_theme() {
     t.tui.cmd("theme.apply", serde_json::json!({"id": "classic-commander"})).unwrap();
     t.draw();
     assert_eq!(cell(&t), Color::Rgb(0x55, 0xff, 0x55), "the theme's success colour");
+}
+
+/// D-40: without any choice the terminal shows Norton Commander: blue panels, the cursor row
+/// black on cyan.
+#[test]
+fn the_default_look_is_norton_commander_d40() {
+    let t = TempDir::new("tui-nc");
+    fixture(t.path());
+    let engine = filecraft_engine::Engine::new(common::context(t.path()).with_config_dir(t.path().join("config")));
+    let mut term = Term::with(engine, t.path(), 100, 40);
+    term.draw();
+    assert_eq!(background(&term), Color::Rgb(0, 0, 0xaa), "NC blue");
+    let row = term.screen().iter().position(|l| l.contains("..")).expect("the cursor row `..`") as u16;
+    let x = term.screen()[row as usize].find("..").unwrap() as u16;
+    let cell = &term.term.backend().buffer()[(x, row)];
+    assert_eq!((cell.bg, cell.fg), (Color::Rgb(0, 0xaa, 0xaa), Color::Rgb(0, 0, 0)), "the cursor: black on cyan");
 }

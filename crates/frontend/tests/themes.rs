@@ -12,6 +12,8 @@ const N: Mods = Mods::NONE;
 fn open(t: &TempDir) -> Frontend {
     let ctx = Context::desktop().synchronous().with_config_dir(t.path().join("config"));
     let mut fe = Frontend::new(Engine::new(ctx));
+    // The list and editor are tested from FileCraft's theme (the default is Norton Commander, D-40).
+    fe.cmd("theme.apply", serde_json::json!({"id": "filecraft"})).expect("theme");
     fe.open(&t.path().join("a"), &t.path().join("b"));
     fe
 }
@@ -34,7 +36,7 @@ fn shown(fe: &Frontend) -> String {
 
 /// What would be shown after a restart.
 fn saved(t: &TempDir) -> String {
-    open(t).engine().active_theme().id
+    Engine::new(Context::desktop().synchronous().with_config_dir(t.path().join("config"))).active_theme().id
 }
 
 fn listed(fe: &Frontend) -> (usize, Vec<String>) {

@@ -47,6 +47,8 @@ fn the_column_dialog_lists_the_columns_in_order() {
 #[test]
 fn rows_are_coloured_by_type_when_switched_on() {
     let (mut t, root) = term();
+    // Terminal colours (FileCraft's theme) so the basic `warn` yellow is seen (D-40).
+    t.tui.cmd("theme.apply", serde_json::json!({"id": "filecraft"})).expect("theme");
     root.file("a/pack.zip", b"x");
     t.key(Mods::CTRL, Key::Char('r'));
     let colour = |t: &Term| {

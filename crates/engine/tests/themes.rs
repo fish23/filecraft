@@ -65,7 +65,7 @@ fn the_built_in_themes_include_classic_commander_and_high_contrast() {
     let all = ids(&mut e);
     assert_eq!(&all[..3], ["filecraft", "classic-commander", "high-contrast"]);
     assert!(all.iter().any(|i| i == "craft.nord"));
-    assert_eq!(current(&mut e), "filecraft");
+    assert_eq!(current(&mut e), "classic-commander", "D-40: the default");
     for mode in ["dark", "light"] {
         let text = colour(&mut e, "high-contrast", mode, "text.normal");
         let panel = colour(&mut e, "high-contrast", mode, "surface.panel");
@@ -136,7 +136,7 @@ fn what_is_invalid_is_refused_and_changes_nothing() {
     }
     fails(&mut e, "theme.clone", json!({"id": "filecraft", "new_id": "mine"}), "already_exists");
     fails(&mut e, "theme.apply", json!({"id": "no-such"}), "not_found");
-    assert_eq!(current(&mut e), "filecraft");
+    assert_eq!(current(&mut e), "classic-commander", "unchanged default (D-40)");
 }
 
 #[test]
@@ -145,18 +145,18 @@ fn preview_is_temporary_and_apply_is_kept() {
     let mut e = engine(&t);
     ok(&mut e, "theme.preview", json!({"id": "craft.nord"}));
     let l = ok(&mut e, "theme.list", json!({}));
-    assert_eq!((l["current"].as_str(), l["preview"].as_str()), (Some("filecraft"), Some("craft.nord")));
+    assert_eq!((l["current"].as_str(), l["preview"].as_str()), (Some("classic-commander"), Some("craft.nord")));
     ok(&mut e, "theme.preview", json!({}));
     assert_eq!(ok(&mut e, "theme.list", json!({}))["preview"], Value::Null);
     ok(&mut e, "theme.preview", json!({"id": "craft.nord"}));
     let mut other = engine(&t);
-    assert_eq!(current(&mut other), "filecraft", "a preview is not saved");
+    assert_eq!(current(&mut other), "classic-commander", "a preview is not saved");
     ok(&mut e, "theme.apply", json!({"id": "high-contrast"}));
     assert_eq!(ok(&mut e, "theme.list", json!({}))["preview"], Value::Null);
     let mut other = engine(&t);
     assert_eq!(current(&mut other), "high-contrast");
     ok(&mut other, "theme.reset", json!({}));
-    assert_eq!(current(&mut other), "filecraft");
+    assert_eq!(current(&mut other), "classic-commander", "reset = the default (D-40)");
 }
 
 #[test]
