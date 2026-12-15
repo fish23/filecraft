@@ -1,0 +1,66 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.50s
+     Running tests/navigation.rs (target/debug/deps/navigation-813315e678e36086)
+
+running 12 tests
+test automation_roots_confine_navigation ... ok
+test cursor_moves_within_bounds ... ok
+test enter_into_the_other_panel_and_goto_with_a_cursor_d39 ... FAILED
+test failed_navigation_leaves_the_tab_unchanged ... ok
+test enter_parent_restores_the_cursor_and_history_branches ... ok
+test goto_lists_naturally_sorted_dirs_first_and_hides_dotfiles ... ok
+test list_is_paginated ... ok
+test panels_are_independent_and_can_swap ... ok
+test refresh_sees_external_changes_and_keeps_cursor_by_name ... ok
+test sort_by_name_descending_and_by_size ... ok
+test selection_is_separate_from_the_cursor ... ok
+test tabs_open_activate_and_close_but_never_the_last_one ... ok
+
+failures:
+
+---- enter_into_the_other_panel_and_goto_with_a_cursor_d39 stdout ----
+
+thread 'enter_into_the_other_panel_and_goto_with_a_cursor_d39' (22911) panicked at crates/engine/tests/navigation.rs:18:5:
+assertion `left == right` failed: nav.enter: {"error":{"code":"invalid_params","message":"unknown parameter `into` for nav.enter (accepted: target)","retryable":false},"request_id":"t","schema":1,"status":"error"}
+  left: String("error")
+ right: "ok"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    enter_into_the_other_panel_and_goto_with_a_cursor_d39
+
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p filecraft-engine --test navigation`
+error: package ID specification `filecraft-test-harness` did not match any packages
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.18s
+     Running tests/frontend_keys.rs (target/debug/deps/frontend_keys-1bf0259ece362f04)
+
+running 2 tests
+test the_keymap_is_one_unambiguous_table ... ok
+test every_shared_scenario_passes_headless ... FAILED
+
+failures:
+
+---- every_shared_scenario_passes_headless stdout ----
+
+thread 'every_shared_scenario_passes_headless' (24180) panicked at tests/harness/tests/frontend_keys.rs:33:5:
+headless scenarios failed:
+Alt+O and Alt+I: Alt+O on a file shows the same place, right at <root>/b
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    every_shared_scenario_passes_headless
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+error: test failed, to rerun pass `-p filecraft-tests --test frontend_keys`

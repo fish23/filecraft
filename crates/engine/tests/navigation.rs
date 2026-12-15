@@ -231,3 +231,30 @@ fn automation(root: &std::path::Path, extra: &[&str]) -> Context {
     let policy = filecraft_engine::access::AccessPolicy::resolve(&args, root, filecraft_engine::access::LaunchKind::Automation).unwrap().unwrap();
     Context::automation(std::sync::Arc::new(policy)).unwrap()
 }
+
+/// D-39 (Alt+O, Alt+I): `nav.enter {into}` opens the directory under the cursor of `target` in
+/// the panel `into` (the active panel stays where it is); `nav.goto {cursor}` puts the cursor of
+/// the target panel on a name.
+#[test]
+fn enter_into_the_other_panel_and_goto_with_a_cursor_d39() {
+    let t = fixture();
+    let mut e = Engine::new(Context::headless_cli());
+    let left = json!({"panel": "left"});
+    let right = json!({"panel": "right"});
+    ok(&mut e, "nav.goto", json!({"target": left, "location": loc(t.path())}));
+    ok(&mut e, "cursor.set", json!({"target": left, "name": "sub"}));
+    ok(&mut e, "nav.enter", json!({"target": left, "into": right}));
+    let s = ok(&mut e, "session.inspect", json!({}));
+    assert_eq!(s["panels"][0]["tabs"][0]["location"], loc(t.path()), "the source panel stays");
+    assert_eq!(s["panels"][0]["tabs"][0]["cursor"], "sub");
+    assert_eq!(s["panels"][1]["tabs"][0]["location"], loc(&t.path().join("sub")));
+
+    ok(&mut e, "nav.goto", json!({"target": right, "location": loc(t.path()), "cursor": "zeta"}));
+    let s = ok(&mut e, "session.inspect", json!({}));
+    assert_eq!(s["panels"][1]["tabs"][0]["location"], loc(t.path()));
+    assert_eq!(s["panels"][1]["tabs"][0]["cursor"], "zeta");
+
+    // A plain file is not opened into the other panel.
+    ok(&mut e, "cursor.set", json!({"target": left, "name": "zeta"}));
+    assert_eq!(code(&run(&mut e, "nav.enter", json!({"target": left, "into": right}))), "invalid_params");
+}

@@ -184,6 +184,28 @@ pub fn scenarios() -> Vec<Scenario> {
             },
         },
         Scenario {
+            // D-39: Alt+O opens the directory under the cursor in the other panel, Alt+I shows the
+            // active panel's place there with the same cursor; the left panel stays active.
+            name: "Alt+O and Alt+I",
+            setup: none,
+            steps: vec![
+                Step::Text("su"),
+                key(Key::Escape),
+                Step::Key(Mods::ALT, Key::Char('o')),
+                Step::Key(Mods::ALT, Key::Char('i')),
+                Step::Text("al"),
+                key(Key::Escape),
+                Step::Key(Mods::ALT, Key::Char('o')),
+            ],
+            check: |_, v| {
+                ensure(active(v) == 0, || "the active panel stays left".into())?;
+                ensure(location(v, 0) == "<root>/a", || format!("left at {}", location(v, 0)))?;
+                ensure(location(v, 1) == "<root>/a", || format!("Alt+O on a file shows the same place, right at {}", location(v, 1)))?;
+                let right = tab(v, 1)["cursor"].as_str().unwrap_or_default().to_owned();
+                ensure(right == "alpha.txt", || format!("the other panel's cursor follows, at {right:?}"))
+            },
+        },
+        Scenario {
             name: "view mode and sorting",
             setup: none,
             steps: vec![Step::Key(Mods::CTRL, Key::F(1)), Step::Key(Mods::CTRL, Key::F(4)), Step::Key(Mods::CTRL, Key::F(4)), ctrl('h')],
