@@ -133,6 +133,28 @@ impl Viewer {
         self.page
     }
 
+    /// Columns a row has (the frontend sets it from its width).
+    pub fn set_width(&mut self, cols: usize) {
+        let _ = cols;
+    }
+
+    /// F2: long lines wrap at the width.
+    pub fn wrap(&self) -> bool {
+        false
+    }
+
+    pub fn toggle_wrap(&mut self) {}
+
+    /// The first column shown (sideways scroll without wrap).
+    pub fn left(&self) -> usize {
+        0
+    }
+
+    /// Left/Right: scroll sideways by `cols` (negative: left).
+    pub fn scroll_x(&mut self, cols: i64) {
+        let _ = cols;
+    }
+
     fn request(&mut self, start: u64) {
         if self.pending.as_ref().is_some_and(|(s, _)| *s == start) {
             return;

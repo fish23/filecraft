@@ -100,12 +100,18 @@ fn without_an_editor_setting_the_gui_uses_the_opener() {
 }
 
 #[test]
-fn the_terminal_editor_comes_from_visual_editor_nano_vi() {
+fn the_terminal_editor_comes_from_visual_editor_then_vim_nano_emacs_vi() {
     let has = |p: &str| p == "nano";
     assert_eq!(default_terminal_editor(Some("micro -x"), Some("vim"), &has), ["micro", "-x"]);
     assert_eq!(default_terminal_editor(None, Some("vim"), &has), ["vim"]);
     assert_eq!(default_terminal_editor(Some("  "), None, &has), ["nano"], "an empty $VISUAL does not count");
-    assert_eq!(default_terminal_editor(None, None, &|_| false), ["vi"]);
+    // User 2026-12-15 (step 3a2): vim, nano, emacs, vi in this order, the first one installed.
+    let only = |names: &'static [&'static str]| move |p: &str| names.contains(&p);
+    assert_eq!(default_terminal_editor(None, None, &only(&["vi", "emacs", "nano", "vim"])), ["vim"]);
+    assert_eq!(default_terminal_editor(None, None, &only(&["vi", "emacs", "nano"])), ["nano"]);
+    assert_eq!(default_terminal_editor(None, None, &only(&["vi", "emacs"])), ["emacs"]);
+    assert_eq!(default_terminal_editor(None, None, &only(&["vi"])), ["vi"]);
+    assert!(default_terminal_editor(None, None, &|_| false).is_empty(), "none installed: no editor (file.edit says so)");
 }
 
 #[test]
