@@ -10,10 +10,12 @@
 mod bitmap;
 mod gif;
 mod jpeg;
+mod picture;
 mod png;
 mod scale;
 mod worker;
 
+pub use picture::{Frame, Picture, decode_picture};
 pub use worker::{Loader, Request, State, Thumbnailer};
 
 /// The largest file read for a thumbnail.

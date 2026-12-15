@@ -7,6 +7,7 @@
 
 pub mod git;
 pub mod keys;
+pub mod picture;
 pub mod previews;
 pub mod review;
 pub mod state;
@@ -20,6 +21,7 @@ pub use keys::{
     Action, Binding, Input, InputEvent, KEY_BAR, KEYMAP, KEYS, Key, MENU, Mods, REVIEW_KEY_BAR, REVIEW_KEYMAP, ScriptInput, action_from_id,
     action_id, chord_label, lookup, shortcut,
 };
+pub use picture::PictureView;
 pub use previews::{Picture, Preview, PreviewContent, Thumb};
 pub use review::{Counts, Journal, Mark, Review, ReviewRow, Validation};
 pub use state::{

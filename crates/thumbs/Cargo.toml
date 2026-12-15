@@ -10,6 +10,9 @@ publish.workspace = true
 # PNG's zlib stream; already in the graph. No image crate: none is vendored and adding one needs
 # approval (ZADANI §2), so the few formats a thumbnail needs are decoded here.
 flate2 = { workspace = true }
+# The F3 picture viewer (D-42 c, approved 2026-12-15): WebP and full JPEG.
+image-webp = { workspace = true }
+zune-jpeg = { workspace = true }
 
 [lints]
 workspace = true

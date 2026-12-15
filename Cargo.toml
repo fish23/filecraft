@@ -58,6 +58,10 @@ raw-window-handle = "0.6.2"
 # TUI (D-28, approved 2026-12-10): ratatui with its crossterm backend only; crossterm is used
 # through `ratatui::crossterm`, so there is one copy. No widgets-calendar, macros, layout cache.
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
+# F3 picture viewer (D-42 c, approved 2026-12-15): full WebP (lossy, lossless, animated) and full
+# JPEG (progressive too), pure Rust; the other formats stay on FileCraft's own decoders.
+image-webp = "0.2.5"
+zune-jpeg = { version = "0.5", default-features = false, features = ["std", "x86"] }
 # Linux syscalls (openat2, statat, getdents) without unsafe in FileCraft code; already in the graph.
 rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "event", "pipe", "process"] }
 

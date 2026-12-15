@@ -1,0 +1,76 @@
+
+running 4 tests
+test damaged_and_unknown_input_is_an_error_not_a_panic ... FAILED
+test gif_animations_keep_every_frame_with_its_delay_composed_on_the_canvas ... FAILED
+test pictures_are_decoded_in_full_size ... FAILED
+test webp_lossy_lossless_and_animated ... FAILED
+
+failures:
+
+---- damaged_and_unknown_input_is_an_error_not_a_panic stdout ----
+
+thread 'damaged_and_unknown_input_is_an_error_not_a_panic' (23216) panicked at crates/thumbs/tests/picture.rs:73:5:
+WebP files are pictures now
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- gif_animations_keep_every_frame_with_its_delay_composed_on_the_canvas stdout ----
+
+thread 'gif_animations_keep_every_frame_with_its_delay_composed_on_the_canvas' (23217) panicked at crates/thumbs/tests/picture.rs:52:47:
+called `Result::unwrap()` on an `Err` value: Unsupported
+
+---- pictures_are_decoded_in_full_size stdout ----
+
+thread 'pictures_are_decoded_in_full_size' (23218) panicked at crates/thumbs/tests/picture.rs:24:48:
+called `Result::unwrap()` on an `Err` value: Unsupported
+
+---- webp_lossy_lossless_and_animated stdout ----
+
+thread 'webp_lossy_lossless_and_animated' (23219) panicked at crates/thumbs/tests/picture.rs:37:49:
+called `Result::unwrap()` on an `Err` value: Unsupported
+
+
+failures:
+    damaged_and_unknown_input_is_an_error_not_a_panic
+    gif_animations_keep_every_frame_with_its_delay_composed_on_the_canvas
+    pictures_are_decoded_in_full_size
+    webp_lossy_lossless_and_animated
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-thumbs --test picture`
+
+running 4 tests
+test a_damaged_picture_says_so ... FAILED
+test a_terminal_frontend_views_pictures_as_hex ... ok
+test larger_pictures_fit_the_window_smaller_ones_show_at_100_percent ... FAILED
+test f3_on_a_picture_in_the_gui_shows_it_and_an_animation_plays ... FAILED
+
+failures:
+
+---- a_damaged_picture_says_so stdout ----
+
+thread 'a_damaged_picture_says_so' (23584) panicked at crates/frontend/tests/picture.rs:85:33:
+the picture viewer opens and shows the error
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- larger_pictures_fit_the_window_smaller_ones_show_at_100_percent stdout ----
+
+thread 'larger_pictures_fit_the_window_smaller_ones_show_at_100_percent' (23590) panicked at crates/frontend/tests/picture.rs:64:5:
+assertion `left == right` failed
+  left: 0.0
+ right: 0.25
+
+---- f3_on_a_picture_in_the_gui_shows_it_and_an_animation_plays stdout ----
+
+thread 'f3_on_a_picture_in_the_gui_shows_it_and_an_animation_plays' (23588) panicked at crates/frontend/tests/picture.rs:41:5:
+not the text viewer
+
+
+failures:
+    a_damaged_picture_says_so
+    f3_on_a_picture_in_the_gui_shows_it_and_an_animation_plays
+    larger_pictures_fit_the_window_smaller_ones_show_at_100_percent
+
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p filecraft-frontend --test picture`

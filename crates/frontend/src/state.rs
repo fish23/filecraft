@@ -327,6 +327,8 @@ pub struct Frontend {
     pub quick: Option<String>,
     pub dialog: Option<Dialog>,
     pub viewer: Option<Viewer>,
+    /// F3 on a picture in a graphical frontend (D-42 c).
+    pub picture: Option<crate::picture::PictureView>,
     /// Last error or notice, shown in the status line.
     pub status: Option<String>,
     /// Cached `operation.list`, refreshed after every pump.
@@ -391,6 +393,7 @@ impl Frontend {
             hotlist: Hotlist::default(),
             git_labels: Default::default(),
             viewer: None,
+            picture: None,
             status: None,
             operations: Vec::new(),
             apply_to_rest: false,
@@ -1719,6 +1722,11 @@ impl Frontend {
             let n = usize::try_from(rows.unsigned_abs()).unwrap_or(usize::MAX);
             if rows < 0 { v.up(n) } else { v.down(n) }
         }
+    }
+
+    /// Waits (bounded) until the picture viewer has decoded its picture; for tests.
+    pub fn wait_picture(&mut self, timeout: std::time::Duration) {
+        let _ = timeout;
     }
 
     /// Waits (bounded) until the viewer has the window it needs; for tests and a host's first frame.
