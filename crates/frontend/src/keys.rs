@@ -138,6 +138,8 @@ pub enum Action {
     Unpack,
     MultiRename,
     Hotlist,
+    /// Ctrl+B: add a bookmark, a place or a public Git repository, under a name (D-39).
+    BookmarkAdd,
     AccessPolicy,
     Recover,
     ZipWrite,

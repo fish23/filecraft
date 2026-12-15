@@ -959,6 +959,7 @@ impl Frontend {
             Action::Unpack => self.start_unpack(),
             Action::MultiRename => self.start_multi_rename(),
             Action::Hotlist => self.dialog = Some(Dialog::Hotlist),
+            Action::BookmarkAdd => {} // RED stub (D-39)
             Action::Themes => self.open_themes(),
             Action::Toolbar => self.open_toolbar(),
             Action::ContextMenu => self.open_context_menu(),

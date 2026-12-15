@@ -1,0 +1,258 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.08s
+     Running tests/git_mount.rs (target/debug/deps/git_mount-dbe6857ae4d1be01)
+
+running 16 tests
+test a_git_mount_is_read_only ... ok
+test another_commit_is_chosen_by_branch_tag_or_id_and_nothing_else ... ok
+test cache_removal_needs_the_id_and_an_unmounted_cache ... ok
+test copy_out_writes_files_modes_and_links_with_one_connection_for_all_blobs ... ok
+test fetch_brings_new_commits_and_prefetch_makes_sizes_known ... ok
+test a_public_https_repository_mounts_with_its_explicitly_trusted_ca ... ok
+test git_bookmarks_mount_once_and_list_by_name_d39 ... FAILED
+test file_read_streams_the_blob_once ... ok
+test mounting_shows_the_default_branch_read_only_in_the_panel ... ok
+test navigation_follows_the_tree_and_stops_at_the_commit_root ... ok
+test ssh_and_address_failures_are_structured_and_leave_no_mount ... ok
+test the_catalog_publishes_the_git_commands_and_automation_may_not_mount ... ok
+test the_quota_evicts_the_least_recently_used_unmounted_cache ... ok
+test unmount_keeps_the_cache_and_a_new_mount_reuses_it ... ok
+test without_git_the_commands_say_so_and_everything_else_works ... ok
+test https_trust_is_explicit_and_redirects_are_refused ... ok
+
+failures:
+
+---- git_bookmarks_mount_once_and_list_by_name_d39 stdout ----
+
+thread 'git_bookmarks_mount_once_and_list_by_name_d39' (1780) panicked at crates/engine/tests/git_mount.rs:421:9:
+assertion `left == right` failed: {"label":"","location":{"kind":"local","path":"/tmp/filecraft-test-egit-bookmarks-1335-7-1797336130319981308"}}
+  left: "<ok>"
+ right: "invalid_params"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    git_bookmarks_mount_once_and_list_by_name_d39
+
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.05s
+
+error: test failed, to rerun pass `-p filecraft-engine --test git_mount`
+error: 1 target failed:
+    `-p filecraft-engine --test git_mount`
+   Compiling filecraft-platform v0.0.0 (/home/claude/filecraft/crates/platform)
+   Compiling filecraft-sandbox v0.0.0 (/home/claude/filecraft/crates/sandbox)
+   Compiling filecraft-vfs v0.0.0 (/home/claude/filecraft/crates/vfs)
+   Compiling filecraft-ops v0.0.0 (/home/claude/filecraft/crates/ops)
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.14s
+     Running unittests src/lib.rs (target/debug/deps/filecraft_tests-f6ea4528098aea58)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/edit_frontend.rs (target/debug/deps/edit_frontend-3c97ec8b36778da0)
+
+running 3 tests
+test f4_edits_with_the_configured_editor ... ok
+test f4_in_an_archive_offers_a_copy_in_the_other_panel ... ok
+test shift_enter_opens_with_a_typed_program_and_can_remember_it ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/frontend_keys.rs (target/debug/deps/frontend_keys-cedd06652702cd50)
+
+running 2 tests
+test the_keymap_is_one_unambiguous_table ... FAILED
+test every_shared_scenario_passes_headless ... FAILED
+
+failures:
+
+---- the_keymap_is_one_unambiguous_table stdout ----
+
+thread 'the_keymap_is_one_unambiguous_table' (4300) panicked at tests/harness/tests/frontend_keys.rs:57:5:
+assertion `left == right` failed: D-39: Ctrl+B adds a bookmark
+  left: Some(OpBackground)
+ right: Some(BookmarkAdd)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- every_shared_scenario_passes_headless stdout ----
+
+thread 'every_shared_scenario_passes_headless' (4299) panicked at tests/harness/tests/frontend_keys.rs:33:5:
+headless scenarios failed:
+bookmarks: add, find, detail, open: "Work" (the left panel's place) opened on the right, at <root>/b
+
+
+failures:
+    every_shared_scenario_passes_headless
+    the_keymap_is_one_unambiguous_table
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+error: test failed, to rerun pass `-p filecraft-tests --test frontend_keys`
+     Running tests/headless_frontend.rs (target/debug/deps/headless_frontend-0f1cf59a1fd92bf9)
+
+running 1 test
+test two_panel_navigation_scenario_through_json_only ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/smart_open_frontend.rs (target/debug/deps/smart_open_frontend-2efb364646308784)
+
+running 5 tests
+test enter_on_a_document_goes_to_the_opener ... ok
+test in_a_terminal_frontend_the_program_waits_for_the_frontend ... ok
+test with_confirmation_off_enter_runs_the_program_at_once ... ok
+test without_the_launch_capability_enter_views_the_file ... ok
+test enter_on_a_program_asks_and_runs_once_confirmed ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests/viewer.rs (target/debug/deps/viewer-988418803575b623)
+
+running 6 tests
+test a_binary_file_opens_in_hex_and_f4_switches ... ok
+test a_file_larger_than_memory_is_read_by_windows ... ok
+test a_very_long_line_is_shown_in_bounded_rows ... ok
+test an_archive_entry_is_viewed_too ... ok
+test invalid_utf8_in_text_shows_replacement_characters ... ok
+test text_rows_scroll_by_line_page_and_to_the_ends ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running unittests src/lib.rs (target/debug/deps/filecraft_tui-ecbe612d4890b280)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/common.rs (target/debug/deps/common-af8f438c2ccd2f38)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/mouse.rs (target/debug/deps/mouse-62ff0f275f3f74b7)
+
+running 5 tests
+test a_click_focuses_the_panel_and_moves_the_cursor ... ok
+test a_double_click_opens_and_a_right_click_selects ... ok
+test key_bar_and_menu_items_are_clickable ... ok
+test the_wheel_moves_the_cursor_and_scrolls_the_viewer ... ok
+test multi_rename_scrolls_its_preview_and_edits_the_counter ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+     Running tests/parity.rs (target/debug/deps/parity-40c95675a5f2a13c)
+
+running 2 tests
+test shared_scenarios_pass_in_the_tui_and_match_headless ... FAILED
+test every_binding_a_terminal_can_send_does_the_same_in_the_tui_and_headless ... ok
+
+failures:
+
+---- shared_scenarios_pass_in_the_tui_and_match_headless stdout ----
+
+thread 'shared_scenarios_pass_in_the_tui_and_match_headless' (4452) panicked at crates/tui/tests/parity.rs:46:5:
+parity failures:
+bookmarks: add, find, detail, open (TUI): "Work" (the left panel's place) opened on the right, at <root>/b
+bookmarks: add, find, detail, open: TUI and headless differ
+  TUI:      {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"operations":[],"quick":null,"quit":false,"session":{"access":null,"active_panel":"right","panels":[{"active_tab":0,"tabs":[{"columns":[{"key":"name","visible":true,"width":300},{"key":"extension","visible":true,"width":70},{"key":"size","visible":true,"width":110},{"key":"modified","visible":true,"width":150},{"key":"permissions","visible":true,"width":100}],"cursor":"..","filter":{"active":false,"extensions":[],"kind":null,"masks":[]},"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/a"},"mode":"full","selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"columns":[{"key":"name","visible":true,"width":300},{"key":"extension","visible":true,"width":70},{"key":"size","visible":true,"width":110},{"key":"modified","visible":true,"width":150},{"key":"permissions","visible":true,"width":100}],"cursor":null,"filter":{"active":false,"extensions":[],"kind":null,"masks":[]},"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"mode":"full","selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}],"sandbox":null},"status":"No operation is running.","view_mode":"[Full, Full]","viewer":null}
+  headless: {"dialog":"None","files":["a","a/alpha.txt","a/beta.log","a/readme.md","a/sub","a/sub/inner.txt","b","journal","trash"],"multi_rename":false,"operations":[],"quick":null,"quit":false,"session":{"access":null,"active_panel":"right","panels":[{"active_tab":0,"tabs":[{"columns":[{"key":"name","visible":true,"width":300},{"key":"extension","visible":true,"width":70},{"key":"size","visible":true,"width":110},{"key":"modified","visible":true,"width":150},{"key":"permissions","visible":true,"width":100}],"cursor":"a","filter":{"active":false,"extensions":[],"kind":null,"masks":[]},"history_index":1,"history_len":2,"loading":false,"location":{"kind":"local","path":"<root>"},"mode":"full","selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]},{"active_tab":0,"tabs":[{"columns":[{"key":"name","visible":true,"width":300},{"key":"extension","visible":true,"width":70},{"key":"size","visible":true,"width":110},{"key":"modified","visible":true,"width":150},{"key":"permissions","visible":true,"width":100}],"cursor":null,"filter":{"active":false,"extensions":[],"kind":null,"masks":[]},"history_index":0,"history_len":1,"loading":false,"location":{"kind":"local","path":"<root>/b"},"mode":"full","selection_count":0,"show_hidden":false,"sort":{"descending":false,"dirs_first":true,"key":"name"}}]}],"sandbox":null},"status":"No operation is running.","view_mode":"[Full, Full]","viewer":null}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    shared_scenarios_pass_in_the_tui_and_match_headless
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.54s
+
+error: test failed, to rerun pass `-p filecraft-tui --test parity`
+     Running tests/previews.rs (target/debug/deps/previews-a3aae43e39c96d8d)
+
+running 2 tests
+test the_thumbnails_mode_is_a_list_in_a_terminal_and_says_why ... ok
+test ctrl_q_draws_the_preview_in_the_other_panel ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/review.rs (target/debug/deps/review-942979a52d96f3ae)
+
+running 6 tests
+test changes_only_hides_the_unchanged_and_the_journal_is_the_history ... ok
+test escape_closes_the_review_and_the_panels_come_back ... ok
+test f3_views_the_original_and_the_result_and_nothing_else_opens ... ok
+test marks_are_glyphs_not_colour ... ok
+test commit_asks_for_the_whole_id_and_a_validation_comes_first ... ok
+test the_header_marks_and_key_bar_show_a_review_that_cannot_be_mistaken_for_live ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+     Running tests/screen.rs (target/debug/deps/screen-27285fbaeb22e2c0)
+
+running 17 tests
+test collision_dialog_lists_numbered_options ... ok
+test dialogs_show_and_their_field_takes_typing ... ok
+test f9_menu_reaches_actions_without_a_key ... ok
+test file_list_full_and_custom_columns ... ok
+test go_to_lists_the_history_and_operations_show_their_state ... ok
+test hotlist_and_multi_rename_are_drawn ... ok
+test open_with_and_edit_copy_are_drawn ... ok
+test quick_search_status_and_key_help ... ok
+test restricted_session_shows_the_indicator ... ok
+test sandbox_session_shows_the_indicator_and_views_instead_of_running ... ok
+test the_run_program_question_is_drawn ... ok
+test sandbox_under_a_read_only_root_shows_both_indicators_and_takes_changes ... ok
+test the_viewer_shows_hex_for_binary_files ... ok
+test tiny_and_resized_terminals_do_not_break_the_drawing ... ok
+test tree_mode_draws_directories_and_follows_the_cursor ... ok
+test two_panels_with_paths_entries_and_the_key_bar ... ok
+test viewer_shows_the_file_and_scrolls ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+     Running tests/themes.rs (target/debug/deps/themes-34d81fdae5b84791)
+
+running 3 tests
+test colours_by_type_follow_the_theme ... ok
+test a_value_typed_into_the_editor_changes_the_screen ... ok
+test the_default_theme_keeps_the_terminals_colours_and_others_paint_theirs ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests/ux.rs (target/debug/deps/ux-c09e1ffe91ad50c0)
+
+running 3 tests
+test a_click_on_a_part_of_the_path_goes_there ... ok
+test chosen_toolbar_buttons_are_drawn_and_clickable ... ok
+test shift_f10_draws_the_context_menu ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/view_settings.rs (target/debug/deps/view_settings-9d7a72dcae1bba09)
+
+running 3 tests
+test rows_are_coloured_by_type_when_switched_on ... ok
+test the_column_dialog_lists_the_columns_in_order ... ok
+test the_filter_dialog_is_drawn_and_the_panel_says_it_is_filtered ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+   Doc-tests filecraft_tests
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests filecraft_tui
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 2 targets failed:
+    `-p filecraft-tests --test frontend_keys`
+    `-p filecraft-tui --test parity`

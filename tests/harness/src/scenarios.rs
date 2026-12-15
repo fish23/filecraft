@@ -316,13 +316,38 @@ pub fn scenarios() -> Vec<Scenario> {
         Scenario {
             name: "operation keys pause, background and cancel the current operation",
             setup: |root| std::fs::write(root.join("b/alpha.txt"), "old").expect("setup"),
-            steps: vec![Step::Text("al"), key(Key::Escape), key(Key::F(5)), key(Key::Enter), ctrl('p'), ctrl('b'), ctrl('k')],
+            steps: vec![Step::Text("al"), key(Key::Escape), key(Key::F(5)), key(Key::Enter), ctrl('p'), Step::Key(Mods::CTRL_SHIFT, Key::Char('b')), ctrl('k')],
             check: |root, v| {
                 let op = &v["operations"][0];
                 ensure(op["state"] == "cancelled", || format!("Ctrl+K cancels: {op}"))?;
-                ensure(op["paused"] == true && op["mode"] == "background", || format!("Ctrl+P paused, Ctrl+B sent to background: {op}"))?;
+                ensure(op["paused"] == true && op["mode"] == "background", || format!("Ctrl+P paused, Ctrl+Shift+B sent to background: {op}"))?;
                 let body = std::fs::read_to_string(root.join("b/alpha.txt")).unwrap_or_default();
                 ensure(body == "old", || format!("nothing overwritten, got {body:?}"))
+            },
+        },
+        Scenario {
+            // D-39: Ctrl+B adds the active panel's place under a typed name (empty = the directory's
+            // name); Ctrl+D lists bookmarks by name, `/` finds by name, F3 or D shows the detail,
+            // Enter opens.
+            name: "bookmarks: add, find, detail, open",
+            setup: none,
+            steps: vec![
+                ctrl('b'),
+                Step::Field("Work"),
+                key(Key::Enter),
+                key(Key::Tab),
+                ctrl('b'),
+                key(Key::Enter),
+                ctrl('d'),
+                Step::Text("/wo"),
+                key(Key::F(3)),
+                key(Key::Escape),
+                key(Key::Enter),
+            ],
+            check: |_, v| {
+                ensure(v["dialog"] == "None", || format!("Enter opens and closes the list: {}", v["dialog"]))?;
+                ensure(active(v) == 1, || "the right panel was active".into())?;
+                ensure(location(v, 1) == "<root>/a", || format!("\"Work\" (the left panel's place) opened on the right, at {}", location(v, 1)))
             },
         },
         Scenario {

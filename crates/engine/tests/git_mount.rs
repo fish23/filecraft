@@ -399,3 +399,45 @@ fn https_trust_is_explicit_and_redirects_are_refused() {
     assert!(target.requests().is_empty());
     assert_eq!(ok(&mut f.e, "git.mounts", json!({}))["mounts"].as_array().unwrap().len(), 0);
 }
+
+/// D-39: a bookmark is a place (`location`) or a public repository (`git {url, ca_file?, rev?}`)
+/// under a name; the list is sorted by name and says which kind; opening a Git bookmark mounts
+/// it once and later reuses the mount without a new connection.
+#[test]
+fn git_bookmarks_mount_once_and_list_by_name_d39() {
+    let t = TempDir::new("egit-bookmarks");
+    let server = GitServer::new(&t, "src");
+    t.dir("out");
+    let setup = setup_with(&t, &server, 2 << 30);
+    let ctx = Context::headless_cli().with_journal_dir(t.dir("journal")).with_config_dir(t.path().join("config")).with_git(setup);
+    let mut e = Engine::new(ctx);
+    let left = json!({"panel": "left"});
+    for bad in [
+        json!({"label": "x", "git": {"url": "https://user:secret@example.org/r.git"}}),
+        json!({"label": "x", "git": {"url": server.url()}, "location": loc(t.path())}),
+        json!({"label": "x", "git": {}}),
+        json!({"label": "", "location": loc(t.path())}),
+    ] {
+        assert_eq!(code(&run(&mut e, "bookmark.add", bad.clone())), "invalid_params", "{bad}");
+    }
+    let id = ok(&mut e, "bookmark.add", json!({"label": "src repo", "git": {"url": server.url(), "rev": "dev"}}))["id"].as_str().unwrap().to_owned();
+    ok(&mut e, "bookmark.add", json!({"label": "Out", "location": loc(&t.path().join("out"))}));
+    let list = ok(&mut e, "bookmark.list", json!({}))["bookmarks"].as_array().unwrap().clone();
+    let labels: Vec<&str> = list.iter().map(|b| b["label"].as_str().unwrap()).collect();
+    assert_eq!(labels, ["Out", "src repo"], "sorted by name, case aside");
+    assert_eq!(list[0]["kind"], "path");
+    assert_eq!(list[1]["kind"], "git");
+    assert_eq!(list[1]["git"]["url"], server.url());
+    assert_eq!(list[1]["git"]["rev"], "dev");
+
+    ok(&mut e, "bookmark.open", json!({"target": left, "id": id}));
+    let here = location(&mut e, 0);
+    assert_eq!(here["kind"], "git");
+    assert_eq!(here["commit"], server.c2, "the bookmark's revision");
+    let calls = server.ssh_calls().len();
+    ok(&mut e, "nav.goto", json!({"target": left, "location": loc(&t.path().join("out"))}));
+    ok(&mut e, "bookmark.open", json!({"target": left, "id": id}));
+    assert_eq!(location(&mut e, 0), here, "the same place again");
+    assert_eq!(server.ssh_calls().len(), calls, "an open mount is reused: no new connection");
+    assert_eq!(ok(&mut e, "git.mounts", json!({}))["mounts"].as_array().unwrap().len(), 1);
+}

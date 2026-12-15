@@ -222,7 +222,7 @@ fn go_to_lists_the_history_and_operations_show_their_state() {
     t.key(N, Key::F(5));
     t.key(N, Key::Enter);
     t.key(Mods::CTRL, Key::Char('p'));
-    t.key(Mods::CTRL, Key::Char('b'));
+    t.key(Mods::CTRL_SHIFT, Key::Char('b'));
     assert!(t.shows("paused") && t.shows("background"), "the operation line shows pause and mode:\n{}", t.screen().join("\n"));
     assert!(t.shows("Ctrl+P") && t.shows("Ctrl+K"), "and the keys that control it");
     t.key(Mods::CTRL, Key::Char('k'));
