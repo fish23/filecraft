@@ -152,7 +152,6 @@ pub struct Tui {
     brief_offset: [usize; 2],
     /// Focused Multi-Rename field: name mask, extension mask, search, replace.
     rename_field: usize,
-    hotlist_cursor: usize,
     policy_scroll: usize,
     menu: Option<Menu>,
     hits: RefCell<Vec<(Rect, Hit)>>,
@@ -185,7 +184,6 @@ impl Tui {
             table: [TableState::default(), TableState::default()],
             brief_offset: [0, 0],
             rename_field: 0,
-            hotlist_cursor: 0,
             policy_scroll: 0,
             menu: None,
             hits: RefCell::new(Vec::new()),
@@ -228,7 +226,6 @@ impl Tui {
             return;
         }
         let field_before = self.fe.dialog.as_ref().is_some_and(|d| d.clone().field_mut().is_some());
-        let hotlist_before = self.fe.dialog == Some(Dialog::Hotlist);
         let policy_before = self.fe.dialog == Some(Dialog::AccessPolicy);
         let rename_before = self.fe.multi_rename.is_some();
         self.fe.handle_input(&mut input);
@@ -236,8 +233,6 @@ impl Tui {
         // What the shared layer left over belongs to the open dialog's own controls.
         if field_before {
             self.edit_dialog(&input);
-        } else if hotlist_before && self.fe.dialog == Some(Dialog::Hotlist) {
-            self.hotlist_input(&input);
         } else if policy_before && self.fe.dialog == Some(Dialog::AccessPolicy) {
             let n = self.fe.access_rows().map_or(0, |r| r.rows.len());
             self.policy_scroll = scroll(self.policy_scroll, &input, n);
@@ -379,22 +374,6 @@ impl Tui {
         }
     }
 
-    fn hotlist_input(&mut self, input: &ScriptInput) {
-        let n = self.fe.bookmarks().len();
-        if left_over_key(input, Mods::NONE, Key::Delete) {
-            if let Some(id) = self.fe.bookmarks().get(self.hotlist_cursor).and_then(|b| b["id"].as_str().map(str::to_owned)) {
-                self.fe.remove_bookmark(&id);
-            }
-        } else if left_over_key(input, Mods::NONE, Key::Enter) {
-            let i = self.hotlist_cursor;
-            self.fe.open_bookmark(i);
-        } else {
-            self.hotlist_cursor = scroll(self.hotlist_cursor, input, n);
-        }
-        let n = self.fe.bookmarks().len();
-        self.hotlist_cursor = self.hotlist_cursor.min(n.saturating_sub(1));
-    }
-
     /// Multi-Rename: Tab moves between the text fields, typing edits the focused one; Enter is
     /// Start!, Ctrl+Z Undo, F2 RegEx, F4 upper/lowercase match, F5 the case conversion.
     fn rename_input(&mut self, input: &ScriptInput) {
@@ -506,8 +485,8 @@ impl Tui {
             lines.push(Line::styled("Ctrl+J or Esc closes", Style::new().fg(MUTED)));
             popup(frame, area, "Journal", lines, area.width.saturating_sub(4));
         }
-        let marks = if self.fe.dialog == Some(Dialog::Hotlist) { self.fe.bookmarks() } else { Vec::new() };
-        self.dialog(frame, area, &marks);
+        let marks = if self.fe.dialog == Some(Dialog::Hotlist) { self.bookmark_lines() } else { Vec::new() };
+        self.dialog(frame, area, marks);
         self.collision(frame, area);
         if self.fe.multi_rename.is_some() {
             self.multi_rename(frame, area);
@@ -900,7 +879,7 @@ impl Tui {
         frame.render_widget(Paragraph::new(body), inner);
     }
 
-    fn dialog(&self, frame: &mut Frame, area: Rect, marks: &[serde_json::Value]) {
+    fn dialog(&self, frame: &mut Frame, area: Rect, marks: Vec<Line<'static>>) {
         let fe = &self.fe;
         let Some(d) = &fe.dialog else { return };
         let what = fe.selection_label().unwrap_or_default();
@@ -1036,7 +1015,24 @@ impl Tui {
                 ],
             ),
             Dialog::Hotlist => {
-                return popup(frame, area, "Directory hotlist", self.bookmark_lines(marks), 70);
+                return popup(frame, area, "Bookmarks", marks, 76);
+            }
+            Dialog::BookmarkAdd { label, url, on_url } => {
+                let focus = |on: bool, text: &str| {
+                    let style = if on { Style::new().add_modifier(Modifier::UNDERLINED) } else { Style::new().fg(MUTED) };
+                    Line::from(vec![Span::raw(if on { "> " } else { "  " }), Span::styled(format!("{text}{}", if on { "_" } else { "" }), style)])
+                };
+                (
+                    "Add bookmark",
+                    vec![
+                        Line::raw("Name (empty: the directory's or repository's name):"),
+                        focus(!*on_url, label),
+                        Line::raw("Git address (empty: this place), https://… or ssh://…:"),
+                        focus(*on_url, url),
+                        Line::styled("Tab switches the field", Style::new().fg(MUTED)),
+                        ok,
+                    ],
+                )
             }
             Dialog::AccessPolicy => {
                 let Some(rows) = fe.access_rows() else { return };
@@ -1085,21 +1081,48 @@ impl Tui {
         popup(frame, area, title, lines, 72);
     }
 
-    fn bookmark_lines(&self, list: &[serde_json::Value]) -> Vec<Line<'static>> {
+    /// The bookmark list (D-39): rows by name, the `/` search, or the detail of the cursor row.
+    fn bookmark_lines(&mut self) -> Vec<Line<'static>> {
+        let rows = self.fe.hotlist_rows();
+        let h = self.fe.hotlist.clone();
         let mut lines = Vec::new();
-        if list.is_empty() {
-            lines.push(Line::styled("No saved directories yet.", Style::new().fg(MUTED)));
+        if h.detail
+            && let Some(b) = rows.get(h.cursor)
+        {
+            for (k, v) in self.fe.bookmark_detail(b) {
+                lines.push(Line::from(vec![Span::styled(format!("{k:<10}"), Style::new().add_modifier(Modifier::BOLD)), Span::raw(v)]));
+            }
+            lines.push(Line::styled("Enter open · D, F3 or Esc back", Style::new().fg(MUTED)));
+            return lines;
         }
-        for (i, b) in list.iter().enumerate() {
-            let key = if i < 9 { format!("{} ", i + 1) } else { "  ".to_owned() };
-            let path = Location::from_json(&b["location"]).map(|l| self.fe.engine().display_location(&l)).unwrap_or_default();
-            let style = if i == self.hotlist_cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
+        if let Some(f) = &h.filter {
+            lines.push(Line::from(vec![Span::raw("/ "), Span::styled(format!("{f}_"), Style::new().add_modifier(Modifier::UNDERLINED))]));
+        }
+        if rows.is_empty() {
+            lines.push(Line::styled(
+                if h.filter.is_some() { "No bookmark of that name." } else { "No bookmarks yet (Ctrl+B or A adds one)." },
+                Style::new().fg(MUTED),
+            ));
+        }
+        for (i, b) in rows.iter().enumerate() {
+            let key = if i < 9 && h.filter.is_none() { format!("{} ", i + 1) } else { "  ".to_owned() };
+            let place = if b["git"].is_object() {
+                format!("git  {}", b["git"]["url"].as_str().unwrap_or(""))
+            } else {
+                Location::from_json(&b["location"]).map(|l| self.fe.engine().display_location(&l)).unwrap_or_default()
+            };
+            let style = if i == h.cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
             lines.push(Line::from(vec![
                 Span::styled(key, Style::new().add_modifier(Modifier::BOLD)),
-                Span::styled(format!("{}   {path}", b["label"].as_str().unwrap_or("?")), style),
+                Span::styled(format!("{:<20} {place}", b["label"].as_str().unwrap_or("?")), style),
             ]));
         }
-        lines.push(Line::styled("1-9/Enter open · A add current · Del remove · Esc close", Style::new().fg(MUTED)));
+        let help = if h.filter.is_some() {
+            "Enter open · F3 detail · Esc end search"
+        } else {
+            "Enter/1-9 open · / find · D detail · A add · Del remove · Esc"
+        };
+        lines.push(Line::styled(help, Style::new().fg(MUTED)));
         lines
     }
 

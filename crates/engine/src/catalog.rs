@@ -238,7 +238,7 @@ const CATALOG: &[CommandSpec] = &[
     c("viewer.goto", Session, false),
     // configuration
     c("bookmark.list", Config, true).with(NONE),
-    c("bookmark.add", Config, true).with(&[T, req("label", Str), opt("location", L)]),
+    c("bookmark.add", Config, true).with(&[T, req("label", Str), opt("location", L), opt("git", Object)]),
     c("bookmark.edit", Config, true).with(&[req("id", Str), opt("label", Str), opt("location", L)]),
     c("bookmark.remove", Config, true).with(&[req("id", Str)]),
     c("bookmark.open", Read, true).with(&[T, req("id", Str)]),

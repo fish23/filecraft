@@ -1067,3 +1067,12 @@ Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-h
 - Frontend: akce `MirrorPanel` (Alt+I) a `OpenInOther` (Alt+O; na souboru = Alt+I), menu Navigace, F1. Ctrl+U beze změny (scénář „tabs and panels“).
 - Sdílený scénář „Alt+O and Alt+I“ prošel headless, GUI (egui parita) i TUI.
 - RED `23e4d11` (`docs/tdd/D39-1-panels-RED.txt`), GREEN `docs/tdd/D39-1-panels-GREEN.txt`. Brány: fmt, clippy (engine, frontend, tui, tests, ui-egui) PASS, testy těchto crate 392 / 0. Celý workspace, release, smoke NOT RUN.
+
+## D-39 krok 2 — bookmarky v2 (2026-12-15)
+
+- Engine: bookmark je `location` nebo `git {url, ca_file?, rev?}` (kontrola jako `git.mount` podle D-38: bez údajů v adrese, `ca_file` jen absolutní a jen pro HTTPS); prázdný název = `invalid_params`; `bookmark.list` řadí podle názvu (bez ohledu na velikost písmen, čísla přirozeně) a doplňuje `kind`. `bookmark.open` u Gitu: otevřený mount stejné adresy se použije znovu bez spojení (Ctrl+R stahuje), jinak `git.mount` s `revision`/`ca_file`. Starý formát (jen `location`) platí beze změny, migrace není potřeba.
+- Frontend: Ctrl+B dialog „Add bookmark“ (název; Git adresa, Tab přepíná pole; prázdný název = jméno adresáře/repa), Ctrl+D seznam: šipky, Enter, 1-9, `/` hledání podle názvu (Esc konec, Backspace), D i F3 detail (druh, cesta/adresa, revize, CA, stav cache), A/Insert přidat aktuální místo, Del smazat. Stav seznamu ve sdíleném `Frontend::hotlist`; TUI ztratilo vlastní kurzor hotlistu.
+- „Operace do pozadí“: Ctrl+Shift+B (i v dialogu kolize); tlačítko Background/Foreground v pásu operace GUI už bylo, TUI ukazuje novou zkratku z keymapy.
+- Změny očekávání: `frontend_keys` (Ctrl+B = BookmarkAdd, Ctrl+Shift+B = OpBackground), scénář operací a `crates/tui/tests/screen.rs` (Ctrl+Shift+B; titulek „Bookmarks“ místo „Directory hotlist“, přidaná kontrola detailu) — vše podle D-39.
+- RED `5f9e599` (`docs/tdd/D39-2-bookmarks-RED.txt`), GREEN `docs/tdd/D39-2-bookmarks-GREEN.txt`. Brány: fmt PASS, clippy celý workspace PASS, testy engine/frontend/tui/tests/ui-egui/filecraft/cli/mcp PASS. Release testy, gui-smoke, tui-smoke NOT RUN.
+- Otevřené: úprava bookmarku (název/adresa) zatím jen přes `bookmark.edit` pro `label`/`location`; F4 editace v seznamu nebyla v zadání.

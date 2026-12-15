@@ -39,6 +39,64 @@ fn refs_json(refs: &filecraft_git::Refs) -> Value {
 }
 
 impl Engine {
+    /// D-39: checks a Git bookmark `{url, ca_file?, rev?}` as `git.mount` would its parameters
+    /// (D-38: no credentials in the address, HTTPS or SSH only) and returns it cleaned.
+    pub(super) fn git_bookmark_target(v: &Value) -> Result<Value, FcError> {
+        let o = v.as_object().ok_or_else(|| invalid("git: an object {url, ca_file?, rev?}"))?;
+        if let Some(k) = o.keys().find(|k| !matches!(k.as_str(), "url" | "ca_file" | "rev")) {
+            return Err(invalid(format!("git: unknown field `{k}`")));
+        }
+        let url = o.get("url").and_then(Value::as_str).ok_or_else(|| invalid("git.url required"))?;
+        let parsed = RemoteUrl::parse(url).map_err(git_error)?;
+        let mut out = json!({"url": url});
+        if let Some(ca) = o.get("ca_file") {
+            let ca = ca.as_str().filter(|s| s.starts_with('/')).ok_or_else(|| invalid("git.ca_file: an absolute path"))?;
+            if parsed.transport() != Transport::Https {
+                return Err(invalid("ca_file is for HTTPS addresses only"));
+            }
+            out["ca_file"] = json!(ca);
+        }
+        if let Some(rev) = o.get("rev") {
+            let rev = rev.as_str().filter(|s| !s.is_empty()).ok_or_else(|| invalid("git.rev: a branch, tag or commit"))?;
+            out["rev"] = json!(rev);
+        }
+        Ok(out)
+    }
+
+    /// D-39: opens a Git bookmark in the target panel. An open mount of the same address is
+    /// reused without connecting (Ctrl+R fetches); otherwise it is mounted as `git.mount` does.
+    pub(super) fn git_bookmark_open(&mut self, p: &Map<String, Value>, git: &Value) -> Result<Value, FcError> {
+        self.git_setup()?;
+        let text = git["url"].as_str().ok_or_else(|| invalid("bookmark without an address"))?;
+        let url = RemoteUrl::parse(text).map_err(git_error)?;
+        let id = GitMountId::from_u64(cache::mount_id(&url));
+        if self.git_mounts.contains_key(&id) {
+            let mount = self.mounted(id)?;
+            let revision = match git["rev"].as_str() {
+                Some(r) => r.to_owned(),
+                None => {
+                    let refs = mount.refs().map_err(git_error)?;
+                    refs.head
+                        .or_else(|| refs.list.first().map(|r| r.name.clone()))
+                        .ok_or_else(|| FcError::new(ErrorCode::NotFound, "the repository has no branch or tag"))?
+                }
+            };
+            let commit = mount.resolve(&revision).map_err(git_error)?;
+            self.git_show(p, id, &commit)?;
+            return Ok(json!({"mount": id.as_hex(), "commit": commit.as_str(), "reused": true}));
+        }
+        let mut q = p.clone();
+        q.insert("url".into(), json!(text));
+        if let Some(r) = git["rev"].as_str() {
+            q.insert("revision".into(), json!(r));
+        }
+        if let Some(c) = git["ca_file"].as_str() {
+            q.insert("ca_file".into(), json!(c));
+        }
+        q.remove("id");
+        self.git_mount(&q)
+    }
+
     fn git_setup(&self) -> Result<&GitSetup, FcError> {
         if self.ctx.automation || self.ctx.access.is_some() || self.in_sandbox() {
             return Err(FcError::new(ErrorCode::PolicyDenied, "Git mounts are not available in this session"));

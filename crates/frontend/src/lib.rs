@@ -22,7 +22,7 @@ pub use keys::{
 pub use previews::{Picture, Preview, PreviewContent, Thumb};
 pub use review::{Counts, Journal, Mark, Review, ReviewRow, Validation};
 pub use state::{
-    AccessRows, CASES, Dialog, Frontend, MultiRename, PAGE, ViewMode, Viewer, cell, column_label, format_mode, format_size, format_time,
+    AccessRows, CASES, Dialog, Frontend, Hotlist, MultiRename, PAGE, ViewMode, Viewer, cell, column_label, format_mode, format_size, format_time,
     format_time_in, is_archive, kind_label, side_name, split_ext, target,
 };
 pub use themes::{EditRow, ThemeRow};

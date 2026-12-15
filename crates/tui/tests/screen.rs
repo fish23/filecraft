@@ -97,9 +97,12 @@ fn quick_search_status_and_key_help() {
 fn hotlist_and_multi_rename_are_drawn() {
     let (mut t, _root) = term();
     t.key(Mods::CTRL, Key::Char('d'));
-    assert!(t.shows("Directory hotlist"));
+    assert!(t.shows("Bookmarks"), "D-39: the hotlist is the bookmark list");
     t.key(N, Key::Char('a'));
     assert!(t.shows("1 "), "the added directory is listed with its key:\n{}", t.screen().join("\n"));
+    t.key(N, Key::Char('d'));
+    assert!(t.shows("Kind") && t.shows("place"), "D shows the detail:\n{}", t.screen().join("\n"));
+    t.key(N, Key::Escape);
     t.key(N, Key::Escape);
     t.key(N, Key::Insert);
     t.key(N, Key::Insert);

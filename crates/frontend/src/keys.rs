@@ -224,7 +224,9 @@ pub const KEYMAP: &[Binding] = &[
     b(C, Key::Char('f'), Action::Filter),
     b(C, Key::Char('q'), Action::QuickView),
     b(C, Key::Char('p'), Action::OpPause),
-    b(C, Key::Char('b'), Action::OpBackground),
+    // D-39: Ctrl+Shift+B before Ctrl+B (an unshifted binding also takes the shifted key).
+    b(Mods::CTRL_SHIFT, Key::Char('b'), Action::OpBackground),
+    b(C, Key::Char('b'), Action::BookmarkAdd),
     b(C, Key::Char('k'), Action::OpCancel),
     b(Mods::CTRL_SHIFT, Key::F(1), Action::ViewThumbnails),
     b(C, Key::F(1), Action::ViewBrief),
@@ -329,7 +331,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Alt+I / Alt+O", "other panel: same place / directory under the cursor"),
     ("Ctrl+L", "go to a path (Up/Down: history)"),
     ("Ctrl+F", "filter the panel (Up/Down: type)"),
-    ("Ctrl+P / Ctrl+B / Ctrl+K", "operation: pause / background / cancel"),
+    ("Ctrl+P / Ctrl+Shift+B / Ctrl+K", "operation: pause / background / cancel"),
     ("Ctrl+R / Ctrl+H", "refresh / hidden files"),
     ("Ctrl+F1 / F2 / F7 / F8 / F9", "Brief / Full / File List / Custom Columns / Tree"),
     ("Ctrl+Shift+F1 / Ctrl+Q", "Thumbnails / Quick View in the other panel"),
@@ -344,7 +346,8 @@ pub const KEYS: &[(&str, &str)] = &[
     ("F8 / Shift+F8", "trash / delete permanently"),
     ("Alt+F5 / Alt+F9", "pack / unpack"),
     ("Ctrl+M", "Multi-Rename"),
-    ("Ctrl+D", "directory hotlist"),
+    ("Ctrl+B", "add a bookmark: this place, or a Git address (Tab switches the field)"),
+    ("Ctrl+D", "bookmarks: Enter open, / find by name, D or F3 detail, A add, Del remove"),
     ("1-9, A", "collision dialog: option, apply to all"),
     ("F2 / F9 / Shift+F9", "review: validate / commit / discard (the sandbox ID is typed to confirm)"),
     ("Ctrl+F / Ctrl+J / Esc", "review: All or Changes only / journal / close"),
@@ -419,7 +422,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Open in the other panel", Action::OpenInOther),
         ],
     ),
-    ("Bookmarks", &[("Directory hotlist…", Action::Hotlist), ("Home", Action::Home)]),
+    ("Bookmarks", &[("Bookmarks…", Action::Hotlist), ("Add bookmark…", Action::BookmarkAdd), ("Home", Action::Home)]),
     (
         "Tools",
         &[

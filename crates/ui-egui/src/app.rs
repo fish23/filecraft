@@ -1354,29 +1354,60 @@ impl App {
         }
     }
 
+    /// Ctrl+D (D-39): bookmarks by name; the keys are the shared ones (arrows, Enter, `/`, D, F3,
+    /// A, Del), a click opens, the row button shows the detail.
     fn hotlist(&mut self, ctx: &egui::Context) {
-        let list = self.bookmarks();
+        let list = self.hotlist_rows();
+        let h = self.hotlist.clone();
+        let detail = if h.detail { list.get(h.cursor).map(|b| self.bookmark_detail(b)) } else { None };
         let mut open = None;
+        let mut show = None;
         let mut remove = None;
         let mut add = false;
         let mut close = false;
         egui::Modal::new(egui::Id::unique("fc-hotlist")).show(ctx, |ui| {
-            ui.set_min_width(460.0);
-            ui.heading("Directory hotlist");
-            if list.is_empty() {
-                ui.label(RichText::new("No saved directories yet.").color(self.palette.faint));
+            ui.set_min_width(520.0);
+            ui.heading("Bookmarks");
+            if let Some(rows) = &detail {
+                egui::Grid::new("bookmark-detail").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
+                    for (k, v) in rows {
+                        ui.label(RichText::new(*k).font(theme::strong_font(13.0)));
+                        ui.label(v);
+                        ui.end_row();
+                    }
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Open (Enter)").clicked() {
+                        open = Some(h.cursor);
+                    }
+                    if ui.button("Back (Esc)").clicked() {
+                        show = Some(None);
+                    }
+                });
+                return;
             }
-            egui::Grid::new("hotlist").num_columns(3).spacing([12.0, 4.0]).show(ui, |ui| {
+            if let Some(f) = &h.filter {
+                ui.label(RichText::new(format!("Find: {f}_")).monospace());
+            }
+            if list.is_empty() {
+                let text = if h.filter.is_some() { "No bookmark of that name." } else { "No bookmarks yet (Ctrl+B or A adds one)." };
+                ui.label(RichText::new(text).color(self.palette.faint));
+            }
+            egui::Grid::new("hotlist").num_columns(4).spacing([12.0, 4.0]).show(ui, |ui| {
                 for (i, b) in list.iter().enumerate() {
-                    let key = if i < 9 { format!("{}", i + 1) } else { String::new() };
+                    let key = if i < 9 && h.filter.is_none() { format!("{}", i + 1) } else { String::new() };
                     ui.label(RichText::new(key).font(theme::strong_font(13.0)));
-                    let shown = format!(
-                        "{}   {}",
-                        b["label"].as_str().unwrap_or("?"),
+                    let place = if b["git"].is_object() {
+                        format!("git  {}", b["git"]["url"].as_str().unwrap_or(""))
+                    } else {
                         Location::from_json(&b["location"]).map(|l| self.engine().display_location(&l)).unwrap_or_default()
-                    );
-                    if ui.button(shown).clicked() {
+                    };
+                    let shown = format!("{}   {place}", b["label"].as_str().unwrap_or("?"));
+                    if ui.selectable_label(i == h.cursor, shown).clicked() {
                         open = Some(i);
+                    }
+                    if ui.small_button("Detail").clicked() {
+                        show = Some(Some(i));
                     }
                     if ui.small_button("Remove").clicked() {
                         remove = b["id"].as_str().map(str::to_owned);
@@ -1384,13 +1415,19 @@ impl App {
                     ui.end_row();
                 }
             });
+            ui.label(RichText::new("Enter open · / find by name · D or F3 detail · Del remove").small());
             ui.horizontal(|ui| {
-                add = ui.button("Add current directory (A)").clicked();
+                add = ui.button("Add current place (A)").clicked();
                 close = ui.button("Close (Esc)").clicked();
             });
         });
         if let Some(i) = open {
             self.open_bookmark(i);
+        } else if let Some(s) = show {
+            if let Some(i) = s {
+                self.hotlist.cursor = i;
+            }
+            self.hotlist.detail = s.is_some();
         } else if let Some(id) = remove {
             self.remove_bookmark(&id);
         } else if add {
@@ -1625,6 +1662,24 @@ impl App {
                     ui.checkbox(subdir, "Into a subdirectory named after the archive");
                 }
                 Dialog::Hotlist | Dialog::AccessPolicy => {}
+                Dialog::BookmarkAdd { label, url, on_url } => {
+                    ui.heading("Add bookmark");
+                    ui.label("Name (empty: the directory's or repository's name):");
+                    let name = ui.add(egui::TextEdit::singleline(label).desired_width(f32::INFINITY));
+                    ui.label("Git address (empty: this place), https://… or ssh://…:");
+                    let address = ui.add(egui::TextEdit::singleline(url).desired_width(f32::INFINITY));
+                    if name.clicked() {
+                        *on_url = false;
+                    } else if address.clicked() {
+                        *on_url = true;
+                    }
+                    if *on_url {
+                        address.request_focus()
+                    } else {
+                        name.request_focus()
+                    }
+                    ui.label(RichText::new("Tab switches the field").small());
+                }
                 Dialog::Filter { mask, kind } => {
                     ui.heading("Filter");
                     ui.label("Name masks (*, ?, several with ;), for files:");

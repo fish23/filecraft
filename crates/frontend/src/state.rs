@@ -50,8 +50,16 @@ pub enum Dialog {
     },
     /// Confirms switching on writing into ZIP archives (D-27).
     ZipWrite,
-    /// Ctrl+D: saved directories (FC-SET-01); 1-9 open, A adds the current one.
+    /// Ctrl+D: bookmarks by name (FC-SET-01, D-39); the cursor, `/` search and detail are in
+    /// [`Frontend::hotlist`].
     Hotlist,
+    /// Ctrl+B (D-39): a name and, optionally, a public Git address; without one the bookmark is
+    /// the active panel's place. Tab, Up or Down switch the field.
+    BookmarkAdd {
+        label: String,
+        url: String,
+        on_url: bool,
+    },
     /// Ctrl+I or the RESTRICTED SESSION indicator: the session's access policy, read-only (FC-AP-06).
     AccessPolicy,
     /// F4 on a file inside an archive (D-34 c): copy it to the other panel to edit it there?
@@ -129,6 +137,7 @@ impl Dialog {
             Dialog::ReviewConfirm { typed, .. } => Some(typed),
             Dialog::OpenWith { command, .. } => Some(command),
             Dialog::Filter { mask, .. } => Some(mask),
+            Dialog::BookmarkAdd { label, url, on_url } => Some(if *on_url { url } else { label }),
             Dialog::ThemeEdit { value, .. } => Some(value),
             Dialog::ThemeFile { path, .. } => Some(path),
             Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::Toolbar { .. } | Dialog::Context { .. } => None,
@@ -292,8 +301,17 @@ fn finished(state: Option<&str>) -> bool {
     matches!(state, Some("completed" | "failed" | "cancelled" | "partial"))
 }
 
+/// The bookmark list's state (D-39): cursor row, `/` search text, detail of the row shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hotlist {
+    pub cursor: usize,
+    pub filter: Option<String>,
+    pub detail: bool,
+}
+
 pub struct Frontend {
     engine: Engine,
+    pub hotlist: Hotlist,
     next_request: u64,
     pub view_mode: [ViewMode; 2],
     pub(crate) tree: [crate::tree::TreeState; 2],
@@ -358,6 +376,7 @@ impl Frontend {
             tree: Default::default(),
             quick: None,
             dialog: None,
+            hotlist: Hotlist::default(),
             viewer: None,
             status: None,
             operations: Vec::new(),
@@ -705,14 +724,15 @@ impl Frontend {
             return;
         }
         if self.dialog == Some(Dialog::Hotlist) {
-            if let Some(i) = (1..=9).position(|d| input.consume(N, Key::Char(char::from(b'0' + d)))) {
-                self.open_bookmark(i);
-            } else if input.consume(N, Key::Char('a')) {
-                self.add_bookmark();
-            } else if input.consume(N, Key::Escape) || input.consume(Mods::CTRL, Key::Char('d')) {
-                self.dialog = None;
-            }
+            self.hotlist_keys(input);
             input.discard_text();
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::BookmarkAdd { .. }))
+            && (input.consume(N, Key::Tab) || input.consume(N, Key::Up) || input.consume(N, Key::Down))
+            && let Some(Dialog::BookmarkAdd { on_url, .. }) = self.dialog.as_mut()
+        {
+            *on_url = !*on_url;
             return;
         }
         if self.column_keys(input) || self.theme_keys(input) || self.ux_keys(input) {
@@ -761,8 +781,10 @@ impl Frontend {
         }
         if let Some(op) = self.pending_decision() {
             // The operation keys work here too (the GUI's operation strip stays clickable).
-            for (key, action) in [('p', Action::OpPause), ('b', Action::OpBackground), ('k', Action::OpCancel)] {
-                if input.consume(Mods::CTRL, Key::Char(key)) {
+            for (mods, key, action) in
+                [(Mods::CTRL, 'p', Action::OpPause), (Mods::CTRL_SHIFT, 'b', Action::OpBackground), (Mods::CTRL, 'k', Action::OpCancel)]
+            {
+                if input.consume(mods, Key::Char(key)) {
                     self.act(action);
                     input.discard_text();
                     return;
@@ -958,8 +980,11 @@ impl Frontend {
             Action::Pack => self.start_pack(),
             Action::Unpack => self.start_unpack(),
             Action::MultiRename => self.start_multi_rename(),
-            Action::Hotlist => self.dialog = Some(Dialog::Hotlist),
-            Action::BookmarkAdd => {} // RED stub (D-39)
+            Action::Hotlist => {
+                self.hotlist = Hotlist::default();
+                self.dialog = Some(Dialog::Hotlist);
+            }
+            Action::BookmarkAdd => self.dialog = Some(Dialog::BookmarkAdd { label: String::new(), url: String::new(), on_url: false }),
             Action::Themes => self.open_themes(),
             Action::Toolbar => self.open_toolbar(),
             Action::ContextMenu => self.open_context_menu(),
@@ -1310,6 +1335,7 @@ impl Frontend {
                 Ok(json!({}))
             }
             Dialog::Hotlist | Dialog::AccessPolicy => Ok(json!({})),
+            Dialog::BookmarkAdd { label, url, .. } => self.add_bookmark_named(label.trim(), url.trim()),
             Dialog::EditCopy { what } => {
                 // D-34 c: a copy in the other panel, edited there (nothing is written back).
                 match self.other_location() {
@@ -1360,13 +1386,135 @@ impl Frontend {
         self.cmd("bookmark.list", json!({})).ok().and_then(|v| v["bookmarks"].as_array().cloned()).unwrap_or_default()
     }
 
-    pub fn open_bookmark(&mut self, i: usize) {
-        if let Some(id) = self.bookmarks().get(i).and_then(|b| b["id"].as_str().map(str::to_owned)) {
-            let t = target(self.active());
-            self.run("bookmark.open", json!({"target": t, "id": id}));
-            self.dialog = None;
-            self.scroll_to_cursor = true;
+    /// The rows of the bookmark list: by name, narrowed by the `/` search (D-39).
+    pub fn hotlist_rows(&mut self) -> Vec<Value> {
+        let all = self.bookmarks();
+        match self.hotlist.filter.as_deref().map(str::to_lowercase) {
+            Some(f) if !f.is_empty() => all.into_iter().filter(|b| b["label"].as_str().unwrap_or("").to_lowercase().contains(&f)).collect(),
+            _ => all,
         }
+    }
+
+    /// Opens row `i` of [`Frontend::hotlist_rows`].
+    pub fn open_bookmark(&mut self, i: usize) {
+        if let Some(id) = self.hotlist_rows().get(i).and_then(|b| b["id"].as_str().map(str::to_owned)) {
+            let t = target(self.active());
+            let r = self.cmd("bookmark.open", json!({"target": t, "id": id}));
+            self.dialog = None;
+            self.hotlist = Hotlist::default();
+            self.scroll_to_cursor = true;
+            self.report(r);
+        }
+    }
+
+    /// The bookmark list owns the keyboard (D-39). Arrows move, Enter opens, F3 shows the detail;
+    /// without a search also D (detail), A or Insert (add the current place), Del (remove),
+    /// 1-9 (open) and `/` (search by name; Esc ends it, Backspace edits it).
+    fn hotlist_keys(&mut self, input: &mut dyn Input) {
+        const N: Mods = Mods::NONE;
+        let n = self.hotlist_rows().len();
+        let last = n.saturating_sub(1);
+        let h = &mut self.hotlist;
+        if h.detail {
+            if input.consume(N, Key::Escape) || input.consume(N, Key::F(3)) || input.consume(N, Key::Char('d')) {
+                h.detail = false;
+            } else if input.consume(N, Key::Enter) {
+                let i = h.cursor;
+                self.open_bookmark(i);
+            }
+            return;
+        }
+        if input.consume(N, Key::Up) {
+            h.cursor = h.cursor.saturating_sub(1);
+        } else if input.consume(N, Key::Down) {
+            h.cursor = (h.cursor + 1).min(last);
+        } else if input.consume(N, Key::Home) || input.consume(N, Key::PageUp) {
+            h.cursor = 0;
+        } else if input.consume(N, Key::End) || input.consume(N, Key::PageDown) {
+            h.cursor = last;
+        } else if input.consume(N, Key::Enter) {
+            let i = h.cursor;
+            self.open_bookmark(i);
+            return;
+        } else if input.consume(N, Key::F(3)) {
+            h.detail = n > 0;
+        } else if let Some(f) = h.filter.as_mut() {
+            if input.consume(N, Key::Escape) {
+                h.filter = None;
+            } else if input.consume(N, Key::Backspace) {
+                if f.pop().is_none() {
+                    h.filter = None;
+                }
+            } else {
+                f.push_str(&input.take_text(&mut |_| true));
+            }
+            h.cursor = 0;
+        } else if input.consume(N, Key::Escape) || input.consume(Mods::CTRL, Key::Char('d')) {
+            self.dialog = None;
+        } else if input.consume(N, Key::Char('d')) {
+            h.detail = n > 0;
+        } else if input.consume(N, Key::Delete) {
+            let i = h.cursor;
+            if let Some(id) = self.hotlist_rows().get(i).and_then(|b| b["id"].as_str().map(str::to_owned)) {
+                self.remove_bookmark(&id);
+            }
+        } else if input.consume(N, Key::Char('a')) || input.consume(N, Key::Insert) {
+            self.add_bookmark();
+        } else if let Some(i) = (1..=9).position(|d| input.consume(N, Key::Char(char::from(b'0' + d)))) {
+            self.open_bookmark(i);
+            return;
+        } else {
+            let typed = input.take_text(&mut |t| t.starts_with('/'));
+            if let Some(rest) = typed.strip_prefix('/') {
+                h.filter = Some(rest.to_owned());
+                h.cursor = 0;
+            }
+        }
+        let n = self.hotlist_rows().len();
+        self.hotlist.cursor = self.hotlist.cursor.min(n.saturating_sub(1));
+    }
+
+    /// The detail of a bookmark row (D-39): what it is and where it leads, as label/value pairs.
+    pub fn bookmark_detail(&mut self, b: &Value) -> Vec<(&'static str, String)> {
+        let mut rows = vec![("Name", b["label"].as_str().unwrap_or("").to_owned())];
+        if b["git"].is_object() {
+            let url = b["git"]["url"].as_str().unwrap_or("").to_owned();
+            rows.push(("Kind", "Git repository (read-only)".into()));
+            rows.push(("Address", url.clone()));
+            rows.push(("Revision", b["git"]["rev"].as_str().unwrap_or("default branch").to_owned()));
+            if let Some(ca) = b["git"]["ca_file"].as_str() {
+                rows.push(("CA file", ca.to_owned()));
+            }
+            let mounts = self.cmd("git.mounts", json!({})).unwrap_or_default();
+            let state = if mounts["mounts"].as_array().is_some_and(|a| a.iter().any(|m| m["url"] == url.as_str())) {
+                "mounted"
+            } else if mounts["caches"].as_array().is_some_and(|a| a.iter().any(|m| m["url"] == url.as_str())) {
+                "in the cache"
+            } else {
+                "not downloaded yet"
+            };
+            rows.push(("State", state.into()));
+        } else {
+            rows.push(("Kind", "place".into()));
+            let shown = Location::from_json(&b["location"]).map(|l| self.engine.display_location(&l)).unwrap_or_default();
+            rows.push(("Place", shown));
+        }
+        rows
+    }
+
+    /// Ctrl+B (D-39): a Git bookmark when an address is given, else the active panel's place;
+    /// an empty name becomes the repository's or the directory's name.
+    fn add_bookmark_named(&mut self, label: &str, url: &str) -> Result<Value, FcError> {
+        if !url.is_empty() {
+            let fallback = url.trim_end_matches('/').rsplit(['/', ':']).next().unwrap_or(url).trim_end_matches(".git").to_owned();
+            let label = if label.is_empty() { fallback.as_str() } else { label };
+            return self.cmd("bookmark.add", json!({"label": label, "git": {"url": url}}));
+        }
+        let Some(loc) = self.tab(self.active()).location.clone() else { return Ok(json!({})) };
+        let d = self.engine.display_location(&loc);
+        let fallback = d.rsplit(['/', ':']).find(|s| !s.is_empty()).unwrap_or("/").to_owned();
+        let label = if label.is_empty() { fallback.as_str() } else { label };
+        self.cmd("bookmark.add", json!({"label": label, "location": loc.to_json()}))
     }
 
     /// Adds the active panel's directory, labelled with its last component.

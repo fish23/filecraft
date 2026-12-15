@@ -316,7 +316,15 @@ pub fn scenarios() -> Vec<Scenario> {
         Scenario {
             name: "operation keys pause, background and cancel the current operation",
             setup: |root| std::fs::write(root.join("b/alpha.txt"), "old").expect("setup"),
-            steps: vec![Step::Text("al"), key(Key::Escape), key(Key::F(5)), key(Key::Enter), ctrl('p'), Step::Key(Mods::CTRL_SHIFT, Key::Char('b')), ctrl('k')],
+            steps: vec![
+                Step::Text("al"),
+                key(Key::Escape),
+                key(Key::F(5)),
+                key(Key::Enter),
+                ctrl('p'),
+                Step::Key(Mods::CTRL_SHIFT, Key::Char('b')),
+                ctrl('k'),
+            ],
             check: |root, v| {
                 let op = &v["operations"][0];
                 ensure(op["state"] == "cancelled", || format!("Ctrl+K cancels: {op}"))?;

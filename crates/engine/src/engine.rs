@@ -923,10 +923,28 @@ impl Engine {
                             .is_some_and(|h| pol.virtual_of(&filecraft_platform::path_to_raw(&h)).is_some())
                     });
                 }
+                // D-39: by name (case aside, numbers naturally), and of which kind.
+                marks.sort_by(|a, b| {
+                    let key = |v: &Value| v["label"].as_str().unwrap_or("").to_lowercase();
+                    crate::view::natural_cmp(key(a).as_bytes(), key(b).as_bytes())
+                });
+                for m in &mut marks {
+                    m["kind"] = json!(if m["git"].is_object() { "git" } else { "path" });
+                }
                 Ok(json!({"bookmarks": marks}))
             }
             "bookmark.add" => {
                 let label = p.get("label").and_then(Value::as_str).ok_or_else(|| invalid("label required"))?;
+                if label.trim().is_empty() {
+                    return Err(invalid("a bookmark needs a name"));
+                }
+                if let Some(git) = p.get("git") {
+                    if p.contains_key("location") {
+                        return Err(invalid("a bookmark is a location or a Git repository, not both"));
+                    }
+                    let git = Self::git_bookmark_target(git)?;
+                    return Ok(json!({"id": self.settings.bookmark_add_git(label, git)?}));
+                }
                 let location = match p.get("location") {
                     Some(v) => Location::from_json(v)?,
                     None => self.current(p)?,
@@ -946,7 +964,11 @@ impl Engine {
             }
             "bookmark.open" => {
                 let id = p.get("id").and_then(Value::as_str).ok_or_else(|| invalid("id required"))?;
-                let loc = Location::from_json(&self.settings.bookmark(id)?["location"])?;
+                let mark = self.settings.bookmark(id)?;
+                if mark["git"].is_object() {
+                    return self.git_bookmark_open(p, &mark["git"]);
+                }
+                let loc = Location::from_json(&mark["location"])?;
                 self.navigate(p, loc, None, true)
             }
             "file.stat" => {

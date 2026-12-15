@@ -218,14 +218,29 @@ impl Settings {
         self.data
             .get("bookmarks")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter(|b| b["id"].is_string() && Location::from_json(&b["location"]).is_ok()).cloned().collect())
+            .map(|a| {
+                a.iter()
+                    .filter(|b| b["id"].is_string() && (Location::from_json(&b["location"]).is_ok() || b["git"]["url"].is_string()))
+                    .cloned()
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
     pub fn bookmark_add(&mut self, label: &str, location: &Location) -> Result<String, FcError> {
+        self.bookmark_add_target(label, "location", location.to_json())
+    }
+
+    /// D-39: a bookmark of a public Git repository, `{url, ca_file?, rev?}` (checked by the engine).
+    pub fn bookmark_add_git(&mut self, label: &str, git: Value) -> Result<String, FcError> {
+        self.bookmark_add_target(label, "git", git)
+    }
+
+    fn bookmark_add_target(&mut self, label: &str, key: &str, target: Value) -> Result<String, FcError> {
         let n = self.bookmarks().iter().filter_map(|b| b["id"].as_str()?.strip_prefix('b')?.parse::<u64>().ok()).max().unwrap_or(0) + 1;
         let id = format!("b{n}");
-        let entry = json!({"id": id, "label": label, "location": location.to_json()});
+        let mut entry = json!({"id": id, "label": label});
+        entry[key] = target;
         self.with_bookmarks(|list| list.push(entry));
         self.save()?;
         Ok(id)
