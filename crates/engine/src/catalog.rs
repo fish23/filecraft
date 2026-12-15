@@ -162,8 +162,8 @@ const CATALOG: &[CommandSpec] = &[
     c("tab.activate", Session, true).with(&[T, req("index", UInt)]),
     c("tab.reorder", Session, false),
     // navigation
-    c("nav.goto", Read, true).with(&[T, req("location", L)]),
-    c("nav.enter", Read, true).with(TARGET),
+    c("nav.goto", Read, true).with(&[T, req("location", L), opt("cursor", Name)]),
+    c("nav.enter", Read, true).with(&[T, opt("into", Target)]),
     c("nav.parent", Read, true).with(TARGET),
     c("nav.back", Read, true).with(TARGET),
     c("nav.forward", Read, true).with(TARGET),

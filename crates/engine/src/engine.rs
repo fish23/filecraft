@@ -766,7 +766,9 @@ impl Engine {
             }
             "nav.goto" => {
                 let loc = Location::from_json(p.get("location").ok_or_else(|| invalid("location required"))?)?;
-                self.navigate(p, loc, None, true)
+                // D-39 (Alt+I): the cursor lands on this name when the listing has it.
+                let cursor = if p.contains_key("cursor") { Some(raw_field(p, "cursor")?) } else { None };
+                self.navigate(p, loc, cursor, true)
             }
             "nav.enter" => self.enter(p),
             "nav.parent" => self.parent(p),
@@ -2136,6 +2138,9 @@ impl Engine {
     }
 
     fn enter(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        if let Some(into) = p.get("into") {
+            return self.enter_into(p, into.clone());
+        }
         let tab = self.tab(p)?;
         let name = tab.cursor.clone().ok_or_else(|| invalid("no entry under the cursor"))?;
         if is_parent_row(&name) {
@@ -2154,6 +2159,29 @@ impl Engine {
             }
             _ => Err(FcError::new(ErrorCode::Unimplemented, "opening files (Smart Open) arrives in FC.07")),
         }
+    }
+
+    /// D-39 (Alt+O): the directory or archive under the cursor of `target` opens in the panel
+    /// `into`; `target` stays where it is. `..` opens the parent there; a plain file is refused.
+    fn enter_into(&mut self, p: &Map<String, Value>, into: Value) -> Result<Value, FcError> {
+        let tab = self.tab(p)?;
+        let name = tab.cursor.clone().ok_or_else(|| invalid("no entry under the cursor"))?;
+        let cur = self.current(p)?;
+        let loc = if is_parent_row(&name) {
+            self.vfs.parent(&cur).ok_or_else(|| invalid("already at the top"))?.0
+        } else {
+            let entry = tab.entries.iter().find(|e| e.name == name).ok_or_else(|| invalid("cursor entry vanished"))?;
+            match entry.kind {
+                EntryKind::Dir | EntryKind::Symlink => self.vfs.child(&cur, &name)?,
+                EntryKind::File if filecraft_vfs::archive_format(name.as_bytes()).is_some() => {
+                    Location::Archive { container: Box::new(self.vfs.child(&cur, &name)?), entry: RawPath::from_bytes(b"/".to_vec()) }
+                }
+                _ => return Err(invalid("only a directory or an archive opens in the other panel")),
+            }
+        };
+        let mut q = Map::new();
+        q.insert("target".into(), into);
+        self.navigate(&q, loc, None, true)
     }
 
     fn parent(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {

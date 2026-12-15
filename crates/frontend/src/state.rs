@@ -888,6 +888,8 @@ impl Frontend {
                 self.scroll_to_cursor = true;
             }
             Action::OtherPanel => self.focus(1 - side),
+            Action::MirrorPanel => self.mirror_panel(side),
+            Action::OpenInOther => self.open_in_other(side),
             Action::SwapPanels => {
                 self.run("panel.swap", json!({}));
                 self.tree.swap(0, 1);
@@ -1018,6 +1020,33 @@ impl Frontend {
         }
         if advance {
             self.move_cursor(1);
+        }
+    }
+
+    /// Alt+I (D-39): the other panel goes to this panel's place, cursor on the same name.
+    fn mirror_panel(&mut self, side: usize) {
+        let Some(loc) = self.tab(side).location.as_ref().map(Location::to_json) else { return };
+        let mut m = Map::new();
+        m.insert("target".into(), target(1 - side));
+        m.insert("location".into(), loc);
+        if let Some(e) = self.cursor_entry() {
+            put_raw_field(&mut m, "cursor", &e.name);
+        }
+        self.run("nav.goto", Value::Object(m));
+    }
+
+    /// Alt+O (D-39): a directory or archive under the cursor opens in the other panel; on a
+    /// file the other panel shows the same place, as Alt+I.
+    fn open_in_other(&mut self, side: usize) {
+        match self.cursor_entry() {
+            Some(e)
+                if is_parent_row(&e.name)
+                    || matches!(e.kind, EntryKind::Dir | EntryKind::Symlink)
+                    || (e.kind == EntryKind::File && is_archive(&e.name)) =>
+            {
+                self.run("nav.enter", json!({"target": target(side), "into": target(1 - side)}));
+            }
+            _ => self.mirror_panel(side),
         }
     }
 

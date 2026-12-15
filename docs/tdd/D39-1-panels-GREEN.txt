@@ -1,0 +1,884 @@
+   Compiling filecraft-engine v0.0.0 (/home/claude/filecraft/crates/engine)
+   Compiling filecraft-frontend v0.0.0 (/home/claude/filecraft/crates/frontend)
+   Compiling filecraft-tests v0.0.0 (/home/claude/filecraft/tests/harness)
+   Compiling filecraft-ui-egui v0.0.0 (/home/claude/filecraft/crates/ui-egui)
+   Compiling filecraft-tui v0.0.0 (/home/claude/filecraft/crates/tui)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 50.66s
+     Running unittests src/lib.rs (target/debug/deps/filecraft_engine-5cac0207214322a4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/access_enforce.rs (target/debug/deps/access_enforce-4868f07f1ca53d27)
+
+running 15 tests
+test bookmarks_outside_the_root_are_hidden ... ok
+test display_and_user_input_are_virtual ... ok
+test hardlinked_files_may_be_renamed_and_deleted ... ok
+test multi_rename_and_pack_need_write ... ok
+test navigation_never_leaves_the_virtual_root ... ok
+test desktop_workers_list_and_copy_within_the_policy ... ok
+test operations_follow_the_permission_matrix ... ok
+test payloads_cannot_widen_the_context ... ok
+test no_host_path_leaks_through_the_wire ... ok
+test read_only_pending_grant_creates_nothing ... ok
+test pending_write_grant_is_created_exactly_on_first_write ... ok
+test reads_follow_the_policy ... ok
+test synthetic_ancestors_show_only_authorised_branches ... ok
+test trash_only_inside_a_write_root ... ok
+test symlinks_are_not_followed_even_inside_the_root ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/access_policy.rs (target/debug/deps/access_policy-aaf796b76913a36a)
+
+running 23 tests
+test dependent_flags_without_root_fail_fast ... ok
+test absolute_grant_must_be_inside_the_root ... ok
+test hidden_and_dotted_names_are_kept ... ok
+test json_array_is_not_a_list ... ok
+test matrix_of_section_2_1 ... ok
+test no_access_flags_means_no_policy ... ok
+test multi_value_repeated_and_equals_forms_union ... ok
+test parser_rejects_ambiguous_forms ... ok
+test prefix_sibling_is_not_inside ... ok
+test policy_reports_root_identity_and_json ... ok
+test relative_root_is_relative_to_the_start_directory ... ok
+test restrictive_false_keeps_pending_grants ... ok
+test restrictive_root_boolean_forms ... ok
+test restrictive_true_needs_existing_directories ... ok
+test scrubbing_replaces_the_root_only_as_a_whole_path_prefix ... ok
+test root_must_be_an_existing_directory ... ok
+test special_tokens_do_not_mix ... ok
+test symlinked_grant_is_refused ... ok
+test traversal_components_are_refused_before_normalisation ... ok
+test synthetic_ancestors_are_navigable_but_not_readable ... ok
+test values_stop_at_the_next_option_or_double_dash ... ok
+test write_implies_read_and_subtrees_inherit ... ok
+
+running 1 test
+test unreadable_ancestor_is_not_missing ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.00s
+
+test unreadable_ancestor_is_not_missing ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/archives.rs (target/debug/deps/archives-27afcad5af17fc9a)
+
+running 9 tests
+test automation_reads_archives_inside_its_roots_like_a_user ... ok
+test archives_are_read_only_with_a_clear_code ... ok
+test copy_out_of_an_archive_headless_with_collision_policy ... ok
+test enter_an_archive_walk_it_and_come_back ... ok
+test pack_and_unpack_through_commands ... ok
+test the_viewer_task_reads_archive_entries ... ok
+test copy_out_on_the_desktop_asks_about_collisions ... ok
+test zip_writing_is_off_by_default_and_on_works_like_a_directory ... ok
+test zip_changes_on_the_desktop_are_foreground_jobs_that_ask ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/async_listing.rs (target/debug/deps/async_listing-55ab0efa48f64705)
+
+running 8 tests
+test desktop_navigation_returns_immediately_and_completes_through_events ... ok
+test deleted_current_directory_moves_the_tab_to_the_nearest_existing_parent ... ok
+test headless_cli_stays_synchronous ... ok
+test failed_async_navigation_reports_a_notice_and_keeps_the_tab ... ok
+test large_directories_arrive_in_batches ... ok
+test watched_directory_refreshes_by_itself ... ok
+test rapid_navigation_keeps_only_the_latest_target ... ok
+test watches_of_superseded_and_closed_listings_are_released ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+     Running tests/bench.rs (target/debug/deps/bench-594d42b5b09c8107)
+
+running 4 tests
+test bench_cancellation ... ignored, benchmark
+test bench_large_copy_memory ... ignored, benchmark
+test bench_large_grant_list ... ignored, benchmark
+test bench_listing ... ignored, benchmark
+
+test result: ok. 0 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/boundary.rs (target/debug/deps/boundary-eca95f4e2f536885)
+
+running 4 tests
+test a_notice_never_reveals_the_configuration_directory ... ok
+test a_restricted_session_reports_failures_as_virtual_locations ... ok
+test errors_carry_their_place_as_a_subject ... ok
+test failed_sources_are_byte_exact_locations ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/catalog_policy.rs (target/debug/deps/catalog_policy-3207966128c2a650)
+
+running 7 tests
+test catalog_ids_are_unique_and_cover_the_spec ... ok
+test no_command_fakes_success_when_not_implemented ... ok
+test sandbox_owner_commands_are_denied_to_automation ... ok
+test ui_only_commands_are_unsupported_headless ... ok
+test unknown_command_and_bad_envelope ... ok
+test write_and_launch_scopes_are_denied_by_context_not_by_payload ... ok
+test list_commands_comes_from_the_catalog_and_marks_availability ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/content_api.rs (target/debug/deps/content_api-3c982b36302beb9a)
+
+running 4 tests
+test automation_reads_and_writes_exactly_what_its_policy_grants ... ok
+test find_by_mask_with_limits_and_archives_on_request ... ok
+test writes_create_overwrite_stream_and_check_expected ... ok
+test stat_and_ranged_read_text_bytes_and_archives ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/edit_open_with.rs (target/debug/deps/edit_open_with-0e65b98cebbbc489)
+
+running 8 tests
+test command_lines_split_like_a_shell_without_one ... ok
+test editing_and_open_with_need_the_launch_capability ... ok
+test files_in_archives_are_not_edited ... ok
+test f4_uses_the_configured_editor_with_the_exact_path ... ok
+test open_with_never_runs_a_program_from_an_archive ... ok
+test the_terminal_editor_comes_from_visual_editor_nano_vi ... ok
+test without_an_editor_setting_the_gui_uses_the_opener ... ok
+test open_with_runs_the_given_program_and_can_remember_it ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/file_ops.rs (target/debug/deps/file_ops-4fa7190b69a155aa)
+
+running 9 tests
+test automation_writes_exactly_where_granted_and_never_directly ... ok
+test copy_selection_to_the_other_panel ... ok
+test copy_uses_the_cursor_without_selection_and_reports_collisions ... ok
+test explicit_sources_and_destination ... ok
+test mkdir_in_the_current_directory_and_refresh ... ok
+test desktop_trash_runs_in_the_queue ... ok
+test operation_recover_cleans_up_after_a_crash ... ok
+test move_selection_to_the_other_panel_and_rename_under_the_cursor ... ok
+test trash_and_permanent_delete_through_commands ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/git_mount.rs (target/debug/deps/git_mount-1d59daca97406457)
+
+running 15 tests
+test a_git_mount_is_read_only ... ok
+test another_commit_is_chosen_by_branch_tag_or_id_and_nothing_else ... ok
+test cache_removal_needs_the_id_and_an_unmounted_cache ... ok
+test copy_out_writes_files_modes_and_links_with_one_connection_for_all_blobs ... ok
+test fetch_brings_new_commits_and_prefetch_makes_sizes_known ... ok
+test a_public_https_repository_mounts_with_its_explicitly_trusted_ca ... ok
+test file_read_streams_the_blob_once ... ok
+test mounting_shows_the_default_branch_read_only_in_the_panel ... ok
+test navigation_follows_the_tree_and_stops_at_the_commit_root ... ok
+test ssh_and_address_failures_are_structured_and_leave_no_mount ... ok
+test the_catalog_publishes_the_git_commands_and_automation_may_not_mount ... ok
+test https_trust_is_explicit_and_redirects_are_refused ... ok
+test the_quota_evicts_the_least_recently_used_unmounted_cache ... ok
+test without_git_the_commands_say_so_and_everything_else_works ... ok
+test unmount_keeps_the_cache_and_a_new_mount_reuses_it ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.83s
+
+     Running tests/inspect.rs (target/debug/deps/inspect-f6b65d86f2d62671)
+
+running 2 tests
+test session_inspect_carries_the_access_policy_redacted_for_automation ... ok
+test session_inspect_of_a_sandbox_session_and_owner_inspect_by_id ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/mounts.rs (target/debug/deps/mounts-df73b8b6ee3dc3f7)
+
+running 2 tests
+test mount_child ... ignored, child process of mounts_existing_at_start_are_crossed_later_ones_refused
+
+running 1 test
+test mount_child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.01s
+
+test mounts_existing_at_start_are_crossed_later_ones_refused ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/multi_rename.rs (target/debug/deps/multi_rename-09344cec95f750e3)
+
+running 3 tests
+test collisions_are_shown_and_skipped ... ok
+test automation_previews_and_applies_only_with_write_access ... ok
+test preview_apply_and_undo_like_total_commander ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/natural_sort.rs (target/debug/deps/natural_sort-e5271eab39fe5558)
+
+running 4 tests
+test case_insensitive_with_deterministic_tie_break ... ok
+test huge_digit_runs_do_not_overflow ... ok
+test invalid_utf8_is_ordered_and_total ... ok
+test numbers_compare_by_value ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/navigation.rs (target/debug/deps/navigation-786990a2debaea9b)
+
+running 12 tests
+test automation_roots_confine_navigation ... ok
+test cursor_moves_within_bounds ... ok
+test enter_into_the_other_panel_and_goto_with_a_cursor_d39 ... ok
+test enter_parent_restores_the_cursor_and_history_branches ... ok
+test failed_navigation_leaves_the_tab_unchanged ... ok
+test list_is_paginated ... ok
+test goto_lists_naturally_sorted_dirs_first_and_hides_dotfiles ... ok
+test panels_are_independent_and_can_swap ... ok
+test refresh_sees_external_changes_and_keeps_cursor_by_name ... ok
+test selection_is_separate_from_the_cursor ... ok
+test sort_by_name_descending_and_by_size ... ok
+test tabs_open_activate_and_close_but_never_the_last_one ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/parent_row.rs (target/debug/deps/parent_row-3e8ab7cfac2239b7)
+
+running 6 tests
+test a_refresh_keeps_the_cursor_on_the_parent_row ... ok
+test enter_on_the_parent_row_goes_up_with_the_cursor_on_where_we_came_from ... ok
+test listings_for_automation_never_contain_it_and_the_top_has_none ... ok
+test rows_start_with_the_parent_and_the_cursor_reaches_it ... ok
+test without_the_option_there_is_no_parent_row ... ok
+test the_parent_row_is_never_selected_nor_a_source ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/queue.rs (target/debug/deps/queue-5bb33cdf85c6cb35)
+
+running 7 tests
+test a_collision_question_is_an_event_and_its_answer_resumes_the_operation ... ok
+test background_copy_returns_a_handle_and_completes_through_events ... ok
+test operations_on_overlapping_paths_never_run_together_but_others_do ... ok
+test queue_order_can_change_and_mode_can_switch ... ok
+test pause_resume_and_cancel ... ok
+test unknown_operation_ids_are_rejected ... ok
+test the_queue_runs_one_operation_at_a_time ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+     Running tests/race.rs (target/debug/deps/race-0922c5443b51dedd)
+
+running 13 tests
+test a_materialised_pending_grant_is_pinned ... ok
+test a_streamed_write_never_publishes_outside_after_a_swap ... ok
+test copy_never_reads_outside_when_the_source_parent_is_swapped ... ok
+test copy_never_writes_outside_when_the_destination_is_swapped ... ok
+test delete_never_removes_outside_when_the_parent_is_swapped ... ok
+test mkdir_never_creates_outside_when_the_parent_is_swapped ... ok
+test move_never_writes_outside_when_the_destination_is_swapped ... ok
+test multi_rename_never_renames_outside_when_the_directory_is_swapped ... ok
+test pack_never_writes_outside_when_the_destination_is_swapped ... ok
+test the_existing_ancestor_of_a_pending_grant_is_pinned ... ok
+test rename_never_renames_outside_when_the_parent_is_swapped ... ok
+test unpack_never_writes_outside_when_the_destination_is_swapped ... ok
+test trash_never_takes_from_outside_when_the_parent_is_swapped ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/race_queue.rs (target/debug/deps/race_queue-9957a700f8864c54)
+
+running 1 test
+test a_queued_copy_never_writes_outside_when_the_destination_is_swapped_before_it_starts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/race_stress.rs (target/debug/deps/race_stress-e96d3c5ea32797c5)
+
+running 1 test
+test a_hostile_swapping_thread_never_gets_a_write_outside_the_root ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.50s
+
+     Running tests/review.rs (target/debug/deps/review-4b2868aa4151027a)
+
+running 9 tests
+test both_panels_are_read_only_but_the_owner_can_still_validate ... ok
+test a_working_agent_keeps_the_review_waiting_and_a_late_one_stales_the_commit ... ok
+test closing_the_review_brings_the_earlier_panels_and_tabs_back ... ok
+test discard_ends_the_review_and_leaves_the_base ... ok
+test commit_applies_the_whole_sandbox_and_ends_the_review ... ok
+test navigation_follows_the_relative_path_and_stays_inside_the_two_roots ... ok
+test review_needs_an_interactive_owner ... ok
+test review_opens_original_left_and_sandbox_right_and_changes_nothing ... ok
+test the_filter_is_all_or_changes_and_sets_the_default_of_the_diff ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/sandbox_commit.rs (target/debug/deps/sandbox_commit-ed82ce7bb903ec3b)
+
+running 10 tests
+test a_busy_sandbox_cannot_be_reviewed ... ok
+test a_base_reached_through_a_symlink_is_outside_the_root ... ok
+test a_sandbox_session_cannot_remove_sandboxes ... ok
+test a_sandbox_session_never_commits_or_discards_itself ... ok
+test a_restricted_owner_commits_only_within_its_write_scope ... ok
+test conflicts_are_reported_with_reasons_and_refuse_the_commit ... ok
+test discard_needs_the_confirmation_and_keeps_the_base ... ok
+test owner_commands_need_a_store_and_an_id ... ok
+test the_owner_removes_what_is_left_of_a_committed_or_discarded_sandbox ... ok
+test the_owner_reviews_validates_and_commits ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/sandbox_queue.rs (target/debug/deps/sandbox_queue-2b5c84a966b8cee8)
+
+running 1 test
+test a_collision_in_the_sandbox_asks_and_the_answer_is_applied ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/sandbox_session.rs (target/debug/deps/sandbox_session-0f5f534452ec8a46)
+
+running 13 tests
+test a_normal_session_has_no_sandbox ... ok
+test archives_in_the_sandbox_are_browsed_and_copied_from ... ok
+test a_hostile_archive_unpacks_only_into_the_overlay ... ok
+test f5_and_f6_inside_the_sandbox ... ok
+test f7_f6_and_f8_change_only_the_overlay ... ok
+test hostile_sandbox_locations_and_names_are_refused ... ok
+test inspect_tells_the_way_back_to_the_owner ... ok
+test multi_rename_and_its_undo_in_the_sandbox ... ok
+test streamed_writes_go_into_the_overlay ... ok
+test the_content_api_works_on_the_overlay ... ok
+test the_panels_show_the_sandbox_and_nothing_else ... ok
+test unpack_and_pack_inside_the_sandbox ... ok
+test nothing_is_ever_launched_in_a_sandbox_session ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/schema.rs (target/debug/deps/schema-f5d0763127b055a5)
+
+running 4 tests
+test a_misspelt_parameter_is_refused_and_nothing_happens ... ok
+test parameter_types_are_checked_before_the_handler ... ok
+test unknown_parameters_are_refused_for_every_kind_of_command ... ok
+test list_commands_publishes_the_schema_of_every_implemented_command ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/settings.rs (target/debug/deps/settings-759171cc70a39502)
+
+running 5 tests
+test automation_cannot_change_configuration ... ok
+test bookmarks_including_archive_locations ... ok
+test session_saves_and_restores_panels_without_running_anything ... ok
+test settings_have_defaults_validate_and_persist ... ok
+test unknown_keys_survive_and_a_corrupted_file_is_kept_aside ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/smart_open.rs (target/debug/deps/smart_open-482b44aa2e59fc19)
+
+running 10 tests
+test a_broken_program_reports_a_readable_error ... ok
+test a_missing_program_is_a_readable_error ... ok
+test a_document_goes_to_the_opener_with_its_exact_path ... ok
+test a_user_association_wins_over_the_system_opener ... ok
+test a_program_asks_first_by_default_and_runs_once_confirmed ... ok
+test launching_is_a_capability_of_its_own ... ok
+test nothing_runs_from_an_archive_and_documents_open_as_a_private_copy ... ok
+test text_with_the_executable_bit_and_elf_without_it_are_documents ... ok
+test in_a_terminal_the_program_is_handed_to_the_frontend ... ok
+test with_confirmation_off_a_program_runs_at_once ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running tests/special_files.rs (target/debug/deps/special_files-8a4c8c36825842f0)
+
+running 3 tests
+test file_read_on_a_fifo_fails_at_once_unrestricted ... ok
+test file_read_on_a_fifo_fails_at_once_in_a_restricted_session ... ok
+test the_viewer_task_on_a_fifo_fails_at_once ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/themes.rs (target/debug/deps/themes-b5d332d2f2ba1e51)
+
+running 9 tests
+test a_damaged_user_theme_is_listed_as_such_and_never_breaks_the_look ... ok
+test automation_cannot_touch_themes ... ok
+test a_clone_can_be_edited_and_survives_a_restart ... ok
+test export_and_import_round_trip_and_bad_files_are_refused ... ok
+test icon_colours_are_theme_tokens ... ok
+test every_built_in_theme_can_be_cloned_and_looks_the_same ... ok
+test preview_is_temporary_and_apply_is_kept ... ok
+test the_built_in_themes_include_classic_commander_and_high_contrast ... ok
+test what_is_invalid_is_refused_and_changes_nothing ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/toolbar.rs (target/debug/deps/toolbar-a835c8fb0b533aff)
+
+running 1 test
+test the_toolbar_is_stored_and_checked ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/tree_children.rs (target/debug/deps/tree_children-d4aaf44932891834)
+
+running 3 tests
+test errors_are_the_listings_errors ... ok
+test lists_directories_only_in_natural_order ... ok
+test a_huge_directory_is_cut_and_says_so ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/view_cache.rs (target/debug/deps/view_cache-ed80929bdd56cb5a)
+
+running 1 test
+test moving_and_paging_reuse_the_view_and_every_change_rebuilds_it ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/view_columns_filter.rs (target/debug/deps/view_columns_filter-97ebbe2d83649c66)
+
+running 6 tests
+test bad_columns_are_refused ... ok
+test a_mask_filters_files_and_keeps_directories_to_navigate ... ok
+test bad_filters_are_refused ... ok
+test columns_have_order_visibility_and_width ... ok
+test extension_and_type_combine_and_clear ... ok
+test the_filter_is_per_tab_survives_refresh_and_selection_follows_the_view ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/view_state.rs (target/debug/deps/view_state-0edd38ce11c69225)
+
+running 6 tests
+test a_damaged_session_entry_falls_back_to_the_defaults ... ok
+test colouring_by_type_is_optional_validated_and_persisted ... ok
+test columns_filter_and_mode_survive_a_restart ... ok
+test density_is_validated_and_persisted ... ok
+test the_default_columns_of_new_tabs_are_a_setting ... ok
+test the_view_mode_is_per_tab_and_a_new_tab_inherits_it ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/watch_offthread.rs (target/debug/deps/watch_offthread-74d811978db97525)
+
+running 1 test
+test a_hanging_watch_never_blocks_the_engine_thread_and_the_watch_still_works ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.53s
+
+     Running unittests src/lib.rs (target/debug/deps/filecraft_frontend-c0459ee365eabee3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/previews.rs (target/debug/deps/previews-4089437ae53f0515)
+
+running 5 tests
+test no_pictures_when_previews_are_off ... ok
+test quick_view_in_a_review_shows_both_versions ... ok
+test quick_view_previews_the_cursor_entry_on_the_other_panel ... ok
+test thumbnails_mode_moves_in_a_grid ... ok
+test pictures_are_decoded_off_the_ui_thread_and_kept ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/review.rs (target/debug/deps/review-734cdccceb671690)
+
+running 8 tests
+test a_working_agent_keeps_the_review_waiting_until_it_is_done ... ok
+test counts_and_the_filter_come_from_the_engine_not_from_the_visible_rows ... ok
+test commit_needs_the_typed_id_and_ends_the_review_with_the_old_panels_back ... ok
+test marks_are_glyphs_and_a_deleted_file_stays_as_a_tombstone ... ok
+test discard_asks_for_the_id_too_and_leaves_the_base ... ok
+test the_header_names_the_sandbox_its_state_quota_and_the_declared_agent ... ok
+test the_journal_is_the_history_and_the_diff_is_the_result ... ok
+test validate_is_stale_after_the_agent_writes_and_commit_needs_a_fresh_one ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/themes.rs (target/debug/deps/themes-2eacf41c14d051ca)
+
+running 4 tests
+test a_session_preview_survives_leaving_the_list ... ok
+test a_built_in_theme_is_cloned_to_be_edited_and_edits_show_at_once ... ok
+test clone_export_import_and_reset_from_the_list ... ok
+test moving_in_the_list_previews_escape_reverts_and_enter_keeps ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/tree.rs (target/debug/deps/tree-19b218af3f5e1fcd)
+
+running 4 tests
+test a_restricted_session_keeps_its_list ... ok
+test moving_in_the_tree_navigates_and_enter_toggles ... ok
+test the_tree_runs_from_the_root_to_the_location_and_marks_it ... ok
+test right_opens_a_directory_left_folds_it_and_then_goes_up ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/ux.rs (target/debug/deps/ux-fc795721f8c554ae)
+
+running 4 tests
+test every_menu_action_has_a_stable_id ... ok
+test breadcrumbs_name_every_parent_and_go_there ... ok
+test shift_f10_opens_a_menu_for_the_entry_under_the_cursor ... ok
+test the_toolbar_dialog_chooses_and_orders_buttons ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/view_modes.rs (target/debug/deps/view_modes-df26e1d85420bfea)
+
+running 4 tests
+test cells_say_what_the_columns_show ... ok
+test columns_switch_per_tab_and_never_hide_the_name ... ok
+test modes_are_per_panel_and_follow_a_swap ... ok
+test each_mode_shows_its_columns ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/view_settings.rs (target/debug/deps/view_settings-bf4fcd2ea4679d10)
+
+running 7 tests
+test a_bad_mask_is_reported_and_changes_nothing ... ok
+test ctrl_f_filters_the_active_panel_and_says_so ... ok
+test colouring_by_type_is_switched_on_and_off ... ok
+test escape_leaves_the_columns_alone ... ok
+test the_column_dialog_changes_order_visibility_and_width_and_is_remembered ... ok
+test the_view_mode_follows_the_tab ... ok
+test rows_and_icons_grow_and_shrink_within_limits ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running unittests src/lib.rs (target/debug/deps/filecraft_tests-2ee725a094eff152)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/edit_frontend.rs (target/debug/deps/edit_frontend-ced9a77d8d264460)
+
+running 3 tests
+test f4_in_an_archive_offers_a_copy_in_the_other_panel ... ok
+test f4_edits_with_the_configured_editor ... ok
+test shift_enter_opens_with_a_typed_program_and_can_remember_it ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/frontend_keys.rs (target/debug/deps/frontend_keys-6ca33ad22d384dea)
+
+running 2 tests
+test the_keymap_is_one_unambiguous_table ... ok
+test every_shared_scenario_passes_headless ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+
+     Running tests/headless_frontend.rs (target/debug/deps/headless_frontend-730194b34bc93dad)
+
+running 1 test
+test two_panel_navigation_scenario_through_json_only ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/smart_open_frontend.rs (target/debug/deps/smart_open_frontend-06b3d86a001a11a0)
+
+running 5 tests
+test enter_on_a_document_goes_to_the_opener ... ok
+test in_a_terminal_frontend_the_program_waits_for_the_frontend ... ok
+test with_confirmation_off_enter_runs_the_program_at_once ... ok
+test without_the_launch_capability_enter_views_the_file ... ok
+test enter_on_a_program_asks_and_runs_once_confirmed ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests/viewer.rs (target/debug/deps/viewer-28434735499a6ea9)
+
+running 6 tests
+test a_binary_file_opens_in_hex_and_f4_switches ... ok
+test a_very_long_line_is_shown_in_bounded_rows ... ok
+test a_file_larger_than_memory_is_read_by_windows ... ok
+test invalid_utf8_in_text_shows_replacement_characters ... ok
+test an_archive_entry_is_viewed_too ... ok
+test text_rows_scroll_by_line_page_and_to_the_ends ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src/lib.rs (target/debug/deps/filecraft_tui-8e21c396feef375c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/common.rs (target/debug/deps/common-4b1219733455320f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/mouse.rs (target/debug/deps/mouse-3fbd3f5f52610f11)
+
+running 5 tests
+test a_click_focuses_the_panel_and_moves_the_cursor ... ok
+test a_double_click_opens_and_a_right_click_selects ... ok
+test key_bar_and_menu_items_are_clickable ... ok
+test the_wheel_moves_the_cursor_and_scrolls_the_viewer ... ok
+test multi_rename_scrolls_its_preview_and_edits_the_counter ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+     Running tests/parity.rs (target/debug/deps/parity-fef931dd4b427214)
+
+running 2 tests
+test shared_scenarios_pass_in_the_tui_and_match_headless ... ok
+test every_binding_a_terminal_can_send_does_the_same_in_the_tui_and_headless ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.71s
+
+     Running tests/previews.rs (target/debug/deps/previews-a9d356b668bdb3f0)
+
+running 2 tests
+test the_thumbnails_mode_is_a_list_in_a_terminal_and_says_why ... ok
+test ctrl_q_draws_the_preview_in_the_other_panel ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/review.rs (target/debug/deps/review-99ca16781a610f0a)
+
+running 6 tests
+test changes_only_hides_the_unchanged_and_the_journal_is_the_history ... ok
+test escape_closes_the_review_and_the_panels_come_back ... ok
+test f3_views_the_original_and_the_result_and_nothing_else_opens ... ok
+test marks_are_glyphs_not_colour ... ok
+test the_header_marks_and_key_bar_show_a_review_that_cannot_be_mistaken_for_live ... ok
+test commit_asks_for_the_whole_id_and_a_validation_comes_first ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running tests/screen.rs (target/debug/deps/screen-7c1cbd3028a74c1d)
+
+running 17 tests
+test collision_dialog_lists_numbered_options ... ok
+test f9_menu_reaches_actions_without_a_key ... ok
+test dialogs_show_and_their_field_takes_typing ... ok
+test go_to_lists_the_history_and_operations_show_their_state ... ok
+test file_list_full_and_custom_columns ... ok
+test hotlist_and_multi_rename_are_drawn ... ok
+test open_with_and_edit_copy_are_drawn ... ok
+test restricted_session_shows_the_indicator ... ok
+test quick_search_status_and_key_help ... ok
+test sandbox_session_shows_the_indicator_and_views_instead_of_running ... ok
+test sandbox_under_a_read_only_root_shows_both_indicators_and_takes_changes ... ok
+test the_run_program_question_is_drawn ... ok
+test the_viewer_shows_hex_for_binary_files ... ok
+test tree_mode_draws_directories_and_follows_the_cursor ... ok
+test tiny_and_resized_terminals_do_not_break_the_drawing ... ok
+test two_panels_with_paths_entries_and_the_key_bar ... ok
+test viewer_shows_the_file_and_scrolls ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+
+     Running tests/themes.rs (target/debug/deps/themes-28aebce0561fcb02)
+
+running 3 tests
+test colours_by_type_follow_the_theme ... ok
+test the_default_theme_keeps_the_terminals_colours_and_others_paint_theirs ... ok
+test a_value_typed_into_the_editor_changes_the_screen ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+     Running tests/ux.rs (target/debug/deps/ux-17dbdcf1a3849f5f)
+
+running 3 tests
+test a_click_on_a_part_of_the_path_goes_there ... ok
+test chosen_toolbar_buttons_are_drawn_and_clickable ... ok
+test shift_f10_draws_the_context_menu ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/view_settings.rs (target/debug/deps/view_settings-68a08990ccace2bd)
+
+running 3 tests
+test rows_are_coloured_by_type_when_switched_on ... ok
+test the_column_dialog_lists_the_columns_in_order ... ok
+test the_filter_dialog_is_drawn_and_the_panel_says_it_is_filtered ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running unittests src/lib.rs (target/debug/deps/filecraft_ui_egui-a7fbeb4a71b152d2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/access_indicator.rs (target/debug/deps/access_indicator-638d13476fca3063)
+
+running 7 tests
+test a_sandbox_session_shows_its_indicator ... ok
+test a_sandbox_under_a_root_shows_both_indicators ... ok
+test detail_opens_by_mouse_and_keyboard_and_shows_the_engine_policy ... ok
+test panels_show_rights_and_virtual_paths ... ok
+test screenshot_restricted_session ... ignored, writes a screenshot; run by hand
+test indicator_is_permanent_and_only_in_restricted_sessions ... ok
+test thousands_of_grants_stay_cheap_and_scroll_to_the_end ... ok
+
+test result: ok. 6 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.17s
+
+     Running tests/bench.rs (target/debug/deps/bench-f47f4a12ef2e18f7)
+
+running 1 test
+test bench_key_to_frame ... ignored, benchmark
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/gui.rs (target/debug/deps/gui-54ce1823667ac4ec)
+
+running 26 tests
+test appearance_switches_between_dark_and_light_and_themes_apply ... ok
+test alt_f5_packs_alt_f9_unpacks_and_zip_writing_needs_the_warning ... ok
+test ctrl_d_hotlist_adds_and_opens_saved_directories ... ok
+test collision_dialog_answers_from_the_keyboard ... ok
+test ctrl_t_opens_a_tab_and_ctrl_w_closes_it ... ok
+test ctrl_m_multi_rename_previews_starts_and_undoes ... ok
+test cursor_starts_on_first_entry_and_arrows_move_it ... ok
+test enter_on_the_parent_row_goes_up_and_it_is_never_selected_or_acted_on ... ok
+test enter_opens_directory_and_backspace_returns_with_cursor_on_it ... ok
+test enter_opens_a_zip_f3_views_inside_f5_copies_out_and_writes_are_refused ... ok
+test f10_requests_quit ... ok
+test f3_views_text_and_escape_closes ... ok
+test f5_copies_selection_to_the_other_panel ... ok
+test f6_moves_and_escape_cancels_a_dialog ... ok
+test f7_makes_a_directory_from_typed_name ... ok
+test f8_trashes_and_shift_f8_deletes_after_confirmation ... ok
+test file_list_full_and_custom_columns ... ok
+test formatting_helpers ... ok
+test inter_and_hack_cover_czech_and_the_ui_symbols ... ok
+test insert_selects_and_advances_plus_minus_select_all_and_none ... ok
+test panel_dates_use_the_apps_time_zone ... ok
+test screenshot_multi_rename ... ignored, writes a screenshot; run by hand
+test quick_search_jumps_by_typed_prefix_and_escape_ends_it ... ok
+test sort_and_view_mode_keys ... ok
+test tab_switches_panels_and_ctrl_u_swaps_them ... ok
+test tree_mode_draws_directories_and_follows_the_cursor ... ok
+
+test result: ok. 25 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.64s
+
+     Running tests/look.rs (target/debug/deps/look-9f36d21dcd8dfa1d)
+
+running 6 tests
+test every_lucide_icon_parses_inside_its_box ... ok
+test file_kinds_follow_extensions ... ok
+test filecraft_theme_has_dark_and_light_matching_the_mockup ... ok
+test folder_outline_triangulates_into_a_solid_icon ... ok
+test svg_reader_handles_arcs_relative_moves_and_packed_numbers ... ok
+test every_harvested_theme_resolves_in_each_mode_it_declares_with_readable_text ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/parity.rs (target/debug/deps/parity-b9e977e2bb4ced47)
+
+running 5 tests
+test shared_scenarios_pass_in_the_gui_and_match_headless ... ok
+test the_gui_asks_before_running_a_program ... ok
+test the_gui_menu_bar_is_the_shared_menu_table ... ok
+test the_gui_reports_every_key_of_the_shared_keymap ... ok
+test every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.22s
+
+     Running tests/previews.rs (target/debug/deps/previews-f59c1bc23fcb8334)
+
+running 3 tests
+test quick_view_draws_a_picture_or_text_in_the_other_panel ... ok
+test the_thumbnails_mode_draws_pictures_in_a_grid ... ok
+test only_visible_thumbnails_are_decoded_and_drawn ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+     Running tests/review.rs (target/debug/deps/review-297d2a4c6d011ce6)
+
+running 5 tests
+test commit_needs_a_validation_then_the_typed_id_and_escape_closes ... ok
+test changes_only_and_the_journal_follow_the_keys ... ok
+test f3_views_both_sides_and_f4_does_nothing ... ok
+test the_header_marks_and_key_bar_show_a_review_that_cannot_be_mistaken_for_live ... ok
+test marks_read_in_both_looks ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+
+     Running tests/themes.rs (target/debug/deps/themes-91d263d5e67635ab)
+
+running 2 tests
+test the_theme_sets_corner_radius_and_text_size ... ok
+test the_theme_list_previews_live_and_the_editor_changes_the_palette ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+
+     Running tests/ux.rs (target/debug/deps/ux-60a54c3689edeb6a)
+
+running 3 tests
+test breadcrumbs_go_to_a_parent_and_the_box_still_edits ... ok
+test shift_right_click_opens_the_context_menu_and_a_plain_one_still_selects ... ok
+test toolbar_buttons_are_drawn_and_work ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+     Running tests/view_settings.rs (target/debug/deps/view_settings-d82bf52b8ef8c9b9)
+
+running 4 tests
+test taller_rows_move_the_entries_apart ... ok
+test rows_are_coloured_by_type_when_switched_on ... ok
+test the_filter_dialog_takes_a_mask_and_the_panel_says_so ... ok
+test the_column_dialog_is_drawn_and_applies ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.63s
+
+     Running tests/virtualized.rs (target/debug/deps/virtualized-2bb7ce3b290619f5)
+
+running 3 tests
+test full_mode_fills_the_panel_when_scrolled_to_the_end ... ok
+test brief_mode_draws_visible_columns_only_and_follows_the_cursor ... ok
+test full_mode_follows_the_cursor_across_a_large_directory ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+
+   Doc-tests filecraft_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests filecraft_frontend
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests filecraft_tests
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests filecraft_tui
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests filecraft_ui_egui
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

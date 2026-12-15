@@ -1060,3 +1060,10 @@ Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-h
 - Změna očekávání: `crates/engine/tests/settings.rs` výchozí `terminal.always_tui` `false` → `true` (D-39).
 - RED `3e1cefb` (`docs/tdd/D39-0-launcher-RED.txt`), GREEN `docs/tdd/D39-0-launcher-GREEN.txt`.
 - Brány: fmt PASS, clippy `-p filecraft -p filecraft-engine` PASS, testy `filecraft`, `filecraft-engine`, `filecraft-frontend`, `filecraft-tui` PASS (312 + 11). Celý workspace, release testy, gui-smoke a tui-smoke NOT RUN (změna jen v launcheru a výchozím nastavení); release binárku podle SYNC neměním.
+
+## D-39 krok 1 — Alt+I, Alt+O (2026-12-15)
+
+- Engine: `nav.goto` má volitelný `cursor` (jméno), `nav.enter` volitelný `into` (cílový panel): adresář, symlink, archiv nebo `..` pod kurzorem se otevře v druhém panelu, zdroj se nemění; obyčejný soubor = `invalid_params`. Navigace jde přes stejné `navigate` (scope omezené relace, review, async listing).
+- Frontend: akce `MirrorPanel` (Alt+I) a `OpenInOther` (Alt+O; na souboru = Alt+I), menu Navigace, F1. Ctrl+U beze změny (scénář „tabs and panels“).
+- Sdílený scénář „Alt+O and Alt+I“ prošel headless, GUI (egui parita) i TUI.
+- RED `23e4d11` (`docs/tdd/D39-1-panels-RED.txt`), GREEN `docs/tdd/D39-1-panels-GREEN.txt`. Brány: fmt, clippy (engine, frontend, tui, tests, ui-egui) PASS, testy těchto crate 392 / 0. Celý workspace, release, smoke NOT RUN.

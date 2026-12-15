@@ -70,6 +70,10 @@ pub enum Action {
     Refresh,
     OtherPanel,
     SwapPanels,
+    /// Alt+I (MC): the other panel shows the active panel's place, same cursor (D-39).
+    MirrorPanel,
+    /// Alt+O (MC): the directory under the cursor opens in the other panel (D-39).
+    OpenInOther,
     /// Insert: select and move down.
     SelectAdvance,
     /// Space: select without moving.
@@ -207,6 +211,8 @@ pub const KEYMAP: &[Binding] = &[
     b(Mods::CTRL_SHIFT, Key::Tab, Action::TabPrev),
     b(C, Key::Tab, Action::TabNext),
     b(C, Key::Char('u'), Action::SwapPanels),
+    b(A, Key::Char('i'), Action::MirrorPanel),
+    b(A, Key::Char('o'), Action::OpenInOther),
     b(C, Key::Char('r'), Action::Refresh),
     b(C, Key::Char('i'), Action::AccessPolicy),
     b(C, Key::Char('m'), Action::MultiRename),
@@ -318,6 +324,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("letters", "quick search (Esc ends)"),
     ("Ctrl+T / Ctrl+W / Ctrl+Tab", "new / close / next tab"),
     ("Ctrl+U", "swap panels"),
+    ("Alt+I / Alt+O", "other panel: same place / directory under the cursor"),
     ("Ctrl+L", "go to a path (Up/Down: history)"),
     ("Ctrl+F", "filter the panel (Up/Down: type)"),
     ("Ctrl+P / Ctrl+B / Ctrl+K", "operation: pause / background / cancel"),
@@ -406,6 +413,8 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Refresh", Action::Refresh),
             ("Other panel", Action::OtherPanel),
             ("Swap panels", Action::SwapPanels),
+            ("Same place in the other panel", Action::MirrorPanel),
+            ("Open in the other panel", Action::OpenInOther),
         ],
     ),
     ("Bookmarks", &[("Directory hotlist…", Action::Hotlist), ("Home", Action::Home)]),
