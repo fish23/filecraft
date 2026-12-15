@@ -111,3 +111,23 @@ fn selection_mask_in_the_engine() {
     assert_eq!(selected(&fe), ["alpha.txt"]);
     assert!(fe.cmd("selection.mask", json!({"mask": "x", "select": "yes"})).is_err());
 }
+
+/// D-46: back from a directory far down the list, the view scrolls to the directory the cursor
+/// lands on once the listing is there (it waited for the next key before).
+#[test]
+fn back_from_a_directory_scrolls_to_it_when_the_listing_arrives() {
+    let t = TempDir::new("fix-scroll");
+    fixture(t.path());
+    for i in 0..200 {
+        std::fs::create_dir_all(t.path().join(format!("a/d{i:03}"))).unwrap();
+    }
+    let mut fe = open(&t);
+    fe.cmd("cursor.set", json!({"name": "d199"})).unwrap();
+    key(&mut fe, Mods::NONE, Key::Enter);
+    fe.handle_input(&mut ScriptInput::key(Mods::NONE, Key::Backspace));
+    // A frontend draws a frame (and clears the request) before the parent's listing arrives.
+    fe.scroll_to_cursor = false;
+    settle(&mut fe);
+    assert_eq!(fe.tab(0).cursor.as_ref().map(|c| c.display_lossy()).as_deref(), Some("d199"));
+    assert!(fe.scroll_to_cursor, "the arriving listing asks the frontend to scroll to the cursor");
+}

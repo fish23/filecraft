@@ -199,3 +199,67 @@ fn enter_in_alt_g_opens_a_cached_repository_again() {
     assert_eq!(fe.dialog, None);
     assert!(fe.git_label(0).is_some_and(|l| l.contains("main")), "{:?} {:?}", fe.git_label(0), fe.status);
 }
+
+// --- D-46: a Git bookmark remembers the commit and the directory; after a restart it opens
+// --- from the cache by itself (no connection); with a CA file it asks first (Ctrl+G prefilled).
+
+fn here_json(fe: &Frontend) -> serde_json::Value {
+    fe.tab(0).location.as_ref().unwrap().to_json()
+}
+
+#[test]
+fn ctrl_b_on_a_git_panel_keeps_commit_and_directory_and_reopens_from_the_cache_after_a_restart() {
+    let t = TempDir::new("fe-git-bookmark");
+    fixture(t.path());
+    let server = git_server(t.path());
+    let config = t.path().join("config");
+    let start = |t: &TempDir| {
+        let mut fe = Frontend::new(Engine::new(context(t.path()).with_config_dir(t.path().join("config"))));
+        fe.open(&t.path().join("a"), &t.path().join("b"));
+        settle(&mut fe);
+        fe
+    };
+    let mut fe = start(&t);
+    mount(&mut fe, GIT_URL);
+    let id = fe.git_mount_of_panel(0).unwrap();
+    fe.cmd("git.open", json!({"mount": id, "revision": "dev"})).unwrap();
+    fe.cmd("nav.goto", json!({"location": {"kind": "git", "mount": id, "commit": server.c2, "rel": "/d"}})).unwrap();
+    settle(&mut fe);
+    key(&mut fe, Mods::CTRL, Key::Char('b'));
+    type_in(&mut fe, "dev d");
+    key(&mut fe, Mods::NONE, Key::Enter);
+    let marks = fe.cmd("bookmark.list", json!({})).unwrap();
+    let b = &marks["bookmarks"][0];
+    assert_eq!(b["git"], json!({"url": GIT_URL, "rev": server.c2, "path": "/d"}), "address, commit and directory: {b}");
+    drop(fe);
+    assert!(config.is_dir());
+    // A new start: the bookmark mounts the cache again, without a connection.
+    let calls = server.ssh_calls().len();
+    let mut fe = start(&t);
+    key(&mut fe, Mods::CTRL, Key::Char('d'));
+    key(&mut fe, Mods::NONE, Key::Enter);
+    assert_eq!(fe.dialog, None, "{:?}", fe.status);
+    let here = here_json(&fe);
+    assert_eq!((here["kind"].as_str(), here["commit"].as_str(), here["rel"].as_str()), (Some("git"), Some(server.c2.as_str()), Some("/d")), "{here}");
+    assert_eq!(server.ssh_calls().len(), calls, "opened from the cache, no connection");
+    // Ctrl+R brings the server's state.
+    key(&mut fe, Mods::CTRL, Key::Char('r'));
+    assert!(server.ssh_calls().len() > calls, "Ctrl+R fetches");
+}
+
+#[test]
+fn a_git_bookmark_with_a_ca_file_asks_with_mount_git_prefilled() {
+    let t = TempDir::new("fe-git-bookmark-ca");
+    fixture(t.path());
+    std::fs::write(t.path().join("ca.pem"), b"not used").unwrap();
+    let mut fe = open(&t);
+    let ca = t.path().join("ca.pem").display().to_string();
+    fe.cmd("bookmark.add", json!({"label": "Corp", "git": {"url": "https://git.example.org/x.git", "ca_file": ca, "rev": "main", "path": "/src"}}))
+        .unwrap();
+    key(&mut fe, Mods::CTRL, Key::Char('d'));
+    key(&mut fe, Mods::NONE, Key::Enter);
+    assert_eq!(fe.dialog, Some(Dialog::GitMount { url: "https://git.example.org/x.git".into(), ca_file: ca, on_ca: false }), "{:?}", fe.status);
+    key(&mut fe, Mods::NONE, Key::Escape);
+    assert_eq!(fe.dialog, None, "Esc: nothing mounted");
+    assert_eq!(fe.git_label(0), None);
+}
