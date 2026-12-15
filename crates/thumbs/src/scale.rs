@@ -20,18 +20,31 @@ pub(crate) struct Scaler {
     /// Per target pixel: alpha-weighted red, green, blue, alpha, count.
     sums: Vec<[u64; 5]>,
     row: u32,
+    /// Full size (D-42 c, the picture viewer): the rows as they come, no sums.
+    direct: Option<Vec<u8>>,
 }
 
 impl Scaler {
     pub fn new(width: u32, height: u32, max: u32) -> Scaler {
         let dst = fit(width, height, max);
+        if dst == (width, height) {
+            let direct = Some(Vec::with_capacity(width as usize * height as usize * 4));
+            return Scaler { src: dst, dst, column: Vec::new(), sums: Vec::new(), row: 0, direct };
+        }
         let column = (0..width).map(|x| (u64::from(x) * u64::from(dst.0) / u64::from(width)) as u32).collect();
-        Scaler { src: (width, height), dst, column, sums: vec![[0; 5]; (dst.0 * dst.1) as usize], row: 0 }
+        Scaler { src: (width, height), dst, column, sums: vec![[0; 5]; (dst.0 * dst.1) as usize], row: 0, direct: None }
     }
 
     /// The next source row, `width` RGBA pixels. Rows beyond the height are ignored.
     pub fn row(&mut self, rgba: &[u8]) {
         if self.row >= self.src.1 {
+            return;
+        }
+        if let Some(out) = self.direct.as_mut() {
+            let n = self.src.0 as usize * 4;
+            out.extend_from_slice(&rgba[..n.min(rgba.len())]);
+            out.resize(out.len() + n.saturating_sub(rgba.len()), 0);
+            self.row += 1;
             return;
         }
         let y = (u64::from(self.row) * u64::from(self.dst.1) / u64::from(self.src.1)) as usize;
@@ -49,6 +62,11 @@ impl Scaler {
     }
 
     pub fn finish(self) -> Thumb {
+        if let Some(mut rgba) = self.direct {
+            // Rows that never came stay clear.
+            rgba.resize(self.dst.0 as usize * self.dst.1 as usize * 4, 0);
+            return Thumb { width: self.dst.0, height: self.dst.1, rgba };
+        }
         let mut rgba = Vec::with_capacity(self.sums.len() * 4);
         for [r, g, b, a, n] in self.sums {
             // A fully transparent or empty cell divides by zero: it stays black and clear.

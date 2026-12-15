@@ -358,6 +358,50 @@ fn f3_viewer_fills_the_window_scrolls_sideways_and_wraps() {
     assert!(g.app.viewer.is_none());
 }
 
+/// The textured rectangles drawn in one frame (pictures), as sizes.
+fn picture_sizes(g: &mut Gui) -> Vec<egui::Vec2> {
+    let raw = RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..RawInput::default() };
+    let app = &mut g.app;
+    let mut out = g.ctx.run_ui(raw, |ui| app.ui(ui));
+    out.textures_delta.clear();
+    out.shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                let r = m.vertices.iter().fold(egui::Rect::NOTHING, |r, v| r.union(egui::Rect::from_min_max(v.pos, v.pos)));
+                Some(r.size())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// D-42 c: F3 on a picture: a large one fitted into the window, a small one at 100 %.
+#[test]
+fn f3_on_a_picture_fits_large_ones_and_shows_small_ones_at_100_percent() {
+    let mut g = Gui::new();
+    std::fs::write(g.p("a/big.jpg"), include_bytes!("../../thumbs/tests/data/large.jpg")).unwrap();
+    std::fs::write(g.p("a/tiny.gif"), include_bytes!("../../thumbs/tests/data/anim.gif")).unwrap();
+    g.app.cmd("nav.refresh", serde_json::json!({})).unwrap();
+    g.settle();
+    g.goto_cursor("big.jpg");
+    g.key(Key::F3);
+    g.app.wait_picture(Duration::from_secs(10));
+    assert!(g.app.viewer.is_none() && g.app.picture.is_some());
+    let sizes = picture_sizes(&mut g);
+    let big = sizes.iter().find(|s| s.x > 100.0).copied().unwrap_or_else(|| panic!("the picture is drawn: {sizes:?}"));
+    assert!(big.x < 1200.0 && big.y < 800.0, "1600×1200 fitted into the window: {big:?}");
+    assert!((big.x / big.y - 4.0 / 3.0).abs() < 0.01, "aspect kept: {big:?}");
+    g.key(Key::Escape);
+    assert!(g.app.picture.is_none());
+    g.goto_cursor("tiny.gif");
+    g.key(Key::F3);
+    g.app.wait_picture(Duration::from_secs(10));
+    let sizes = picture_sizes(&mut g);
+    assert!(sizes.iter().any(|s| (s.x - 4.0).abs() < 0.01 && (s.y - 2.0).abs() < 0.01), "4×2 at 100 %: {sizes:?}");
+    g.key(Key::Escape);
+}
+
 #[test]
 fn ctrl_t_opens_a_tab_and_ctrl_w_closes_it() {
     let mut g = Gui::new();

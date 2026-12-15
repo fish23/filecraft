@@ -41,6 +41,8 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 **G.0R krok 3a hotový (2026-12-15):** Ctrl+G dialog „Mount Git“, indikátor Git panelu (jen pro čtení), Ctrl+R = `git.fetch`; sdílený scénář s falešným `ssh` (`scenarios::context`, `GitServer::new_in`, adresa `git@fakehost:src`). Klávesy čekají na potvrzení. Viz REPORT.
 
+**G.0R krok 3a2 hotový (2026-12-15, D-42):** viewer přes celé okno s posunem X/Y a F2 zalamováním, F4 hex; F4 editor vim → nano → emacs → vi; F3 prohlížeč obrázků v GUI (fit/100 %, animovaný GIF/WebP, `image-webp` + `zune-jpeg`). Video = TODO. Viz REPORT.
+
 **Další krok (uživatel 2026-12-12: „vše git samozřejmě v TUI i GUI“, D-28; uživatel 2026-12-15: pokračovat):** G.0R krok 3b výběr commitu s hledáním, 3c prefetch / odpojení / správa cache. Celý obsah kroku 3: Git v GUI i TUI přes sdílenou vrstvu `crates/frontend`: dialog „Připojit Git“ (adresa, volitelně CA soubor), výběr commitu s hledáním (větve, tagy, hash; zpráva/autor), Ctrl+R = `git.fetch`, prefetch adresáře, odpojení a správa cache, indikátor Git panelu (jen pro čtení); scénář v `tests/harness/src/scenarios.rs` pro headless, GUI i TUI. Pak G.01 (broker, tokeny pro HTTPS, passphrase SSH). Uzavřeno pro dnešek na žádost uživatele.
 
 ## Pracovní pravidla

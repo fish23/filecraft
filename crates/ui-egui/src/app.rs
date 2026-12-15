@@ -10,8 +10,8 @@ use std::sync::Arc;
 use egui::{Align, Modifiers, RichText, Sense, Ui};
 use filecraft_engine::{COLUMN_WIDTH, Engine, FilterKind, Rows, is_parent_row};
 use filecraft_frontend::{
-    Action, Frontend, Input, KEY_BAR, MENU, Mods, Picture, PreviewContent, REVIEW_KEY_BAR, Thumb, column_label, kind_label, shortcut, split_ext,
-    target,
+    Action, Frontend, FullPicture, Input, KEY_BAR, MENU, Mods, Picture, PictureView, PreviewContent, REVIEW_KEY_BAR, Thumb, column_label, kind_label,
+    shortcut, split_ext, target,
 };
 use filecraft_model::{Entry, EntryKind, Location, RawPath};
 use serde_json::{Value, json};
@@ -107,6 +107,10 @@ pub struct App {
     /// alive here, so the address is not reused); what was not drawn is freed.
     textures: HashMap<usize, (Arc<Thumb>, egui::TextureHandle, u64)>,
     frame_no: u64,
+    /// The F3 picture viewer (D-42 c): the textures of the picture's frames (uploaded when
+    /// first shown) and when the animation last advanced.
+    picture_frames: Option<(Arc<FullPicture>, Vec<Option<egui::TextureHandle>>)>,
+    picture_clock: Option<std::time::Instant>,
 }
 
 /// The longest side of the picture Quick View asks for, in logical pixels.
@@ -179,6 +183,8 @@ impl App {
             tree_jump: [false; 2],
             textures: HashMap::new(),
             frame_no: 0,
+            picture_frames: None,
+            picture_clock: None,
         }
     }
 
@@ -195,7 +201,7 @@ impl App {
     /// The shared frontend owns the keyboard; only an edited path box is the GUI's own.
     fn handle_keys(&mut self, ctx: &egui::Context) {
         let fe = &self.fe;
-        let modal = fe.viewer.is_some() || fe.show_keys || fe.multi_rename.is_some() || fe.dialog.is_some();
+        let modal = fe.viewer.is_some() || fe.picture.is_some() || fe.show_keys || fe.multi_rename.is_some() || fe.dialog.is_some();
         if !modal && self.path_edit.iter().any(Option::is_some) {
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, egui::Key::Escape)) {
                 self.path_edit = [None, None];
@@ -481,6 +487,7 @@ impl App {
         self.dialogs(&ctx);
         self.collision_dialog(&ctx);
         self.viewer_window(&ctx);
+        self.picture_window(&ctx);
         self.keys_help(&ctx);
         self.review_journal(&ctx);
         self.multi_rename_window(&ctx);
@@ -1953,6 +1960,79 @@ impl App {
         self.apply_to_rest = apply;
         if let Some(option) = answer {
             self.resolve(&op, &option);
+        }
+    }
+
+    /// F3 on a picture (D-42 c): a window as large as the FileCraft window; larger pictures
+    /// fitted, smaller at 100 %, centred; an animation plays with the delays of its frames.
+    fn picture_window(&mut self, ctx: &egui::Context) {
+        let Some(view) = self.fe.picture.as_mut() else {
+            self.picture_frames = None;
+            self.picture_clock = None;
+            return;
+        };
+        // The animation's clock: real time since the last frame drawn.
+        let now = std::time::Instant::now();
+        let elapsed = self.picture_clock.map_or(0, |t| u32::try_from(now.duration_since(t).as_millis()).unwrap_or(u32::MAX));
+        self.picture_clock = Some(now);
+        view.advance(elapsed);
+        if let Some(delay) = view.delay_ms() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(u64::from(delay.min(1000))));
+        }
+        if let Some(p) = view.picture()
+            && self.picture_frames.as_ref().is_none_or(|(q, _)| !Arc::ptr_eq(p, q))
+        {
+            self.picture_frames = Some((p.clone(), vec![None; p.frames.len()]));
+        }
+        let frame = view.frame();
+        let title = view.title.clone();
+        let error = view.error.clone();
+        let loading = view.loading();
+        let size = view.size();
+        let mut close = false;
+        let screen = ctx.content_rect();
+        let palette = self.palette;
+        let frames = &mut self.picture_frames;
+        egui::Area::new(egui::Id::unique("fc-picture")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
+            egui::Frame::window(ui.style()).corner_radius(0).fill(palette.background).show(ui, |ui| {
+                let inner = screen.size() - ui.spacing().window_margin.sum() - egui::vec2(2.0, 2.0);
+                ui.set_min_size(inner);
+                ui.set_max_size(inner);
+                ui.horizontal(|ui| {
+                    ui.heading(RichText::new(&title).color(palette.text));
+                    if let Some((w, h)) = size {
+                        ui.label(RichText::new(format!("{w} × {h}")).color(palette.muted));
+                    }
+                    if ui.button("Close (Esc)").clicked() {
+                        close = true;
+                    }
+                });
+                if let Some(e) = &error {
+                    ui.label(RichText::new(e).color(palette.warn));
+                    return;
+                }
+                if loading {
+                    ui.spinner();
+                    return;
+                }
+                let Some((picture, textures)) = frames.as_mut() else { return };
+                let Some(f) = picture.frames.get(frame) else { return };
+                let texture = textures[frame].get_or_insert_with(|| {
+                    let image = egui::ColorImage::from_rgba_unmultiplied([picture.width as usize, picture.height as usize], &f.rgba);
+                    ui.ctx().load_texture("fc-picture-view", image, egui::TextureOptions::LINEAR)
+                });
+                let room = ui.available_size();
+                let scale = PictureView::scale_for((picture.width, picture.height), (room.x, room.y));
+                let shown = egui::vec2(picture.width as f32, picture.height as f32) * scale;
+                let rect = egui::Rect::from_center_size(ui.available_rect_before_wrap().center(), shown);
+                ui.allocate_rect(ui.available_rect_before_wrap(), egui::Sense::hover());
+                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                // colour-audit: allow (white tint: the picture keeps its own colours)
+                ui.painter().image(texture.id(), rect, uv, egui::Color32::WHITE);
+            });
+        });
+        if close {
+            self.fe.picture = None;
         }
     }
 

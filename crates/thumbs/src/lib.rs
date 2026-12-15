@@ -23,7 +23,7 @@ pub const MAX_INPUT: u64 = 32 << 20;
 /// The most pixels a picture may declare.
 pub const MAX_PIXELS: u64 = 40_000_000;
 /// The longest side a picture may declare.
-const MAX_SIDE: u32 = 30_000;
+pub(crate) const MAX_SIDE: u32 = 30_000;
 
 /// A decoded picture, scaled down, 8-bit RGBA (not premultiplied).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,7 +46,9 @@ pub enum ThumbError {
 /// Whether a file of this name gets a thumbnail.
 pub fn is_picture(name: &str) -> bool {
     match name.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() => ["png", "jpg", "jpeg", "gif", "bmp", "ppm", "pgm"].iter().any(|e| ext.eq_ignore_ascii_case(e)),
+        Some((stem, ext)) if !stem.is_empty() => {
+            ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ppm", "pgm"].iter().any(|e| ext.eq_ignore_ascii_case(e))
+        }
         _ => false,
     }
 }
@@ -72,6 +74,11 @@ pub fn decode(bytes: &[u8], max: u32) -> Result<Thumb, ThumbError> {
         jpeg::decode(bytes, max)
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         gif::decode(bytes, max)
+    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        // D-42 c: WebP through `image-webp`, the first frame scaled like any other.
+        let p = picture::decode_picture(bytes)?;
+        let first = p.frames.into_iter().next().ok_or(ThumbError::Damaged("webp"))?;
+        Ok(scale::scale(p.width, p.height, &first.rgba, max))
     } else if bytes.starts_with(b"BM") {
         bitmap::bmp(bytes, max)
     } else if bytes.starts_with(b"P5") || bytes.starts_with(b"P6") {

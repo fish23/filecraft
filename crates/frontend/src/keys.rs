@@ -345,7 +345,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Right / Left (Tree)", "open / fold a directory, Left again goes up"),
     ("Ctrl+F3 … Ctrl+F6", "sort by name, extension, date, size"),
     ("F1", "this key reference"),
-    ("F3", "view (F4 in the viewer: hex/text)"),
+    ("F3", "view (in the viewer: F4 hex/text, F2 wrap, Left/Right scroll; pictures in the GUI)"),
     ("F4", "edit with the external editor"),
     ("Shift+Enter", "open with…"),
     ("F5 / F6 / Shift+F6", "copy / move / rename"),

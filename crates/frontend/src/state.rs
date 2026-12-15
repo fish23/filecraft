@@ -669,6 +669,7 @@ impl Frontend {
     pub fn busy(&self) -> bool {
         self.operations.iter().any(|o| !finished(o["state"].as_str()))
             || self.viewer.as_ref().is_some_and(Viewer::loading)
+            || self.picture.as_ref().is_some_and(crate::picture::PictureView::loading)
             || self.preview_loading()
             || self.pictures.busy()
     }
@@ -708,6 +709,13 @@ impl Frontend {
     /// Keys a mode does not handle stay in `input` (text fields of the frontend get them).
     pub fn handle_input(&mut self, input: &mut dyn Input) {
         const N: Mods = Mods::NONE;
+        if self.picture.is_some() {
+            if input.consume(N, Key::Escape) || input.consume(N, Key::F(3)) || input.consume(N, Key::F(10)) {
+                self.picture = None;
+            }
+            input.discard_text();
+            return;
+        }
         if let Some(v) = self.viewer.as_mut() {
             if input.consume(N, Key::Escape) || input.consume(N, Key::F(3)) || input.consume(N, Key::F(10)) {
                 self.viewer = None;
@@ -1711,6 +1719,13 @@ impl Frontend {
                 return;
             }
         };
+        // D-42 c: a picture in a graphical frontend opens the picture viewer; a terminal keeps
+        // the text/hex viewer.
+        let name = e.name.display_lossy();
+        if !self.terminal && filecraft_thumbs::is_picture(&name) {
+            self.picture = Some(crate::picture::PictureView::new(name, self.engine.window_reader(loc)));
+            return;
+        }
         // Local files and archive entries alike, by windows read off the UI thread (FC-VWR-01).
         let size = e.size.known().or_else(|| self.engine.size_of(&loc));
         self.viewer = Some(Viewer::new(e.name.display_lossy(), size, self.engine.window_reader(loc)));
@@ -1726,7 +1741,11 @@ impl Frontend {
 
     /// Waits (bounded) until the picture viewer has decoded its picture; for tests.
     pub fn wait_picture(&mut self, timeout: std::time::Duration) {
-        let _ = timeout;
+        let deadline = std::time::Instant::now() + timeout;
+        while self.picture.as_ref().is_some_and(crate::picture::PictureView::loading) && std::time::Instant::now() < deadline {
+            self.poll_viewer();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
     }
 
     /// Waits (bounded) until the viewer has the window it needs; for tests and a host's first frame.
@@ -1739,7 +1758,8 @@ impl Frontend {
     }
 
     fn poll_viewer(&mut self) -> bool {
-        self.viewer.as_mut().is_some_and(Viewer::poll)
+        let picture = self.picture.as_mut().is_some_and(crate::picture::PictureView::poll);
+        self.viewer.as_mut().is_some_and(Viewer::poll) || picture
     }
 
     // --- operations and collisions -------------------------------------------------------
