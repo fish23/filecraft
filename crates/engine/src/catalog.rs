@@ -276,6 +276,7 @@ const CATALOG: &[CommandSpec] = &[
     c("git.mount", Owner, true).with(&[T, req("url", Str), opt("revision", Str), opt("ca_file", Str)]),
     c("git.open", Read, true).with(&[T, req("mount", Str), req("revision", Str)]),
     c("git.refs", Read, true).with(&[req("mount", Str)]),
+    c("git.log", Read, true).with(&[req("mount", Str), opt("query", Str), opt("limit", UInt)]),
     c("git.fetch", Owner, true).with(&[req("mount", Str)]),
     c("git.prefetch", Owner, true).with(&[req("location", L)]),
     c("git.mounts", Read, true).with(NONE),

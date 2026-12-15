@@ -425,6 +425,8 @@ pub struct Frontend {
     pub(crate) toolbar: Vec<(Action, &'static str)>,
     /// The Git indicators by mount and commit (G.0R step 3).
     pub(crate) git_labels: crate::git::GitLabels,
+    /// The lists the Git dialogs show (G.0R steps 3b, 3c).
+    pub(crate) git_lists: crate::git::GitLists,
 }
 
 impl Frontend {
@@ -438,6 +440,7 @@ impl Frontend {
             dialog: None,
             hotlist: Hotlist::default(),
             git_labels: Default::default(),
+            git_lists: Default::default(),
             viewer: None,
             picture: None,
             status: None,
@@ -823,6 +826,15 @@ impl Frontend {
             self.drive_keys(input);
             return;
         }
+        if matches!(self.dialog, Some(Dialog::GitMounts { .. })) {
+            self.git_mounts_keys(input);
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::GitCommits { .. })) {
+            self.git_commits_keys(input);
+            self.git_commits_clamp();
+            return;
+        }
         if self.dialog == Some(Dialog::Hotlist) {
             self.hotlist_keys(input);
             input.discard_text();
@@ -1113,6 +1125,8 @@ impl Frontend {
                 }
             }
             Action::GitMount => self.git_mount_dialog(),
+            Action::GitCommits => self.git_commits_dialog(),
+            Action::GitMounts => self.git_mounts_dialog(),
             Action::DrivesLeft => self.drives_dialog(0),
             Action::DrivesRight => self.drives_dialog(1),
             Action::BookmarkAdd => self.dialog = Some(Dialog::BookmarkAdd { label: String::new(), url: String::new(), on_url: false }),
@@ -1380,6 +1394,10 @@ impl Frontend {
         }
         if let Dialog::Toolbar { items, .. } = &d {
             return self.toolbar_apply(items);
+        }
+        if let Dialog::GitCommits { .. } = &d {
+            self.dialog = Some(d);
+            return self.git_commit_open();
         }
         if let Dialog::SelectMask { mask, select, dirs } = &d {
             self.run("selection.mask", json!({"target": t, "mask": mask, "select": select, "dirs": dirs}));

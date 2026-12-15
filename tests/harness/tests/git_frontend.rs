@@ -131,8 +131,7 @@ fn alt_c_picks_a_branch_tag_or_commit_by_typing() {
     key(&mut fe, Mods::ALT, Key::Char('c'));
     assert!(matches!(fe.dialog, Some(Dialog::GitCommits { .. })), "{:?}", fe.dialog);
     assert_eq!(rows(&fe), ["branch dev", "branch main", "tag light", "tag v1", "commit two", "commit one"], "refs first, then commits");
-    type_in(&mut fe, "tw");
-    key(&mut fe, Mods::NONE, Key::Backspace);
+    // Typing and Backspace in the field are each frontend's own (TUI field, GUI text box).
     type_in(&mut fe, "wo");
     assert_eq!(rows(&fe), ["commit two"], "typing narrows: {:?}", fe.dialog);
     key(&mut fe, Mods::NONE, Key::Enter);

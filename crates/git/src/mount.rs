@@ -166,6 +166,28 @@ impl Mount {
         Ok(Refs { head, list })
     }
 
+    /// The newest `max` commits reachable from the branches and tags, newest first; from the
+    /// cache only (G.0R step 3b). Nothing the user typed reaches git: matching is the caller's.
+    pub fn log(&self, max: usize) -> Result<Vec<crate::CommitInfo>> {
+        let count = format!("--max-count={max}");
+        let out =
+            self.local(&["log", "--branches", "--tags", "--date-order", "--no-show-signature", "--format=%H%x00%at%x00%an%x00%s%x1e", &count])?;
+        let text = String::from_utf8_lossy(&out);
+        Ok(text
+            .split('\x1e')
+            .filter_map(|rec| {
+                let f: Vec<&str> = rec.trim_start_matches('\n').split('\0').collect();
+                let [id, time, author, subject] = f[..] else { return None };
+                Some(crate::CommitInfo {
+                    commit: Oid(id.to_owned()),
+                    time: time.parse().unwrap_or(0),
+                    author: author.to_owned(),
+                    subject: subject.to_owned(),
+                })
+            })
+            .collect())
+    }
+
     /// A branch or tag name (short or full) from [`Mount::refs`], or a hexadecimal object name
     /// (4–64 digits) of a commit; nothing else reaches git.
     pub fn resolve(&self, revision: &str) -> Result<Oid> {

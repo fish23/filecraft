@@ -854,6 +854,7 @@ impl Engine {
             "git.mount" => self.git_mount(p),
             "git.open" => self.git_open(p),
             "git.refs" => self.git_refs(p),
+            "git.log" => self.git_log(p),
             "git.fetch" => self.git_fetch(p),
             "git.prefetch" => self.git_prefetch(p),
             "git.mounts" => self.git_list_mounts(),

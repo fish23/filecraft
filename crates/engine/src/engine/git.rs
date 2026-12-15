@@ -214,6 +214,43 @@ impl Engine {
         Ok(refs_json(&mount.refs().map_err(git_error)?))
     }
 
+    /// G.0R step 3b: commits of the cache, newest first, narrowed by `query` (message or author,
+    /// case aside, or a hash prefix). The query is matched here, never handed to git.
+    pub(super) fn git_log(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        const SCAN: usize = 10_000;
+        let mount = self.mounted(mount_param(p)?)?;
+        let limit = match p.get("limit") {
+            None => 200,
+            Some(v) => v.as_u64().filter(|n| (1..=1000).contains(n)).ok_or_else(|| invalid("limit must be 1 to 1000"))? as usize,
+        };
+        let query = p.get("query").and_then(Value::as_str).unwrap_or("").trim().to_lowercase();
+        let refs = mount.refs().map_err(git_error)?;
+        let hex = query.len() >= 4 && query.bytes().all(|b| b.is_ascii_hexdigit());
+        let mut out = Vec::new();
+        let mut more = false;
+        for c in mount.log(SCAN).map_err(git_error)? {
+            let hit = query.is_empty()
+                || c.subject.to_lowercase().contains(&query)
+                || c.author.to_lowercase().contains(&query)
+                || (hex && c.commit.as_str().starts_with(&query));
+            if !hit {
+                continue;
+            }
+            if out.len() == limit {
+                more = true;
+                break;
+            }
+            let names: Vec<&str> = refs
+                .list
+                .iter()
+                .filter(|r| r.commit == c.commit)
+                .map(|r| r.name.strip_prefix("refs/heads/").or_else(|| r.name.strip_prefix("refs/tags/")).unwrap_or(&r.name))
+                .collect();
+            out.push(json!({"commit": c.commit.as_str(), "time": c.time, "author": c.author, "subject": c.subject, "refs": names}));
+        }
+        Ok(json!({"commits": out, "more": more}))
+    }
+
     pub(super) fn git_fetch(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let setup = self.git_setup()?.clone();
         let id = mount_param(p)?;

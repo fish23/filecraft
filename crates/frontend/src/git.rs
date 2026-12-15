@@ -13,6 +13,35 @@ use crate::state::{Dialog, Frontend};
 #[derive(Default)]
 pub(crate) struct GitLabels(BTreeMap<(String, String), String>);
 
+/// What the Git dialogs show, read when they open (git runs then, never while drawing or typing):
+/// the commit picker's refs and commits (G.0R step 3b), the caches and quota of Alt+G (3c).
+#[derive(Default)]
+pub(crate) struct GitLists {
+    mount: String,
+    refs: Vec<Value>,
+    commits: Vec<Value>,
+    caches: Vec<Value>,
+    quota: u64,
+}
+
+/// The commit picker reads this many commits; the query narrows them in memory.
+const PICK: u64 = 1000;
+
+fn short_date(secs: u64) -> String {
+    let days = secs / 86_400;
+    // Civil date from days since 1970 (Howard Hinnant's algorithm).
+    let z = days as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 /// Mount and commit of a Git location.
 fn key_of(loc: Option<&Location>) -> Option<(String, String)> {
     match loc? {
@@ -78,19 +107,201 @@ impl Frontend {
         self.git_mount_of(side)
     }
 
-    /// The rows of the commit picker (Alt+C): `{kind, label, commit, detail}`.
+    /// The rows of the commit picker (Alt+C): `{kind, label, commit, detail}`, branches and tags
+    /// whose name holds the typed text, then commits whose message or author holds it or whose
+    /// hash starts with it (case aside).
     pub fn git_commit_rows(&self) -> Vec<Value> {
-        Vec::new()
+        let Some(Dialog::GitCommits { query, .. }) = &self.dialog else { return Vec::new() };
+        let q = query.trim().to_lowercase();
+        let hex = q.len() >= 4 && q.bytes().all(|b| b.is_ascii_hexdigit());
+        let lists = &self.git_lists;
+        let mut rows: Vec<Value> = lists
+            .refs
+            .iter()
+            .filter_map(|r| {
+                let name = r["name"].as_str()?;
+                let short = short_ref(name);
+                (q.is_empty() || short.to_lowercase().contains(&q)).then(|| {
+                    let commit = r["commit"].as_str().unwrap_or("");
+                    json!({"kind": r["kind"], "label": short, "commit": commit, "detail": &commit[..commit.len().min(12)]})
+                })
+            })
+            .collect();
+        rows.extend(lists.commits.iter().filter_map(|c| {
+            let (subject, author, commit) = (c["subject"].as_str()?, c["author"].as_str()?, c["commit"].as_str()?);
+            let hit = q.is_empty() || subject.to_lowercase().contains(&q) || author.to_lowercase().contains(&q) || (hex && commit.starts_with(&q));
+            hit.then(|| {
+                let detail = format!("{} · {} · {author}", &commit[..commit.len().min(12)], short_date(c["time"].as_u64().unwrap_or(0)));
+                json!({"kind": "commit", "label": subject, "commit": commit, "detail": detail})
+            })
+        }));
+        rows
     }
 
     /// The rows of Alt+G: the caches, `{mount, url, bytes, mounted}`.
     pub fn git_mount_rows(&self) -> Vec<Value> {
-        Vec::new()
+        self.git_lists.caches.clone()
     }
 
     /// The cache quota in bytes (Alt+G).
     pub fn git_quota(&self) -> u64 {
-        0
+        self.git_lists.quota
+    }
+
+    /// Alt+C: the commit picker of the active panel's mount.
+    pub(crate) fn git_commits_dialog(&mut self) {
+        let Some(mount) = self.git_mount_of(self.active()) else {
+            self.status = Some("Alt+C chooses a commit on a Git panel (Ctrl+G mounts a repository)".into());
+            return;
+        };
+        let refs = self.cmd("git.refs", json!({"mount": mount}));
+        let log = self.cmd("git.log", json!({"mount": mount, "limit": PICK}));
+        match (refs, log) {
+            (Ok(r), Ok(l)) => {
+                let mut list: Vec<Value> = r["refs"].as_array().cloned().unwrap_or_default();
+                // Branches, then tags, each by name.
+                list.sort_by(|a, b| (a["kind"] != "branch", a["name"].as_str()).cmp(&(b["kind"] != "branch", b["name"].as_str())));
+                self.git_lists.refs = list;
+                self.git_lists.commits = l["commits"].as_array().cloned().unwrap_or_default();
+                self.git_lists.mount = mount;
+                self.dialog = Some(Dialog::GitCommits { query: String::new(), cursor: 0 });
+            }
+            (Err(e), _) | (_, Err(e)) => self.status = Some(e.message),
+        }
+    }
+
+    /// The commit picker's keys (typing goes to its field like any dialog's).
+    pub(crate) fn git_commits_keys(&mut self, input: &mut dyn crate::keys::Input) {
+        use crate::keys::{Key, Mods};
+        const N: Mods = Mods::NONE;
+        let n = self.git_commit_rows().len();
+        let last = n.saturating_sub(1);
+        let Some(Dialog::GitCommits { cursor, .. }) = self.dialog.as_mut() else { return };
+        if input.consume(N, Key::Escape) {
+            self.dialog = None;
+        } else if input.consume(N, Key::Up) {
+            *cursor = cursor.saturating_sub(1);
+        } else if input.consume(N, Key::Down) {
+            *cursor = (*cursor + 1).min(last);
+        } else if input.consume(N, Key::PageUp) {
+            *cursor = cursor.saturating_sub(10);
+        } else if input.consume(N, Key::PageDown) {
+            *cursor = (*cursor + 10).min(last);
+        } else if input.consume(N, Key::Enter) {
+            self.git_commit_open();
+        }
+    }
+
+    /// Enter in the picker: the panel shows the row's commit.
+    pub(crate) fn git_commit_open(&mut self) {
+        let Some(Dialog::GitCommits { cursor, .. }) = &self.dialog else { return };
+        let rows = self.git_commit_rows();
+        let Some(row) = rows.get((*cursor).min(rows.len().saturating_sub(1))) else { return };
+        let commit = row["commit"].as_str().unwrap_or("").to_owned();
+        let t = crate::state::target(self.active());
+        let mount = self.git_lists.mount.clone();
+        match self.cmd("git.open", json!({"target": t, "mount": mount, "revision": commit})) {
+            Ok(_) => {
+                self.dialog = None;
+                self.git_sync();
+            }
+            Err(e) => self.status = Some(e.message),
+        }
+    }
+
+    /// Keeps the picker's cursor on a row after the text narrowed them.
+    pub(crate) fn git_commits_clamp(&mut self) {
+        let n = self.git_commit_rows().len();
+        if let Some(Dialog::GitCommits { cursor, .. }) = self.dialog.as_mut() {
+            *cursor = (*cursor).min(n.saturating_sub(1));
+        }
+    }
+
+    fn git_lists_reload(&mut self) {
+        if let Ok(v) = self.cmd("git.mounts", json!({})) {
+            self.git_lists.caches = v["caches"].as_array().cloned().unwrap_or_default();
+            self.git_lists.quota = v["quota_bytes"].as_u64().unwrap_or(0);
+        }
+    }
+
+    /// Alt+G: Git mounts and caches.
+    pub(crate) fn git_mounts_dialog(&mut self) {
+        self.git_lists_reload();
+        self.dialog = Some(Dialog::GitMounts { cursor: 0, confirm: false });
+    }
+
+    /// Alt+G's keys: Enter open, P prefetch, U unmount, Del twice remove, arrows, Esc.
+    pub(crate) fn git_mounts_keys(&mut self, input: &mut dyn crate::keys::Input) {
+        use crate::keys::{Key, Mods};
+        const N: Mods = Mods::NONE;
+        let Some(Dialog::GitMounts { cursor, confirm }) = self.dialog.clone() else { return };
+        let rows = self.git_mount_rows();
+        let last = rows.len().saturating_sub(1);
+        let row = rows.get(cursor).cloned();
+        let mount = row.as_ref().and_then(|r| r["mount"].as_str().map(str::to_owned));
+        let set = |fe: &mut Frontend, cursor: usize, confirm: bool| fe.dialog = Some(Dialog::GitMounts { cursor, confirm });
+        if input.consume(N, Key::Escape) {
+            self.dialog = None;
+        } else if input.consume(N, Key::Up) {
+            set(self, cursor.saturating_sub(1), false);
+        } else if input.consume(N, Key::Down) {
+            set(self, (cursor + 1).min(last), false);
+        } else if input.consume(N, Key::Delete) {
+            let Some(m) = mount else { return };
+            if !confirm {
+                set(self, cursor, true);
+                return;
+            }
+            let r = self.cmd("git.cache_remove", json!({"mount": m, "confirm": m}));
+            match r {
+                Ok(_) => self.status = Some(format!("Removed the cache of {}", row.as_ref().and_then(|r| r["url"].as_str()).unwrap_or("?"))),
+                Err(e) if e.code == filecraft_model::ErrorCode::Busy => self.status = Some(format!("{} (U unmounts)", e.message)),
+                Err(e) => self.status = Some(e.message),
+            }
+            self.git_lists_reload();
+            let n = self.git_mount_rows().len();
+            set(self, cursor.min(n.saturating_sub(1)), false);
+        } else if input.consume(N, Key::Char('u')) {
+            if let Some(m) = mount {
+                match self.cmd("git.unmount", json!({"mount": m})) {
+                    Ok(_) => self.status = Some("Unmounted; the cache stays".into()),
+                    Err(e) => self.status = Some(e.message),
+                }
+                self.git_lists_reload();
+            }
+            set(self, cursor, false);
+        } else if input.consume(N, Key::Char('p')) {
+            let here = self.tab(self.active()).location.clone().filter(|l| matches!(l, Location::Git(_)));
+            match here {
+                Some(loc) => match self.cmd("git.prefetch", json!({"location": loc.to_json()})) {
+                    Ok(v) => self.status = Some(format!("Downloaded {} file(s) of this directory", v["blobs"].as_u64().unwrap_or(0))),
+                    Err(e) => self.status = Some(e.message),
+                },
+                None => self.status = Some("P downloads the directory a Git panel shows; the active panel shows none".into()),
+            }
+            self.git_lists_reload();
+            set(self, cursor, false);
+        } else if input.consume(N, Key::Enter) {
+            let Some(r) = row else { return };
+            let t = crate::state::target(self.active());
+            let result = if r["mounted"] == true {
+                let m = r["mount"].as_str().unwrap_or("").to_owned();
+                self.cmd("git.refs", json!({"mount": m}))
+                    .and_then(|refs| self.cmd("git.open", json!({"target": t, "mount": m, "revision": refs["head"].as_str().unwrap_or("HEAD")})))
+            } else {
+                self.cmd("git.mount", json!({"target": t, "url": r["url"]}))
+            };
+            match result {
+                Ok(_) => {
+                    self.dialog = None;
+                    self.git_sync();
+                }
+                Err(e) => self.status = Some(e.message),
+            }
+        } else if confirm {
+            set(self, cursor, false);
+        }
+        input.discard_text();
     }
 
     /// Ctrl+G: an empty "Mount Git" dialog.

@@ -1,0 +1,43 @@
+
+running 2 tests
+test the_keymap_is_one_unambiguous_table ... ok
+test every_shared_scenario_passes_headless ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+
+running 7 tests
+test a_bad_address_keeps_the_panel_and_says_why ... ok
+test a_mounted_repository_is_marked_read_only_and_ctrl_r_fetches ... ok
+test alt_c_picks_a_branch_tag_or_commit_by_typing ... ok
+test ctrl_g_asks_for_an_address_and_a_ca_file ... ok
+test alt_g_lists_mounts_and_caches_prefetches_unmounts_and_removes ... ok
+test enter_in_alt_g_opens_a_cached_repository_again ... ok
+test git_log_lists_commits_and_finds_by_message_author_or_hash_without_the_network ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+
+running 2 tests
+test the_git_dialog_and_the_read_only_title ... ok
+test the_commit_picker_and_the_cache_list ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+
+running 2 tests
+test shared_scenarios_pass_in_the_tui_and_match_headless ... ok
+test every_binding_a_terminal_can_send_does_the_same_in_the_tui_and_headless ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.86s
+
+
+running 5 tests
+test shared_scenarios_pass_in_the_gui_and_match_headless ... ok
+test the_gui_asks_before_running_a_program ... ok
+test the_gui_menu_bar_is_the_shared_menu_table ... ok
+test the_gui_reports_every_key_of_the_shared_keymap ... ok
+test every_binding_of_the_shared_keymap_does_the_same_in_the_gui_and_headless ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.18s
+

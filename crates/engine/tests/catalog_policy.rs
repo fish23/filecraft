@@ -125,6 +125,7 @@ const SPEC_IDS: &[&str] = &[
     "git.mount",
     "git.open",
     "git.refs",
+    "git.log",
     "git.fetch",
     "git.prefetch",
     "git.mounts",

@@ -215,6 +215,16 @@ pub struct Refs {
     pub list: Vec<Ref>,
 }
 
+/// One commit of [`Mount::log`] (G.0R step 3b).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommitInfo {
+    pub commit: Oid,
+    /// Author time, seconds since 1970.
+    pub time: u64,
+    pub author: String,
+    pub subject: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EntryKind {
     File,

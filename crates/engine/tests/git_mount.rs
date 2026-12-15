@@ -347,13 +347,13 @@ fn the_catalog_publishes_the_git_commands_and_automation_may_not_mount() {
     let mut e = Engine::new(Context::headless_cli());
     let cmds = ok(&mut e, "list_commands", json!({}))["commands"].as_array().unwrap().clone();
     let spec = |id: &str| cmds.iter().find(|c| c["id"] == id).unwrap_or_else(|| panic!("{id}")).clone();
-    for id in ["git.mount", "git.open", "git.refs", "git.fetch", "git.prefetch", "git.mounts", "git.unmount", "git.cache_remove"] {
+    for id in ["git.mount", "git.open", "git.refs", "git.log", "git.fetch", "git.prefetch", "git.mounts", "git.unmount", "git.cache_remove"] {
         assert_eq!(spec(id)["implemented"], true, "{id}");
     }
     for id in ["git.mount", "git.fetch", "git.prefetch", "git.unmount", "git.cache_remove"] {
         assert_eq!(spec(id)["scope"], "owner", "{id} changes the cache or reaches the network");
     }
-    for id in ["git.open", "git.refs", "git.mounts"] {
+    for id in ["git.open", "git.refs", "git.log", "git.mounts"] {
         assert_eq!(spec(id)["scope"], "read", "{id}");
     }
 }

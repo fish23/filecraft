@@ -147,6 +147,25 @@ pub fn location(v: &Value, side: usize) -> String {
 pub fn scenarios() -> Vec<Scenario> {
     vec![
         Scenario {
+            // G.0R step 3b/3c: Alt+C finds a commit by its message; Alt+G lists the cache.
+            name: "Alt+C picks a commit by its message, Alt+G lists the cache",
+            setup: |root| drop(git_server(root)),
+            steps: vec![
+                ctrl('g'),
+                Step::Field(GIT_URL),
+                key(Key::Enter),
+                Step::Key(Mods::ALT, Key::Char('c')),
+                Step::Field("two"),
+                key(Key::Enter),
+                Step::Key(Mods::ALT, Key::Char('g')),
+            ],
+            check: |_, v| {
+                let label = v["git"][0].as_str().unwrap_or_default();
+                ensure(label.contains("dev"), || format!("the panel shows the commit \"two\" on dev: {label:?}"))?;
+                ensure(v["dialog"].as_str().is_some_and(|d| d.contains("GitMounts")), || format!("Alt+G: {}", v["dialog"]))
+            },
+        },
+        Scenario {
             name: "Ctrl+G mounts Git read-only, Ctrl+R fetches",
             setup: |root| drop(git_server(root)),
             steps: vec![ctrl('g'), Step::Field(GIT_URL), key(Key::Enter), Step::Text("d"), key(Key::Escape), key(Key::Enter), ctrl('r')],
