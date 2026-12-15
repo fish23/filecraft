@@ -306,6 +306,7 @@ impl Frontend {
 
     /// Ctrl+G: an empty "Mount Git" dialog.
     pub(crate) fn git_mount_dialog(&mut self) {
+        self.git_bookmark_pending = None;
         self.dialog = Some(Dialog::GitMount { url: String::new(), ca_file: String::new(), on_ca: false });
     }
 

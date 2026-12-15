@@ -59,7 +59,7 @@ impl Mount {
                 message: format!("the CA file must be an absolute path to a file: {}", ca.display()),
             });
         }
-        Mount::open_with(git, Access::Https { ca_file: https.ca_file.clone() }, url, git_dir)
+        Mount::open_with(git, Access::Https { ca_file: https.ca_file.clone() }, url, git_dir, true)
     }
 
     /// Clones `url` into `git_dir` (a missing directory) or, when the cache exists, fetches. A
@@ -74,16 +74,43 @@ impl Mount {
             std::fs::create_dir_all(parent).map_err(|e| io_err("cannot create", parent, e))?;
         }
         write_config(&ssh_config, &ssh.render()?)?;
-        Mount::open_with(git, Access::Ssh { program: ssh.program.clone(), config: ssh_config }, url, git_dir)
+        Mount::open_with(git, Access::Ssh { program: ssh.program.clone(), config: ssh_config }, url, git_dir, true)
     }
 
-    fn open_with(git: &Git, access: Access, url: &RemoteUrl, git_dir: &Path) -> Result<Mount> {
+    /// D-46: like [`Mount::open`] / [`Mount::open_https`], but an existing cache is used as it is,
+    /// without connecting (only a missing cache is cloned).
+    pub fn open_cached(git: &Git, ssh: &SshConfig, https: &HttpsConfig, url: &RemoteUrl, git_dir: &Path) -> Result<Mount> {
+        if url.transport() == Transport::Https {
+            if !git_dir.join("HEAD").is_file() {
+                return Mount::open_https(git, https, url, git_dir);
+            }
+            return Mount::open_with(git, Access::Https { ca_file: https.ca_file.clone() }, url, git_dir, false);
+        }
+        let ssh_config = with_suffix(git_dir, ".ssh_config");
+        if let Some(parent) = git_dir.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| io_err("cannot create", parent, e))?;
+        }
+        write_config(&ssh_config, &ssh.render()?)?;
+        Mount::open_with(git, Access::Ssh { program: ssh.program.clone(), config: ssh_config }, url, git_dir, false)
+    }
+
+    /// The CA file an HTTPS mount trusts (D-46: kept in a bookmark).
+    pub fn ca_file(&self) -> Option<&Path> {
+        match &self.access {
+            Access::Https { ca_file } => ca_file.as_deref(),
+            Access::Ssh { .. } => None,
+        }
+    }
+
+    fn open_with(git: &Git, access: Access, url: &RemoteUrl, git_dir: &Path, fetch: bool) -> Result<Mount> {
         if let Some(parent) = git_dir.parent() {
             std::fs::create_dir_all(parent).map_err(|e| io_err("cannot create", parent, e))?;
         }
         let m = Mount { git: git.clone(), git_dir: git_dir.to_owned(), access };
         if git_dir.join("HEAD").is_file() {
-            m.fetch()?;
+            if fetch {
+                m.fetch()?;
+            }
             return Ok(m);
         }
         if git_dir.exists() {

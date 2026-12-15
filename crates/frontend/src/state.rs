@@ -427,6 +427,10 @@ pub struct Frontend {
     pub(crate) git_labels: crate::git::GitLabels,
     /// The lists the Git dialogs show (G.0R steps 3b, 3c).
     pub(crate) git_lists: crate::git::GitLists,
+    /// D-46: the bookmark (panel, id) that Mount Git asks about.
+    pub(crate) git_bookmark_pending: Option<(usize, String)>,
+    /// D-46: whether each panel waited for a listing at the last pump.
+    was_pending: [bool; 2],
 }
 
 impl Frontend {
@@ -441,6 +445,8 @@ impl Frontend {
             hotlist: Hotlist::default(),
             git_labels: Default::default(),
             git_lists: Default::default(),
+            git_bookmark_pending: None,
+            was_pending: [false; 2],
             viewer: None,
             picture: None,
             status: None,
@@ -709,6 +715,15 @@ impl Frontend {
                 self.run("cursor.move", json!({"target": target(side), "to": "first"}));
             }
         }
+        // D-46: a listing that just arrived (back from a directory: the cursor on the directory
+        // left) scrolls to the cursor now, not at the next key. Only then: asking again while a
+        // scroll is under way would overshoot.
+        let side = self.active();
+        let pending = self.tab(side).pending.is_some();
+        if self.was_pending[side] && !pending {
+            self.scroll_to_cursor = true;
+        }
+        self.was_pending = [self.tab(0).pending.is_some(), self.tab(1).pending.is_some()];
         let previews_changed = self.poll_preview() | self.pictures.poll();
         !events.is_empty() || ops_changed || viewer_changed || previews_changed
     }
@@ -1403,6 +1418,24 @@ impl Frontend {
             self.run("selection.mask", json!({"target": t, "mask": mask, "select": select, "dirs": dirs}));
             return;
         }
+        if let Dialog::GitMount { ca_file, .. } = &d
+            && let Some((side, id)) = self.git_bookmark_pending.take()
+        {
+            // D-46: the confirmed bookmark, with the CA as the dialog has it now.
+            let mut p = json!({"target": target(side), "id": id});
+            if !ca_file.trim().is_empty() {
+                p["ca_file"] = json!(ca_file.trim());
+            }
+            match self.cmd("bookmark.open", p) {
+                Ok(_) => self.git_sync(),
+                Err(e) => {
+                    self.status = Some(e.message);
+                    self.git_bookmark_pending = Some((side, id));
+                    self.dialog = Some(d);
+                }
+            }
+            return;
+        }
         if let Dialog::GitMount { url, ca_file, .. } = &d {
             if !self.git_mount_submit(t, url, ca_file) {
                 // An error keeps what was typed (status says why).
@@ -1604,24 +1637,40 @@ impl Frontend {
 
     /// Opens drive row `i` of [`Frontend::drive_rows`] in panel `side`, which becomes active.
     pub fn open_drive(&mut self, side: usize, i: usize) {
-        let Some(id) = self.drive_rows().get(i).and_then(|b| b["id"].as_str().map(str::to_owned)) else { return };
+        let Some(b) = self.drive_rows().get(i).cloned() else { return };
         self.dialog = None;
         self.run("panel.focus", json!({"panel": side_name(side)}));
-        let r = self.cmd("bookmark.open", json!({"target": target(side), "id": id}));
-        self.scroll_to_cursor = true;
-        self.report(r);
+        self.open_bookmark_value(side, &b);
     }
 
     /// Opens row `i` of [`Frontend::hotlist_rows`].
     pub fn open_bookmark(&mut self, i: usize) {
-        if let Some(id) = self.hotlist_rows().get(i).and_then(|b| b["id"].as_str().map(str::to_owned)) {
-            let t = target(self.active());
-            let r = self.cmd("bookmark.open", json!({"target": t, "id": id}));
+        if let Some(b) = self.hotlist_rows().get(i).cloned() {
             self.dialog = None;
             self.hotlist = Hotlist::default();
-            self.scroll_to_cursor = true;
-            self.report(r);
+            let side = self.active();
+            self.open_bookmark_value(side, &b);
         }
+    }
+
+    /// Opens bookmark `b` in panel `side`. D-46: a Git bookmark with a CA file whose address is
+    /// not mounted asks first, with Mount Git filled in; Enter there opens the bookmark.
+    fn open_bookmark_value(&mut self, side: usize, b: &Value) {
+        let Some(id) = b["id"].as_str().map(str::to_owned) else { return };
+        if let (Some(url), Some(ca)) = (b["git"]["url"].as_str(), b["git"]["ca_file"].as_str()) {
+            let mounted = self
+                .cmd("git.mounts", json!({}))
+                .ok()
+                .is_some_and(|m| m["mounts"].as_array().is_some_and(|a| a.iter().any(|x| x["url"].as_str() == Some(url))));
+            if !mounted {
+                self.dialog = Some(Dialog::GitMount { url: url.to_owned(), ca_file: ca.to_owned(), on_ca: false });
+                self.git_bookmark_pending = Some((side, id));
+                return;
+            }
+        }
+        let r = self.cmd("bookmark.open", json!({"target": target(side), "id": id}));
+        self.scroll_to_cursor = true;
+        self.report(r);
     }
 
     /// The bookmark list owns the keyboard (D-39). Arrows move, Enter opens, F3 shows the detail;

@@ -987,7 +987,11 @@ impl Engine {
                     Some(v) => Location::from_json(v)?,
                     None => self.current(p)?,
                 };
-                let id = self.settings.bookmark_add(label, &location)?;
+                // D-46: a place in a Git mount is kept as address, commit and directory.
+                let id = match self.git_bookmark_of(&location)? {
+                    Some(git) => self.settings.bookmark_add_git(label, git)?,
+                    None => self.settings.bookmark_add(label, &location)?,
+                };
                 if drive.is_some() {
                     self.settings.bookmark_set_drive(&id, drive)?;
                 }

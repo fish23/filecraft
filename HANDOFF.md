@@ -47,6 +47,8 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 **D-44 hotové (2026-12-15):** kurzor na novém adresáři po F7; virtuální disky C:–Z: (bookmark s písmenem, Alt+F1/Alt+F2, F2 v Ctrl+D).
 
+**D-46 hotové (2026-12-15):** Git bookmark = adresa + commit + adresář (+ CA), po restartu se otevře z cache bez sítě, s CA se zeptá předvyplněným Mount Git; pohled se posune na kurzor po návratu z adresáře.
+
 **G.0R krok 3 hotový (2026-12-15, D-45):** Alt+C výběr commitu (`git.log`), Alt+G mounty a cache (P prefetch, U odpojit, Del smazat). Další podle uživatele: FC.11.
 
 **Původní plán kroku 3 (uživatel 2026-12-12: „vše git samozřejmě v TUI i GUI“, D-28; uživatel 2026-12-15: pokračovat):** G.0R krok 3b výběr commitu s hledáním, 3c prefetch / odpojení / správa cache. Celý obsah kroku 3: Git v GUI i TUI přes sdílenou vrstvu `crates/frontend`: dialog „Připojit Git“ (adresa, volitelně CA soubor), výběr commitu s hledáním (větve, tagy, hash; zpráva/autor), Ctrl+R = `git.fetch`, prefetch adresáře, odpojení a správa cache, indikátor Git panelu (jen pro čtení); scénář v `tests/harness/src/scenarios.rs` pro headless, GUI i TUI. Pak G.01 (broker, tokeny pro HTTPS, passphrase SSH). Uzavřeno pro dnešek na žádost uživatele.

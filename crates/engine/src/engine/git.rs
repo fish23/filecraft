@@ -42,8 +42,8 @@ impl Engine {
     /// D-39: checks a Git bookmark `{url, ca_file?, rev?}` as `git.mount` would its parameters
     /// (D-38: no credentials in the address, HTTPS or SSH only) and returns it cleaned.
     pub(super) fn git_bookmark_target(v: &Value) -> Result<Value, FcError> {
-        let o = v.as_object().ok_or_else(|| invalid("git: an object {url, ca_file?, rev?}"))?;
-        if let Some(k) = o.keys().find(|k| !matches!(k.as_str(), "url" | "ca_file" | "rev")) {
+        let o = v.as_object().ok_or_else(|| invalid("git: an object {url, ca_file?, rev?, path?}"))?;
+        if let Some(k) = o.keys().find(|k| !matches!(k.as_str(), "url" | "ca_file" | "rev" | "path")) {
             return Err(invalid(format!("git: unknown field `{k}`")));
         }
         let url = o.get("url").and_then(Value::as_str).ok_or_else(|| invalid("git.url required"))?;
@@ -60,7 +60,28 @@ impl Engine {
             let rev = rev.as_str().filter(|s| !s.is_empty()).ok_or_else(|| invalid("git.rev: a branch, tag or commit"))?;
             out["rev"] = json!(rev);
         }
+        // D-46: the directory inside the commit, `/…`.
+        if let Some(path) = o.get("path") {
+            let path = path.as_str().filter(|s| s.starts_with('/')).ok_or_else(|| invalid("git.path: a directory of the commit, /…"))?;
+            out["path"] = json!(path);
+        }
         Ok(out)
+    }
+
+    /// D-46: the bookmark target of a Git location: address, full commit, directory and the CA
+    /// the mount trusts, so the bookmark outlives the mount (a restart).
+    pub(super) fn git_bookmark_of(&self, loc: &Location) -> Result<Option<Value>, FcError> {
+        let Location::Git(g) = loc else { return Ok(None) };
+        let url = self.git_mounts.get(&g.mount).ok_or_else(|| FcError::new(ErrorCode::NotFound, "that Git mount is not open"))?;
+        let mut out = json!({"url": url, "rev": g.commit});
+        let rel = g.rel.display_lossy();
+        if rel != "/" {
+            out["path"] = json!(rel.trim_end_matches('/'));
+        }
+        if let Some(ca) = self.mounted(g.mount)?.ca_file() {
+            out["ca_file"] = json!(ca.display().to_string());
+        }
+        Ok(Some(out))
     }
 
     /// D-39: opens a Git bookmark in the target panel. An open mount of the same address is
@@ -70,6 +91,7 @@ impl Engine {
         let text = git["url"].as_str().ok_or_else(|| invalid("bookmark without an address"))?;
         let url = RemoteUrl::parse(text).map_err(git_error)?;
         let id = GitMountId::from_u64(cache::mount_id(&url));
+        let path = git["path"].as_str().unwrap_or("/");
         if self.git_mounts.contains_key(&id) {
             let mount = self.mounted(id)?;
             let revision = match git["rev"].as_str() {
@@ -81,8 +103,15 @@ impl Engine {
                         .ok_or_else(|| FcError::new(ErrorCode::NotFound, "the repository has no branch or tag"))?
                 }
             };
-            let commit = mount.resolve(&revision).map_err(git_error)?;
-            self.git_show(p, id, &commit)?;
+            let commit = match mount.resolve(&revision) {
+                Err(e) if e.code == filecraft_git::ErrorCode::NotFound => {
+                    // D-46: a commit the cache does not have yet: fetch once.
+                    mount.fetch().map_err(git_error)?;
+                    mount.resolve(&revision).map_err(git_error)?
+                }
+                r => r.map_err(git_error)?,
+            };
+            self.git_show_at(p, id, &commit, path)?;
             return Ok(json!({"mount": id.as_hex(), "commit": commit.as_str(), "reused": true}));
         }
         let mut q = p.clone();
@@ -90,9 +119,13 @@ impl Engine {
         if let Some(r) = git["rev"].as_str() {
             q.insert("revision".into(), json!(r));
         }
-        if let Some(c) = git["ca_file"].as_str() {
+        // `ca_file` given to `bookmark.open` (the confirmed dialog) wins over the stored one.
+        if let Some(c) = p.get("ca_file").and_then(Value::as_str).or_else(|| git["ca_file"].as_str()) {
             q.insert("ca_file".into(), json!(c));
         }
+        // D-46: from the cache as it is; Ctrl+R brings the server's state.
+        q.insert("fetch".into(), json!(false));
+        q.insert("path".into(), json!(path));
         q.remove("id");
         self.git_mount(&q)
     }
@@ -123,6 +156,17 @@ impl Engine {
 
     /// Navigates the target panel to the root of `commit` in mount `id`.
     fn git_show(&mut self, p: &Map<String, Value>, id: GitMountId, commit: &filecraft_git::Oid) -> Result<(), FcError> {
+        self.git_show_at(p, id, commit, "/")
+    }
+
+    /// The commit's directory `path` in the target panel; its root when the directory is gone.
+    fn git_show_at(&mut self, p: &Map<String, Value>, id: GitMountId, commit: &filecraft_git::Oid, path: &str) -> Result<(), FcError> {
+        if path != "/" {
+            let loc = Location::git(id, commit.as_str(), RawPath::from_bytes(path.as_bytes().to_vec()));
+            if self.navigate(p, loc, None, true).is_ok() {
+                return Ok(());
+            }
+        }
         let loc = Location::git(id, commit.as_str(), RawPath::from_bytes(b"/".to_vec()));
         self.navigate(p, loc, None, true).map(drop)
     }
@@ -165,15 +209,15 @@ impl Engine {
             Some(v) => Some(std::path::PathBuf::from(v.as_str().ok_or_else(|| invalid("ca_file must be a string"))?)),
         };
         let dir = cache::git_dir(&setup.cache_dir, raw_id);
+        // D-46: `fetch: false` uses an existing cache as it is (a bookmark after a restart).
+        let fetch = p.get("fetch").and_then(Value::as_bool).unwrap_or(true);
+        let ssh = SshConfig { program: setup.ssh.clone(), known_hosts: setup.known_hosts.clone(), identity_agent: setup.identity_agent.clone() };
         let mount = match url.transport() {
+            Transport::Ssh if ca_file.is_some() => return Err(invalid("ca_file is for HTTPS addresses only")),
+            _ if !fetch => Mount::open_cached(&git, &ssh, &HttpsConfig { ca_file }, &url, &dir),
             // Anonymous HTTPS (D-38): the system CAs, or only the CA the owner names here.
             Transport::Https => Mount::open_https(&git, &HttpsConfig { ca_file }, &url, &dir),
-            Transport::Ssh if ca_file.is_some() => return Err(invalid("ca_file is for HTTPS addresses only")),
-            Transport::Ssh => {
-                let ssh =
-                    SshConfig { program: setup.ssh.clone(), known_hosts: setup.known_hosts.clone(), identity_agent: setup.identity_agent.clone() };
-                Mount::open(&git, &ssh, &url, &dir)
-            }
+            Transport::Ssh => Mount::open(&git, &ssh, &url, &dir),
         };
         let mount = Arc::new(mount.map_err(git_error)?);
         cache::record_use(&setup.cache_dir, raw_id, &address).map_err(git_error)?;
@@ -189,8 +233,16 @@ impl Engine {
                 .or_else(|| refs.list.first().map(|r| r.name.clone()))
                 .ok_or_else(|| FcError::new(ErrorCode::NotFound, "the repository has no branch or tag"))?,
         };
-        let commit = mount.resolve(&revision).map_err(git_error)?;
-        self.git_show(p, id, &commit)?;
+        let commit = match mount.resolve(&revision) {
+            Err(e) if !fetch && cached && e.code == filecraft_git::ErrorCode::NotFound => {
+                // The cache does not have that commit yet: fetch once after all.
+                mount.fetch().map_err(git_error)?;
+                mount.resolve(&revision).map_err(git_error)?
+            }
+            r => r.map_err(git_error)?,
+        };
+        let path = p.get("path").and_then(Value::as_str).unwrap_or("/");
+        self.git_show_at(p, id, &commit, path)?;
         let mut out = refs_json(&refs);
         out["mount"] = json!(id.as_hex());
         out["url"] = json!(address);

@@ -244,7 +244,7 @@ const CATALOG: &[CommandSpec] = &[
     // D-44: `drive` = "C".."Z" or null (no drive).
     c("bookmark.edit", Config, true).with(&[req("id", Str), opt("label", Str), opt("location", L), opt("drive", Any)]),
     c("bookmark.remove", Config, true).with(&[req("id", Str)]),
-    c("bookmark.open", Read, true).with(&[T, req("id", Str)]),
+    c("bookmark.open", Read, true).with(&[T, req("id", Str), opt("ca_file", Str)]),
     c("association.list", Config, true).with(NONE),
     c("association.set", Config, true).with(&[req("match", Str), req("argv", Array)]),
     c("association.remove", Config, true).with(&[req("match", Str)]),
@@ -273,7 +273,8 @@ const CATALOG: &[CommandSpec] = &[
     c("ui.dialog_close", Ui, false),
     // SandboxFS (§5a.7)
     // Git mounts (SPEC §17.4, D-37): reaching the network or changing the cache is the owner's.
-    c("git.mount", Owner, true).with(&[T, req("url", Str), opt("revision", Str), opt("ca_file", Str)]),
+    // D-46: `fetch: false` opens an existing cache without connecting; `path` = directory shown.
+    c("git.mount", Owner, true).with(&[T, req("url", Str), opt("revision", Str), opt("ca_file", Str), opt("fetch", B), opt("path", Str)]),
     c("git.open", Read, true).with(&[T, req("mount", Str), req("revision", Str)]),
     c("git.refs", Read, true).with(&[req("mount", Str)]),
     c("git.log", Read, true).with(&[req("mount", Str), opt("query", Str), opt("limit", UInt)]),

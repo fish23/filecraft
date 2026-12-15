@@ -1,0 +1,24 @@
+
+running 9 tests
+test a_git_bookmark_with_a_ca_file_asks_with_mount_git_prefilled ... ok
+test a_bad_address_keeps_the_panel_and_says_why ... ok
+test alt_c_picks_a_branch_tag_or_commit_by_typing ... ok
+test a_mounted_repository_is_marked_read_only_and_ctrl_r_fetches ... ok
+test alt_g_lists_mounts_and_caches_prefetches_unmounts_and_removes ... ok
+test ctrl_g_asks_for_an_address_and_a_ca_file ... ok
+test ctrl_b_on_a_git_panel_keeps_commit_and_directory_and_reopens_from_the_cache_after_a_restart ... ok
+test enter_in_alt_g_opens_a_cached_repository_again ... ok
+test git_log_lists_commits_and_finds_by_message_author_or_hash_without_the_network ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+
+running 5 tests
+test finished_operations_leave_the_strip_and_report_in_the_status_line ... ok
+test back_from_a_directory_scrolls_to_it_when_the_listing_arrives ... ok
+test in_an_empty_directory_the_cursor_stands_on_the_parent_row ... ok
+test plus_and_minus_select_and_unselect_by_mask ... ok
+test selection_mask_in_the_engine ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
