@@ -475,7 +475,9 @@ impl Tui {
         self.hits.get_mut().extend(bar.into_iter().map(|(r, a)| (r, Hit::Act(a))));
         self.fe.scroll_to_cursor = false;
         if let Some(v) = self.fe.viewer.as_mut() {
+            // D-42 a: the viewer fills the window; a page and a row are what fits inside its frame.
             v.set_page(usize::from(area.height.saturating_sub(2)));
+            v.set_width(usize::from(area.width.saturating_sub(2)));
             self.viewer(frame, area);
         }
         if let Some(j) = self.fe.review().and_then(|r| r.journal.as_ref()) {
@@ -867,8 +869,21 @@ impl Tui {
             let pct = (v.top().saturating_mul(100)).checked_div(size).unwrap_or(0);
             title.push_str(&format!("· {} B · {pct}% ", format_size(size)));
         }
-        title.push_str(if v.hex() { "· HEX " } else { "· TEXT " });
-        let help = format!(" Esc/F3 close · F4 {} · arrows, PgUp/PgDn, Home/End, wheel ", if v.hex() { "text" } else { "hex" });
+        title.push_str(if v.hex() {
+            "· HEX "
+        } else if v.wrap() {
+            "· TEXT · WRAP "
+        } else {
+            "· TEXT "
+        });
+        if !v.hex() && !v.wrap() && v.left() > 0 {
+            title.push_str(&format!("· col {} ", v.left() + 1));
+        }
+        let help = format!(
+            " Esc/F3 close · F4 {} · F2 wrap {} · arrows, PgUp/PgDn, Home/End, wheel ",
+            if v.hex() { "text" } else { "hex" },
+            if v.wrap() { "off" } else { "on" }
+        );
         let block = Block::bordered().title(title).title_bottom(help).border_style(Style::new().fg(ACCENT));
         let inner = block.inner(area);
         frame.render_widget(Clear, area);

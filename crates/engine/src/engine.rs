@@ -36,8 +36,8 @@ mod open;
 mod review;
 mod sandbox;
 
-/// The terminal editor from `$VISUAL`, `$EDITOR`, else `nano` or `vi` (D-29); `exists` tells
-/// whether a program is installed.
+/// The terminal editor from `$VISUAL`, `$EDITOR`, else the first installed of vim, nano, emacs,
+/// vi (D-29, D-42 b); empty when there is none. `exists` tells whether a program is installed.
 pub fn default_terminal_editor(visual: Option<&str>, editor: Option<&str>, exists: &dyn Fn(&str) -> bool) -> Vec<String> {
     for v in [visual, editor].into_iter().flatten() {
         let argv = split_command(v);
@@ -45,7 +45,7 @@ pub fn default_terminal_editor(visual: Option<&str>, editor: Option<&str>, exist
             return argv;
         }
     }
-    vec![if exists("nano") { "nano" } else { "vi" }.to_owned()]
+    ["vim", "nano", "emacs", "vi"].into_iter().find(|n| exists(n)).map(|n| vec![n.to_owned()]).unwrap_or_default()
 }
 
 /// A typed command line as an argv: whitespace separates, `'…'`, `"…"` and `\` group, nothing

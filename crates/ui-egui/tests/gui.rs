@@ -329,6 +329,35 @@ fn f3_views_text_and_escape_closes() {
     assert!(g.app.viewer.is_none());
 }
 
+/// D-42 a: the viewer fills the 1200 px window: rows are cut to the columns that fit, Right
+/// scrolls sideways, F2 wraps the long line at that width.
+#[test]
+fn f3_viewer_fills_the_window_scrolls_sideways_and_wraps() {
+    let mut g = Gui::new();
+    let long: String = (0..400).map(|i| char::from(b'a' + (i % 26) as u8)).collect();
+    std::fs::write(g.p("a/wide.txt"), format!("{long}\nend\n")).unwrap();
+    g.app.cmd("nav.refresh", serde_json::json!({})).unwrap();
+    g.settle();
+    g.goto_cursor("wide.txt");
+    g.key(Key::F3);
+    g.app.wait_viewer(Duration::from_secs(5));
+    g.frame(Vec::new());
+    let width = g.app.viewer.as_ref().unwrap().width();
+    assert!((100..200).contains(&width), "about 1200 px of monospace: {width} columns");
+    let first = g.app.viewer.as_ref().unwrap().rows(1)[0].clone();
+    assert_eq!(first.chars().count(), width);
+    assert!(g.texts().iter().any(|t| t == &first), "the cut row is drawn");
+    g.key(Key::ArrowRight);
+    assert_eq!(g.app.viewer.as_ref().unwrap().left(), 8);
+    g.key(Key::F2);
+    g.frame(Vec::new());
+    let v = g.app.viewer.as_ref().unwrap();
+    assert!(v.wrap());
+    assert_eq!(v.rows(10).len(), 400usize.div_ceil(width) + 1, "the long line in pieces of the width, then `end`");
+    g.key(Key::Escape);
+    assert!(g.app.viewer.is_none());
+}
+
 #[test]
 fn ctrl_t_opens_a_tab_and_ctrl_w_closes_it() {
     let mut g = Gui::new();

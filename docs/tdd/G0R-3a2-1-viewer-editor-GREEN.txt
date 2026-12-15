@@ -1,0 +1,36 @@
+
+running 4 tests
+test hex_ignores_wrap_and_sideways_scroll ... ok
+test f2_wrap_splits_long_lines_and_scrolls_by_screen_rows ... ok
+test without_wrap_rows_are_cut_to_the_width_and_scroll_sideways ... ok
+test keys_f2_left_right_and_f4_in_the_shared_frontend ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 8 tests
+test command_lines_split_like_a_shell_without_one ... ok
+test editing_and_open_with_need_the_launch_capability ... ok
+test files_in_archives_are_not_edited ... ok
+test f4_uses_the_configured_editor_with_the_exact_path ... ok
+test open_with_never_runs_a_program_from_an_archive ... ok
+test the_terminal_editor_comes_from_visual_editor_then_vim_nano_emacs_vi ... ok
+test without_an_editor_setting_the_gui_uses_the_opener ... ok
+test open_with_runs_the_given_program_and_can_remember_it ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+
+running 1 test
+test the_viewer_fills_the_terminal_scrolls_sideways_and_wraps ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+
+running 3 tests
+test f3_viewer_fills_the_window_scrolls_sideways_and_wraps ... ok
+test enter_opens_a_zip_f3_views_inside_f5_copies_out_and_writes_are_refused ... ok
+test f3_views_text_and_escape_closes ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.85s
+

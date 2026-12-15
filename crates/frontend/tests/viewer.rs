@@ -80,7 +80,7 @@ fn keys_f2_left_right_and_f4_in_the_shared_frontend() {
     fe.open(&t.path().join("a"), &t.path().join("a"));
     fe.pump();
     fe.cmd("cursor.set", serde_json::json!({"name": "long.txt"})).unwrap();
-    let mut key = |fe: &mut Frontend, k: Key| {
+    let key = |fe: &mut Frontend, k: Key| {
         fe.handle_input(&mut ScriptInput::key(Mods::NONE, k));
         fe.wait_viewer(Duration::from_secs(5));
     };

@@ -1110,3 +1110,12 @@ Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-h
 - Klávesy (Ctrl+G, Ctrl+R na Gitu) a umístění v menu Bookmarks = návrh, čeká na potvrzení uživatelem.
 - RED `4677dee` (`docs/tdd/G0R-3a-git-ui-RED.txt`), GREEN `docs/tdd/G0R-3a-git-ui-GREEN.txt`. Brány: fmt, clippy workspace, `xtask layers`, `xtask release-audit` PASS; testy workspace 704 / 0 (debug); tui-smoke 34/34, gui-smoke 8/8 s debug binárkou. Release testy NOT RUN.
 - Zbývá z kroku 3: **3b** výběr commitu s hledáním (větve, tagy, hash; zpráva/autor — v enginu chybí výpis commitů), **3c** prefetch adresáře, odpojení a správa cache (dialog nad `git.mounts`).
+
+## G.0R krok 3a2-1 — textový viewer přes celé okno, F2 zalamování, F4 editor vim → nano → emacs → vi (2026-12-15, D-42 a, b)
+
+- Sdílený viewer (`crates/frontend/src/viewer.rs`): šířka řádku (`set_width`), posun do strany (`scroll_x`, Left/Right po 8 sloupcích, nejdál o kolik potřebuje nejdelší řádek stránky), **F2 zalamování** (výchozí vypnuto; dolů/nahoru po řádcích obrazovky i uvnitř dlouhého řádku), F4 hex beze změny; hex a zalomený text se do strany neposouvají. Quick View šířku nenastavuje (řádky celé jako dřív). Řádek delší než `MAX_LINE` (2048 B) dál pokračuje dalším řádkem.
+- GUI: viewer je pevné okno přes celé okno FileCraftu (dříve modální 92 %), šířka = sloupce monospace, tlačítko Wrap (F2), „col N“ při posunu. TUI: šířka z rámu, titulek `TEXT · WRAP` / `col N`, nápověda F2.
+- F4 v terminálu: `editor`, `$VISUAL`, `$EDITOR`, pak první nainstalovaný z vim, nano, emacs, vi; když není žádný, `file.edit` vrátí čitelnou chybu (dříve naslepo `vi`). GUI beze změny: systémová aplikace pro soubor (opener).
+- Testy: `crates/frontend/tests/viewer.rs` (4), `crates/tui/tests/viewer.rs`, `crates/ui-egui/tests/gui.rs::f3_viewer_fills_the_window_scrolls_sideways_and_wraps`, upravený `edit_open_with.rs` (pořadí editorů; změna očekávání: bez editoru prázdné argv místo `vi`). RED commit měl clippy chybu (`let mut` v testu), opraveno v GREEN.
+- RED `c2d4200`, GREEN `docs/tdd/G0R-3a2-1-viewer-editor-GREEN.txt`. Brány: fmt, clippy workspace PASS; testy workspace 708 / 0 + nové GUI/TUI testy (debug); tui-smoke 34/34, gui-smoke 8/8 (debug). Release testy NOT RUN.
+- Další: 3a2-2 obrázky v GUI (fit / 100 %, PNG, JPEG, animovaný GIF, WebP přes `image-webp` + `zune-jpeg`).

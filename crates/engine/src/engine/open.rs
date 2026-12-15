@@ -86,8 +86,8 @@ impl Engine {
         Ok(json!({"opened": "launched", "program": Path::new(&l.argv[0]).display().to_string()}))
     }
 
-    /// F4 (FC-VWR-02, D-29, D-34 c): the `editor` setting, else in a terminal `$VISUAL`,
-    /// `$EDITOR`, `nano`, `vi`, else the desktop's application for the file. Never in an archive.
+    /// F4 (FC-VWR-02, D-29, D-34 c, D-42 b): the `editor` setting, else in a terminal `$VISUAL`,
+    /// `$EDITOR`, vim, nano, emacs, vi, else the desktop's application for the file. Never in an archive.
     pub(super) fn file_edit(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let terminal = p.get("terminal").and_then(Value::as_bool).unwrap_or(false);
         let (loc, name) = self.file_location(p)?;
@@ -120,7 +120,11 @@ impl Engine {
             self.ctx.opener.clone()
         };
         if argv.is_empty() {
-            return Err(denied("no editor is set up (settings: editor)"));
+            return Err(denied(if terminal {
+                "no terminal editor found (vim, nano, emacs, vi); set one in settings: editor"
+            } else {
+                "no editor is set up (settings: editor)"
+            }));
         }
         let argv = Self::with_file(argv, &path);
         self.start(argv, path.parent().map(Path::to_path_buf), terminal)

@@ -4,7 +4,8 @@
 //! UI thread, so a file larger than the RAM opens and End reaches its last line by seeking.
 //! Text rows end at a newline or after [`MAX_LINE`] bytes; invalid UTF-8 shows as U+FFFD.
 //! Binary files (a NUL, or mostly invalid UTF-8 or control bytes at the start) open as hex:
-//! offset, 16 bytes, ASCII. F4 switches.
+//! offset, 16 bytes, ASCII. F4 switches. The viewer fills the window; text rows are cut to its
+//! width and scroll sideways (Left/Right), or F2 wraps them at the width (D-42 a).
 
 use std::sync::mpsc;
 
@@ -54,6 +55,12 @@ pub struct Viewer {
     reader: WindowReader,
     /// End was asked for before the last window arrived.
     to_end: bool,
+    /// Columns of a row, the first column shown, wrap (D-42 a) and the screen row of the top
+    /// text row when wrapped.
+    width: usize,
+    left: usize,
+    wrap: bool,
+    sub: usize,
 }
 
 /// Whether the start of a file looks binary.
@@ -98,8 +105,24 @@ fn hex_row(offset: u64, bytes: &[u8]) -> String {
 
 impl Viewer {
     pub fn new(title: String, size: Option<u64>, reader: WindowReader) -> Viewer {
-        let mut v =
-            Viewer { title, error: None, size, hex: false, decided: false, top: 0, page: 20, window: None, pending: None, reader, to_end: false };
+        let mut v = Viewer {
+            title,
+            error: None,
+            size,
+            hex: false,
+            decided: false,
+            top: 0,
+            page: 20,
+            window: None,
+            pending: None,
+            reader,
+            to_end: false,
+            // Quick View does not set a width: its rows are whole (the frontend cuts them).
+            width: MAX_LINE as usize,
+            left: 0,
+            wrap: false,
+            sub: 0,
+        };
         v.request(0);
         v
     }
@@ -135,24 +158,67 @@ impl Viewer {
 
     /// Columns a row has (the frontend sets it from its width).
     pub fn set_width(&mut self, cols: usize) {
-        let _ = cols;
+        self.width = cols.max(1);
+        self.clamp_left();
     }
 
-    /// F2: long lines wrap at the width.
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    /// F2: long lines wrap at the width (D-42 a).
     pub fn wrap(&self) -> bool {
-        false
+        self.wrap
     }
 
-    pub fn toggle_wrap(&mut self) {}
+    pub fn toggle_wrap(&mut self) {
+        self.wrap = !self.wrap;
+        self.left = 0;
+        self.sub = 0;
+    }
 
     /// The first column shown (sideways scroll without wrap).
     pub fn left(&self) -> usize {
-        0
+        self.left
     }
 
-    /// Left/Right: scroll sideways by `cols` (negative: left).
+    /// Left/Right: scroll sideways by `cols` (negative: left), no further than the longest row
+    /// on the page needs. Wrapped text and hex do not scroll sideways.
     pub fn scroll_x(&mut self, cols: i64) {
-        let _ = cols;
+        if self.hex || self.wrap {
+            self.left = 0;
+            return;
+        }
+        self.left = usize::try_from(i64::try_from(self.left).unwrap_or(i64::MAX).saturating_add(cols).max(0)).unwrap_or(0);
+        self.clamp_left();
+    }
+
+    fn clamp_left(&mut self) {
+        let longest = self.lines(self.page).iter().map(|l| l.chars().count()).max().unwrap_or(0);
+        self.left = self.left.min(longest.saturating_sub(self.width));
+    }
+
+    /// Screen rows of the text row starting at `p` when wrapped (at least one).
+    fn pieces(&self, p: u64) -> usize {
+        let Some(w) = &self.window else { return 1 };
+        let Some(next) = self.next_row(p) else { return 1 };
+        text_row(w.slice(p, next)).chars().count().div_ceil(self.width).max(1)
+    }
+
+    /// The first `n` whole text rows from the top (no cut, no wrap).
+    fn lines(&self, n: usize) -> Vec<String> {
+        let Some(w) = &self.window else { return Vec::new() };
+        let mut out = Vec::new();
+        let mut p = self.top;
+        while out.len() < n {
+            let Some(next) = self.next_row(p) else { break };
+            if next <= p {
+                break;
+            }
+            out.push(text_row(w.slice(p, next)));
+            p = next;
+        }
+        out
     }
 
     fn request(&mut self, start: u64) {
@@ -254,26 +320,39 @@ impl Viewer {
         self.size.unwrap_or(0).saturating_sub(1) / 16 * 16
     }
 
-    /// The first `n` visible rows (as far as the window in memory reaches).
+    /// The first `n` visible rows (as far as the window in memory reaches): hex rows, text rows
+    /// cut to the width from the first column shown, or wrapped pieces of the width.
     pub fn rows(&self, n: usize) -> Vec<String> {
         let Some(w) = &self.window else { return Vec::new() };
-        let mut out = Vec::new();
-        let mut p = self.top;
-        for _ in 0..n {
-            if self.hex {
+        if self.hex {
+            let mut out = Vec::new();
+            let mut p = self.top;
+            while out.len() < n {
                 if p >= w.end() || self.size.is_some_and(|s| p >= s) {
                     break;
                 }
                 out.push(hex_row(p, w.slice(p, p + 16)));
                 p += 16;
-            } else {
-                let Some(next) = self.next_row(p) else { break };
-                if next <= p {
-                    break;
-                }
-                out.push(text_row(w.slice(p, next)));
-                p = next;
             }
+            return out;
+        }
+        if !self.wrap {
+            return self.lines(n).into_iter().map(|l| l.chars().skip(self.left).take(self.width).collect()).collect();
+        }
+        let mut out = Vec::new();
+        let mut skip = self.sub;
+        // Each text row gives at least one piece, so `n` rows are enough.
+        for line in self.lines(n + 1) {
+            let chars: Vec<char> = line.chars().collect();
+            let pieces: Vec<String> =
+                if chars.is_empty() { vec![String::new()] } else { chars.chunks(self.width).map(|c| c.iter().collect()).collect() };
+            for piece in pieces.into_iter().skip(skip) {
+                if out.len() == n {
+                    return out;
+                }
+                out.push(piece);
+            }
+            skip = 0;
         }
         out
     }
@@ -282,9 +361,14 @@ impl Viewer {
         for _ in 0..rows {
             if self.hex {
                 self.top = (self.top + 16).min(self.last_hex_row());
+            } else if self.wrap && self.sub + 1 < self.pieces(self.top) {
+                self.sub += 1;
             } else {
                 match self.next_row(self.top) {
-                    Some(n) if self.size.is_none_or(|s| n < s) && self.window.as_ref().is_some_and(|w| n < w.end() || !w.eof) => self.top = n,
+                    Some(n) if self.size.is_none_or(|s| n < s) && self.window.as_ref().is_some_and(|w| n < w.end() || !w.eof) => {
+                        self.top = n;
+                        self.sub = 0;
+                    }
                     _ => break,
                 }
             }
@@ -296,9 +380,14 @@ impl Viewer {
         for _ in 0..rows {
             if self.hex {
                 self.top = self.top.saturating_sub(16);
+            } else if self.wrap && self.sub > 0 {
+                self.sub -= 1;
             } else {
                 match self.prev_row(self.top) {
-                    Some(p) => self.top = p,
+                    Some(p) => {
+                        self.top = p;
+                        self.sub = if self.wrap { self.pieces(p) - 1 } else { 0 };
+                    }
                     None => break,
                 }
             }
@@ -308,6 +397,7 @@ impl Viewer {
 
     pub fn home(&mut self) {
         self.top = 0;
+        self.sub = 0;
         self.to_end = false;
         self.ensure();
     }
@@ -330,6 +420,7 @@ impl Viewer {
     }
 
     fn end_now(&mut self) {
+        self.sub = 0;
         let Some(end) = self.window.as_ref().map(Window::end) else { return };
         let mut p = end;
         for _ in 0..self.page {
@@ -345,6 +436,8 @@ impl Viewer {
     /// F4: hex ↔ text, keeping the place.
     pub fn toggle_hex(&mut self) {
         self.hex = !self.hex;
+        self.left = 0;
+        self.sub = 0;
         self.top = if self.hex { self.top / 16 * 16 } else { self.prev_row(self.top + 1).unwrap_or(self.top) };
         self.ensure();
     }

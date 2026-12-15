@@ -1962,53 +1962,69 @@ impl App {
         }
         let mut close = false;
         let mut toggle = false;
+        let mut wrap = false;
         let mut wheel = 0i64;
         let Some(v) = self.fe.viewer.as_mut() else { return };
-        egui::Modal::new(egui::Id::unique("fc-viewer")).show(ctx, |ui| {
-            let size = ctx.content_rect().size() * 0.92;
-            ui.set_min_size(size);
-            ui.set_max_size(size);
-            ui.horizontal(|ui| {
-                ui.heading(&v.title);
-                if let Some(total) = v.size {
-                    let pct = (v.top().saturating_mul(100)).checked_div(total).unwrap_or(0);
-                    ui.label(format!("{} B · {pct}%", format_size(total)));
-                }
-                if ui.button(if v.hex() { "Text (F4)" } else { "Hex (F4)" }).clicked() {
-                    toggle = true;
-                }
-                if ui.button("Close (Esc)").clicked() {
-                    close = true;
+        // D-42 a: a fixed window as large as the FileCraft window, above everything else.
+        let screen = ctx.content_rect();
+        egui::Area::new(egui::Id::unique("fc-viewer")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
+            egui::Frame::window(ui.style()).corner_radius(0).show(ui, |ui| {
+                let inner = screen.size() - ui.spacing().window_margin.sum() - egui::vec2(2.0, 2.0);
+                ui.set_min_size(inner);
+                ui.set_max_size(inner);
+                ui.horizontal(|ui| {
+                    ui.heading(&v.title);
+                    if let Some(total) = v.size {
+                        let pct = (v.top().saturating_mul(100)).checked_div(total).unwrap_or(0);
+                        ui.label(format!("{} B · {pct}%", format_size(total)));
+                    }
+                    if !v.hex() && !v.wrap() && v.left() > 0 {
+                        ui.label(format!("col {}", v.left() + 1));
+                    }
+                    if ui.button(if v.hex() { "Text (F4)" } else { "Hex (F4)" }).clicked() {
+                        toggle = true;
+                    }
+                    if !v.hex() && ui.selectable_label(v.wrap(), "Wrap (F2)").clicked() {
+                        wrap = true;
+                    }
+                    if ui.button("Close (Esc)").clicked() {
+                        close = true;
+                    }
+                });
+                // FC-VWR-01: the shared viewer gives the rows of a window of the file, cut to the
+                // columns that fit (or wrapped at them); scrolling is the shared keys and the wheel.
+                let row_h = ui.text_style_height(&egui::TextStyle::Monospace) + ui.spacing().item_spacing.y;
+                let char_w = ui.fonts_mut(|f| f.glyph_width(&egui::TextStyle::Monospace.resolve(ui.style()), '0')).max(1.0);
+                let page = ((ui.available_height() / row_h).floor() as usize).max(1);
+                v.set_page(page);
+                v.set_width(((ui.available_width() / char_w).floor() as usize).max(1));
+                if let Some(e) = &v.error {
+                    ui.label(RichText::new(e).color(ui.visuals().error_fg_color));
+                } else {
+                    let rows = v.rows(page);
+                    if rows.is_empty() && v.loading() {
+                        ui.spinner();
+                    }
+                    let resp = ui
+                        .scope(|ui| {
+                            ui.set_min_size(ui.available_size());
+                            for row in rows {
+                                ui.add(egui::Label::new(RichText::new(row).monospace()).extend());
+                            }
+                        })
+                        .response;
+                    let dy: f32 = ui.input(|i| {
+                        i.raw.events.iter().filter_map(|e| if let egui::Event::MouseWheel { delta, .. } = e { Some(delta.y) } else { None }).sum()
+                    });
+                    if resp.contains_pointer() && dy.abs() > 0.5 {
+                        wheel = if dy < 0.0 { 3 } else { -3 };
+                    }
                 }
             });
-            // FC-VWR-01: the shared viewer gives the rows of a window of the file; the page is
-            // what fits, scrolling is the shared keys and the wheel.
-            let row_h = ui.text_style_height(&egui::TextStyle::Monospace) + ui.spacing().item_spacing.y;
-            let page = ((ui.available_height() / row_h).floor() as usize).max(1);
-            v.set_page(page);
-            if let Some(e) = &v.error {
-                ui.label(RichText::new(e).color(ui.visuals().error_fg_color));
-            } else {
-                let rows = v.rows(page);
-                if rows.is_empty() && v.loading() {
-                    ui.spinner();
-                }
-                let resp = ui
-                    .scope(|ui| {
-                        ui.set_min_size(ui.available_size());
-                        for row in rows {
-                            ui.add(egui::Label::new(RichText::new(row).monospace()).extend());
-                        }
-                    })
-                    .response;
-                let dy: f32 = ui.input(|i| {
-                    i.raw.events.iter().filter_map(|e| if let egui::Event::MouseWheel { delta, .. } = e { Some(delta.y) } else { None }).sum()
-                });
-                if resp.contains_pointer() && dy.abs() > 0.5 {
-                    wheel = if dy < 0.0 { 3 } else { -3 };
-                }
-            }
         });
+        if wrap {
+            v.toggle_wrap();
+        }
         if toggle {
             v.toggle_hex();
         }

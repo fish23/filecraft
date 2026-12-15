@@ -722,6 +722,12 @@ impl Frontend {
                 v.end();
             } else if input.consume(N, Key::F(4)) {
                 v.toggle_hex();
+            } else if input.consume(N, Key::F(2)) {
+                v.toggle_wrap();
+            } else if input.consume(N, Key::Right) {
+                v.scroll_x(8);
+            } else if input.consume(N, Key::Left) {
+                v.scroll_x(-8);
             }
             input.discard_text();
             return;
