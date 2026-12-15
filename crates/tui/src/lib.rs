@@ -446,7 +446,7 @@ impl Tui {
             frame.render_widget(Paragraph::new("FileCraft"), area);
             return;
         }
-        let ops = self.fe.operations.len().min(3) as u16;
+        let ops = self.fe.shown_operations().len().min(3) as u16;
         let review = u16::from(self.fe.review().is_some());
         let toolbar = u16::from(!self.fe.toolbar().is_empty());
         let [title, tools, summary, panels, ops_area, status, keys] = Layout::vertical([
@@ -799,8 +799,8 @@ impl Tui {
         let current = self.fe.current_operation().map(|o| &o["id"]);
         let lines: Vec<Line> = self
             .fe
-            .operations
-            .iter()
+            .shown_operations()
+            .into_iter()
             .take(area.height as usize)
             .map(|op| {
                 let pr = &op["progress"];

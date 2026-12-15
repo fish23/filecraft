@@ -1,0 +1,9 @@
+
+running 4 tests
+test finished_operations_leave_the_strip_and_report_in_the_status_line ... ok
+test in_an_empty_directory_the_cursor_stands_on_the_parent_row ... ok
+test plus_and_minus_select_and_unselect_by_mask ... ok
+test selection_mask_in_the_engine ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+

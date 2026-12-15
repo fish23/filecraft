@@ -78,7 +78,7 @@ fn multi_rename_scrolls_its_preview_and_edits_the_counter() {
         std::fs::write(t0.path().join(format!("a/f{i:02}.dat")), "x").unwrap();
     }
     let mut t = Term::new(t0.path());
-    t.key(N, Key::Plus);
+    t.key(Mods::CTRL, Key::Char('a'));
     t.key(Mods::CTRL, Key::Char('m'));
     assert!(t.shows("alpha.txt"), "the first row is shown:\n{}", t.screen().join("\n"));
     t.key(N, Key::PageDown);

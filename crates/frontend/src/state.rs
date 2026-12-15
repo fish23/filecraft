@@ -60,8 +60,8 @@ pub enum Dialog {
         url: String,
         on_url: bool,
     },
-    /// + / - (D-43): select or unselect by mask (`*`, `abc.*`, several split by `;` or spaces;
-    /// empty = `*`); F2 takes directories too.
+    /// The `+` and `-` keys (D-43): select or unselect by mask: `*`, `abc.*`, several split by
+    /// `;` or spaces, and empty means `*`. F2 takes directories too.
     SelectMask {
         mask: String,
         select: bool,
@@ -314,7 +314,7 @@ pub fn split_ext(name: &str, kind: EntryKind) -> (&str, &str) {
 }
 
 fn finished(state: Option<&str>) -> bool {
-    matches!(state, Some("completed" | "failed" | "cancelled" | "partial"))
+    matches!(state, Some("completed" | "failed" | "cancelled" | "partial" | "recovery_required"))
 }
 
 /// The bookmark list's state (D-39): cursor row, `/` search text, detail of the row shown.
@@ -341,6 +341,9 @@ pub struct Frontend {
     pub status: Option<String>,
     /// Cached `operation.list`, refreshed after every pump.
     pub operations: Vec<Value>,
+    /// Finished operations already reported in the status line (D-43).
+    reported_ops: std::collections::BTreeSet<u64>,
+    last_summary: Option<String>,
     /// "Apply to all remaining" in the collision dialog.
     pub apply_to_rest: bool,
     /// The last answered decision: the cached operation list can still show it until the worker
@@ -404,6 +407,8 @@ impl Frontend {
             picture: None,
             status: None,
             operations: Vec::new(),
+            reported_ops: Default::default(),
+            last_summary: None,
             apply_to_rest: false,
             answered: None,
             cancelling: Vec::new(),
@@ -642,11 +647,27 @@ impl Frontend {
         }
         let ops = self.cmd("operation.list", json!({})).ok().and_then(|v| v["operations"].as_array().cloned()).unwrap_or_default();
         let ops_changed = ops != self.operations;
+        // D-43: an operation that just finished leaves the strip and says how it ended.
+        for op in &ops {
+            let id = op["id"].as_u64().unwrap_or(0);
+            if finished(op["state"].as_str()) && !self.reported_ops.contains(&id) {
+                self.reported_ops.insert(id);
+                // A plain "done" does not cover a message set meanwhile (F4 in an archive says how
+                // to edit the copy); problems always show.
+                let summary = Self::finished_summary(op);
+                let plain = op["state"] == "completed" && summary.ends_with(" done");
+                if !plain || self.status.is_none() || self.status == self.last_summary {
+                    self.status = Some(summary.clone());
+                    self.last_summary = Some(summary);
+                }
+            }
+        }
         self.operations = ops;
         let viewer_changed = self.poll_viewer();
         for side in 0..2 {
             let tab = self.tab(side);
-            if tab.cursor.is_none() && tab.pending.is_none() && !tab.entries.is_empty() {
+            // D-43: an empty directory still has its ".." row; the cursor stands on it.
+            if tab.cursor.is_none() && tab.pending.is_none() && !tab.rows(self.engine.parent_row()).is_empty() {
                 self.run("cursor.move", json!({"target": target(side), "to": "first"}));
             }
         }
@@ -766,6 +787,12 @@ impl Frontend {
         if self.dialog == Some(Dialog::Hotlist) {
             self.hotlist_keys(input);
             input.discard_text();
+            return;
+        }
+        if let Some(Dialog::SelectMask { dirs, .. }) = self.dialog.as_mut()
+            && input.consume(N, Key::F(2))
+        {
+            *dirs = !*dirs;
             return;
         }
         if matches!(self.dialog, Some(Dialog::GitMount { .. }))
@@ -971,6 +998,8 @@ impl Frontend {
             Action::SelectToggle => self.toggle_selection_at_cursor(false),
             Action::SelectAll => self.run("selection.all", json!({"target": t})),
             Action::SelectNone => self.run("selection.clear", json!({"target": t})),
+            Action::SelectMask => self.dialog = Some(Dialog::SelectMask { mask: String::new(), select: true, dirs: false }),
+            Action::UnselectMask => self.dialog = Some(Dialog::SelectMask { mask: String::new(), select: false, dirs: false }),
             Action::SelectInvert => self.run("selection.invert", json!({"target": t})),
             Action::TabNew => {
                 let mut p = json!({"target": t});
@@ -1310,6 +1339,10 @@ impl Frontend {
         }
         if let Dialog::Toolbar { items, .. } = &d {
             return self.toolbar_apply(items);
+        }
+        if let Dialog::SelectMask { mask, select, dirs } = &d {
+            self.run("selection.mask", json!({"target": t, "mask": mask, "select": select, "dirs": dirs}));
+            return;
         }
         if let Dialog::GitMount { url, ca_file, .. } = &d {
             if !self.git_mount_submit(t, url, ca_file) {
@@ -1793,9 +1826,35 @@ impl Frontend {
         self.apply_to_rest = false;
     }
 
-    /// The operations the strip shows (D-43).
+    /// The operations the strip shows (D-43): the ones not finished; a finished one reports in
+    /// the status line once ([`Frontend::pump`]).
     pub fn shown_operations(&self) -> Vec<&Value> {
-        self.operations.iter().collect()
+        self.operations.iter().filter(|o| !finished(o["state"].as_str())).collect()
+    }
+
+    /// The status line text of a finished operation.
+    fn finished_summary(op: &Value) -> String {
+        let kind = match op["kind"].as_str().unwrap_or("operation") {
+            "copy" => "Copy",
+            "move" => "Move",
+            "trash" => "Move to trash",
+            "delete" => "Delete",
+            "pack" => "Pack",
+            "unpack" => "Unpack",
+            other => other,
+        };
+        let r = &op["report"];
+        let failed = r["failed"].as_array().or_else(|| r["failures"].as_array()).map_or(0, Vec::len);
+        match op["state"].as_str().unwrap_or("") {
+            "completed" if failed == 0 => format!("{kind} done"),
+            "cancelled" => format!("{kind} cancelled"),
+            "recovery_required" => format!("{kind} interrupted: Tools → Recover interrupted operations"),
+            "failed" => match r["error"]["message"].as_str() {
+                Some(m) => format!("{kind} failed: {m}"),
+                None => format!("{kind} failed"),
+            },
+            _ => format!("{kind} done with {failed} failure(s)"),
+        }
     }
 
     /// The operation the operation keys act on: the oldest one not finished.

@@ -793,6 +793,37 @@ impl Engine {
                 }
                 Ok(json!({}))
             }
+            "selection.mask" => {
+                let text = p.get("mask").and_then(Value::as_str).ok_or_else(|| invalid("mask required"))?;
+                let select = p.get("select").and_then(Value::as_bool).ok_or_else(|| invalid("select must be true or false"))?;
+                let dirs = opt_bool(p, "dirs")?.unwrap_or(false);
+                let masks: Vec<Vec<char>> = text
+                    .split(|c: char| c == ';' || c.is_whitespace())
+                    .filter(|m| !m.is_empty())
+                    .map(|m| m.to_lowercase().chars().collect())
+                    .collect();
+                let masks = if masks.is_empty() { vec![vec!['*']] } else { masks };
+                let tab = self.tab_mut(p)?;
+                let matched: Vec<RawPath> = tab
+                    .view()
+                    .into_iter()
+                    .filter(|e| !is_parent_row(&e.name) && (dirs || e.kind != EntryKind::Dir))
+                    .filter(|e| {
+                        let name: Vec<char> = e.name.display_lossy().to_lowercase().chars().collect();
+                        masks.iter().any(|m| glob(m, &name))
+                    })
+                    .map(|e| e.name)
+                    .collect();
+                let n = matched.len();
+                for name in matched {
+                    if select {
+                        tab.selection.insert(name);
+                    } else {
+                        tab.selection.remove(&name);
+                    }
+                }
+                Ok(json!({"matched": n}))
+            }
             "selection.all" | "selection.invert" | "selection.clear" => {
                 let tab = self.tab_mut(p)?;
                 let visible: Vec<RawPath> = tab.view().into_iter().map(|e| e.name).collect();

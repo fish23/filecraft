@@ -207,17 +207,23 @@ fn quick_search_jumps_by_typed_prefix_and_escape_ends_it() {
 }
 
 #[test]
-fn insert_selects_and_advances_plus_minus_select_all_and_none() {
+fn insert_selects_and_advances_minus_and_plus_by_mask_ctrl_a_all() {
     let mut g = Gui::new();
     g.goto_cursor("alpha.txt");
     g.key(Key::Insert);
     assert_eq!(g.cursor(), "beta.log");
     g.key(Key::Insert);
     assert_eq!(g.tab(0).selection.len(), 2);
+    // D-43: - and + open the mask dialog; empty = * (files only).
     g.key(Key::Minus);
+    g.key(Key::Enter);
     assert!(g.tab(0).selection.is_empty());
     g.key(Key::Plus);
-    assert_eq!(g.tab(0).selection.len(), 4);
+    g.text("*.txt");
+    g.key(Key::Enter);
+    assert_eq!(g.tab(0).selection.len(), 1, "alpha.txt");
+    g.key_with(Modifiers::COMMAND, Key::A);
+    assert_eq!(g.tab(0).selection.len(), 4, "Ctrl+A: files and the directory");
 }
 
 #[test]

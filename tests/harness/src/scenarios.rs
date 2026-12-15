@@ -200,7 +200,17 @@ pub fn scenarios() -> Vec<Scenario> {
         Scenario {
             name: "selection keys",
             setup: none,
-            steps: vec![key(Key::Down), key(Key::Insert), key(Key::Plus), key(Key::Minus), key(Key::Space), key(Key::NumpadMultiply)],
+            // D-43: Ctrl+A selects all; - opens the mask dialog (F2: directories too, empty = *).
+            steps: vec![
+                key(Key::Down),
+                key(Key::Insert),
+                ctrl('a'),
+                key(Key::Minus),
+                key(Key::F(2)),
+                key(Key::Enter),
+                key(Key::Space),
+                key(Key::NumpadMultiply),
+            ],
             check: |_, v| {
                 let n = &tab(v, 0)["selection_count"];
                 ensure(n == 3, || format!("invert after selecting one of four leaves three, got {n}"))

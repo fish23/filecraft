@@ -464,7 +464,7 @@ impl App {
         if self.fe.review().is_some() {
             egui::Panel::top("fc-review").frame(chrome.fill(p.accent_soft)).show_separator_line(false).show(ui, |ui| self.review_banner(ui));
         }
-        if !self.operations.is_empty() {
+        if !self.shown_operations().is_empty() {
             egui::Panel::bottom("fc-ops").frame(chrome).show_separator_line(false).show(ui, |ui| self.operations_strip(ui));
         }
         egui::Frame::new().fill(p.background).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
@@ -1900,7 +1900,7 @@ impl App {
     fn operations_strip(&mut self, ui: &mut Ui) {
         let mut action: Option<(&str, Value)> = None;
         let progress = self.palette.progress;
-        for op in &self.operations {
+        for op in self.fe.shown_operations() {
             let id = op["id"].as_u64().unwrap_or(0);
             let state = op["state"].as_str().unwrap_or("");
             let pr = &op["progress"];

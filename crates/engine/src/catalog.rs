@@ -177,7 +177,8 @@ const CATALOG: &[CommandSpec] = &[
     c("selection.all", Session, true).with(TARGET),
     c("selection.clear", Session, true).with(TARGET),
     c("selection.invert", Session, true).with(TARGET),
-    c("selection.mask", Session, false),
+    // D-43: select or unselect by masks (`*.txt;abc.*`), files only unless `dirs`.
+    c("selection.mask", Session, true).with(&[T, req("mask", Str), req("select", B), opt("dirs", B)]),
     c("cursor.move", Session, true).with(&[T, opt("to", Str), opt("by", Int)]),
     c("cursor.set", Session, true).with(&[T, req("name", Name)]),
     c("tree.children", Read, true).with(&[req("location", L), opt("hidden", B), opt("limit", UInt)]),
