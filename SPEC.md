@@ -580,6 +580,7 @@ Všechny níže uvedené ID mají individuální automatizované testy `AT-CMD-<
 | `file.stat` | location (i v archivu) → `Entry` (FC-MOD-02) | read |
 | `file.find` | root, maska/glob jména, recursive, include_archives (výchozí ne), max_depth, page → stránkované výsledky | read; omezení počtu položek, hloubky a času; bez hledání v obsahu |
 | `file.open`, `file.open_with`, `file.execute`, `file.view`, `file.edit` | entry, application id/argv template, offset as applicable | read; launch capability pro všechny externí akce; Enter/F3/F4 |
+| `shell.open` | target, terminal | launch (D-39): Ctrl+O; v TUI `$SHELL` (jinak `/bin/sh`) v popředí v adresáři panelu, `exit` = návrat bez pauzy; v GUI terminál (`terminal.program`, `$TERMINAL`, nebo první známý); jen lokální adresář, ne archiv/Git, ne Change Review; omezená relace, sandbox a automatizace `policy_denied` |
 | `association.list`, `association.set`, `association.remove`, `association.reset` | rule ID, match, app/argv template | scoped config; změna launch policy nikoli přes association API |
 | `viewer.read`, `viewer.close`, `viewer.mode_set`, `viewer.goto` | viewer id, range/mode | read / session |
 | `theme.list`, `theme.get`, `theme.apply`, `theme.preview`, `theme.clone`, `theme.set_token`, `theme.import`, `theme.export`, `theme.reset` | theme ID/data/path | config; read/write pro file I/O |

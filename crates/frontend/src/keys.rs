@@ -229,6 +229,7 @@ pub const KEYMAP: &[Binding] = &[
     // D-39: Ctrl+Shift+B before Ctrl+B (an unshifted binding also takes the shifted key).
     b(Mods::CTRL_SHIFT, Key::Char('b'), Action::OpBackground),
     b(C, Key::Char('b'), Action::BookmarkAdd),
+    b(C, Key::Char('o'), Action::Shell),
     b(C, Key::Char('k'), Action::OpCancel),
     b(Mods::CTRL_SHIFT, Key::F(1), Action::ViewThumbnails),
     b(C, Key::F(1), Action::ViewBrief),
@@ -348,6 +349,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("F8 / Shift+F8", "trash / delete permanently"),
     ("Alt+F5 / Alt+F9", "pack / unpack"),
     ("Ctrl+M", "Multi-Rename"),
+    ("Ctrl+O", "shell in this directory (exit returns); in the window: a terminal"),
     ("Ctrl+B", "add a bookmark: this place, or a Git address (Tab switches the field)"),
     ("Ctrl+D", "bookmarks: Enter open, / find by name, D or F3 detail, A add, Del remove"),
     ("1-9, A", "collision dialog: option, apply to all"),
@@ -429,6 +431,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
         "Tools",
         &[
             ("Swap panels", Action::SwapPanels),
+            ("Shell here", Action::Shell),
             ("Multi-Rename…", Action::MultiRename),
             ("Recover interrupted operations", Action::Recover),
             ("Allow writing into ZIP archives…", Action::ZipWrite),

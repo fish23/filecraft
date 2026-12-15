@@ -145,6 +145,8 @@ const SPEC_IDS: &[&str] = &[
     "review.close",
     "review.filter_set",
     "tree.children",
+    // D-39 Ctrl+O.
+    "shell.open",
     "list_commands",
     "session.inspect",
 ];

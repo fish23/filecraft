@@ -1401,15 +1401,22 @@ fn menu(frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {
 }
 
 /// Hands the terminal to a program (as MC does): FileCraft's screen is put away, the program runs
-/// with the terminal, and after a key FileCraft comes back.
+/// with the terminal, and after a key FileCraft comes back. A Ctrl+O shell (D-39) returns on
+/// `exit`, without the pause, and the panels are listed again.
 fn run_in_terminal(terminal: ratatui::DefaultTerminal, l: &filecraft_platform::Launch, tui: &mut Tui) -> std::io::Result<ratatui::DefaultTerminal> {
     use ratatui::crossterm::event;
     use std::io::Write;
     drop(terminal);
     let _ = ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture);
     ratatui::restore();
+    let shell = std::mem::take(&mut tui.shell_handoff);
     let shown = l.argv.iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ");
-    println!("$ {shown}");
+    if shell {
+        let here = l.cwd.as_deref().map(|d| d.display().to_string()).unwrap_or_default();
+        println!("FileCraft: shell in {here}; type exit to return to the panels.");
+    } else {
+        println!("$ {shown}");
+    }
     match filecraft_platform::run_foreground(l) {
         Ok(st) if !st.success() => println!("\n[{shown}: {st}]"),
         Ok(_) => {}
@@ -1418,10 +1425,19 @@ fn run_in_terminal(terminal: ratatui::DefaultTerminal, l: &filecraft_platform::L
             println!("cannot start {shown}: {e}");
         }
     }
-    print!("\nPress Enter to return to FileCraft");
-    std::io::stdout().flush()?;
-    let mut line = String::new();
-    std::io::stdin().read_line(&mut line)?;
+    if shell {
+        // Whatever the shell changed shows at once.
+        tui.act(filecraft_frontend::Action::Refresh);
+        let other = 1 - tui.active();
+        tui.focus(other);
+        tui.act(filecraft_frontend::Action::Refresh);
+        tui.focus(1 - other);
+    } else {
+        print!("\nPress Enter to return to FileCraft");
+        std::io::stdout().flush()?;
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line)?;
+    }
     // A fresh terminal draws the whole (fresh, alternate) screen on its first frame; no clear,
     // which would ask the terminal for the cursor position.
     let terminal = ratatui::try_init()?;

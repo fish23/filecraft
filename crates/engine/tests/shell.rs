@@ -51,10 +51,8 @@ fn wait_for(p: &Path) -> String {
 }
 
 fn engine(t: &TempDir) -> Engine {
-    let ctx = Context::headless_cli()
-        .with_config_dir(t.path().join("config"))
-        .with_state_dir(t.path().join("state"))
-        .with_launch(vec!["/bin/true".into()]);
+    let ctx =
+        Context::headless_cli().with_config_dir(t.path().join("config")).with_state_dir(t.path().join("state")).with_launch(vec!["/bin/true".into()]);
     Engine::new(ctx)
 }
 

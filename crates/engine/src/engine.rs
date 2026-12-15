@@ -978,6 +978,7 @@ impl Engine {
             "file.read" => self.file_read(p),
             "file.open" => self.file_open(p),
             "file.edit" => self.file_edit(p),
+            "shell.open" => self.shell_open(p),
             "file.open_with" => self.file_open_with(p),
             "association.list" | "association.set" | "association.remove" | "association.reset" => self.association(id, p),
             "file.find" => self.file_find(p),

@@ -231,6 +231,7 @@ const CATALOG: &[CommandSpec] = &[
     c("file.open_with", Launch, true).with(&[T, opt("location", L), req("argv", Array), opt("always", B), opt("terminal", B)]),
     c("file.execute", Launch, false),
     c("file.edit", Launch, true).with(&[T, opt("location", L), opt("terminal", B)]),
+    c("shell.open", Launch, true).with(&[T, opt("terminal", B)]),
     c("file.view", Read, false),
     c("viewer.read", Read, false),
     c("viewer.close", Session, false),

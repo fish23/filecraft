@@ -126,6 +126,63 @@ impl Engine {
         self.start(argv, path.parent().map(Path::to_path_buf), terminal)
     }
 
+    /// Ctrl+O (D-39, MC): a shell in the target panel's directory. A terminal frontend runs
+    /// `$SHELL` (else `/bin/sh`) itself; a graphical one starts a terminal there
+    /// (`terminal.program`, `$TERMINAL`, or the first known terminal found). Only on a local
+    /// directory, never in a Change Review (scope `launch` already keeps out restricted
+    /// sessions, sandboxes and automation).
+    pub(super) fn shell_open(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let terminal = p.get("terminal").and_then(Value::as_bool).unwrap_or(false);
+        if self.review.is_some() {
+            return Err(denied("a Change Review runs no programs"));
+        }
+        let Location::Local(raw) = self.current(p)? else {
+            return Err(denied("a shell opens only in a directory on disk, not in an archive or a Git mount"));
+        };
+        let dir = filecraft_platform::raw_to_path(&raw);
+        if terminal {
+            let shell = std::env::var_os("SHELL").filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/sh".into());
+            return self.start(vec![shell], Some(dir), true);
+        }
+        let configured: Vec<OsString> = self
+            .settings
+            .get("terminal.program")
+            .ok()
+            .and_then(|v| v.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(Value::as_str)
+            .map(OsString::from)
+            .collect();
+        let argv = if configured.is_empty() { Self::default_terminal(&dir) } else { configured };
+        if argv.is_empty() {
+            return Err(FcError::new(ErrorCode::NotFound, "no terminal found (settings: terminal.program, or $TERMINAL)"));
+        }
+        self.start(argv, Some(dir), false)
+    }
+
+    /// `$TERMINAL`, else the first known terminal on `PATH`; terminals that keep one process
+    /// for all windows are told the directory, the rest start in it.
+    fn default_terminal(dir: &Path) -> Vec<OsString> {
+        if let Some(t) = std::env::var_os("TERMINAL").filter(|t| !t.is_empty()) {
+            return vec![t];
+        }
+        const KNOWN: [&str; 9] =
+            ["x-terminal-emulator", "xfce4-terminal", "gnome-terminal", "konsole", "kitty", "alacritty", "foot", "wezterm", "xterm"];
+        let Some((name, path)) = KNOWN.iter().find_map(|n| filecraft_platform::find_program(n).map(|p| (*n, p))) else { return Vec::new() };
+        let mut argv = vec![path.into_os_string()];
+        match name {
+            "xfce4-terminal" | "gnome-terminal" => {
+                let mut a = OsString::from("--working-directory=");
+                a.push(dir.as_os_str());
+                argv.push(a);
+            }
+            "konsole" => argv.extend([OsString::from("--workdir"), dir.as_os_str().to_owned()]),
+            _ => {}
+        }
+        argv
+    }
+
     /// Open With / Always Open With (FC-OPEN-02): the given argv for this file; `always` keeps
     /// it as the association for the file's extension (or exact name).
     pub(super) fn file_open_with(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {

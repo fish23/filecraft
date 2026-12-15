@@ -34,6 +34,10 @@ fn known(key: &str) -> Option<Spec> {
         // D-34 a: ask before Smart Open runs a program.
         "open.confirm_execute" => (json!(true), is_bool),
         // D-29: the F4 editor as an argv (`%f` the file); empty = the default.
+        // D-39: the GUI's terminal for Ctrl+O as an argv; empty = `$TERMINAL` or a known one.
+        "terminal.program" => {
+            (json!([]), |v| v.as_array().is_some_and(|a| a.len() <= 64 && a.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty()))))
+        }
         "editor" => (json!([]), |v| v.as_array().is_some_and(|a| a.len() <= 64 && a.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty())))),
         // FC-OPEN-02: user associations, first match wins: `{match, argv}`, `match` a name mask
         // (`*.md`) or a media type (`text/markdown`), `%f` in `argv` the file.
@@ -67,6 +71,7 @@ pub const KEYS: &[&str] = &[
     "open.confirm_execute",
     "associations",
     "editor",
+    "terminal.program",
     "view.columns",
     "view.row_height",
     "view.icon_size",

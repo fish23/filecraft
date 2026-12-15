@@ -333,6 +333,8 @@ pub struct Frontend {
     pub quit_requested: bool,
     /// This frontend is a terminal: programs run in it, in the foreground (the TUI sets it).
     pub terminal: bool,
+    /// Ctrl+O handed a shell to the terminal frontend (D-39): it returns on `exit`, no pause.
+    pub shell_handoff: bool,
     /// The cursor moved: the frontend brings it into view on the next frame.
     pub scroll_to_cursor: bool,
     /// Help → Keyboard is open.
@@ -385,6 +387,7 @@ impl Frontend {
             cancelling: Vec::new(),
             quit_requested: false,
             terminal: false,
+            shell_handoff: false,
             scroll_to_cursor: true,
             show_keys: false,
             multi_rename: None,
@@ -984,7 +987,13 @@ impl Frontend {
                 self.hotlist = Hotlist::default();
                 self.dialog = Some(Dialog::Hotlist);
             }
-            Action::Shell => {} // RED stub (D-39)
+            Action::Shell => {
+                // D-39: the TUI runs the shell itself (and skips the "press Enter" pause after it).
+                match self.cmd("shell.open", json!({"target": t, "terminal": self.terminal})) {
+                    Ok(v) => self.shell_handoff = v["opened"] == "run_here",
+                    Err(e) => self.status = Some(e.message),
+                }
+            }
             Action::BookmarkAdd => self.dialog = Some(Dialog::BookmarkAdd { label: String::new(), url: String::new(), on_url: false }),
             Action::Themes => self.open_themes(),
             Action::Toolbar => self.open_toolbar(),

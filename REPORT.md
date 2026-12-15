@@ -1076,3 +1076,11 @@ Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-h
 - Změny očekávání: `frontend_keys` (Ctrl+B = BookmarkAdd, Ctrl+Shift+B = OpBackground), scénář operací a `crates/tui/tests/screen.rs` (Ctrl+Shift+B; titulek „Bookmarks“ místo „Directory hotlist“, přidaná kontrola detailu) — vše podle D-39.
 - RED `5f9e599` (`docs/tdd/D39-2-bookmarks-RED.txt`), GREEN `docs/tdd/D39-2-bookmarks-GREEN.txt`. Brány: fmt PASS, clippy celý workspace PASS, testy engine/frontend/tui/tests/ui-egui/filecraft/cli/mcp PASS. Release testy, gui-smoke, tui-smoke NOT RUN.
 - Otevřené: úprava bookmarku (název/adresa) zatím jen přes `bookmark.edit` pro `label`/`location`; F4 editace v seznamu nebyla v zadání.
+
+## D-39 krok 3 — Ctrl+O shell (2026-12-15)
+
+- Engine: příkaz `shell.open {target, terminal}` (scope `launch`): v terminálovém frontendu `$SHELL` (jinak `/bin/sh`) bez argumentů v adresáři panelu, předaný TUI k běhu v popředí; v GUI terminál podle nastavení `terminal.program` (nové, argv), `$TERMINAL`, nebo první nalezený z `x-terminal-emulator`, `xfce4-terminal`, `gnome-terminal`, `konsole`, `kitty`, `alacritty`, `foot`, `wezterm`, `xterm` (xfce4/gnome dostanou `--working-directory=`, konsole `--workdir`). Odmítnuto (`policy_denied`): archiv, Git mount, Change Review; omezená relace, sandbox a automatizace přes scope `launch`.
+- TUI: po Ctrl+O vypíše „FileCraft: shell in … type exit to return“, po `exit` se vrátí bez „Press Enter“ a obnoví oba panely. Menu Tools → „Shell here“, F1.
+- Změna očekávání: `catalog_policy` (seznam SPEC příkazů + `shell.open`), D-39.
+- `tui-smoke.py`: nově Ctrl+O (pwd v pty = adresář panelu, `exit`, F10 = 0) a start bez přepínače v terminálu s `DISPLAY` (krok 0) — 34/34 PASS s debug binárkou. `gui-smoke.sh` 8/8 PASS s debug binárkou.
+- RED `5276d69` (`docs/tdd/D39-3-shell-RED.txt`), GREEN `docs/tdd/D39-3-shell-GREEN.txt`. Brány: fmt, clippy celý workspace PASS; testy engine/frontend/tui/tests/ui-egui/filecraft/cli/mcp PASS (436). Release testy, `xtask` brány a release binárka (SYNC: až po G.03) NOT RUN.
