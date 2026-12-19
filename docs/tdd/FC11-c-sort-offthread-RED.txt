@@ -1,0 +1,85 @@
+
+running 6 tests
+test a_large_directory_is_sorted_off_the_engine_thread ... FAILED
+test another_directory_never_shows_the_entries_of_the_one_before ... FAILED
+test entries_show_while_a_large_directory_loads_and_before_its_order_is_built ... FAILED
+test only_the_last_of_several_quick_changes_is_shown ... FAILED
+test selection_and_filter_are_exact_while_the_order_is_being_built ... FAILED
+test small_directories_and_synchronous_runs_are_sorted_at_once ... FAILED
+
+failures:
+
+---- a_large_directory_is_sorted_off_the_engine_thread stdout ----
+
+thread 'a_large_directory_is_sorted_off_the_engine_thread' (27651) panicked at crates/engine/tests/view_offthread.rs:69:5:
+assertion `left == right` failed: the last finished order stays until the new one is there
+  left: "f11999.txt"
+ right: "f00000.md"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- another_directory_never_shows_the_entries_of_the_one_before stdout ----
+
+thread 'another_directory_never_shows_the_entries_of_the_one_before' (27652) panicked at crates/engine/tests/view_offthread.rs:157:5:
+assertion `left == right` failed
+  left: Null
+ right: false
+
+---- entries_show_while_a_large_directory_loads_and_before_its_order_is_built stdout ----
+
+thread 'entries_show_while_a_large_directory_loads_and_before_its_order_is_built' (27659) panicked at crates/engine/tests/view_offthread.rs:95:5:
+assertion `left == right` failed
+  left: Null
+ right: true
+
+---- only_the_last_of_several_quick_changes_is_shown stdout ----
+
+thread 'only_the_last_of_several_quick_changes_is_shown' (27663) panicked at crates/engine/tests/view_offthread.rs:112:9:
+assertion `left == right` failed: still the first order
+  left: "f11999.txt"
+ right: "f00000.md"
+
+---- selection_and_filter_are_exact_while_the_order_is_being_built stdout ----
+
+thread 'selection_and_filter_are_exact_while_the_order_is_being_built' (27664) panicked at crates/engine/tests/view_offthread.rs:139:5:
+assertion `left == right` failed: this thread sorted nothing
+  left: 2
+ right: 0
+
+---- small_directories_and_synchronous_runs_are_sorted_at_once stdout ----
+
+thread 'small_directories_and_synchronous_runs_are_sorted_at_once' (27671) panicked at crates/engine/tests/view_offthread.rs:171:5:
+assertion `left == right` failed
+  left: Null
+ right: false
+
+
+failures:
+    a_large_directory_is_sorted_off_the_engine_thread
+    another_directory_never_shows_the_entries_of_the_one_before
+    entries_show_while_a_large_directory_loads_and_before_its_order_is_built
+    only_the_last_of_several_quick_changes_is_shown
+    selection_and_filter_are_exact_while_the_order_is_being_built
+    small_directories_and_synchronous_runs_are_sorted_at_once
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+
+error: test failed, to rerun pass `-p filecraft-engine --test view_offthread`
+
+running 1 test
+test a_large_directory_says_sorting_and_then_scrolls_to_the_cursor ... FAILED
+
+failures:
+
+---- a_large_directory_says_sorting_and_then_scrolls_to_the_cursor stdout ----
+
+thread 'a_large_directory_says_sorting_and_then_scrolls_to_the_cursor' (27734) panicked at crates/tui/tests/sorting.rs:26:5:
+the panel says what it waits for
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_large_directory_says_sorting_and_then_scrolls_to_the_cursor
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+error: test failed, to rerun pass `-p filecraft-tui --test sorting`
