@@ -100,3 +100,14 @@ pub fn unprivileged(test: &str) -> bool {
     assert!(status.success(), "{test} failed as user nobody (see its output above)");
     false
 }
+
+/// A stand-in for `filecraft --pty-child ARGV…` in tests of the built-in terminal (D-48): the test
+/// binary must not start itself. util-linux `setsid --ctty` makes the program the leader of a
+/// session whose terminal is its stdin, with the same process ID.
+pub fn pty_helper(dir: &std::path::Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("pty-helper");
+    std::fs::write(&path, "#!/bin/sh\nshift\nexec setsid --ctty \"$@\"\n").expect("helper script");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("helper mode");
+    path
+}

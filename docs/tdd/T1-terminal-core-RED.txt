@@ -1,0 +1,113 @@
+warning: calls to `std::mem::drop` with a value that implements `Copy` does nothing
+  --> crates/terminal/tests/core.rs:32:49
+   |
+32 |     let t = Terminal::spawn(o, Arc::new(move || drop(w.fetch_add(1, Ordering::SeqCst)))).expect("a terminal");
+   |                                                 ^^^^^--------------------------------^
+   |                                                      |
+   |                                                      argument has type `usize`
+   |
+   = note: use `let _ = ...` to ignore the expression or result
+   = note: `#[warn(dropping_copy_types)]` on by default
+
+warning: `filecraft-terminal` (test "core") generated 1 warning
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 12 tests
+test a_missing_shell_is_an_error_one_can_show ... FAILED
+test a_flood_of_output_comes_in_pieces_and_ctrl_c_stops_it ... FAILED
+test a_program_learns_the_size_and_its_change ... FAILED
+test a_shell_has_a_controlling_terminal_and_job_control ... FAILED
+test closing_leaves_no_process_behind ... FAILED
+test exit_is_reported_once_the_output_is_there ... FAILED
+test output_cannot_reach_beyond_the_screen ... FAILED
+test questions_to_the_terminal_are_answered ... FAILED
+test signals_are_the_defaults ... FAILED
+test the_bell_the_title_and_full_screen_programs_are_noticed ... FAILED
+test the_shells_directory_is_known ... FAILED
+test writing_never_waits_for_the_program ... FAILED
+
+failures:
+
+---- a_missing_shell_is_an_error_one_can_show stdout ----
+
+thread 'a_missing_shell_is_an_error_one_can_show' (1928) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_flood_of_output_comes_in_pieces_and_ctrl_c_stops_it stdout ----
+
+thread 'a_flood_of_output_comes_in_pieces_and_ctrl_c_stops_it' (1927) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+---- a_program_learns_the_size_and_its_change stdout ----
+
+thread 'a_program_learns_the_size_and_its_change' (1929) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+---- a_shell_has_a_controlling_terminal_and_job_control stdout ----
+
+thread 'a_shell_has_a_controlling_terminal_and_job_control' (1930) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+---- closing_leaves_no_process_behind stdout ----
+
+thread 'closing_leaves_no_process_behind' (1931) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+---- exit_is_reported_once_the_output_is_there stdout ----
+
+thread 'exit_is_reported_once_the_output_is_there' (1932) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+---- output_cannot_reach_beyond_the_screen stdout ----
+
+thread 'output_cannot_reach_beyond_the_screen' (1933) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+---- questions_to_the_terminal_are_answered stdout ----
+
+thread 'questions_to_the_terminal_are_answered' (1934) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+---- signals_are_the_defaults stdout ----
+
+thread 'signals_are_the_defaults' (1935) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+---- the_bell_the_title_and_full_screen_programs_are_noticed stdout ----
+
+thread 'the_bell_the_title_and_full_screen_programs_are_noticed' (1936) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+---- the_shells_directory_is_known stdout ----
+
+thread 'the_shells_directory_is_known' (1937) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+---- writing_never_waits_for_the_program stdout ----
+
+thread 'writing_never_waits_for_the_program' (1938) panicked at crates/terminal/tests/core.rs:32:90:
+a terminal: Kind(Unsupported)
+
+
+failures:
+    a_flood_of_output_comes_in_pieces_and_ctrl_c_stops_it
+    a_missing_shell_is_an_error_one_can_show
+    a_program_learns_the_size_and_its_change
+    a_shell_has_a_controlling_terminal_and_job_control
+    closing_leaves_no_process_behind
+    exit_is_reported_once_the_output_is_there
+    output_cannot_reach_beyond_the_screen
+    questions_to_the_terminal_are_answered
+    signals_are_the_defaults
+    the_bell_the_title_and_full_screen_programs_are_noticed
+    the_shells_directory_is_known
+    writing_never_waits_for_the_program
+
+test result: FAILED. 0 passed; 12 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p filecraft-terminal --test core`

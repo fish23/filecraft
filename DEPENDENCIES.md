@@ -34,11 +34,11 @@ Kontrola integrity: `scripts/verify-vendor.sh`. Aktualizace výhradně `scripts/
 | `dormant/fc-atomic-platforms` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `368361f6c323c307…` |
 | `dormant/winit-platforms` | https://github.com/storytold/winit | `3fd7ae64762f82a73b78bd24f453f82c4291067d` (craft/0.30.13) | Apache-2.0 | 0 (viz ORIGIN.md) | 0.7 MiB | `2fc82a26ae50dc25…` |
 
-Datum snapshotu: 2026-12-15. Seznam souborů s kontrolními součty upstream → FileCraft je v `ORIGIN.md` každého crate.
+Datum snapshotu: 2026-12-19. Seznam souborů s kontrolními součty upstream → FileCraft je v `ORIGIN.md` každého crate.
 
 ## crates.io (`vendor/`)
 
-277 balíků, 119.7 MiB celkem; z toho používané na Linuxu 118.6 MiB. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
+279 balíků, 120.2 MiB celkem; z toho používané na Linuxu 119.1 MiB. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
 Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `vendor/<crate>/.cargo-checksum.json`.
 
 | Crate | Verze | Licence | Linux | Features | Velikost | SHA-256 (.crate) |
@@ -209,7 +209,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | regex-syntax | 0.8.12 | MIT OR Apache-2.0 | ano | std, unicode, unicode-age, unicode-bool, unicode-case, unicode-gencat, unicode-perl, unicode-script, unicode-segment | 1.6 MiB | `d902046e6a28a1e4…` |
 | rustc_version | 0.4.1 | MIT OR Apache-2.0 | ano | — | 0.0 MiB | `cfcb3a22ef46e85b…` |
 | rustix | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ano | alloc, default, event, fs, libc-extra-traits, pipe, process, shm, std, system, thread, use-libc-auxv | 2.1 MiB | `fdb5bc1ae2baa591…` |
-| rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ano | alloc, default, event, fs, mm, net, pipe, process, shm, std, stdio, system, termios, time | 2.3 MiB | `e5e76742e5294153…` |
+| rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ano | alloc, default, event, fs, mm, net, pipe, process, pty, shm, std, stdio, system, termios, time | 2.3 MiB | `e5e76742e5294153…` |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 | ano | — | 0.1 MiB | `cf54715a573b99ac…` |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | ano | — | 0.1 MiB | `9774ba4a74de5f7b…` |
 | scoped-tls | 1.0.1 | MIT/Apache-2.0 | ano | — | 0.0 MiB | `e1cf6437eb19a8f4…` |
@@ -270,6 +270,8 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | vello_common | 0.2.0 | Apache-2.0 OR MIT | ano | std | 0.5 MiB | `bbb2141a2bca6e6d…` |
 | vello_cpu | 0.2.0 | Apache-2.0 OR MIT | ano | f32_pipeline, std, u8_pipeline | 0.5 MiB | `ace506ca41454896…` |
 | version_check | 0.9.5 | MIT/Apache-2.0 | ano | — | 0.1 MiB | `0b928f33d975fc6a…` |
+| vt100 | 0.18.1 | MIT | ano | default, std | 0.2 MiB | `eb05cdd19ae8707b…` |
+| vte | 0.15.0 | Apache-2.0 OR MIT | ano | std | 0.3 MiB | `a5924018406ce006…` |
 | wasi | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ne (stub) | default, std | 0.0 MiB | `ccf3ec651a847eb0…` |
 | wasm-bindgen | 0.2.130 | MIT OR Apache-2.0 | ne (stub) | default, std | 0.0 MiB | `a0181c14ddd6c7b8…` |
 | wasm-bindgen-macro | 0.2.130 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `6e931a02a39abdbf…` |
@@ -321,7 +323,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | zune-core | 0.5.4 | MIT OR Apache-2.0 OR Zlib | ano | std | 0.1 MiB | `c1a65ee146f41cb4…` |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib | ano | std, x86 | 0.4 MiB | `27bc9d5b815bc103…` |
 
-SHA-256 stromu `vendor/`: `c4ff818b6713dee65b719dbba7fabd093af30c768e6ae4935f39536b7f2afd69`
+SHA-256 stromu `vendor/`: `e2d6e919f7aaa2cb5d3c591f1b10d4714785152ebbe494ed8f31f014141ef0dd`
 
 ## Historie aktualizací
 
@@ -332,3 +334,4 @@ SHA-256 stromu `vendor/`: `c4ff818b6713dee65b719dbba7fabd093af30c768e6ae4935f395
 | 2026-12-10 | FC.06: `regex` 1.13.2 (+ `regex-automata` 0.4.19, `regex-syntax` 0.8.12; `aho-corasick` 1.1.5 jen stub) pro volbu RegEx v Multi-Rename, `default-features = false`, `std` + `unicode` (D-30, schváleno uživatelem). Cargo.lock: jen přidané balíky, ostatní beze změny. | `cargo vendor --locked`, prune, verify-vendor, offline build |
 | 2026-12-10 | FC.06b: `ratatui` 0.30.2 (MIT, MSRV 1.88) s `default-features = false`, jen feature `crossterm` → `ratatui-core` 0.1.2, `ratatui-widgets` 0.3.2, `ratatui-crossterm` 0.1.2, `crossterm` 0.29.0 (MIT; používá se jen přes `ratatui::crossterm`, jediná kopie) a jejich závislosti (D-28, schváleno uživatelem). Na Linuxu se nově sestavuje 38 balíků (mj. `mio`, `signal-hook*`, `unicode-width`, `unicode-truncate`, `compact_str`, `kasuari`, `lru`, `strum`, `itertools` 0.14, proc-macra `darling`, `derive_more`, `instability`, `indoc`); `rustix` 1.1.6 sdílený se zbytkem grafu (+ features `stdio`, `termios`). Nová duplicita: `itertools` 0.14 (ratatui) vedle 0.15 (egui). `errno` 0.3.15 už není stub (potřebuje ho `signal-hook-registry`). Cargo.lock: 56 přidaných balíků, žádná existující verze se nezměnila. Vendor 109.7 → 118.6 MiB (+8.9 MiB, z toho 16 nových stubů jiných platforem/vypnutých features). Licence MIT, MIT OR Apache-2.0, Apache-2.0 OR BSL-1.0 (`ryu`); MPL-only žádná. Zkušební binárka s jedním ratatui oknem: 0.8 MB (0.63 MB po strip). `xtask layers`: ratatui/crossterm dál zakázané v core balíčcích. | `cargo vendor --locked`, prune, verify-vendor, offline build `--locked`, `cargo xtask layers` |
 | 2026-12-15 | G.0R krok 3a2 (D-42 c): `image-webp` 0.2.5 (MIT OR Apache-2.0; + `byteorder-lite` 0.1.0, `quick-error` 2.0.1) a `zune-jpeg` 0.5.15 (MIT OR Apache-2.0 OR Zlib; `default-features = false`, `std` + `x86`; + `zune-core` 0.5.4) pro F3 prohlížeč obrázků: WebP (ztrátový, bezeztrátový, animovaný) a plný JPEG včetně progresivního; jen `filecraft-thumbs`, schváleno uživatelem 2026-12-15. Cargo.lock: 5 přidaných balíků, žádná existující verze se nezměnila. Vendor +1.4 MiB. Pinned toolchain 1.95.0 se v této relaci nedal stáhnout, `cargo vendor` a build běžely se `stable`. | `cargo vendor --locked`, prune, verify-vendor PASS, offline build |
+| 2026-12-19 | T1 vestavěný terminál (D-48): `vt100` 0.18.1 (MIT) a jeho `vte` 0.15.0 (Apache-2.0 OR MIT; uvnitř `unsafe`) jen v `filecraft-terminal`; `rustix` nově s features `pty`, `termios`, `stdio` v tomtéž crate. Schváleno uživatelem 2026-12-19. Cargo.lock: 2 přidané balíky, žádná existující verze se nezměnila. | `cargo vendor --locked`, prune, verify-vendor PASS, offline build |

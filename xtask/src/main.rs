@@ -28,6 +28,7 @@ const CORE: &[&str] = &[
     "filecraft-vfs",
     "filecraft-sandbox",
     "filecraft-git",
+    "filecraft-terminal",
     "filecraft-ops",
     "filecraft-engine",
     "filecraft-frontend",
@@ -184,8 +185,9 @@ fn repository() -> &'static std::path::Path {
 const COLOUR_DIRS: &[&str] = &["crates/ui-egui/src", "crates/tui/src"];
 
 /// The only sources that start processes outside `filecraft-platform` (SPEC §17.4): the Git
-/// runner. The platform launcher (FC-OPEN-03) is skipped with the rest of the platform crate.
-const PROCESS_FILES: &[&str] = &["crates/git/src/run.rs"];
+/// runner and the built-in terminal (D-48). The platform launcher (FC-OPEN-03) is skipped with
+/// the rest of the platform crate.
+const PROCESS_FILES: &[&str] = &["crates/git/src/run.rs", "crates/terminal/src/pty.rs"];
 
 fn release_audit() -> ExitCode {
     let root = repository();
@@ -217,7 +219,9 @@ fn release_audit() -> ExitCode {
         findings.extend(audit::os_cfg_lines(&text).into_iter().map(|n| format!("{rel}:{n}: OS condition outside filecraft-platform")));
         if !PROCESS_FILES.contains(&rel.as_str()) {
             findings.extend(
-                audit::process_spawn_lines(&text).into_iter().map(|n| format!("{rel}:{n}: process started outside the launcher and the Git runner")),
+                audit::process_spawn_lines(&text)
+                    .into_iter()
+                    .map(|n| format!("{rel}:{n}: process started outside the launcher, the Git runner and the terminal")),
             );
         }
         if COLOUR_DIRS.iter().any(|d| rel.starts_with(d)) {
@@ -226,7 +230,7 @@ fn release_audit() -> ExitCode {
     }
     if findings.is_empty() {
         println!(
-            "release-audit: PASS (no network package, licences present, {checked} source files without OS conditions, literal colours or process starts outside the Git runner)"
+            "release-audit: PASS (no network package, licences present, {checked} source files without OS conditions, literal colours or process starts outside the Git runner and the terminal)"
         );
         ExitCode::SUCCESS
     } else {

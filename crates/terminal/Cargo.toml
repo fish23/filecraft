@@ -1,0 +1,20 @@
+[package]
+name = "filecraft-terminal"
+description = "The built-in terminal's core (D-48): a program on a pseudoterminal and the screen it draws. No GUI, no TUI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+vt100.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["pty", "termios", "stdio"] }
+
+[dev-dependencies]
+filecraft-testkit.workspace = true
+
+[lints]
+workspace = true
