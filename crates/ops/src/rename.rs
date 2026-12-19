@@ -334,7 +334,14 @@ pub fn apply_in(scope: &dyn Scope, dir: &Path, pairs: &[(RawPath, RawPath)], jou
         scope.entry(&path_to_raw(&dir.join(raw_to_path(old))), EntryNeed::Change)?;
         scope.entry(&path_to_raw(&dir.join(raw_to_path(new))), EntryNeed::New)?;
     }
-    let mut journal = journal_dir.map(|j| Journal::begin(j, "rename")).transpose()?;
+    let mut journal = journal_dir.map(|j| Journal::begin(j, "rename")).transpose().map_err(|e| {
+        // Unlike a copy, a crash here would leave files under temporary names: no record, no step.
+        if crate::journal::disk_full(&e) {
+            FcError::new(e.code, "the disk is full: Multi-Rename needs a little space for its safety record")
+        } else {
+            e
+        }
+    })?;
     // Stale check: every source still there, every target free unless it is itself a source.
     for (old, new) in &pairs {
         if !d.exists(old) {
@@ -358,7 +365,11 @@ pub fn apply_in(scope: &dyn Scope, dir: &Path, pairs: &[(RawPath, RawPath)], jou
     for (old, _) in &pairs {
         let tmp = temp_name();
         if let Some(j) = journal.as_mut() {
-            j.aside(&host(old), &host(&tmp))?;
+            // No record, no step; what already has its temporary name goes back first.
+            if let Err(e) = j.aside(&host(old), &host(&tmp)) {
+                rollback(&temps, &[]);
+                return Err(e);
+            }
         }
         crate::journal::fault("rename_phase1");
         if let Err(e) = d.rename(old, &d, &tmp, false) {
@@ -383,7 +394,8 @@ pub fn apply_in(scope: &dyn Scope, dir: &Path, pairs: &[(RawPath, RawPath)], jou
     let _ = d.sync();
     if let Some(j) = journal.as_mut() {
         for (orig, _) in &temps {
-            j.aside_done(&host(orig))?;
+            // All done; without this record a recovery finds nothing to restore either.
+            let _ = j.aside_done(&host(orig));
         }
     }
     if let Some(j) = journal {

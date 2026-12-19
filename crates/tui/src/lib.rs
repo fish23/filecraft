@@ -1211,6 +1211,15 @@ impl Tui {
                     Line::styled("Enter Quit · Esc Stay", Style::new().fg(MUTED)),
                 ],
             ),
+            Dialog::FullDisk { needed, free, agreed, .. } => (
+                "Not enough space",
+                vec![
+                    Line::raw(filecraft_frontend::full_disk::headline(*needed, *free)),
+                    Line::raw(filecraft_frontend::full_disk::EXPLAIN),
+                    Line::raw(format!("[{}] {}", if *agreed { "x" } else { " " }, filecraft_frontend::full_disk::TICK)),
+                    ok,
+                ],
+            ),
             Dialog::ZipWrite => (
                 "Allow writing into ZIP archives?",
                 vec![
@@ -1434,7 +1443,7 @@ impl Tui {
         if let Ok(l) = Location::from_json(&d["subject"]) {
             lines.push(Line::styled(self.fe.engine().display_location(&l), Style::new().add_modifier(Modifier::BOLD)));
         }
-        lines.push(Line::raw(d["message"].as_str().unwrap_or("").to_owned()));
+        lines.extend(d["message"].as_str().unwrap_or("").lines().map(|l| Line::raw(l.to_owned())));
         for (i, o) in d["options"].as_array().into_iter().flatten().enumerate() {
             lines.push(Line::raw(format!("{} {}", i + 1, o["label"].as_str().unwrap_or("?"))));
         }

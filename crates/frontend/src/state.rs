@@ -50,6 +50,15 @@ pub enum Dialog {
     },
     /// Quit while a program runs in the built-in terminal (D-48)?
     QuitRunning,
+    /// A copy or move that does not fit, but would when written over the old files (D-50).
+    FullDisk {
+        moving: bool,
+        sources: Vec<Value>,
+        dest: Value,
+        needed: u64,
+        free: u64,
+        agreed: bool,
+    },
     /// Confirms switching on writing into ZIP archives (D-27).
     ZipWrite,
     /// Ctrl+D: bookmarks by name (FC-SET-01, D-39); the cursor, `/` search and detail are in
@@ -181,6 +190,7 @@ impl Dialog {
             Dialog::Remove { .. }
             | Dialog::ZipWrite
             | Dialog::QuitRunning
+            | Dialog::FullDisk { .. }
             | Dialog::Hotlist
             | Dialog::Drives { .. }
             | Dialog::GitMounts { .. }
@@ -730,6 +740,10 @@ impl Frontend {
                     self.status = Some(summary.clone());
                     self.last_summary = Some(summary);
                 }
+                // Never over something the person is in the middle of; the status line says it then.
+                if self.dialog.is_none() && self.viewer.is_none() && !self.terminal_focused() {
+                    self.dialog = Self::full_disk_question(op);
+                }
             }
         }
         self.operations = ops;
@@ -894,7 +908,7 @@ impl Frontend {
             *on_url = !*on_url;
             return;
         }
-        if self.column_keys(input) || self.theme_keys(input) || self.ux_keys(input) {
+        if self.full_disk_keys(input) || self.column_keys(input) || self.theme_keys(input) || self.ux_keys(input) {
             return;
         }
         if let Some(Dialog::Filter { kind, .. }) = self.dialog.as_mut() {
@@ -1567,6 +1581,8 @@ impl Frontend {
                 self.quit_requested = true;
                 Ok(json!({}))
             }
+            Dialog::FullDisk { agreed: false, .. } => Ok(json!({})),
+            Dialog::FullDisk { moving, sources, dest, .. } => self.overwrite_in_place(moving, &sources, &dest),
             Dialog::ZipWrite => {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
@@ -2080,15 +2096,18 @@ impl Frontend {
         };
         let r = &op["report"];
         let failed = r["failed"].as_array().or_else(|| r["failures"].as_array()).map_or(0, Vec::len);
+        // Why, not only that: the first failure's own words.
+        let why = crate::full_disk::first_failure(op).map(|m| format!(": {m}")).unwrap_or_default();
         match op["state"].as_str().unwrap_or("") {
+            "completed" if failed == 0 && op["direct"] == true => format!("{kind} done (without guarantees)"),
             "completed" if failed == 0 => format!("{kind} done"),
             "cancelled" => format!("{kind} cancelled"),
             "recovery_required" => format!("{kind} interrupted: Tools → Recover interrupted operations"),
             "failed" => match r["error"]["message"].as_str() {
                 Some(m) => format!("{kind} failed: {m}"),
-                None => format!("{kind} failed"),
+                None => format!("{kind} failed{why}"),
             },
-            _ => format!("{kind} done with {failed} failure(s)"),
+            _ => format!("{kind} done with {failed} failure(s){why}"),
         }
     }
 

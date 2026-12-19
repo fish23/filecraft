@@ -40,7 +40,10 @@ impl Journal {
         let path = dir.join(format!("{}-{nanos}-{}.jsonl", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
         let file = std::fs::OpenOptions::new().append(true).create_new(true).open(&path).map_err(|e| io_error(&e, "journal"))?;
         let mut j = Journal { file, path, dir: dir.to_path_buf() };
-        j.record(json!({"t": "begin", "kind": kind}))?;
+        if let Err(e) = j.record(json!({"t": "begin", "kind": kind})) {
+            j.finish(); // an empty or torn journal is no journal
+            return Err(e);
+        }
         if let Ok(d) = std::fs::File::open(dir) {
             let _ = d.sync_all();
         }
@@ -257,6 +260,21 @@ pub mod race {
             *cur = hooks;
         });
     }
+}
+
+/// What a journal may need: it never takes the last of a disk (D-50).
+const JOURNAL_ROOM: u64 = 64 << 10;
+
+/// `false` when a journal in `dir` would compete for the last space of its disk: `keep` bytes
+/// there belong to the operation itself. Unknown counts as room (writing the journal then tells).
+pub(crate) fn has_room(dir: &Path, keep: u64) -> bool {
+    filecraft_platform::free_bytes(dir).map_or(true, |free| free >= keep.saturating_add(JOURNAL_ROOM))
+}
+
+/// D-50: a step that loses nothing in a crash even unrecorded goes on when only the journal's
+/// own disk is full; any other journal failure still refuses the step.
+pub(crate) fn disk_full(e: &FcError) -> bool {
+    e.code == ErrorCode::NoSpace
 }
 
 pub(crate) fn journal_error(e: FcError) -> FcError {

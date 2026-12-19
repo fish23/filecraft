@@ -139,3 +139,30 @@ fn rows_are_coloured_by_type_when_switched_on() {
     assert_eq!(g.find("pack").0, g.app.palette().warn);
     assert_ne!(before, g.app.palette().warn);
 }
+
+/// D-50: the same question as in the terminal; F2 ticks it, Enter without the tick changes nothing.
+#[test]
+fn a_copy_that_does_not_fit_offers_overwriting_in_place() {
+    const HUGE: u64 = 8 << 40; // sparse, larger than any disk the tests run on
+    let mut g = Gui::new();
+    let root = g._t.path().to_path_buf();
+    for d in ["a", "b"] {
+        std::fs::File::create(root.join(d).join("0big.bin")).unwrap().set_len(HUGE).unwrap();
+    }
+    g.app.run("panel.refresh", serde_json::json!({}));
+    g.settle();
+    g.app.run("file.copy", serde_json::json!({"sources": [{"kind": "local", "path": root.join("a/0big.bin")}], "mode": "foreground"}));
+    g.settle();
+    assert!(matches!(g.app.dialog, Some(Dialog::FullDisk { agreed: false, .. })), "{:?} {:?}", g.app.dialog, g.app.status);
+    let key = |k: Key| vec![Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }];
+    g.frame(vec![]);
+    let texts = g.frame(vec![]);
+    assert!(texts.iter().any(|(t, ..)| t.contains("without guarantees")) && texts.iter().any(|(t, ..)| t.contains(" B needed, ")), "{texts:?}");
+    g.frame(key(Key::F2));
+    assert!(matches!(g.app.dialog, Some(Dialog::FullDisk { agreed: true, .. })));
+    g.frame(key(Key::F2));
+    g.frame(key(Key::Enter));
+    g.settle();
+    assert!(g.app.dialog.is_none() && g.app.pending_decision().is_none());
+    assert_eq!(std::fs::metadata(root.join("b/0big.bin")).unwrap().len(), HUGE);
+}

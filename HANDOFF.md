@@ -1,6 +1,6 @@
 # FileCraft — HANDOFF
 
-Stav k 2026-12-19 (po T3 příkazové řádky; předtím 2026-12-15 po D-39 krocích 0–3, D-40 a D-41; dřív 2026-12-12 po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
+Stav k 2026-12-19 (po opravě plného disku, D-50; předtím T3 příkazová řádka; předtím 2026-12-15 po D-39 krocích 0–3, D-40 a D-41; dřív 2026-12-12 po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
 Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMAP.md`, skutečné výsledky `REPORT.md`, RED/GREEN záznamy `docs/tdd/`.
 
 ## Kde jsme
@@ -54,6 +54,8 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 **Původní plán kroku 3 (uživatel 2026-12-12: „vše git samozřejmě v TUI i GUI“, D-28; uživatel 2026-12-15: pokračovat):** G.0R krok 3b výběr commitu s hledáním, 3c prefetch / odpojení / správa cache. Celý obsah kroku 3: Git v GUI i TUI přes sdílenou vrstvu `crates/frontend`: dialog „Připojit Git“ (adresa, volitelně CA soubor), výběr commitu s hledáním (větve, tagy, hash; zpráva/autor), Ctrl+R = `git.fetch`, prefetch adresáře, odpojení a správa cache, indikátor Git panelu (jen pro čtení); scénář v `tests/harness/src/scenarios.rs` pro headless, GUI i TUI. Pak G.01 (broker, tokeny pro HTTPS, passphrase SSH). Uzavřeno pro dnešek na žádost uživatele.
 
 **FC.11c hotové (2026-12-19):** velké výpisy (nad 5000 položek) řadí na desktopu worker (`crates/engine/src/sorting.rs`), vlákno UI nečeká. Nový kód, který potřebuje jen viditelné položky, má použít `Tab::visible()` / `Tab::selected()` (přesné hned), ne `view()` / `rows()` (ty ukazují poslední hotové pořadí). **FC.11d hotové (2026-12-19, D-47):** předěl panelů, jeden panel přes okno (`crates/frontend/src/split.rs`), nápověda F1 se sekcemi a hledáním (`help.rs`; test hlídá, že obsahuje každou klávesu keymapy). Z FC.11 zbývá: FC-SET-03 (logy), 37 částečných, N4020, Wayland.
+
+**D-50 hotové (2026-12-19):** plný disk (REPORT „Plný disk“). Journal v `crates/ops` se zakládá líně přes `Runner::jrec`; nový krok ho má volat stejně, nikdy `Journal::begin` přímo. **Další:** T4 terminálu, pak 13 chybějících funkcí, pak testy.
 
 ## Pracovní pravidla
 

@@ -2043,6 +2043,12 @@ impl App {
                     ui.heading("Quit FileCraft?");
                     ui.label("A program is still running in the terminal. Quitting ends it.");
                 }
+                Dialog::FullDisk { needed, free, agreed, .. } => {
+                    ui.heading("Not enough space");
+                    ui.label(filecraft_frontend::full_disk::headline(*needed, *free));
+                    ui.label(filecraft_frontend::full_disk::EXPLAIN);
+                    ui.checkbox(agreed, filecraft_frontend::full_disk::TICK);
+                }
                 Dialog::ZipWrite => {
                     ui.heading("Allow writing into ZIP archives?");
                     ui.label(

@@ -1207,3 +1207,18 @@ Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-h
 - Ověřeno živě v bash, zsh, fish a dash (včetně rozepsaného textu v promptu), v mc a v okně na Xvfb.
 - Změněná očekávání: tři kontroly v testech T2 a dvě místa v `tui-smoke` (psaní už nehledá). RED `docs/tdd/T3-command-line-RED.txt`.
 - Brány: fmt, clippy, `layers`, `fs-audit`, `release-audit` PASS; testy **797 / 0 / 18** debug i release, terminálové sady navíc 15× bez selhání; tui-smoke 41/41, gui-smoke 8/8.
+
+## Plný disk — kopírování a přesun (2026-12-19, D-50)
+
+Podnět uživatele: na disku se 14 kB volnými nešlo soubor zkopírovat ani přesunout. Zopakováno na skutečných malých discích (ext4, 0 a 14 kB volných) a porovnáno s `cp` a `mv`.
+
+- **Příčina 1:** každá operace nejdřív psala crash journal. Když byl jeho disk plný, odmítla se i věc, která místo nepotřebuje: přesun v rámci disku, kopie a přesun jinam, koš.
+- **Příčina 2:** journal sám zabral poslední bloky (4 až 8 kB), takže se nevešel soubor, který by se vešel.
+- **Příčina 3:** přepis souboru bezpečnou cestou chce místo pro starou i novou verzi. Přímý zápis (FC-FS-09) uměl engine, ale **žádné okno ho nenabízelo**; TRACEABILITY ho přesto vedla jako hotový.
+- **Příčina 4:** stavový řádek hlásil jen „Copy failed“ bez důvodu.
+- **Opraveno:** viz D-50 ve SPEC; dialog „Not enough space“ v GUI i TUI (`crates/frontend/src/full_disk.rs`, F2 zaškrtne), důvod první chyby ve stavovém řádku, u koše rada Shift+F8. Multi-Rename při selhání journalu uprostřed vrátí už přejmenované soubory (dřív zůstaly s dočasnými jmény do obnovy).
+- **Nejde a nepůjde:** nový soubor větší než volné místo. Na úplně zaplněném btrfs odmítá přejmenování samo jádro.
+- **Neověřeno:** btrfs s přepisem na místě (kopie při zápisu místo potřebuje), XFS, kvóty.
+- **Změněný význam:** `direct_possible` je pravda jen tehdy, když by se přímý zápis vešel (dřív vždy).
+- Zápis do logu, který FC-FS-09 chce, čeká na logy (FC-SET-03).
+- RED `docs/tdd/D50-full-disk-RED.txt`, GREEN `D50-full-disk-GREEN.txt`. Brány: fmt, clippy, `layers`, `fs-audit`, `release-audit`, `verify-vendor`, tui-smoke, gui-smoke PASS; testy **803 / 0 / 18** debug i release; nové sady 15× bez selhání; živě v tmux na disku s 0 kB. `trace` FAIL jako dřív.

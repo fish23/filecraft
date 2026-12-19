@@ -6,6 +6,7 @@
 //! package may appear in this crate's dependency tree (`cargo xtask layers`).
 
 pub mod cmdline;
+pub mod full_disk;
 pub mod git;
 pub mod help;
 pub mod keys;

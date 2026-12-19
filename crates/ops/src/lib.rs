@@ -416,8 +416,24 @@ struct Runner<'a> {
     total_bytes: u64,
     total_items: u64,
     report: Report,
-    journal: Option<Journal>,
+    journal: JournalSlot,
+    /// What the journal is for (its first record).
+    kind: &'static str,
+    /// Bytes on the journal's own disk that belong to the data being copied (D-50).
+    keep_free: u64,
     staged_dirs: std::collections::BTreeSet<PathBuf>,
+}
+
+/// The crash journal is written only when there is something to record, so a plain rename on
+/// one disk needs no space (D-50).
+enum JournalSlot {
+    /// None configured, or its disk is full: the operation goes on unrecorded.
+    Off,
+    /// Configured, nothing recorded yet.
+    Ready(PathBuf),
+    Open(Journal),
+    /// Its disk filled up on the way: kept until the operation ends, not written any more.
+    Full(Journal),
 }
 
 enum ItemOutcome {
@@ -439,17 +455,43 @@ impl Runner<'_> {
         self.state = self.state.transition(to).unwrap_or_else(|e| panic!("operation automaton: {e}"));
     }
 
-    /// Writes a journal record before an irreversible step; no journal, no step.
+    /// Writes a journal record before an irreversible step; no journal, no step. The one
+    /// exception is a full disk under the journal (D-50): copies are staged and synced and a
+    /// source is removed only after its copy arrived, so a crash then loses nothing; it can
+    /// only leave a staging file or a "renamed existing" entry behind.
     fn jrec(&mut self, f: impl FnOnce(&mut Journal) -> Result<(), FcError>) -> Result<(), FcError> {
-        match &mut self.journal {
-            Some(j) => f(j).map_err(journal_error),
-            None => Ok(()),
+        if let JournalSlot::Ready(dir) = &self.journal {
+            let opened = if journal::has_room(dir, self.keep_free) { Journal::begin(dir, self.kind).map(Some) } else { Ok(None) };
+            self.journal = match opened {
+                Ok(Some(j)) => JournalSlot::Open(j),
+                Ok(None) => JournalSlot::Off,
+                Err(e) if journal::disk_full(&e) => JournalSlot::Off,
+                Err(e) => return Err(journal_error(e)),
+            };
+        }
+        let JournalSlot::Open(j) = &mut self.journal else { return Ok(()) };
+        match f(j) {
+            Ok(()) => Ok(()),
+            Err(e) if journal::disk_full(&e) => {
+                if let JournalSlot::Open(j) = std::mem::replace(&mut self.journal, JournalSlot::Off) {
+                    self.journal = JournalSlot::Full(j);
+                }
+                Ok(())
+            }
+            Err(e) => Err(journal_error(e)),
+        }
+    }
+
+    /// `bytes` are about to be copied into `dest`: on the journal's own disk they come first.
+    fn reserve_for_copy(&mut self, bytes: u64, dest: &Path) {
+        if let JournalSlot::Ready(dir) = &self.journal {
+            self.keep_free = if dev_of(dir) == dev_of(dest) { bytes } else { 0 };
         }
     }
 
     fn note_staging(&mut self, target: &Path) -> Result<(), FcError> {
         let dir = target.parent().unwrap_or(Path::new(".")).to_path_buf();
-        if self.journal.is_some() && self.staged_dirs.insert(dir.clone()) {
+        if !matches!(self.journal, JournalSlot::Off) && self.staged_dirs.insert(dir.clone()) {
             self.jrec(|j| j.staging_dir(&dir))?;
         }
         Ok(())
@@ -695,9 +737,10 @@ pub fn run_copy(plan: &Plan, opts: &CopyOptions, ui: &mut dyn OpUi) -> Report {
         Ok(d) => Arc::new(d),
         Err(e) => return fail_at_start(r, plan.dest_dir.clone(), e),
     };
-    if let Err(e) = preflight(plan, opts, &dest).and_then(|()| open_journal(&mut r, "copy")) {
+    if let Err(e) = preflight(plan, opts, &dest) {
         return fail_at_start(r, plan.dest_dir.clone(), e);
     }
+    r.reserve_for_copy(plan.total_bytes, &plan.dest_dir);
     r.go(OpState::Planning);
     r.go(OpState::Ready);
     let mut cancelled = r.ui.cancelled();
@@ -813,10 +856,29 @@ fn fail_at_start(mut r: Runner<'_>, at: PathBuf, e: FcError) -> Report {
 }
 
 /// Free space check before anything is written (FC-FS-03/09). The safe path needs the full size
-/// (staging next to an existing target); a direct overwrite reuses the target's space.
+/// (staging next to an existing target); a direct overwrite reuses the target's space. The
+/// refusal says whether a direct write would fit (`direct_possible`), so that a frontend offers
+/// it only when it helps.
 fn preflight(plan: &Plan, opts: &CopyOptions, dest: &Arc<DirHandle>) -> Result<(), FcError> {
+    let free = dest.free_bytes()?;
+    if plan.total_bytes <= free {
+        return Ok(());
+    }
+    let direct_needed = direct_needed(plan, opts, dest);
+    let needed = if opts.direct { direct_needed } else { plan.total_bytes };
+    if needed > free {
+        return Err(FcError::new(ErrorCode::InsufficientSpace, format!("the copy needs {needed} B, the destination has {free} B free"))
+            .with_details(serde_json::json!({"needed": needed, "free": free, "direct_possible": !opts.direct && direct_needed <= free})));
+    }
+    Ok(())
+}
+
+/// What a direct write needs: existing files that may be overwritten give their space.
+fn direct_needed(plan: &Plan, opts: &CopyOptions, dest: &Arc<DirHandle>) -> u64 {
     let mut needed = plan.total_bytes;
-    if opts.direct && matches!(opts.policy, CollisionPolicy::Overwrite) {
+    let overwrites =
+        !matches!(opts.policy, CollisionPolicy::Fail | CollisionPolicy::Skip | CollisionPolicy::Rename | CollisionPolicy::RenameExisting);
+    if overwrites {
         let mut chain = DirChain::new(dest.clone());
         for item in plan.items.iter().filter(|i| i.kind == ItemKind::File) {
             let comps = plan.dest_comps(item);
@@ -829,12 +891,7 @@ fn preflight(plan: &Plan, opts: &CopyOptions, dest: &Arc<DirHandle>) -> Result<(
             }
         }
     }
-    let free = dest.free_bytes()?;
-    if needed > free {
-        return Err(FcError::new(ErrorCode::InsufficientSpace, format!("the copy needs {needed} B, the destination has {free} B free"))
-            .with_details(serde_json::json!({"needed": needed, "free": free, "direct_possible": !opts.direct})));
-    }
-    Ok(())
+    needed
 }
 
 fn new_runner<'a>(opts: &'a CopyOptions, ui: &'a mut dyn OpUi, plan: &Plan) -> Runner<'a> {
@@ -849,21 +906,15 @@ fn new_runner<'a>(opts: &'a CopyOptions, ui: &'a mut dyn OpUi, plan: &Plan) -> R
         total_bytes: plan.total_bytes,
         total_items: plan.items.len() as u64,
         report: Report { state: OpState::Queued, copied: 0, skipped: 0, failed: Vec::new(), located: Vec::new() },
-        journal: None,
+        journal: opts.journal_dir.clone().map_or(JournalSlot::Off, JournalSlot::Ready),
+        kind: "copy",
+        keep_free: 0,
         staged_dirs: std::collections::BTreeSet::new(),
     }
 }
 
-/// Opens the crash journal when configured; `Err` means the operation must not start.
-fn open_journal(r: &mut Runner<'_>, kind: &str) -> Result<(), FcError> {
-    if let Some(dir) = &r.opts.journal_dir {
-        r.journal = Some(Journal::begin(dir, kind).map_err(journal_error)?);
-    }
-    Ok(())
-}
-
 fn finish(mut r: Runner<'_>, cancelled: bool) -> Report {
-    if let Some(j) = r.journal.take() {
+    if let JournalSlot::Open(j) | JournalSlot::Full(j) = std::mem::replace(&mut r.journal, JournalSlot::Off) {
         j.finish();
     }
     let copied = r.report.copied > 0;
@@ -915,7 +966,7 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
     let empty = Plan { dest_dir: dest_dir.to_path_buf(), tops: Vec::new(), need: EntryNeed::Change, items: Vec::new(), total_bytes: 0 };
     let mut r = new_runner(opts, ui, &empty);
     r.total_items = sources.len() as u64;
-    open_journal(&mut r, "move")?;
+    r.kind = "move";
     r.go(OpState::Planning);
     r.go(OpState::Ready);
     let mut cancelled = r.ui.cancelled();
@@ -1061,6 +1112,7 @@ fn move_across_devices(r: &mut Runner<'_>, ms: &MoveSource, target: &RawPath, re
         Ok(p) => p,
         Err(e) => return fail(r, e),
     };
+    r.reserve_for_copy(sub.total_bytes, dest_dir);
     if let Err(e) = r.jrec(|j| j.xdev("xdev", src, &target_host)) {
         return fail(r, e);
     }
@@ -1084,7 +1136,8 @@ fn move_across_devices(r: &mut Runner<'_>, ms: &MoveSource, target: &RawPath, re
         }
         OpState::Cancelled | OpState::Cancelling => XdevOutcome::Cancelled,
         _ => {
-            r.report.failed.extend(sub_report.failed);
+            // Refused before it started (no space): that is about this source, not the directory.
+            r.report.failed.extend(sub_report.failed.into_iter().map(|(p, e)| (if p == dest_dir { src.clone() } else { p }, e)));
             XdevOutcome::NotMoved
         }
     }
@@ -1194,13 +1247,21 @@ fn topdir(path: &Path, dev: u64) -> PathBuf {
     top
 }
 
+/// Why the trash failed; on a full disk with the way out (even the trash needs a little space).
+fn trash_error(what: &str, e: &FcError) -> FcError {
+    if journal::disk_full(e) {
+        return trash_unavailable("the disk is full, there is no room even for the trash record; Shift+F8 deletes permanently");
+    }
+    trash_unavailable(format!("{what}: {}", e.message))
+}
+
 /// `name` inside `parent`, created private (`0o700`, never a chmod afterwards) when missing.
 fn private_dir(parent: &DirHandle, name: &[u8]) -> Result<DirHandle, FcError> {
     let n = RawPath::from_bytes(name.to_vec());
     match parent.create_dir(&n, 0o700) {
         Ok(()) => {}
         Err(e) if e.code == ErrorCode::AlreadyExists => {}
-        Err(e) => return Err(trash_unavailable(format!("cannot create the trash: {}", e.message))),
+        Err(e) => return Err(trash_error("cannot create the trash", &e)),
     }
     parent.open_dir_nofollow(&n).map_err(|e| trash_unavailable(format!("trash: {}", e.message)))
 }
@@ -1284,8 +1345,9 @@ pub fn trash(sources: &[PathBuf], home_trash: &Path, journal_dir: Option<&Path>)
 /// exclusively, then renames (handle to handle) without replacing; an unavailable trash is an
 /// error, never a silent permanent delete (FC-FS-06).
 pub fn trash_in(scope: &dyn Scope, sources: &[PathBuf], home_trash: &Path, journal_dir: Option<&Path>) -> Report {
-    let mut journal = match journal_dir.map(|d| Journal::begin(d, "trash")).transpose() {
+    let mut journal = match journal_dir.filter(|d| journal::has_room(d, 0)).map(|d| Journal::begin(d, "trash")).transpose() {
         Ok(j) => j,
+        Err(e) if journal::disk_full(&e) => None, // a crash could only leave an orphan `.trashinfo`
         Err(e) => return run_simple(sources, |_| Err(journal_error(e.clone()))),
     };
     let report = run_simple(sources, |src| {
@@ -1310,7 +1372,10 @@ pub fn trash_in(scope: &dyn Scope, sources: &[PathBuf], home_trash: &Path, journ
             }
             match trash.info.create_file(&info_name, 0o600) {
                 Ok(mut f) => {
-                    f.write_all(body.as_bytes()).and_then(|()| f.sync_all()).map_err(|e| io_error(&e, "trashinfo"))?;
+                    if let Err(e) = f.write_all(body.as_bytes()).and_then(|()| f.sync_all()) {
+                        let _ = trash.info.unlink(&info_name);
+                        return Err(trash_error("cannot write the trash record", &io_error(&e, "trashinfo")));
+                    }
                     fault("trash.info_written");
                     return match dir.rename(&name, &trash.files, &candidate, false) {
                         Ok(()) => Ok(()),
@@ -1322,9 +1387,7 @@ pub fn trash_in(scope: &dyn Scope, sources: &[PathBuf], home_trash: &Path, journ
                 }
                 Err(e) if e.code == ErrorCode::AlreadyExists => continue,
                 Err(e) => {
-                    return Err(
-                        trash_unavailable(format!("cannot reserve a name in the trash: {}", e.message)).at_local(path_to_raw(&info).as_bytes())
-                    );
+                    return Err(trash_error("cannot reserve a name in the trash", &e).at_local(path_to_raw(&info).as_bytes()));
                 }
             }
         }

@@ -214,6 +214,7 @@ impl OpEntry {
             "paused": self.shared.pause.load(Ordering::SeqCst),
             "sources": self.sources.iter().map(path).collect::<Vec<_>>(),
             "dest": path(&self.dest),
+            "direct": self.direct,
             "progress": s.progress.to_json(),
             "decision": s.decision.as_ref().map(DecisionRequest::to_json),
             "report": s.report.clone(),
