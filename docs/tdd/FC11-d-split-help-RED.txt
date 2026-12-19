@@ -1,0 +1,131 @@
+
+running 6 tests
+test keys_move_the_line_and_make_the_panels_equal ... FAILED
+test one_panel_fills_the_window_and_tab_shows_the_other ... FAILED
+test swap_and_same_place_keep_the_ratio ... FAILED
+test the_key_reference_has_sections_scrolls_and_finds ... FAILED
+test the_mouse_drags_the_line_and_a_double_click_makes_the_panels_equal ... FAILED
+test the_ratio_survives_a_restart ... FAILED
+
+failures:
+
+---- keys_move_the_line_and_make_the_panels_equal stdout ----
+
+thread 'keys_move_the_line_and_make_the_panels_equal' (5209) panicked at crates/tui/tests/split.rs:46:5:
+assertion `left == right` failed
+  left: [50, 50]
+ right: [55, 45]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- one_panel_fills_the_window_and_tab_shows_the_other stdout ----
+
+thread 'one_panel_fills_the_window_and_tab_shows_the_other' (5210) panicked at crates/tui/tests/split.rs:92:5:
+assertion `left == right` failed
+  left: [50, 50]
+ right: [100]
+
+---- swap_and_same_place_keep_the_ratio stdout ----
+
+thread 'swap_and_same_place_keep_the_ratio' (5219) panicked at crates/tui/tests/split.rs:119:5:
+assertion `left == right` failed
+  left: [50, 50]
+ right: [55, 45]
+
+---- the_key_reference_has_sections_scrolls_and_finds stdout ----
+
+thread 'the_key_reference_has_sections_scrolls_and_finds' (5224) panicked at crates/tui/tests/split.rs:132:9:
+Panels is on the first page:
+ FileCraft   F9 menu  F1 keys                                                                       
+╭ …-test-tui╭ Keyboard ────────────────────────────────────────────────────────────────╮8862823/b ─╮
+│Name↑      │Arrows, PgUp/PgDn, Home/End   move the cursor                             │ Perm      │
+│..         │Enter / Backspace             open / go up                                │           │
+│/sub       │Alt+Left / Alt+Right          back / forward                              │           │
+│alpha.txt  │Tab                           other panel                                 │           │
+│beta.log   │Insert, Space, right click    select                                      │           │
+│readme.md  │+  -  Num *                   select / unselect by mask (*, abc.*), invert│           │
+│           │Ctrl+A                        select all                                  │           │
+│           │letters                       quick search (Esc ends)                     │           │
+│           │Ctrl+T / Ctrl+W / Ctrl+Tab    new / close / next tab                      │           │
+│           │Ctrl+U                        swap panels                                 │           │
+│           │Alt+I / Alt+O                 other panel: same place / directory under   │           │
+│           │the cursor                                                                │           │
+│           │Ctrl+L                        go to a path (Up/Down: history)             │           │
+│           │Ctrl+F                        filter the panel (Up/Down: type)            │           │
+│           │Ctrl+P / Ctrl+Shift+B / Ctrl+Koperation: pause / background / cancel      │           │
+│           │Ctrl+R / Ctrl+H               refresh (Git panel: fetch) / hidden files   │           │
+│           │Ctrl+G                        mount a Git repository read-only            │           │
+│           │Alt+C / Alt+G                 Git: choose a commit / mounts and cache (P  │           │
+│           │download, U unmount, Del remove)                                          │           │
+│           │Alt+F1 / Alt+F2               drive C: to Z: for the left / right panel   │           │
+│           │(Ctrl+D, F2: give a bookmark a letter)                                    │           │
+│           │Ctrl+F1 / F2 / F7 / F8 / F9   Brief / Full / File List / Custom Columns / │           │
+│           │Tree                                                                      │           │
+│           │Ctrl+Shift+F1 / Ctrl+Q        Thumbnails / Quick View in the other panel  │           │
+│           │Right / Left (Tree)           open / fold a directory, Left again goes up │           │
+╰───────────│Ctrl+F3 … Ctrl+F6             sort by name, extension, date, size         │───────────╯
+ 0 / 4 selec╰──────────────────────────────────────────────────────────────────────────╯            
+F3 View F4 Edit F5 Copy F6 Move F7 MkDir F8 Trash Shift+F8 Delete F10 Quit                          
+
+---- the_mouse_drags_the_line_and_a_double_click_makes_the_panels_equal stdout ----
+
+thread 'the_mouse_drags_the_line_and_a_double_click_makes_the_panels_equal' (5229) panicked at crates/tui/tests/split.rs:70:5:
+assertion `left == right` failed: the line follows the pointer
+  left: [50, 50]
+ right: [70, 30]
+
+---- the_ratio_survives_a_restart stdout ----
+
+thread 'the_ratio_survives_a_restart' (5234) panicked at crates/tui/tests/split.rs:111:5:
+assertion `left == right` failed
+  left: [50, 50]
+ right: [60, 40]
+
+
+failures:
+    keys_move_the_line_and_make_the_panels_equal
+    one_panel_fills_the_window_and_tab_shows_the_other
+    swap_and_same_place_keep_the_ratio
+    the_key_reference_has_sections_scrolls_and_finds
+    the_mouse_drags_the_line_and_a_double_click_makes_the_panels_equal
+    the_ratio_survives_a_restart
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+error: test failed, to rerun pass `-p filecraft-tui --test split`
+error: 1 target failed:
+    `-p filecraft-tui --test split`
+
+running 3 tests
+test dragging_the_line_moves_it_and_a_double_click_makes_the_panels_equal ... FAILED
+test keys_move_the_line_and_one_panel_fills_the_window ... FAILED
+test the_key_reference_has_sections_and_finds ... FAILED
+
+failures:
+
+---- dragging_the_line_moves_it_and_a_double_click_makes_the_panels_equal stdout ----
+
+thread 'dragging_the_line_moves_it_and_a_double_click_makes_the_panels_equal' (5317) panicked at crates/ui-egui/tests/split.rs:106:5:
+[33.0, 629.0] -> [33.0, 629.0]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- keys_move_the_line_and_one_panel_fills_the_window stdout ----
+
+thread 'keys_move_the_line_and_one_panel_fills_the_window' (5318) panicked at crates/ui-egui/tests/split.rs:125:5:
+[33.0, 629.0] -> [33.0, 629.0]
+
+---- the_key_reference_has_sections_and_finds stdout ----
+
+thread 'the_key_reference_has_sections_and_finds' (5327) panicked at crates/ui-egui/tests/split.rs:150:5:
+assertion failed: has(&mut g, "Panels") && has(&mut g, "Ctrl+U") && has(&mut g, "Alt+I")
+
+
+failures:
+    dragging_the_line_moves_it_and_a_double_click_makes_the_panels_equal
+    keys_move_the_line_and_one_panel_fills_the_window
+    the_key_reference_has_sections_and_finds
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+error: test failed, to rerun pass `-p filecraft-ui-egui --test split`
+error: 1 target failed:
+    `-p filecraft-ui-egui --test split`
