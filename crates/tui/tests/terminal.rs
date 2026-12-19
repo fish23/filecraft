@@ -1,0 +1,217 @@
+//! T2 of the built-in terminal (D-48) in the TUI: a real shell under the panels.
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use common::{Term, event};
+use filecraft_engine::{Context, Engine};
+use filecraft_frontend::{Key, Mods};
+use filecraft_testkit::{TempDir, pty_helper};
+use filecraft_tests::scenarios::fixture;
+use filecraft_tui::crossterm::event::{Event, MouseButton, MouseEventKind};
+use serde_json::json;
+
+const N: Mods = Mods::NONE;
+const ALT: Mods = Mods::ALT;
+const ALT_SHIFT: Mods = Mods { ctrl: false, shift: true, alt: true };
+const T: Key = Key::Char('t');
+
+fn term() -> (Term, TempDir) {
+    let t = TempDir::new("tui-term");
+    fixture(t.path());
+    let ctx = Context::desktop().with_config_dir(t.path().join("config")).with_launch(vec!["true".into()]);
+    let mut term = Term::with(Engine::new(ctx), t.path(), 100, 30);
+    term.tui.terminal_helper = Some(pty_helper(t.path()));
+    term.tui.cmd("settings.set", json!({"key": "terminal.shell", "value": ["/bin/bash", "--norc", "--noprofile"]})).unwrap();
+    (term, t)
+}
+
+/// Draws and pumps until `done`.
+fn until(t: &mut Term, what: &str, done: impl Fn(&Term) -> bool) {
+    let start = Instant::now();
+    loop {
+        t.tui.pump();
+        t.draw();
+        if done(t) {
+            return;
+        }
+        assert!(start.elapsed() < Duration::from_secs(15), "{what}:\n{}", t.screen().join("\n"));
+        std::thread::sleep(Duration::from_millis(3));
+    }
+}
+
+fn open(t: &mut Term) {
+    t.key(ALT, T);
+    until(t, "the prompt", |t| t.shows("bash-"));
+}
+
+fn line(t: &mut Term, text: &str) {
+    t.typed(text);
+    t.key(N, Key::Enter);
+}
+
+/// A program that runs until a signal; waits until it really does.
+fn run_cat(t: &mut Term) {
+    line(t, "sh -c 'echo read$((1+1)); exec cat -v'");
+    until(t, "cat runs", |t| t.shows("read2"));
+}
+
+fn panels(t: &Term) -> bool {
+    t.shows("alpha.txt")
+}
+
+#[test]
+fn alt_t_opens_a_shell_in_the_panels_directory_and_hides_it_alive() {
+    let (mut t, root) = term();
+    open(&mut t);
+    assert!(panels(&t), "the panels stay above");
+    line(&mut t, "pwd; N=41");
+    let here = root.path().join("a").display().to_string();
+    until(&mut t, "pwd", |t| t.screen().iter().any(|l| l.trim() == here));
+    assert!(t.tui.quick.is_none(), "typing went to the shell");
+    t.key(ALT, T);
+    assert!(!t.shows("bash-") && panels(&t));
+    t.typed("be");
+    assert_eq!(t.tui.quick.as_deref(), Some("be"), "and now to the panels");
+    t.key(N, Key::Escape);
+    t.key(ALT, T);
+    line(&mut t, "echo is$((N+1))");
+    until(&mut t, "the same shell", |t| t.shows("is42"));
+}
+
+#[test]
+fn ctrl_o_toggles_at_the_prompt_and_goes_to_a_running_program() {
+    let (mut t, _root) = term();
+    t.key(Mods::CTRL, Key::Char('o'));
+    until(&mut t, "the prompt", |t| t.shows("bash-"));
+    t.key(Mods::CTRL, Key::Char('o'));
+    assert!(!t.shows("bash-"));
+    t.key(Mods::CTRL, Key::Char('o'));
+    run_cat(&mut t);
+    t.key(Mods::CTRL, Key::Char('o'));
+    t.key(N, Key::F(5));
+    t.key(Mods::ALT, Key::Char('x'));
+    t.key(N, Key::Enter);
+    until(&mut t, "the program got the keys", |t| t.shows("^O^[[15~^[x"));
+    assert!(t.tui.dialog.is_none(), "F5 copied nothing");
+    t.key(ALT, T);
+    assert!(!t.shows("read2"), "Alt+T works always");
+    t.key(ALT, T);
+    t.key(Mods::CTRL, Key::Char('c'));
+    until(&mut t, "Ctrl+C", |t| t.shows("^C"));
+}
+
+#[test]
+fn full_screen_programs_take_the_window_and_give_it_back() {
+    let (mut t, _root) = term();
+    open(&mut t);
+    line(&mut t, r"printf '\e[?1049h\e[2J\e[HFULL'; sleep 0.6; printf '\e[?1049l'");
+    until(&mut t, "full", |t| t.shows("FULL") && !panels(t));
+    until(&mut t, "back", |t| !t.shows("FULL") && panels(t));
+}
+
+#[test]
+fn the_height_changes_is_kept_and_alt_z_fills_the_window() {
+    let (mut t, _root) = term();
+    open(&mut t);
+    let rows = |t: &Term| t.screen().iter().position(|l| l.contains("Terminal")).expect("the terminal's line");
+    let before = rows(&t);
+    t.key(ALT_SHIFT, Key::Up);
+    assert!(rows(&t) < before);
+    assert_eq!(t.tui.cmd("settings.get", json!({"key": "terminal.height"})).unwrap()["value"], 40);
+    t.key(ALT_SHIFT, Key::Down);
+    assert_eq!(rows(&t), before);
+    t.key(ALT, Key::Char('z'));
+    assert!(!panels(&t));
+    line(&mut t, "stty size");
+    until(&mut t, "the program knows", |t| t.screen().iter().any(|l| l.trim().ends_with(" 100") && l.trim().starts_with('2')));
+    t.key(ALT, Key::Char('z'));
+    assert!(panels(&t));
+}
+
+#[test]
+fn exit_closes_it_and_the_next_time_starts_a_new_shell() {
+    let (mut t, _root) = term();
+    open(&mut t);
+    line(&mut t, "N=1; exit");
+    until(&mut t, "closed", |t| !t.shows("bash-"));
+    assert!(t.tui.status.as_deref().is_some_and(|s| s.contains("ended")), "{:?}", t.tui.status);
+    t.key(N, Key::Down);
+    open(&mut t);
+    line(&mut t, "echo new${N}shell");
+    until(&mut t, "a new shell", |t| t.shows("newshell"));
+}
+
+#[test]
+fn quitting_with_a_running_program_asks() {
+    let (mut t, _root) = term();
+    open(&mut t);
+    t.key(ALT, T);
+    t.key(N, Key::F(10));
+    assert!(t.tui.quit_requested, "an idle shell is no reason to ask");
+    t.tui.quit_requested = false;
+    t.key(ALT, T);
+    run_cat(&mut t);
+    t.key(ALT, T);
+    t.key(N, Key::F(10));
+    assert!(!t.tui.quit_requested && t.shows("still running"), "{}", t.screen().join("\n"));
+    t.key(N, Key::Escape);
+    assert!(!t.tui.quit_requested);
+    t.key(N, Key::F(10));
+    t.key(N, Key::Enter);
+    assert!(t.tui.quit_requested);
+}
+
+#[test]
+fn the_mouse_changes_the_focus_and_the_wheel_shows_the_history() {
+    let (mut t, _root) = term();
+    open(&mut t);
+    line(&mut t, "seq 1 200; echo end$((1+1))");
+    until(&mut t, "seq", |t| t.shows("end2"));
+    let (x, y) = t.find("end2").unwrap();
+    for _ in 0..20 {
+        t.mouse(MouseEventKind::ScrollUp, x, y);
+    }
+    assert!(!t.shows("end2") && t.shows("history"), "{}", t.screen().join("\n"));
+    t.typed("x");
+    until(&mut t, "typing goes back to the end", |t| t.shows("end2"));
+    t.click("beta.log");
+    t.key(N, Key::Down);
+    assert_eq!(t.tui.tab(0).cursor.as_ref().unwrap().display_lossy(), "readme.md", "the panels have the keys");
+    t.mouse(MouseEventKind::Down(MouseButton::Left), x, y);
+    line(&mut t, "echo ba$((1+1))ck");
+    until(&mut t, "the shell has the keys", |t| t.shows("ba2ck"));
+}
+
+#[test]
+fn colours_the_cursor_and_pasted_lines() {
+    let (mut t, _root) = term();
+    open(&mut t);
+    line(&mut t, r"printf '\e[38;2;10;20;30mRGB\e[31mred\e[0m\n'");
+    until(&mut t, "colours", |t| t.screen().iter().any(|l| l.starts_with("RGBred")));
+    let y = t.screen().iter().position(|l| l.starts_with("RGBred")).unwrap() as u16;
+    use ratatui::style::Color;
+    let buf = t.term.backend().buffer();
+    assert_eq!(buf[(0, y)].fg, Color::Rgb(10, 20, 30));
+    assert!(matches!(buf[(3, y)].fg, Color::Rgb(r, g, b) if r > 150 && g < 90 && b < 90), "{:?}", buf[(3, y)].fg);
+    // Pasted lines wait for Enter (bash asks for bracketed paste).
+    t.send(Event::Paste("echo one$((1+1))\necho two$((1+1))".into()));
+    until(&mut t, "pasted", |t| t.shows("echo two$((1+1))"));
+    std::thread::sleep(Duration::from_millis(150));
+    until(&mut t, "nothing ran", |t| !t.shows("one2"));
+    t.send(event(N, Key::Enter));
+    until(&mut t, "Enter runs both", |t| t.shows("one2") && t.shows("two2"));
+}
+
+#[test]
+fn without_the_right_to_start_programs_there_is_no_terminal() {
+    let t = TempDir::new("tui-term-no");
+    fixture(t.path());
+    let mut term = Term::with(Engine::new(Context::desktop()), t.path(), 100, 30);
+    term.tui.terminal_helper = Some(pty_helper(t.path()));
+    term.key(ALT, T);
+    assert!(term.tui.status.is_some() && panels(&term), "{:?}", term.tui.status);
+    term.typed("be");
+    assert_eq!(term.tui.quick.as_deref(), Some("be"), "the panels keep the keys");
+}

@@ -391,6 +391,9 @@ pub struct Frontend {
     pub terminal: bool,
     /// Ctrl+O handed a shell to the terminal frontend (D-39): it returns on `exit`, no pause.
     pub shell_handoff: bool,
+    /// The built-in terminal (D-48) starts its shell through this program (`filecraft` itself);
+    /// `None`: this program has no terminal.
+    pub terminal_helper: Option<std::path::PathBuf>,
     /// The cursor moved: the frontend brings it into view on the next frame.
     pub scroll_to_cursor: bool,
     /// Help → Keyboard is open.
@@ -460,6 +463,7 @@ impl Frontend {
             quit_requested: false,
             terminal: false,
             shell_handoff: false,
+            terminal_helper: None,
             scroll_to_cursor: true,
             show_keys: false,
             help_filter: String::new(),
@@ -2105,6 +2109,12 @@ impl Frontend {
     }
 
     // --- session -------------------------------------------------------------------------
+
+    /// The window is about to close; `false`: not yet, the user is asked.
+    pub fn close_requested(&mut self) -> bool {
+        self.quit_requested = true;
+        true
+    }
 
     /// Called once when the frontend closes: the session is saved for the next start.
     pub fn before_exit(&mut self) {

@@ -1,0 +1,112 @@
+
+running 9 tests
+test colours_the_cursor_and_pasted_lines ... FAILED
+test alt_t_opens_a_shell_in_the_panels_directory_and_hides_it_alive ... FAILED
+test exit_closes_it_and_the_next_time_starts_a_new_shell ... FAILED
+test ctrl_o_toggles_at_the_prompt_and_goes_to_a_running_program ... FAILED
+test quitting_with_a_running_program_asks ... FAILED
+test full_screen_programs_take_the_window_and_give_it_back ... FAILED
+test the_mouse_changes_the_focus_and_the_wheel_shows_the_history ... FAILED
+test the_height_changes_is_kept_and_alt_z_fills_the_window ... FAILED
+test without_the_right_to_start_programs_there_is_no_terminal ... FAILED
+
+failures:
+
+---- colours_the_cursor_and_pasted_lines stdout ----
+
+thread 'colours_the_cursor_and_pasted_lines' (17246) panicked at crates/tui/tests/terminal.rs:26:117:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- alt_t_opens_a_shell_in_the_panels_directory_and_hides_it_alive stdout ----
+
+thread 'alt_t_opens_a_shell_in_the_panels_directory_and_hides_it_alive' (17245) panicked at crates/tui/tests/terminal.rs:26:117:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+
+---- exit_closes_it_and_the_next_time_starts_a_new_shell stdout ----
+
+thread 'exit_closes_it_and_the_next_time_starts_a_new_shell' (17256) panicked at crates/tui/tests/terminal.rs:26:117:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+
+---- ctrl_o_toggles_at_the_prompt_and_goes_to_a_running_program stdout ----
+
+thread 'ctrl_o_toggles_at_the_prompt_and_goes_to_a_running_program' (17255) panicked at crates/tui/tests/terminal.rs:26:117:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+
+---- quitting_with_a_running_program_asks stdout ----
+
+thread 'quitting_with_a_running_program_asks' (17266) panicked at crates/tui/tests/terminal.rs:26:117:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+
+---- full_screen_programs_take_the_window_and_give_it_back stdout ----
+
+thread 'full_screen_programs_take_the_window_and_give_it_back' (17265) panicked at crates/tui/tests/terminal.rs:26:117:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+
+---- the_mouse_changes_the_focus_and_the_wheel_shows_the_history stdout ----
+
+thread 'the_mouse_changes_the_focus_and_the_wheel_shows_the_history' (17280) panicked at crates/tui/tests/terminal.rs:26:117:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+
+---- the_height_changes_is_kept_and_alt_z_fills_the_window stdout ----
+
+thread 'the_height_changes_is_kept_and_alt_z_fills_the_window' (17275) panicked at crates/tui/tests/terminal.rs:26:117:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+
+---- without_the_right_to_start_programs_there_is_no_terminal stdout ----
+
+thread 'without_the_right_to_start_programs_there_is_no_terminal' (17285) panicked at crates/tui/tests/terminal.rs:214:5:
+None
+
+
+failures:
+    alt_t_opens_a_shell_in_the_panels_directory_and_hides_it_alive
+    colours_the_cursor_and_pasted_lines
+    ctrl_o_toggles_at_the_prompt_and_goes_to_a_running_program
+    exit_closes_it_and_the_next_time_starts_a_new_shell
+    full_screen_programs_take_the_window_and_give_it_back
+    quitting_with_a_running_program_asks
+    the_height_changes_is_kept_and_alt_z_fills_the_window
+    the_mouse_changes_the_focus_and_the_wheel_shows_the_history
+    without_the_right_to_start_programs_there_is_no_terminal
+
+test result: FAILED. 0 passed; 9 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+error: test failed, to rerun pass `-p filecraft-tui --test terminal`
+error: 1 target failed:
+    `-p filecraft-tui --test terminal`
+
+running 3 tests
+test a_click_moves_the_focus_and_a_full_screen_program_fills_the_window ... FAILED
+test a_shell_under_the_panels_gets_the_keys_and_is_drawn ... FAILED
+test closing_the_window_with_a_running_program_asks ... FAILED
+
+failures:
+
+---- a_click_moves_the_focus_and_a_full_screen_program_fills_the_window stdout ----
+
+thread 'a_click_moves_the_focus_and_a_full_screen_program_fills_the_window' (17956) panicked at crates/ui-egui/tests/terminal.rs:28:116:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_shell_under_the_panels_gets_the_keys_and_is_drawn stdout ----
+
+thread 'a_shell_under_the_panels_gets_the_keys_and_is_drawn' (17957) panicked at crates/ui-egui/tests/terminal.rs:28:116:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+
+---- closing_the_window_with_a_running_program_asks stdout ----
+
+thread 'closing_the_window_with_a_running_program_asks' (17966) panicked at crates/ui-egui/tests/terminal.rs:28:116:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting terminal.shell", retryable: false, operation_id: None, details: Null, subject: None }
+
+
+failures:
+    a_click_moves_the_focus_and_a_full_screen_program_fills_the_window
+    a_shell_under_the_panels_gets_the_keys_and_is_drawn
+    closing_the_window_with_a_running_program_asks
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p filecraft-ui-egui --test terminal`
+error: 1 target failed:
+    `-p filecraft-ui-egui --test terminal`

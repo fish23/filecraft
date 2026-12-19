@@ -1,0 +1,148 @@
+//! T2 of the built-in terminal (D-48) in the window: egui events reach a real shell and its
+//! screen is drawn.
+
+use std::time::{Duration, Instant};
+
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, vec2};
+use filecraft_engine::{Context, Engine};
+use filecraft_testkit::{TempDir, pty_helper};
+use filecraft_ui_egui::App;
+use serde_json::json;
+
+struct Gui {
+    app: App,
+    ctx: egui::Context,
+    time: f64,
+    t: TempDir,
+}
+
+impl Gui {
+    fn new() -> Gui {
+        let t = TempDir::new("gui-term");
+        t.file("a/alpha.txt", b"alpha\n");
+        t.dir("b");
+        let ctx = Context::desktop().with_config_dir(t.path().join("config")).with_launch(vec!["true".into()]);
+        let mut app = App::new(Engine::new(ctx));
+        app.open(&t.path().join("a"), &t.path().join("b"));
+        app.terminal_helper = Some(pty_helper(t.path()));
+        app.cmd("settings.set", json!({"key": "terminal.shell", "value": ["/bin/bash", "--norc", "--noprofile"]})).unwrap();
+        let mut g = Gui { app, ctx: egui::Context::default(), time: 0.0, t };
+        g.until("the listing", |x| x.iter().any(|(t, _)| t == "alpha"));
+        g
+    }
+
+    /// One frame: the texts drawn and where.
+    fn frame(&mut self, events: Vec<Event>) -> Vec<(String, Pos2)> {
+        self.time += 0.02;
+        self.app.pump();
+        let screen_rect = Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 800.0)));
+        let app = &mut self.app;
+        let mut out = self.ctx.run_ui(RawInput { events, screen_rect, time: Some(self.time), ..RawInput::default() }, |ui| app.ui(ui));
+        out.textures_delta.clear();
+        out.shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some((t.galley.text().to_owned(), t.pos)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn until(&mut self, what: &str, done: impl Fn(&[(String, Pos2)]) -> bool) -> Vec<(String, Pos2)> {
+        let start = Instant::now();
+        loop {
+            let x = self.frame(Vec::new());
+            if done(&x) {
+                return x;
+            }
+            assert!(start.elapsed() < Duration::from_secs(15), "{what}: {:?}", x.iter().map(|(t, _)| t).collect::<Vec<_>>());
+            std::thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    fn shows(&mut self, text: &str) -> Vec<(String, Pos2)> {
+        self.until(text, |x| x.iter().any(|(t, _)| t.contains(text)))
+    }
+
+    fn key(&mut self, modifiers: Modifiers, key: Key) {
+        let press = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
+        self.frame(vec![Event::ModifiersChanged(modifiers), press(true), press(false), Event::ModifiersChanged(Modifiers::NONE)]);
+    }
+
+    fn line(&mut self, text: &str) {
+        self.frame(vec![Event::Text(text.into())]);
+        self.key(Modifiers::NONE, Key::Enter);
+    }
+}
+
+#[test]
+fn a_shell_under_the_panels_gets_the_keys_and_is_drawn() {
+    let mut g = Gui::new();
+    g.key(Modifiers::ALT, Key::T);
+    let x = g.shows("bash-");
+    assert!(x.iter().any(|(t, _)| t == "alpha"), "the panels stay above");
+    g.line("pwd; echo so$((1+1))me; stty size");
+    let x = g.shows("so2me");
+    let here = g.t.path().join("a").display().to_string();
+    assert!(x.iter().any(|(t, _)| t.trim() == here), "{x:?}");
+    // One row below the other, in the lower part of the window.
+    let y = |s: &str| x.iter().find(|(t, _)| t.trim() == s).map(|(_, p)| p.y).unwrap();
+    assert!(y("so2me") > y(&here) && y(&here) > 400.0);
+
+    g.line("sh -c 'echo read$((1+1)); exec cat -v'");
+    g.shows("read2");
+    g.key(Modifiers::CTRL, Key::OpenBracket);
+    g.key(Modifiers::CTRL, Key::O);
+    g.key(Modifiers::NONE, Key::ArrowUp);
+    g.key(Modifiers::NONE, Key::Tab);
+    g.key(Modifiers::NONE, Key::Enter);
+    g.shows("^[^O^[[A");
+    assert_eq!(g.app.active(), 0, "Tab belonged to the program");
+    // egui turns Ctrl+C into Copy; for the terminal it is Ctrl+C.
+    g.frame(vec![Event::Copy]);
+    g.shows("^C");
+
+    g.key(Modifiers::ALT, Key::T);
+    let x = g.frame(Vec::new());
+    assert!(!x.iter().any(|(t, _)| t.contains("bash-")), "hidden");
+    g.frame(vec![Event::Text("al".into())]);
+    assert_eq!(g.app.quick.as_deref(), Some("al"), "the panels have the keys again");
+}
+
+#[test]
+fn a_click_moves_the_focus_and_a_full_screen_program_fills_the_window() {
+    let mut g = Gui::new();
+    g.key(Modifiers::ALT, Key::T);
+    g.shows("bash-");
+    let click = |g: &mut Gui, pos: Pos2| {
+        for pressed in [true, false] {
+            g.frame(vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE },
+            ]);
+        }
+    };
+    let alpha = g.shows("alpha").into_iter().find(|(t, _)| t == "alpha").unwrap().1;
+    click(&mut g, alpha + vec2(5.0, 5.0));
+    g.frame(vec![Event::Text("a".into())]);
+    assert_eq!(g.app.quick.as_deref(), Some("a"));
+    g.key(Modifiers::NONE, Key::Escape);
+    let prompt = g.shows("bash-").into_iter().find(|(t, _)| t.contains("bash-")).unwrap().1;
+    click(&mut g, prompt + vec2(5.0, 5.0));
+    g.line(r"printf '\e[?1049h\e[2J\e[HFULL'; sleep 0.5; printf '\e[?1049l'");
+    g.until("full", |x| x.iter().any(|(t, _)| t.contains("FULL")) && !x.iter().any(|(t, _)| t == "alpha"));
+    g.until("and back", |x| x.iter().any(|(t, _)| t == "alpha"));
+}
+
+#[test]
+fn closing_the_window_with_a_running_program_asks() {
+    let mut g = Gui::new();
+    g.key(Modifiers::ALT, Key::T);
+    g.shows("bash-");
+    g.line("sh -c 'echo read$((1+1)); exec sleep 60'");
+    g.shows("read2");
+    assert!(!g.app.close_requested());
+    g.shows("still running");
+    g.key(Modifiers::NONE, Key::Enter);
+    assert!(g.app.quit_requested);
+}
