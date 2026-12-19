@@ -128,7 +128,7 @@ def run_program():
                 out += chunk
 
     read_for(1.5)
-    for k in [b"go", b"\x1b", b"\r"]:
+    for k in [b"\x13go", b"\x1b", b"\r"]:
         os.write(fd, k)
         read_for(0.5)
     # ratatui leaves cells that already hold a blank of the same colour (D-40 blue panels), so
@@ -189,7 +189,7 @@ def edit_file():
                 out += chunk
 
     read_for(1.5)
-    for k in [b"note", b"\x1b", b"\x1bOS"]:
+    for k in [b"\x13note", b"\x1b", b"\x1bOS"]:
         os.write(fd, k)
         read_for(0.6)
     edited = open(marker).read() if os.path.exists(marker) else ""
@@ -343,6 +343,10 @@ def shell_session():
         for n in ("shell-pwd.txt", "shell-tty.txt"):
             if os.path.exists(os.path.join(work, n)):
                 os.remove(os.path.join(work, n))
+    # T3: the command line runs in the panel's directory, the panels keep the keys.
+    first, out, status = pty_run(["--tui", os.path.join(work, "a")], work, env, [b"pwd > ../line.txt\r", F10], pause=1.2)
+    check("the command line runs in the panel's directory", read("line.txt") == os.path.join(work, "a"), read("line.txt"))
+    check("after it F10 exits 0", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
     first, out, status = pty_run(["--tui", os.path.join(work, "a")], work, env,
                                  [b"\x1bt", b"echo $$ > ../pid.txt; sleep 4321\r", b"\x1bt", F10, b"\r"], pause=0.8)
     check("F10 with a running program asks, Enter quits", b"Quitting" in out and status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))

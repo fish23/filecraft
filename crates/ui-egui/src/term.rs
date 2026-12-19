@@ -239,3 +239,27 @@ fn cursor(painter: &egui::Painter, style: CursorStyle, focused: bool, r: Rect, p
         painter.text(at, egui::Align2::LEFT_TOP, c.contents(), font(), p.panel);
     }
 }
+
+/// The command line (T3): the directory, the text and its cursor.
+pub fn command_line(fe: &Frontend, ui: &mut Ui, p: &Palette) {
+    let Some(l) = fe.command_line() else { return };
+    let (w, h) = cell_size(ui.ctx());
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+    let cols = (rect.width() / w) as usize;
+    let place: Vec<char> = l.place.chars().collect();
+    let shown = place.len().min(cols / 2);
+    let cut = if shown < place.len() { "…" } else { "" };
+    let place = format!("{cut}{}$ ", place[place.len() - shown..].iter().collect::<String>());
+    let start = place.chars().count();
+    let room = cols.saturating_sub(start + 1);
+    let skip = (l.cursor + 1).saturating_sub(room);
+    let text: String = l.text.chars().skip(skip).take(room).collect();
+    let at = |col: usize| pos2(rect.left() + col as f32 * w, rect.top());
+    let painter = ui.painter_at(rect);
+    let owner = !fe.terminal_focused() && fe.quick.is_none();
+    painter.text(at(0), egui::Align2::LEFT_TOP, place, font(), p.muted);
+    painter.text(at(start), egui::Align2::LEFT_TOP, text, font(), if owner { p.text } else { p.muted });
+    if owner {
+        painter.rect_filled(Rect::from_min_size(at(start + l.cursor - skip), vec2(2.0, h)), 0.0, p.accent);
+    }
+}

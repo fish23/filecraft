@@ -56,7 +56,7 @@ fn the_keymap_is_one_unambiguous_table() {
     assert_eq!(lookup(Mods::CTRL_SHIFT, Key::Char('b')), Some(Action::OpBackground), "D-39: Ctrl+Shift+B");
     assert_eq!(lookup(Mods::CTRL, Key::Char('b')), Some(Action::BookmarkAdd), "D-39: Ctrl+B adds a bookmark");
     assert_eq!(lookup(Mods::CTRL, Key::Char('d')), Some(Action::Hotlist));
-    assert_eq!(lookup(Mods::CTRL, Key::Char('o')), Some(Action::Terminal), "D-48: Ctrl+O as in MC, the built-in terminal");
+    assert_eq!(lookup(Mods::CTRL, Key::Char('o')), Some(Action::TerminalShow), "D-48: Ctrl+O as in MC, the built-in terminal");
     assert_eq!(lookup(Mods::ALT, Key::Char('t')), Some(Action::Terminal), "D-48: the key that arrives inside MC too");
     assert_eq!(lookup(Mods::CTRL, Key::Char('k')), Some(Action::OpCancel));
     // Menus and the key bar show the keymap's own keys.

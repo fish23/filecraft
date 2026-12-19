@@ -20,6 +20,7 @@ pub mod tree;
 pub mod ux;
 pub mod viewer;
 
+pub use cmdline::CommandLineView;
 pub use filecraft_platform::TimeZone;
 pub use help::{KEYS, KeySection};
 pub use keys::{

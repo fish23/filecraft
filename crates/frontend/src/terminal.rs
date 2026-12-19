@@ -38,6 +38,8 @@ pub(crate) struct Pane {
     more: bool,
     running: bool,
     bell: Option<Instant>,
+    /// The last output; none yet: the shell still starts.
+    output: Option<Instant>,
 }
 
 impl Frontend {
@@ -127,6 +129,37 @@ impl Frontend {
         self.terminal_focus(true);
     }
 
+    /// Ctrl+O (MC): hides the terminal or shows it with the keys, wherever they are now.
+    pub(crate) fn show_terminal(&mut self) {
+        self.term.focused = self.term.visible;
+        self.toggle_terminal();
+    }
+
+    /// The command line needs the shell: started if there is none, shown, the keys stay.
+    pub(crate) fn terminal_show_for_command(&mut self) -> bool {
+        if self.term.term.is_none() && !self.start_terminal() {
+            return false;
+        }
+        self.term.visible = true;
+        true
+    }
+
+    /// Whether the shell waits at its prompt (and wrote nothing for `quiet`), and where it is.
+    /// `None`: there is no shell.
+    pub(crate) fn terminal_prompt(&self, quiet: Duration) -> Option<(bool, Option<std::path::PathBuf>)> {
+        let t = self.term.term.as_ref()?;
+        let waits = self.term.output.is_some_and(|at| at.elapsed() >= quiet) && !t.busy();
+        Some((waits, t.shell_cwd()))
+    }
+
+    /// Gives the shell a line to run, in place of what may stand at its prompt.
+    pub(crate) fn terminal_send(&mut self, line: &str) {
+        if let Some(t) = self.term.term.as_mut() {
+            t.scroll_to(0);
+            t.write(format!("\x15{line}\r").as_bytes());
+        }
+    }
+
     fn start_terminal(&mut self) -> bool {
         let Some(helper) = self.terminal_helper.clone() else {
             self.status = Some("This program has no built-in terminal".into());
@@ -171,6 +204,9 @@ impl Frontend {
         let p = t.pump();
         self.term.more = p.more;
         let running = t.busy();
+        if p.output {
+            self.term.output = Some(Instant::now());
+        }
         changed |= p.output || running != self.term.running;
         self.term.running = running;
         if p.bell {

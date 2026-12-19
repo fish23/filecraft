@@ -398,6 +398,7 @@ pub struct Frontend {
     /// `None`: this program has no terminal.
     pub terminal_helper: Option<std::path::PathBuf>,
     pub(crate) term: crate::terminal::Pane,
+    pub(crate) line: crate::cmdline::CommandLine,
     /// The cursor moved: the frontend brings it into view on the next frame.
     pub scroll_to_cursor: bool,
     /// Help → Keyboard is open.
@@ -469,6 +470,7 @@ impl Frontend {
             shell_handoff: false,
             terminal_helper: None,
             term: Default::default(),
+            line: Default::default(),
             scroll_to_cursor: true,
             show_keys: false,
             help_filter: String::new(),
@@ -503,6 +505,7 @@ impl Frontend {
         self.read_toolbar();
         self.sync_split();
         self.sync_terminal();
+        self.sync_command_line();
     }
 
     /// The panels' view modes are the engine's (per tab); this copy is what the frontends draw.
@@ -740,6 +743,7 @@ impl Frontend {
         }
         let previews_changed = self.poll_preview() | self.pictures.poll();
         let terminal_changed = self.pump_terminal();
+        self.pump_command_line();
         terminal_changed || !events.is_empty() || ops_changed || viewer_changed || previews_changed
     }
 
@@ -767,6 +771,7 @@ impl Frontend {
         self.operations.iter().any(|o| !finished(o["state"].as_str()))
             || (0..2).any(|side| self.tab(side).sorting())
             || self.terminal_busy()
+            || self.command_line_busy()
             || self.viewer.as_ref().is_some_and(Viewer::loading)
             || self.picture.as_ref().is_some_and(crate::picture::PictureView::loading)
             || self.preview_loading()
@@ -969,7 +974,11 @@ impl Frontend {
                 return;
             }
         }
-        // Printable text starts or extends quick search (TC "letters only").
+        // D-48: what is typed goes to the command line; Ctrl+S searches.
+        if self.quick.is_none() && self.command_line_keys(input) {
+            return;
+        }
+        // Without a command line (and after Ctrl+S) it starts or extends the quick search.
         let searching = self.quick.is_some();
         let typed = input.take_text(&mut |t| searching || !t.starts_with([' ', '+', '-', '*']));
         if !typed.is_empty() {
@@ -1074,6 +1083,15 @@ impl Frontend {
             Action::OnePanel if self.terminal_focused() => self.toggle_terminal_full(),
             Action::OnePanel => self.toggle_one_panel(),
             Action::Terminal => self.toggle_terminal(),
+            Action::TerminalShow => self.show_terminal(),
+            Action::QuickSearch => {
+                self.terminal_focus(false);
+                self.quick = Some(String::new());
+            }
+            Action::InsertName => self.command_line_insert(false),
+            Action::InsertPath => self.command_line_insert(true),
+            Action::HistoryBack => self.command_line_history(true),
+            Action::HistoryForward => self.command_line_history(false),
             Action::TerminalTaller => self.terminal_resize_step(true),
             Action::TerminalShorter => self.terminal_resize_step(false),
             Action::MirrorPanel => self.mirror_panel(side),
@@ -2154,6 +2172,7 @@ fn review_blocks(action: Action) -> bool {
             | Action::TabClose
             | Action::SwapPanels
             | Action::Terminal
+            | Action::TerminalShow
             | Action::Shell
     )
 }

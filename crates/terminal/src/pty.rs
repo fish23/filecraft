@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::pty::{OpenptFlags, grantpt, ioctl_tiocgptpeer, openpt, unlockpt};
-use rustix::termios::{Winsize, tcgetpgrp, tcsetwinsize};
+use rustix::termios::{LocalModes, Winsize, tcgetattr, tcgetpgrp, tcsetwinsize};
 
 use crate::Options;
 
@@ -52,6 +52,8 @@ pub struct Pty {
     /// The program ended / everything it wrote was read.
     ended: Arc<AtomicBool>,
     drained: Arc<AtomicBool>,
+    /// The shell edits its line itself (bash, zsh, fish), seen at a prompt.
+    edits: AtomicBool,
     /// Dropping it stops the threads.
     _stop: OwnedFd,
 }
@@ -119,7 +121,7 @@ impl Pty {
         })?;
         let writer = master.try_clone()?;
         thread("filecraft-term-in", move || write_input(writer, &stopped, &in_rx))?;
-        Ok(Pty { master, pid, input, output, ended, drained, _stop: stop })
+        Ok(Pty { master, pid, input, output, ended, drained, edits: AtomicBool::new(false), _stop: stop })
     }
 
     pub fn pid(&self) -> u32 {
@@ -154,9 +156,21 @@ impl Pty {
         self.drained.load(Ordering::SeqCst)
     }
 
-    /// A program other than the shell owns the terminal's foreground.
+    /// The shell does not wait at its prompt: another program has the terminal's foreground, or
+    /// the shell itself runs something (`read`, a loop). A shell that edits its line switches the
+    /// terminal's own line editing off at the prompt and on again for whatever it runs.
     pub fn busy(&self) -> bool {
-        !self.ended() && tcgetpgrp(&self.master).is_ok_and(|g| g.as_raw_nonzero().get().unsigned_abs() != self.pid)
+        if self.ended() {
+            return false;
+        }
+        if tcgetpgrp(&self.master).is_ok_and(|g| g.as_raw_nonzero().get().unsigned_abs() != self.pid) {
+            return true;
+        }
+        let at_prompt = tcgetattr(&self.master).is_ok_and(|t| !t.local_modes.contains(LocalModes::ICANON));
+        if at_prompt {
+            self.edits.store(true, Ordering::Relaxed);
+        }
+        !at_prompt && self.edits.load(Ordering::Relaxed)
     }
 }
 

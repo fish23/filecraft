@@ -1195,3 +1195,15 @@ Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-h
 - **Číslované barvy** se na pozadí motivu zesvětlí na čitelný kontrast; přesné barvy a barvy na vlastním pozadí programu zůstávají.
 - **Ověřeno živě:** mc 4.8.30 v tmux (Alt+T, vim, ukončení bez zbylých procesů), okno na Xvfb (vim, čeština, barvy, 0 % CPU v klidu).
 - RED `docs/tdd/T1-terminal-core-RED.txt`, `T2-terminal-ui-RED.txt`, GREEN tamtéž. Brány: fmt, clippy, `layers`, `fs-audit`, `release-audit`, `verify-vendor` PASS; testy **785 / 0 / 18** debug i release; tui-smoke 39/39, gui-smoke 8/8. `trace` FAIL (37 částečně, 1 chybí). Wayland, N4020, zsh a fish NOT RUN.
+
+## T3 — příkazová řádka (2026-12-19, D-48)
+
+- Řádek pod panely v GUI i TUI (`crates/frontend/src/cmdline.rs`). Enter dá příkaz trvalému shellu vestavěného terminálu; je-li shell jinde než panel, nejdřív `cd`, a příkaz se pošle teprve, když tam shell opravdu je. Nepodaří-li se to, text se vrátí do řádky a nic se nespustí.
+- `cd` v shellu přesune aktivní panel. Běžící program dostane klávesy a po skončení se vrátí panelům. Běží-li něco, další příkaz počká v řádce.
+- Prázdná řádka = klávesy panelů jako dřív; s textem patří Delete, Shift+Delete, mezerník, `+ - *`, Backspace a šipky vlevo/vpravo textu. Alt+Enter jména, Alt+A cesta, Alt+P/Alt+N historie (`command-history.json`, 0600, bez řádků začínajících mezerou), Ctrl+W slovo.
+- Jména se uvozují (`quote`): test se jmény `$(touch pwned)`, s novým řádkem, apostrofem, úvodní pomlčkou a mimo UTF-8.
+- **Hledání** na Ctrl+S a tlačítku ve stavovém řádku. Vypnutím `commandline.enabled` psaní zase hledá.
+- **Shell čeká / pracuje** se pozná i u vestavěných příkazů (`read`, smyčky): podle režimu terminálu, ne jen podle skupiny procesů.
+- Ověřeno živě v bash, zsh, fish a dash (včetně rozepsaného textu v promptu), v mc a v okně na Xvfb.
+- Změněná očekávání: tři kontroly v testech T2 a dvě místa v `tui-smoke` (psaní už nehledá). RED `docs/tdd/T3-command-line-RED.txt`.
+- Brány: fmt, clippy, `layers`, `fs-audit`, `release-audit` PASS; testy **797 / 0 / 18** debug i release, terminálové sady navíc 15× bez selhání; tui-smoke 41/41, gui-smoke 8/8.

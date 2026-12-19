@@ -516,12 +516,14 @@ impl Tui {
         let ops = self.fe.shown_operations().len().min(3) as u16;
         let review = u16::from(self.fe.review().is_some());
         let toolbar = u16::from(!self.fe.toolbar().is_empty());
-        let [title, tools, summary, panels, ops_area, status, keys] = Layout::vertical([
+        let line = u16::from(self.fe.command_line().is_some());
+        let [title, tools, summary, panels, ops_area, command, status, keys] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(toolbar),
             Constraint::Length(review),
             Constraint::Fill(1),
             Constraint::Length(ops),
+            Constraint::Length(line),
             Constraint::Length(1),
             Constraint::Length(1),
         ])
@@ -561,6 +563,9 @@ impl Tui {
             self.hits.get_mut().push((Rect { x: panels.x + left - 1, width: 2, ..panels }, Hit::Split));
         }
         self.operations(frame, ops_area);
+        if line == 1 {
+            self.command_line(frame, command);
+        }
         self.status_line(frame, status);
         let items = if self.fe.review().is_some() {
             REVIEW_KEY_BAR
@@ -982,6 +987,25 @@ impl Tui {
         frame.render_widget(Paragraph::new(lines).style(Style::new().fg(MUTED)), area);
     }
 
+    /// `/home/user$ text`: the directory gives way, then the text follows its cursor.
+    fn command_line(&self, frame: &mut Frame, area: Rect) {
+        let Some(l) = self.fe.command_line() else { return };
+        let width = usize::from(area.width);
+        let place = format!("{}$ ", elide_left(&l.place, width / 2));
+        let room = width.saturating_sub(place.chars().count() + 1);
+        let skip = (l.cursor + 1).saturating_sub(room);
+        let text: String = l.text.chars().skip(skip).take(room).collect();
+        let owner = !self.fe.terminal_focused();
+        let x = area.x
+            + Span::raw(place.as_str()).width() as u16
+            + Span::raw(l.text.chars().skip(skip).take(l.cursor - skip).collect::<String>()).width() as u16;
+        let style = if owner { Style::new() } else { Style::new().fg(MUTED) };
+        frame.render_widget(Line::from(vec![Span::styled(place, Style::new().fg(MUTED)), Span::styled(text, style)]), area);
+        if owner && !self.modal() && self.menu.is_none() && self.fe.quick.is_none() && x < area.right() {
+            frame.set_cursor_position((x, area.y));
+        }
+    }
+
     fn status_line(&self, frame: &mut Frame, area: Rect) {
         let fe = &self.fe;
         let tab = fe.tab(fe.active());
@@ -989,6 +1013,13 @@ impl Tui {
         let sel = tab.selection.len();
         let bytes: u64 = tab.entries.iter().filter(|e| tab.selection.contains(&e.name)).filter_map(|e| e.size.known()).sum();
         let mut spans = vec![Span::styled(format!(" {sel} / {total} selected, {} B", format_size(bytes)), Style::new().fg(MUTED))];
+        if fe.command_line_on() && fe.quick.is_none() {
+            let x = spans[0].width() as u16 + 2;
+            let button = format!("Search {}", shortcut(Action::QuickSearch));
+            self.hits.borrow_mut().push((Rect { x: area.x + x, width: button.len() as u16, ..area }, Hit::Act(Action::QuickSearch)));
+            spans.push(Span::raw("  "));
+            spans.push(Span::styled(button, Style::new().fg(ACCENT)));
+        }
         if let Some(q) = &fe.quick {
             spans.push(Span::raw("  Search: "));
             spans.push(Span::styled(format!("{q}_"), Style::new().add_modifier(Modifier::BOLD)));

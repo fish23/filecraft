@@ -77,7 +77,7 @@ impl Input for EguiInput<'_> {
                     true
                 }
                 egui::Event::Text(_) if shortcut => false,
-                egui::Event::Text(t) if accept(t) => {
+                egui::Event::Text(t) | egui::Event::Paste(t) if accept(t) => {
                     s.push_str(t);
                     false
                 }
@@ -490,6 +490,12 @@ impl App {
             .frame(chrome.stroke(egui::Stroke::new(1.0, p.border)))
             .show_separator_line(false)
             .show(ui, |ui| self.status_line(ui));
+        if self.fe.command_line().is_some() {
+            egui::Panel::bottom("fc-command")
+                .frame(chrome.fill(p.sunken))
+                .show_separator_line(false)
+                .show(ui, |ui| crate::term::command_line(&self.fe, ui, &p));
+        }
         if self.fe.review().is_some() {
             egui::Panel::top("fc-review").frame(chrome.fill(p.accent_soft)).show_separator_line(false).show(ui, |ui| self.review_banner(ui));
         }
@@ -796,6 +802,7 @@ impl App {
 
     fn status_line(&mut self, ui: &mut Ui) {
         let p = self.palette;
+        let mut search = false;
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), Sense::hover());
             icons::paint(ui.painter(), "info", r, p.muted);
@@ -812,6 +819,13 @@ impl App {
                 ""
             };
             ui.label(RichText::new(format!("{sel} / {total} selected, {} B{note}", format_size(bytes))).color(p.muted));
+            if self.fe.command_line_on() && self.quick.is_none() {
+                ui.separator();
+                let button = format!("Search  {}", shortcut(Action::QuickSearch));
+                if ui.small_button(button).clicked() {
+                    search = true;
+                }
+            }
             if let Some(q) = &self.quick {
                 ui.separator();
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
@@ -823,6 +837,9 @@ impl App {
                 ui.label(RichText::new(s).color(p.warn));
             }
         });
+        if search {
+            self.fe.act(Action::QuickSearch);
+        }
     }
 
     /// The path as clickable parts; the leading ones give way when they do not fit.

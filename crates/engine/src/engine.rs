@@ -1689,6 +1689,26 @@ impl Engine {
             .ok_or_else(|| FcError::new(ErrorCode::UnsupportedContext, "no session storage in this context"))
     }
 
+    /// The command line's history, oldest first (D-48, T3); empty when there is none.
+    pub fn command_history(&self) -> Vec<String> {
+        let Some(path) = self.ctx.state_dir.as_ref().map(|d| d.join("command-history.json")) else { return Vec::new() };
+        // fs-audit: allow (command history: internal state service)
+        let Ok(bytes) = std::fs::read(path) else { return Vec::new() };
+        serde_json::from_slice(&bytes).unwrap_or_default()
+    }
+
+    /// Keeps the command line's history, readable only for the user (commands can hold secrets).
+    pub fn save_command_history(&self, lines: &[String]) -> Result<(), FcError> {
+        let Some(dir) = &self.ctx.state_dir else { return Ok(()) };
+        // fs-audit: allow (command history: internal state service)
+        std::fs::create_dir_all(dir).map_err(|e| filecraft_platform::io_error(&e, "create state directory"))?;
+        let bytes = serde_json::to_vec_pretty(lines).map_err(|e| invalid(e.to_string()))?;
+        fc_atomic::WriteOptions::default()
+            .with_new_file_permissions(fc_atomic::NewFilePermissions::Private)
+            .atomic_write(&dir.join("command-history.json"), &bytes)
+            .map_err(|e| filecraft_platform::io_error(&e, "save the command history"))
+    }
+
     /// Panels, tabs, locations and view settings to `session.json` (atomic save, FC-SET-02).
     fn session_save(&mut self) -> Result<Value, FcError> {
         let path = self.session_path()?;

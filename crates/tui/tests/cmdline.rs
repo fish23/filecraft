@@ -259,17 +259,14 @@ fn turned_off_or_without_a_shell_typing_searches_as_before() {
 #[test]
 fn an_archive_is_no_place_for_a_command() {
     let (mut t, root) = term();
-    t.tui.cmd("archive.pack", json!({"target": {"panel": "left"}, "name": "z.zip", "format": "zip"})).ok();
-    t.settle();
-    if !root.path().join("b/z.zip").exists() {
-        t.tui.cmd("cursor.set", json!({"name": "alpha.txt"})).unwrap();
-        t.key(ALT, Key::F(5));
-        t.key(N, Key::Enter);
-    }
+    t.tui.cmd("cursor.set", json!({"name": "alpha.txt"})).unwrap();
+    t.key(ALT, Key::F(5));
+    t.key(N, Key::Enter);
     t.key(N, Key::Tab);
-    until(&mut t, "the archive", |t| t.shows(".zip"));
+    until(&mut t, "the archive", |t| t.tui.tab(1).entries.len() == 1 && root.path().join("b/alpha.txt.zip").exists());
     t.key(N, Key::Down);
     t.key(N, Key::Enter);
+    assert!(matches!(t.tui.tab(1).location, Some(filecraft_model::Location::Archive { .. })));
     t.typed("pwd");
     t.key(N, Key::Enter);
     assert!(line(&t).ends_with("pwd") && t.tui.status.is_some(), "{:?} {:?}", line(&t), t.tui.status);

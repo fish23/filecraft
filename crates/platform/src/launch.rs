@@ -54,6 +54,13 @@ pub fn find_program(name: &str) -> Option<std::path::PathBuf> {
     std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|d| d.join(name)).find(|p| runnable(p)))
 }
 
+/// Whether two paths lead to the same directory (symbolic links resolved).
+pub fn same_dir(a: &std::path::Path, b: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let id = |p: &std::path::Path| std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
+    a == b || id(a).is_some_and(|x| id(b) == Some(x))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

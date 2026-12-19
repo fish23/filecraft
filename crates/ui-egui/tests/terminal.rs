@@ -106,7 +106,7 @@ fn a_shell_under_the_panels_gets_the_keys_and_is_drawn() {
     let x = g.frame(Vec::new());
     assert!(!x.iter().any(|(t, _)| t.contains("bash-")), "hidden");
     g.frame(vec![Event::Text("al".into())]);
-    assert_eq!(g.app.quick.as_deref(), Some("al"), "the panels have the keys again");
+    assert_eq!(g.app.command_line().map(|l| l.text.to_owned()).as_deref(), Some("al"), "the command line has the keys (T3)");
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn a_click_moves_the_focus_and_a_full_screen_program_fills_the_window() {
     let alpha = g.shows("alpha").into_iter().find(|(t, _)| t == "alpha").unwrap().1;
     click(&mut g, alpha + vec2(5.0, 5.0));
     g.frame(vec![Event::Text("a".into())]);
-    assert_eq!(g.app.quick.as_deref(), Some("a"));
+    assert_eq!(g.app.command_line().map(|l| l.text.to_owned()).as_deref(), Some("a"));
     g.key(Modifiers::NONE, Key::Escape);
     let prompt = g.shows("bash-").into_iter().find(|(t, _)| t.contains("bash-")).unwrap().1;
     click(&mut g, prompt + vec2(5.0, 5.0));

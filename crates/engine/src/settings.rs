@@ -37,7 +37,12 @@ fn known(key: &str) -> Option<Spec> {
         }
         "terminal.height" => (json!(35), |v| v.as_u64().is_some_and(|n| (10..=90).contains(&n))),
         "terminal.scrollback" => (json!(5000), |v| v.as_u64().is_some_and(|n| n <= 100_000)),
-        "terminal.fullscreen_apps" | "terminal.confirm_close" => (json!(true), is_bool),
+        "terminal.fullscreen_apps" | "terminal.confirm_close" | "terminal.follow_panel" | "terminal.follow_shell" | "terminal.focus_running" => {
+            (json!(true), is_bool)
+        }
+        // T3: the command line; off: typing searches.
+        "commandline.enabled" => (json!(true), is_bool),
+        "commandline.history" => (json!(1000), |v| v.as_u64().is_some_and(|n| n <= 10_000)),
         "session.restore" => (json!(true), is_bool),
         // D-34 a: ask before Smart Open runs a program.
         "open.confirm_execute" => (json!(true), is_bool),
@@ -89,6 +94,11 @@ pub const KEYS: &[&str] = &[
     "terminal.scrollback",
     "terminal.fullscreen_apps",
     "terminal.confirm_close",
+    "terminal.follow_panel",
+    "terminal.follow_shell",
+    "terminal.focus_running",
+    "commandline.enabled",
+    "commandline.history",
     "panels.split",
     "view.columns",
     "view.show_hidden",

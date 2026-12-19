@@ -73,7 +73,7 @@ fn alt_t_opens_a_shell_in_the_panels_directory_and_hides_it_alive() {
     t.key(ALT, T);
     assert!(!t.shows("bash-") && panels(&t));
     t.typed("be");
-    assert_eq!(t.tui.quick.as_deref(), Some("be"), "and now to the panels");
+    assert!(t.shows("$ be"), "and now to the command line (T3)");
     t.key(N, Key::Escape);
     t.key(ALT, T);
     line(&mut t, "echo is$((N+1))");

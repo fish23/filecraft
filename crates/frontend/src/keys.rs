@@ -160,8 +160,18 @@ pub enum Action {
     GitMount,
     /// Alt+T, Ctrl+O: the built-in terminal (D-48); Alt+Shift+Up/Down: its height.
     Terminal,
+    /// Ctrl+O (MC): hides or shows it whoever has the keys.
+    TerminalShow,
     TerminalTaller,
     TerminalShorter,
+    /// Ctrl+S: find a name by typing (D-48; without a command line typing alone does it).
+    QuickSearch,
+    /// Alt+Enter / Alt+A: names or the panel's path into the command line.
+    InsertName,
+    InsertPath,
+    /// Alt+P / Alt+N: the command line's history.
+    HistoryBack,
+    HistoryForward,
     /// The desktop's terminal, or the whole screen for a shell (D-39); menu only since D-48.
     Shell,
     AccessPolicy,
@@ -225,6 +235,7 @@ pub const KEYMAP: &[Binding] = &[
     b(N, Key::Home, Action::CursorFirst),
     b(N, Key::End, Action::CursorLast),
     b(S, Key::Enter, Action::OpenWith),
+    b(A, Key::Enter, Action::InsertName),
     b(N, Key::Enter, Action::Enter),
     b(N, Key::Backspace, Action::Parent),
     // Alt+Shift before Alt: an unshifted binding also takes the shifted key.
@@ -267,7 +278,11 @@ pub const KEYMAP: &[Binding] = &[
     b(A, Key::F(2), Action::DrivesRight),
     // Alt+T first: menus show it, and Ctrl+O never arrives inside Midnight Commander.
     b(A, Key::Char('t'), Action::Terminal),
-    b(C, Key::Char('o'), Action::Terminal),
+    b(C, Key::Char('o'), Action::TerminalShow),
+    b(C, Key::Char('s'), Action::QuickSearch),
+    b(A, Key::Char('a'), Action::InsertPath),
+    b(A, Key::Char('p'), Action::HistoryBack),
+    b(A, Key::Char('n'), Action::HistoryForward),
     b(C, Key::Char('k'), Action::OpCancel),
     b(Mods::CTRL_SHIFT, Key::F(1), Action::ViewThumbnails),
     b(C, Key::F(1), Action::ViewBrief),
@@ -414,6 +429,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
         "Go",
         &[
             ("Go to…", Action::GoTo),
+            ("Quick search", Action::QuickSearch),
             ("Back", Action::Back),
             ("Forward", Action::Forward),
             ("Up", Action::Parent),
