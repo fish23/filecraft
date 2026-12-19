@@ -58,7 +58,8 @@ Tento dokument sjednocuje původní zadání a dodatek GUI/UX/File Associations/
 | D-45 | **G.0R krok 3b/3c (uživatel 2026-12-15: „dokonči“, klávesy vybrat sám):** (b) **Alt+C** na Git panelu = výběr commitu: větve a tagy podle jména, pak commity z `git.log`; psaním se zužuje (jméno, zpráva, autor bez ohledu na velikost písmen, hash podle prefixu), Enter = `git.open`. `git.log {mount, query?, limit?=200 (1–1000)}` → `{commits: [{commit, time, author, subject, refs}], more}`; jen z lokální cache (žádné spojení), nejvýš 10 000 nejnovějších commitů větví a tagů, dotaz je jen text k porovnání (nikdy syntaxe gitu); scope `read`. (c) **Alt+G** = Git mounty a cache: řádky cache (připojeno/v cache, adresa, velikost) a kvóta; Enter otevře (připojený: `git.open` na výchozí větev; jen v cache: `git.mount`), **P** stáhne soubory adresáře, který ukazuje aktivní panel (`git.prefetch`), **U** odpojí (`busy`, dokud ho panel ukazuje), **Del** dvakrát smaže cache (`git.cache_remove`). |
 | D-46 | **Git bookmark s commitem a adresářem; posun pohledu (uživatel 2026-12-15):** (a) bookmark z Git panelu (Ctrl+B, `bookmark.add` s Git lokací) se uloží jako `git {url, rev: <celý hash commitu>, path: "/adresář", ca_file?}` (cesta k CA z připojení), ne jako id mountu, takže přežije restart. (b) Otevření Git bookmarku bez připojeného mountu použije **lokální cache bez spojení** (`git.mount {fetch: false}`); fetch jen když cache není nebo commit v ní chybí; novinky ze serveru Ctrl+R. Neexistující adresář = kořen commitu. (c) Bookmark s `ca_file`, jehož adresa není připojená: GUI/TUI se zeptá dialogem Mount Git předvyplněným adresou a CA (Enter připojí a otevře commit a adresář bookmarku, Esc nic); `bookmark.open` přijímá `ca_file` (přepíše uložený). Disky (Alt+F1/F2) se chovají stejně. (d) Když dorazí výpis s kurzorem (návrat z podadresáře), pohled se posune na kurzor hned, ne až po další klávese. |
 | D-47 | **Předěl panelů a nápověda kláves (uživatel 2026-12-19, GUI i TUI):** (a) **Alt+Shift+Left/Right** (jako MC) a tažení myší posouvá předěl, **Alt+E** nebo dvojklik = 50:50, poměr se ukládá do `panels.split` (tisíciny, 50–950) a přežije restart; panel nejméně 20 sloupců / 240 px. (b) **Alt+Z** aktivní panel přes celé okno a zpět na původní poměr (neukládá se); Tab ukáže druhý; Quick View a Change Review potřebují oba. (c) **F1** má sekce, první je „Panels“ (Ctrl+U prohodit, Alt+I stejný adresář vedle), posouvá se a psaním hledá. (d) Vnitřní terminál a příkazová řádka: D-48. |
-| D-48 | **Příkazová řádka a vestavěný terminál (uživatel 2026-12-19, GUI i TUI):** varianta B, terminál jako panel dole i přes celé okno, s nastavením (zvonek, posun historie atd.); psaní jde do příkazové řádky, hledání pod tlačítko a Ctrl+S; druhá klávesa Alt+T, protože Ctrl+O si bere mc. Podrobnosti a kroky T1–T4 v `docs/PLAN-terminal.md`; **plán čeká na odsouhlasení**, zatím nic neimplementováno. |
+| D-48 | **Příkazová řádka a vestavěný terminál (uživatel 2026-12-19, GUI i TUI):** varianta B, terminál jako panel dole i přes celé okno, s nastavením (zvonek, posun historie atd.); psaní jde do příkazové řádky, hledání pod tlačítko a Ctrl+S; druhá klávesa Alt+T, protože Ctrl+O si bere mc. Podrobnosti a kroky T1–T4 v `docs/PLAN-terminal.md`; plán i závislosti `vt100` + `vte` **schváleny 2026-12-19**, patří do v1.0. |
+| D-49 | **Rust 1.97 a pořadí práce (uživatel 2026-12-19):** projekt se staví nainstalovaným `stable`, nejméně 1.97; MSRV 1.95 se už nesleduje. Pořadí do v1.0: (1) terminál T1–T4, (2) všech 13 požadavků s chybějící funkcí (nic se nepřesouvá do v1.1), (3) chybějící testy. Editor asociací jednoduchý: pět skupin (dokumenty, zdrojáky, obrázky, audio, video), každá jeden program. |
 | D-12 | Pracovní pravidlo: před každým dalším krokem, který není výslovně odsouhlasen, **zastavit a zeptat se**. |
 
 ## 1. Architektura a repozitář
@@ -163,7 +164,7 @@ exclude = ["dormant"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.97"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
@@ -184,7 +185,7 @@ serde_json = "1"
 
 #### 1.2.5 Toolchain a systémové závislosti Linuxu
 
-- `rust-toolchain.toml`: `channel = "1.95.0"`, komponenty `rustfmt`, `clippy` (shodně s egui forkem; MSRV workspace 1.95). V auditu NOT RUN: toolchain 1.95.0 nešel v ověřovacím prostředí stáhnout (k dispozici 1.97.0).
+- `rust-toolchain.toml`: `channel = "stable"`, komponenty `rustfmt`, `clippy`; MSRV workspace 1.97 (D-49, dřív pin 1.95.0). V auditu NOT RUN: toolchain 1.95.0 nešel v ověřovacím prostředí stáhnout (k dispozici 1.97.0).
 - Build: winit používá `x11-dl`, `xkbcommon-dl` a `wayland-dlopen`, tedy bez `-dev` balíčků při buildu (ověřit spolu s GL kontextem). Nástroje: `git`, `cc` linker, `pkg-config` jen pokud ho vyžádá zvolený GL kontext.
 - Runtime (Linux): `libX11`, `libXcursor`, `libXrandr`, `libXi`, `libxkbcommon`, `libxkbcommon-x11`, `libwayland-client`, `libwayland-cursor`, `libwayland-egl`, `libEGL`/`libGL` (Mesa). Přesný seznam potvrdí `bootstrap.sh` a smoke test na X11 i Waylandu; uloží se do `DEPENDENCIES.md`.
 
@@ -712,7 +713,7 @@ Roadmap je návrh pořadí, nikoli oprávnění zahájit práci. FC.01–03 test
 ## 15. Otevřená rozhodnutí před schválením FC.00
 
 - ~~Přesné SHA, forky, renderer, licence~~ – rozhodnuto (§0.1, §1.2.1, §1.5). Zbývá: přesný seznam vyzobaných souborů/funkcí a velikost výsledného `vendor/` (FC.00b, ke schválení); případné stubování non-Linux crates ve vendoru (§1.4.2); volba GL kontext crate pro vlastní host (`glutin` nebo alternativa).
-- Ověřit MSRV 1.95.0 a Linux build bez `-dev` balíčků v prostředí, kde lze toolchain stáhnout.
+- Ověřit Linux build bez `-dev` balíčků v prostředí, kde lze toolchain stáhnout.
 - ~~Ořez `vendor/`~~ – rozhodnuto variantou (c), D-15.
 - ~~Read-only archive VFS, F4 v archivu, spool a kvóty~~ – rozhodnuto (D-25, D-27).
 - Potvrdit metadata policy (mode, timestamps, ownership, ACL/xattr, hardlink/sparse semantics), symlink copy policy a hranice záruk vůči souběžným cizím změnám; implementace nesmí tiše tvrdit úplnou metadata věrnost.

@@ -46,7 +46,7 @@ git pull ~/Downloads/FileCraft-fc-00.bundle fc-00 # aktualizace z novějšího b
 ## Sestavení a testy
 
 Požadavky: Linux, `rustup`, `cc`, `git`, `python3`. Pinovaná verze Rustu je v
-`rust-toolchain.toml` (1.95.0) a rustup ji použije automaticky. Kontrola prostředí:
+`rust-toolchain.toml` (`stable`, nejméně 1.97) a rustup ji použije automaticky. Kontrola prostředí:
 
 ```bash
 scripts/bootstrap.sh                     # co chybí; --install-toolchain doinstaluje Rust

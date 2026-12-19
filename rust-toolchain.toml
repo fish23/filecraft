@@ -1,4 +1,6 @@
+# Rust 1.97 or newer (user decision 2026-12-19, D-49): the installed stable toolchain is used, nothing
+# is downloaded; the lower bound is `rust-version` in Cargo.toml.
 [toolchain]
-channel = "1.95.0"
+channel = "stable"
 components = ["rustfmt", "clippy"]
 profile = "minimal"

@@ -68,10 +68,9 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 ## Sestavení a brány
 
-Pinovaný Rust 1.95.0 v tomto prostředí nejde stáhnout → vše běží na **stable 1.97** (`RUSTUP_TOOLCHAIN=stable`), MSRV NOT RUN (zapsáno v REPORT, uživatel ví).
+Rust: nainstalovaný `stable`, nejméně 1.97 (D-49). Nic se nestahuje ani nenastavuje, stačí `cargo …`.
 
 ```sh
-export RUSTUP_TOOLCHAIN=stable
 cargo fmt -- --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test --workspace --locked --offline            # viz poslední řádek „Brány“ v REPORT.md
@@ -103,7 +102,7 @@ Součty testů jsou součty řádků `test result` včetně dětských procesů 
 
 ## Otevřené body
 
-- **Další krok:** vestavěný terminál a příkazová řádka (D-48, varianta B), plán `docs/PLAN-terminal.md`; před T1 počkat na souhlas s plánem a s `vt100` + `vte`.
+- **Další krok:** vestavěný terminál a příkazová řádka (D-48, varianta B), plán `docs/PLAN-terminal.md`; schváleno. Pořadí (D-49): terminál T1–T4 → 13 požadavků s chybějící funkcí (skupina „chybějící funkce“: FC-SET-03, FC-UX-02, FC-UX-03 + FC-SET-02, FC-OPEN-02, FC-PNL-01, FC-PNL-03, FC-VIEW-01, FC-VIEW-03, FC-UX-06, FC-UX-07, FC-SBCR-09, FC-CMD-01) → chybějící testy.
 - Nahodilé selhání `gui.rs::alt_f5_packs_alt_f9_unpacks_and_zip_writing_needs_the_warning` asi 3–5 % běhů, i před FC.11c: po kopii do ZIPu panel občas neukáže nový soubor. Nevyšetřeno, může to být chyba obnovení výpisu v archivu.
 - **Rozhodnutí uživatele:** P2 je zavedené jen na hranici (uvnitř `Location::Local` = skutečná cesta). Úplné rozdělení typů `HostPath`/`VirtualPath` napříč enginem = samostatný krok, jen pokud ho uživatel chce.
 - `async_listing`: jednou selhal v 75 bězích (krok 2), pak 160 běhů bez chyby; výstup se neuložil. Sledovat — při dalším pádu uložit výstup.

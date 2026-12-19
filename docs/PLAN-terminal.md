@@ -1,6 +1,6 @@
 # Plán: příkazová řádka a vestavěný terminál (D-48)
 
-Stav: **plán z 2026-12-19, čeká na odsouhlasení (D-12); nic z něj není naprogramované.** Uživatel vybral variantu B (vestavěný terminál) s nastavením. Vše platí pro GUI i TUI (D-28).
+Stav: **schváleno 2026-12-19 (D-48, D-49).** Postup viz HANDOFF. Uživatel vybral variantu B (vestavěný terminál) s nastavením. Vše platí pro GUI i TUI (D-28).
 
 ## Co je ověřené pokusem (mimo repo, 2026-12-19)
 
@@ -87,6 +87,6 @@ T3 mění dnešní psaní = hledání, takže se upraví i stávající testy ry
 - **Ctrl+S** v některých nastaveních zastavuje výstup (XOFF); TUI běží v raw režimu, ověřit v tmux a mc.
 - Wayland a N4020 tu nejde vyzkoušet (NOT RUN).
 
-## Závislosti ke schválení (D-08)
+## Závislosti (schváleno, D-08)
 
 `vt100` 0.18.1 (MIT) a `vte` 0.15.0 (Apache-2.0 OR MIT), zdrojáky dohromady asi 0,6 MiB. Ostatní, co potřebují, už ve `vendor/` je. `vte` uvnitř obsahuje `unsafe`.

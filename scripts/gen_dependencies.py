@@ -75,7 +75,7 @@ def main():
         "",
         "## Toolchain a systém",
         "",
-        "- Rust: `rust-toolchain.toml` → 1.95.0 (rustfmt, clippy); workspace `rust-version = 1.95`, edition 2024, resolver 3.",
+        "- Rust: `rust-toolchain.toml` → `stable` (rustfmt, clippy); workspace `rust-version = 1.97`, edition 2024, resolver 3.",
         "- Build na Linuxu: `cc` (linker), `git`, `python3`, `patch` (jen harvest). Žádné `-dev` balíčky: X11, xkbcommon, Wayland a EGL/GLX se načítají dynamicky.",
         "- Runtime Linux: libX11, libXcursor, libXrandr, libXi, libxcb, libxkbcommon(-x11) pro X11; libwayland-client/-cursor/-egl pro Wayland; libEGL/libGL (Mesa) jen pro GL renderer — bez nich běží CPU renderer (FC-UX-06). Ověřuje `scripts/bootstrap.sh`.",
         "- Testy Git mountů navíc: `openssl(1)` (testovací CA) a `python3` (lokální HTTPS server nad `git http-backend`); bez nich HTTPS testy selžou s hlášením, ne PASS.",
