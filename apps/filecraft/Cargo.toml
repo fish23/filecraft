@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+filecraft-terminal.workspace = true
 filecraft-engine.workspace = true
 filecraft-ui-egui.workspace = true
 filecraft-tui.workspace = true

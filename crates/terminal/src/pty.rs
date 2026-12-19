@@ -1,0 +1,214 @@
+//! A program on a pseudoterminal, without `unsafe`: the program is started through a helper
+//! (`filecraft --pty-child`, [`child_main`]) that makes itself the leader of a new session with
+//! the pseudoterminal as its controlling terminal and then becomes the program, so shells have
+//! job control.
+//!
+//! Three threads serve one terminal: output to a bounded queue, input from a queue, the wait for
+//! the end. All of them watch a pipe; closing it stops them, which closes the pseudoterminal,
+//! and the kernel hangs up on whatever still runs there.
+
+use std::ffi::OsString;
+use std::fs::File;
+use std::io::{Read, Write};
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
+use std::time::Duration;
+
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::pty::{OpenptFlags, grantpt, ioctl_tiocgptpeer, openpt, unlockpt};
+use rustix::termios::{Winsize, tcgetpgrp, tcsetwinsize};
+
+use crate::Options;
+
+/// The launcher's flag that turns it into the helper.
+pub const CHILD_FLAG: &str = "--pty-child";
+
+/// One piece of output, and how many wait before the program has to.
+const PIECE: usize = 16 << 10;
+const QUEUE: usize = 16;
+/// How long a shell may take to end after the hang-up before it is killed.
+const GRACE: Duration = Duration::from_secs(2);
+
+pub type Wake = Arc<dyn Fn() + Send + Sync>;
+
+/// `filecraft --pty-child PROGRAM ARGS…`: becomes PROGRAM; returns only the reason why not.
+pub fn child_main(argv: &[OsString]) -> std::io::Error {
+    let Some((program, args)) = argv.split_first() else { return std::io::ErrorKind::InvalidInput.into() };
+    if let Err(e) = rustix::process::setsid().and_then(|_| rustix::process::ioctl_tiocsctty(std::io::stdin())) {
+        return e.into();
+    }
+    Command::new(program).args(args).exec()
+}
+
+pub struct Pty {
+    master: OwnedFd,
+    pid: u32,
+    input: Sender<Vec<u8>>,
+    pub output: Receiver<Vec<u8>>,
+    /// The program ended / everything it wrote was read.
+    ended: Arc<AtomicBool>,
+    drained: Arc<AtomicBool>,
+    /// Dropping it stops the threads.
+    _stop: OwnedFd,
+}
+
+fn winsize(rows: u16, cols: u16) -> Winsize {
+    Winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 }
+}
+
+/// Waits until `fd` is ready; `false` when the terminal is being closed.
+fn ready(fd: &OwnedFd, want: PollFlags, stop: &OwnedFd) -> bool {
+    loop {
+        let mut fds = [PollFd::new(fd, want), PollFd::new(stop, PollFlags::IN)];
+        match poll(&mut fds, None) {
+            Err(rustix::io::Errno::INTR) => {}
+            Err(_) => return false,
+            Ok(_) if !fds[1].revents().is_empty() => return false,
+            Ok(_) if !fds[0].revents().is_empty() => return true,
+            Ok(_) => {}
+        }
+    }
+}
+
+fn thread(name: &str, f: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+    std::thread::Builder::new().name(name.into()).spawn(f).map(drop)
+}
+
+impl Pty {
+    pub fn spawn(o: &Options, wake: Wake) -> std::io::Result<Pty> {
+        if o.argv.is_empty() {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "no program to run in the terminal"));
+        }
+        let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
+        let master = openpt(flags)?;
+        grantpt(&master)?;
+        unlockpt(&master)?;
+        tcsetwinsize(&master, winsize(o.rows, o.cols))?;
+        let slave = ioctl_tiocgptpeer(&master, flags)?;
+        rustix::io::ioctl_fionbio(&master, true)?;
+        let (stopped, stop) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC)?;
+
+        let mut c = Command::new(&o.helper);
+        c.arg(CHILD_FLAG).args(&o.argv);
+        // What another terminal said about itself does not hold here.
+        for k in ["COLUMNS", "LINES", "TERMCAP", "WINDOWID", "VTE_VERSION", "TERM_PROGRAM_VERSION"] {
+            c.env_remove(k);
+        }
+        c.env("TERM", "xterm-256color").env("COLORTERM", "truecolor").env("TERM_PROGRAM", "FileCraft").envs(o.env.iter().cloned());
+        if let Some(d) = &o.cwd {
+            c.current_dir(d).env("PWD", d);
+        }
+        c.stdin(Stdio::from(slave.try_clone()?)).stdout(Stdio::from(slave.try_clone()?)).stderr(Stdio::from(slave));
+        let child = c.spawn()?;
+        drop(c); // and with it our copies of the program's side
+
+        let pid = child.id();
+        let (out_tx, output) = sync_channel(QUEUE);
+        let (input, in_rx) = channel();
+        let (ended, drained) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        wait_for(child, stopped.try_clone()?, ended.clone(), wake.clone())?;
+        let reader = (master.try_clone()?, stopped.try_clone()?, drained.clone());
+        thread("filecraft-term-out", move || {
+            read_output(reader.0, &reader.1, &out_tx, &wake);
+            reader.2.store(true, Ordering::SeqCst);
+            wake();
+        })?;
+        let writer = master.try_clone()?;
+        thread("filecraft-term-in", move || write_input(writer, &stopped, &in_rx))?;
+        Ok(Pty { master, pid, input, output, ended, drained, _stop: stop })
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    /// Hands `bytes` to the program; never waits for it.
+    pub fn write(&self, bytes: Vec<u8>) {
+        let _ = self.input.send(bytes);
+    }
+
+    pub fn resize(&self, rows: u16, cols: u16) {
+        let _ = tcsetwinsize(&self.master, winsize(rows, cols));
+    }
+
+    pub fn ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+
+    pub fn drained(&self) -> bool {
+        self.drained.load(Ordering::SeqCst)
+    }
+
+    /// A program other than the shell owns the terminal's foreground.
+    pub fn busy(&self) -> bool {
+        !self.ended() && tcgetpgrp(&self.master).is_ok_and(|g| g.as_raw_nonzero().get().unsigned_abs() != self.pid)
+    }
+}
+
+fn read_output(master: OwnedFd, stop: &OwnedFd, out: &SyncSender<Vec<u8>>, wake: &Wake) {
+    let mut master = File::from(master);
+    let mut buf = vec![0u8; PIECE];
+    loop {
+        match master.read(&mut buf) {
+            Ok(0) => return,
+            Ok(n) => {
+                // A full queue holds the program up, as a slow terminal does.
+                if out.send(buf[..n].to_vec()).is_err() {
+                    return;
+                }
+                wake();
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                let Ok(fd) = master.as_fd().try_clone_to_owned() else { return };
+                if !ready(&fd, PollFlags::IN, stop) {
+                    return;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return, // EIO: nobody has the terminal open any more
+        }
+    }
+}
+
+fn write_input(master: OwnedFd, stop: &OwnedFd, input: &Receiver<Vec<u8>>) {
+    let Ok(fd) = master.try_clone() else { return };
+    let mut master = File::from(master);
+    for bytes in input {
+        let mut rest = &bytes[..];
+        while !rest.is_empty() {
+            match master.write(rest) {
+                Ok(n) => rest = &rest[n..],
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if !ready(&fd, PollFlags::OUT, stop) {
+                        return;
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => return,
+            }
+        }
+    }
+}
+
+/// Waits for the program on a thread of its own; once the terminal is closed only for [`GRACE`].
+fn wait_for(mut child: Child, stop: OwnedFd, ended: Arc<AtomicBool>, wake: Wake) -> std::io::Result<()> {
+    let pid = i32::try_from(child.id()).ok().and_then(rustix::process::Pid::from_raw);
+    let pidfd = pid.and_then(|p| rustix::process::pidfd_open(p, rustix::process::PidfdFlags::empty()).ok());
+    thread("filecraft-term-end", move || {
+        if let Some(fd) = &pidfd
+            && !ready(fd, PollFlags::IN, &stop)
+        {
+            let limit = Timespec { tv_sec: GRACE.as_secs() as i64, tv_nsec: 0 };
+            if !poll(&mut [PollFd::new(fd, PollFlags::IN)], Some(&limit)).is_ok_and(|n| n > 0) {
+                let _ = child.kill();
+            }
+        }
+        let _ = child.wait();
+        ended.store(true, Ordering::SeqCst);
+        wake();
+    })
+}

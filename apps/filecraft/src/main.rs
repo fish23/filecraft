@@ -290,6 +290,14 @@ fn open_sandbox(arg: &SandboxArg, cwd: &std::path::Path, policy: Option<&AccessP
 }
 
 fn main() -> ExitCode {
+    // The built-in terminal's helper (D-48): this process becomes the shell. Before everything
+    // else, the arguments are the shell's.
+    let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if argv.first().is_some_and(|a| a == filecraft_terminal::CHILD_FLAG) {
+        let program = argv.get(1).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        eprintln!("filecraft: cannot start {program}: {}", filecraft_terminal::child_main(&argv[1..]));
+        return ExitCode::from(127);
+    }
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
     let (policy, rest) = match access_gate(std::env::args_os().skip(1).collect(), &cwd) {
         Ok(r) => r,

@@ -652,6 +652,7 @@ dependencies = [
  "filecraft-frontend",
  "filecraft-model",
  "filecraft-sandbox",
+ "filecraft-terminal",
  "filecraft-testkit",
  "filecraft-tui",
  "filecraft-ui-egui",

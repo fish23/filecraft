@@ -1,0 +1,58 @@
+
+running 8 tests
+test tests::a_terminal_opens_the_tui_by_default_d39 ... ok
+test tests::interface_choice_follows_d28 ... ok
+test tests::launcher_flags_follow_d13 ... ok
+test tests::access_flags_are_checked_before_the_launcher_options ... ok
+test tests::sandbox_flags_follow_5a8 ... ok
+test tests::start_directories_with_and_without_root ... ok
+test tests::the_desktop_entry_asks_for_the_gui_d39 ... ok
+test tests::safe_mode_turns_pictures_off ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 2 tests
+test a_missing_shell_is_named ... ok
+test the_launcher_becomes_the_shell_with_job_control ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+
+running 3 tests
+test bad_sandbox_launches_exit_2 ... ok
+test bad_access_configuration_exits_2_before_anything_starts ... ok
+test valid_restricted_session_passes_the_gate ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+
+running 1 test
+test palette::tests::the_cube_and_the_greys ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 13 tests
+test a_missing_shell_is_an_error_one_can_show ... ok
+test a_program_learns_the_size_and_its_change ... ok
+test a_shell_has_a_controlling_terminal_and_job_control ... ok
+test closing_leaves_no_process_behind ... ok
+test exit_is_reported_once_the_output_is_there ... ok
+test output_cannot_reach_beyond_the_screen ... ok
+test questions_to_the_terminal_are_answered ... ok
+test random_output_does_not_bring_the_emulator_down ... ok
+test signals_are_the_defaults ... ok
+test a_flood_of_output_comes_in_pieces_and_ctrl_c_stops_it ... ok
+test the_shells_directory_is_known ... ok
+test writing_never_waits_for_the_program ... ok
+test the_bell_the_title_and_full_screen_programs_are_noticed ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+
+   Doc-tests filecraft_terminal
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

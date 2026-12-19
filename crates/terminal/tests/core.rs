@@ -29,7 +29,13 @@ fn run(argv: &[&str]) -> Run {
         cols: 80,
         scrollback: 1000,
     };
-    let t = Terminal::spawn(o, Arc::new(move || drop(w.fetch_add(1, Ordering::SeqCst)))).expect("a terminal");
+    let t = Terminal::spawn(
+        o,
+        Arc::new(move || {
+            let _ = w.fetch_add(1, Ordering::SeqCst);
+        }),
+    )
+    .expect("a terminal");
     Run { t, seen: Pumped::default(), wakes, dir }
 }
 
@@ -122,7 +128,7 @@ fn a_program_learns_the_size_and_its_change() {
 fn questions_to_the_terminal_are_answered() {
     let mut r = bash();
     // Cursor position, status, device attributes: what vim, fish and others wait for.
-    for (ask, answer) in [(r"\e[6n", "^[[2;1R"), (r"\e[5n", "^[[0n"), (r"\e[c", "^[[?62"), (r"\e[>c", "^[[>0")] {
+    for (ask, answer) in [(r"\e[6n", "^[[1;1R"), (r"\e[5n", "^[[0n"), (r"\e[c", "^[[?62;22c"), (r"\e[>c", "^[[>0;0;0c")] {
         r.line(&format!("clear; stty -echo raw; printf '{ask}'; dd bs=1 count={} 2>/dev/null | cat -v; stty sane; echo", answer.len() - 1));
         r.shows(answer);
     }
@@ -219,4 +225,33 @@ fn a_missing_shell_is_an_error_one_can_show() {
         assert!(start.elapsed() < Duration::from_secs(10));
     }
     assert!(r.t.screen().contents().contains("/nonexistent/shell"), "{}", r.t.screen().contents());
+}
+
+/// Whatever bytes arrive, the emulator must not panic (it runs on the UI thread).
+#[test]
+fn random_output_does_not_bring_the_emulator_down() {
+    let mut p = vt100::Parser::new(24.try_into().unwrap(), 80.try_into().unwrap(), 50);
+    let mut x = 0x2545_f491_4f6c_dd1du64;
+    let mut next = || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x
+    };
+    let bits: [&[u8]; 12] = [b"\x1b[", b"\x1b]", b";", b"?", b"H", b"r", b"L", b"M", b"P", b"@", b"\x1b[?1049h", "\u{4f60}\u{300}".as_bytes()];
+    for round in 0..60_000u32 {
+        let r = next();
+        match r % 4 {
+            0 => p.process(&r.to_le_bytes()),
+            1 => p.process(bits[(r >> 8) as usize % bits.len()]),
+            2 => p.process(format!("\x1b[{};{}{}", r >> 8 & 0xff, r >> 16 & 0xffff, char::from(b'@' + (r >> 40) as u8 % 60)).as_bytes()),
+            _ => p.process(format!("{}", r >> 50).as_bytes()),
+        }
+        if round % 500 == 0 {
+            let (rows, cols) = (1 + (r >> 8) as u16 % 40, 1 + (r >> 24) as u16 % 100);
+            p.set_size(rows.try_into().unwrap(), cols.try_into().unwrap());
+            p.screen_mut().set_scrollback((r >> 40) as usize % 80);
+            let _ = p.screen().contents();
+        }
+    }
 }
