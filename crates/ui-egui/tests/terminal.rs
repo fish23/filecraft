@@ -146,3 +146,28 @@ fn closing_the_window_with_a_running_program_asks() {
     g.key(Modifiers::NONE, Key::Enter);
     assert!(g.app.quit_requested);
 }
+
+/// T3: the command line in the window.
+#[test]
+fn the_command_line_runs_in_the_terminal_and_ctrl_s_searches() {
+    let mut g = Gui::new();
+    g.frame(vec![Event::Text("echo so$((1+1))me".into())]);
+    let x = g.frame(Vec::new());
+    assert!(x.iter().any(|(t, _)| t.contains("echo so$((1+1))me")), "{x:?}");
+    g.frame(vec![Event::Paste(" x\ny".into())]);
+    for _ in 0..4 {
+        g.key(Modifiers::NONE, Key::Backspace);
+    }
+    g.key(Modifiers::NONE, Key::Enter);
+    g.shows("so2me");
+    g.until("the panels have the keys", |x| x.iter().any(|(t, _)| t == "alpha"));
+    let start = Instant::now();
+    while g.app.terminal_focused() {
+        g.frame(Vec::new());
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    g.key(Modifiers::COMMAND, Key::S);
+    g.frame(vec![Event::Text("al".into())]);
+    assert_eq!(g.app.quick.as_deref(), Some("al"));
+}

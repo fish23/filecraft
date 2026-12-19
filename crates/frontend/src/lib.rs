@@ -5,6 +5,7 @@
 //! only draws [`Frontend`]'s state and reports input through [`Input`]. No GUI or terminal
 //! package may appear in this crate's dependency tree (`cargo xtask layers`).
 
+pub mod cmdline;
 pub mod git;
 pub mod help;
 pub mod keys;

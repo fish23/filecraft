@@ -1,0 +1,225 @@
+
+running 10 tests
+test an_archive_is_no_place_for_a_command ... FAILED
+test a_running_program_has_the_keys_and_a_second_command_waits_for_the_user ... FAILED
+test ctrl_s_searches_as_typing_did ... FAILED
+test cd_moves_the_panel_and_the_panel_moves_the_shell ... FAILED
+test pasted_lines_run_nothing_by_themselves ... FAILED
+test the_history_survives_a_restart_but_not_lines_with_a_space_in_front ... FAILED
+test turned_off_or_without_a_shell_typing_searches_as_before ... FAILED
+test typing_goes_to_the_command_line_and_enter_runs_it_in_the_panels_directory ... FAILED
+test with_text_the_editing_keys_belong_to_it_and_without_to_the_panels ... FAILED
+test inserted_names_are_quoted_against_everything ... FAILED
+
+failures:
+
+---- an_archive_is_no_place_for_a_command stdout ----
+
+thread 'an_archive_is_no_place_for_a_command' (10825) panicked at crates/tui/tests/cmdline.rs:46:9:
+the archive:
+ FileCraft   F9 menu  F1 keys                                                                       
+╭ …t-test-tui-cmd-10823-1-1797705943684581483/a ─╮╭ …t-test-tui-cmd-10823-1-1797705943684581483/b ─╮
+│Name↑           Size Date             Perm      ││Name↑           Size Date             Perm      │
+│..              <UP>                            ││..              <UP>                            │
+│/sub           <DIR> 2026-12-19 19:45 drwxr-xr-x││alpha.txt.       124 2026-12-19 19:45 -rw-r--r--│
+│alpha.txt          6 2026-12-19 19:45 -rw-r--r--││                                                │
+│beta.log          10 2026-12-19 19:45 -rw-r--r--││                                                │
+│readme.md         33 2026-12-19 19:45 -rw-r--r--││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+╰────────────────────────────────────────────────╯╰───────────────�
+ 0 / 1 selected, 0 B  Pack done                                                                     
+F3 View F4 Edit F5 Copy F6 Move F7 MkDir F8 Trash Shift+F8 Delete F10 Quit                          
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_running_program_has_the_keys_and_a_second_command_waits_for_the_user stdout ----
+
+thread 'a_running_program_has_the_keys_and_a_second_command_waits_for_the_user' (10824) panicked at crates/tui/tests/cmdline.rs:46:9:
+the question:
+ FileCraft   F9 menu  F1 keys                                                                       
+╭ …t-test-tui-cmd-10823-0-1797705943684577248/a ─╮╭ …t-test-tui-cmd-10823-0-1797705943684577248/b ─╮
+│Name↑           Size Date             Perm      ││Name↑           Size Date             Perm      │
+│..              <UP>                            ││..              <UP>                            │
+│/sub           <DIR> 2026-12-19 19:45 drwxr-xr-x││                                                │
+│alpha.txt          6 2026-12-19 19:45 -rw-r--r--││                                                │
+│beta.log          10 2026-12-19 19:45 -rw-r--r--││                                                │
+│readme.md         33 2026-12-19 19:45 -rw-r--r--││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+╰────────────────────────────────────────────────╯╰───────────────�
+ 0 / 4 selected, 0 B                                                                                
+F3 View F4 Edit F5 Copy F6 Move F7 MkDir F8 Trash Shift+F8 Delete F10 Quit                          
+
+---- ctrl_s_searches_as_typing_did stdout ----
+
+thread 'ctrl_s_searches_as_typing_did' (10841) panicked at crates/tui/tests/cmdline.rs:126:5:
+the button says the key
+
+---- cd_moves_the_panel_and_the_panel_moves_the_shell stdout ----
+
+thread 'cd_moves_the_panel_and_the_panel_moves_the_shell' (10836) panicked at crates/tui/tests/cmdline.rs:46:9:
+the panel follows:
+ FileCraft   F9 menu  F1 keys                                                                       
+╭ …t-test-tui-cmd-10823-2-1797705958773538905/a ─╮╭ …t-test-tui-cmd-10823-2-1797705958773538905/b ─╮
+│Name↑           Size Date             Perm      ││Name↑           Size Date             Perm      │
+│..              <UP>                            ││..              <UP>                            │
+│/sub           <DIR> 2026-12-19 19:45 drwxr-xr-x││                                                │
+│alpha.txt          6 2026-12-19 19:45 -rw-r--r--││                                                │
+│beta.log          10 2026-12-19 19:45 -rw-r--r--││                                                │
+│readme.md         33 2026-12-19 19:45 -rw-r--r--││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+╰────────────────────────────────────────────────╯╰───────────────�
+ 0 / 4 selected, 0 B                                                                                
+F3 View F4 Edit F5 Copy F6 Move F7 MkDir F8 Trash Shift+F8 Delete F10 Quit                          
+
+---- pasted_lines_run_nothing_by_themselves stdout ----
+
+thread 'pasted_lines_run_nothing_by_themselves' (10851) panicked at crates/tui/tests/cmdline.rs:238:5:
+"╰────────────────────────────────────────────────╯╰───────────────�
+
+---- the_history_survives_a_restart_but_not_lines_with_a_space_in_front stdout ----
+
+thread 'the_history_survives_a_restart_but_not_lines_with_a_space_in_front' (10856) panicked at crates/tui/tests/cmdline.rs:188:5:
+"╰────────────────────────────────────────────────╯╰───────────────�
+
+---- turned_off_or_without_a_shell_typing_searches_as_before stdout ----
+
+thread 'turned_off_or_without_a_shell_typing_searches_as_before' (10865) panicked at crates/tui/tests/cmdline.rs:247:86:
+called `Result::unwrap()` on an `Err` value: FcError { code: InvalidParams, message: "unknown setting commandline.enabled", retryable: false, operation_id: None, details: Null, subject: None }
+
+---- typing_goes_to_the_command_line_and_enter_runs_it_in_the_panels_directory stdout ----
+
+thread 'typing_goes_to_the_command_line_and_enter_runs_it_in_the_panels_directory' (10870) panicked at crates/tui/tests/cmdline.rs:72:5:
+the directory stands in front: "╰────────────────────────────────────────────────╯╰─────
+
+---- with_text_the_editing_keys_belong_to_it_and_without_to_the_panels stdout ----
+
+thread 'with_text_the_editing_keys_belong_to_it_and_without_to_the_panels' (10875) panicked at crates/tui/tests/cmdline.rs:96:5:
+"╰────────────────────────────────────────────────╯╰───────────────�
+
+---- inserted_names_are_quoted_against_everything stdout ----
+
+thread 'inserted_names_are_quoted_against_everything' (10846) panicked at crates/tui/tests/cmdline.rs:46:9:
+done:
+ FileCraft   F9 menu  F1 keys                                                                       
+╭ …test-tui-cmd-10823-4-1797705959389808051/odd ─╮╭ …t-test-tui-cmd-10823-4-1797705959389808051/b ─╮
+│Name↑           Size Date             Perm      ││Name↑           Size Date             Perm      │
+│..              <UP>                            ││..              <UP>                            │
+│$(touch pw        14 2026-12-19 19:45 -rw-r--r--││                                                │
+│-rf                3 2026-12-19 19:45 -rw-r--r--││                                                │
+│a                 14 2026-12-19 19:45 -rw-r--r--││                                                │
+│bad��bytes        10 2026-12-19 19:45 -rw-r--r--││                                                │
+│café `x` "        16 2026-12-19 19:45 -rw-r--r--││                                                │
+│it's               4 2026-12-19 19:45 -rw-r--r--││                                                │
+│plain.txt          9 2026-12-19 19:45 -rw-r--r--││                                                │
+│two words          9 2026-12-19 19:45 -rw-r--r--││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+╰────────────────────────────────────────────────╯╰───────────────�
+ 8 / 8 selected, 79 B                                                                               
+F3 View F4 Edit F5 Copy F6 Move F7 MkDir F8 Trash Shift+F8 Delete F10 Quit                          
+
+
+failures:
+    a_running_program_has_the_keys_and_a_second_command_waits_for_the_user
+    an_archive_is_no_place_for_a_command
+    cd_moves_the_panel_and_the_panel_moves_the_shell
+    ctrl_s_searches_as_typing_did
+    inserted_names_are_quoted_against_everything
+    pasted_lines_run_nothing_by_themselves
+    the_history_survives_a_restart_but_not_lines_with_a_space_in_front
+    turned_off_or_without_a_shell_typing_searches_as_before
+    typing_goes_to_the_command_line_and_enter_runs_it_in_the_panels_directory
+    with_text_the_editing_keys_belong_to_it_and_without_to_the_panels
+
+test result: FAILED. 0 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.17s
+
+error: test failed, to rerun pass `-p filecraft-tui --test cmdline`
+error: 1 target failed:
+    `-p filecraft-tui --test cmdline`
+
+running 1 test
+test the_command_line_runs_in_the_terminal_and_ctrl_s_searches ... FAILED
+
+failures:
+
+---- the_command_line_runs_in_the_terminal_and_ctrl_s_searches stdout ----
+
+thread 'the_command_line_runs_in_the_terminal_and_ctrl_s_searches' (11465) panicked at crates/ui-egui/tests/terminal.rs:58:13:
+so2me: ["File", "Edit", "View", "Go", "Bookmarks", "Tools", "Operations", "Help", "F3", "View", "F4", "Edit", "F5", "Copy", "F6", "Move", "F7", "MkDir", "F8", "Trash", "Shift+F8", "Delete", "F10", "Qu
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    the_command_line_runs_in_the_terminal_and_ctrl_s_searches
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 15.27s
+
+error: test failed, to rerun pass `-p filecraft-ui-egui --test terminal`
+error: 1 target failed:
+    `-p filecraft-ui-egui --test terminal`
