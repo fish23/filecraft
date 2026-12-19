@@ -7,18 +7,17 @@
 //! Marks are glyphs, so they read without colour; a deleted file stays as a tombstone.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use filecraft_engine::sort_entries;
-use filecraft_model::{Entry, EntryKind, ErrorCode, Field, Location, RawPath};
+use filecraft_model::{Entry, EntryKind, ErrorCode, FcError, Field, Location, RawPath};
 use serde_json::{Value, json};
 
 use crate::state::{Dialog, Frontend};
 
 /// How often a waiting or open review looks at the sandbox again.
 const POLL: Duration = Duration::from_millis(500);
-/// How many changes one `sandbox.diff` page asks for.
-const PAGE_SIZE: u64 = 500;
 /// How many journal records the journal view loads.
 const JOURNAL_PAGE: u64 = 200;
 
@@ -141,6 +140,17 @@ pub struct Review {
     pub validation: Option<Validation>,
     pub journal: Option<Journal>,
     base: RawPath,
+    index: Index,
+    /// The changes of a newer generation, on their way from a worker (FC-SBCR-09).
+    job: Option<Comparing>,
+}
+
+/// Generation, counts and changes a worker is about to send.
+type Comparing = mpsc::Receiver<Result<(u64, Counts, Index), FcError>>;
+
+/// The changes, ready to mark the rows of a directory without scanning.
+#[derive(Default)]
+struct Index {
     changes: Vec<Change>,
     by_to: HashMap<String, usize>,
     by_from: HashMap<String, usize>,
@@ -167,39 +177,37 @@ fn rel_text(v: &Value) -> Option<String> {
     v.as_str().map(|s| if s == "." { String::new() } else { s.to_owned() })
 }
 
-fn kind_of(s: &str) -> EntryKind {
-    match s {
-        "dir" => EntryKind::Dir,
-        "symlink" => EntryKind::Symlink,
-        "other" => EntryKind::Other,
-        _ => EntryKind::File,
-    }
-}
-
-impl Review {
-    fn index(&mut self) {
-        self.by_to.clear();
-        self.by_from.clear();
-        self.inside.clear();
-        self.deleted_in.clear();
-        for (i, c) in self.changes.iter().enumerate() {
+impl Index {
+    /// On the worker's thread: 100 000 changes take a moment.
+    fn build(changes: Vec<Change>) -> Index {
+        let mut x = Index::default();
+        for (i, c) in changes.iter().enumerate() {
             if let Some(to) = &c.to {
-                self.by_to.insert(to.clone(), i);
+                x.by_to.insert(to.clone(), i);
             }
             if let Some(from) = &c.from {
-                self.by_from.insert(from.clone(), i);
+                x.by_from.insert(from.clone(), i);
                 if c.kind == Mark::Deleted {
-                    self.deleted_in.entry(parent_of(from).to_owned()).or_default().push(i);
+                    x.deleted_in.entry(parent_of(from).to_owned()).or_default().push(i);
                 }
             }
             for path in [&c.from, &c.to].into_iter().flatten() {
                 let mut dir = parent_of(path);
                 while !dir.is_empty() {
-                    self.inside.insert(dir.to_owned());
+                    x.inside.insert(dir.to_owned());
                     dir = parent_of(dir);
                 }
             }
         }
+        x.changes = changes;
+        x
+    }
+}
+
+impl Review {
+    /// The changes shown are being computed.
+    pub fn loading(&self) -> bool {
+        self.job.is_some()
     }
 
     fn conflicts(&self) -> HashSet<String> {
@@ -219,8 +227,37 @@ impl Frontend {
     }
 
     /// `filecraft --review <id>`: opens the review, or waits until the working agent is done.
+    /// While the program stays alive for its user the sandbox is read by a worker (FC-SBCR-09).
     pub fn open_review(&mut self, id: &str) {
-        match self.cmd("review.open", json!({"id": id})) {
+        if !self.engine().is_asynchronous() {
+            let opened = self.cmd("review.open", json!({"id": id}));
+            return self.review_opened(id, opened);
+        }
+        let mut p = serde_json::Map::new();
+        p.insert("id".into(), json!(id));
+        let task = match self.engine().review_open_task(&p) {
+            Ok(t) => t,
+            Err(e) => return self.review_opened(id, Err(e)),
+        };
+        let (tx, rx) = mpsc::channel();
+        let wake = self.engine().waker_fn();
+        let spawned = std::thread::Builder::new().name("filecraft-review".into()).spawn(move || {
+            let _ = tx.send(task());
+            wake();
+        });
+        match spawned {
+            Ok(_) => self.review_opening = Some((id.to_owned(), rx)),
+            Err(e) => self.status = Some(format!("review: {e}")),
+        }
+    }
+
+    /// The sandbox is being read for a review.
+    pub fn review_opening(&self) -> bool {
+        self.review_opening.is_some()
+    }
+
+    fn review_opened(&mut self, id: &str, opened: Result<Value, FcError>) {
+        match opened {
             Ok(data) => {
                 self.review_wait = None;
                 self.review = Some(Review {
@@ -239,11 +276,8 @@ impl Frontend {
                         .ok()
                         .and_then(|l| if let Location::Local(p) = l { Some(p) } else { None })
                         .unwrap_or_else(|| RawPath::from_bytes(Vec::new())),
-                    changes: Vec::new(),
-                    by_to: HashMap::new(),
-                    by_from: HashMap::new(),
-                    inside: HashSet::new(),
-                    deleted_in: HashMap::new(),
+                    index: Index::default(),
+                    job: None,
                 });
                 self.status = None;
                 self.refresh_review();
@@ -265,55 +299,92 @@ impl Frontend {
         let Some(id) = self.review.as_ref().map(|r| r.id.clone()) else { return };
         let Ok(info) = self.cmd("sandbox.inspect", json!({"id": id})) else { return };
         let generation = info["generation"].as_u64().unwrap_or(0);
-        let known = self.review.as_ref().map(|r| r.generation);
-        let mut changes = None;
-        if known != Some(generation) {
-            let mut all = Vec::new();
-            let mut offset = 0u64;
-            let counts = loop {
-                let Ok(page) = self.cmd("sandbox.diff", json!({"id": id, "filter": "changes", "offset": offset, "limit": PAGE_SIZE})) else { return };
-                let c = &page["counts"];
-                let n = |k: &str| c[k].as_u64().unwrap_or(0) as usize;
-                let counts = Counts {
-                    created: n("created"),
-                    modified: n("modified"),
-                    renamed: n("renamed"),
-                    deleted: n("deleted"),
-                    conflicts: 0,
-                    total: page["total"].as_u64().unwrap_or(0) as usize,
-                };
-                for i in page["items"].as_array().into_iter().flatten() {
-                    let Some(kind) = i["kind"].as_str().and_then(Mark::of) else { continue };
-                    all.push(Change {
-                        kind,
-                        from: rel_text(&i["from_rel"]),
-                        to: rel_text(&i["to_rel"]),
-                        entry_kind: kind_of(i["entry_kind"].as_str().unwrap_or("file")),
-                        size: i["size_before"].as_u64(),
-                    });
-                }
-                match page["next"].as_u64() {
-                    Some(next) if next > offset => offset = next,
-                    _ => break counts,
-                }
-            };
-            changes = Some((all, counts));
-        }
+        // One worker at a time: when it is done the next look sees whether it is still the latest.
+        let stale = self.review.as_ref().is_some_and(|r| r.generation != generation && r.job.is_none());
+        let job = if stale { self.start_review_job(&id) } else { None };
         let Some(r) = self.review.as_mut() else { return };
         r.label = info["label"].as_str().map(str::to_owned);
         r.state = info["state"].as_str().unwrap_or("").to_owned();
         r.quota = info["quota"].as_u64().unwrap_or(0);
         r.used = info["used"].as_u64().unwrap_or(0);
         r.agent = info["agent"]["name"].as_str().map(|n| (n.to_owned(), info["agent"]["version"].as_str().unwrap_or("").to_owned()));
-        if let Some((all, counts)) = changes {
-            r.generation = generation;
-            r.counts = Counts { conflicts: r.counts.conflicts, ..counts };
-            r.changes = all;
-            r.index();
+        if job.is_some() {
+            r.job = job;
         }
+        if !self.engine().is_asynchronous() {
+            self.poll_review();
+        }
+        let Some(r) = self.review.as_mut() else { return };
         if let Some(v) = &mut r.validation {
             v.stale = v.generation != generation;
         }
+    }
+
+    fn start_review_job(&self, id: &str) -> Option<Comparing> {
+        let task = self.engine().review_changes_task(id).ok()?;
+        let (tx, rx) = mpsc::channel();
+        let wake = self.engine().waker_fn();
+        let work = move || {
+            let done = task().map(|c| {
+                let n = |v: u64| usize::try_from(v).unwrap_or(usize::MAX);
+                let counts = Counts {
+                    created: n(c.created),
+                    modified: n(c.modified),
+                    renamed: n(c.renamed),
+                    deleted: n(c.deleted),
+                    conflicts: 0,
+                    total: c.items.len(),
+                };
+                let changes = c
+                    .items
+                    .into_iter()
+                    .filter_map(|i| Some(Change { kind: Mark::of(i.kind)?, from: i.from, to: i.to, entry_kind: i.entry_kind, size: i.size_before }));
+                (c.generation, counts, Index::build(changes.collect()))
+            });
+            let _ = tx.send(done);
+            wake();
+        };
+        if !self.engine().is_asynchronous() {
+            work();
+            return Some(rx);
+        }
+        std::thread::Builder::new().name("filecraft-review".into()).spawn(work).ok().map(|_| rx)
+    }
+
+    /// Takes over the changes a worker finished; `true` when there is something new to draw.
+    pub(crate) fn poll_review(&mut self) -> bool {
+        if let Some((id, rx)) = self.review_opening.take() {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => self.review_opening = Some((id, rx)),
+                Err(mpsc::TryRecvError::Disconnected) => self.status = Some("the review could not be opened".into()),
+                Ok(ready) => {
+                    let opened = ready.and_then(|r| self.engine_mut().review_open_ready(r));
+                    self.sync_view();
+                    self.review_opened(&id, opened);
+                    return true;
+                }
+            }
+        }
+        let Some(r) = self.review.as_mut() else { return false };
+        let Some(rx) = &r.job else { return false };
+        match rx.try_recv() {
+            Err(mpsc::TryRecvError::Empty) => return false,
+            Ok(Ok((generation, counts, index))) => {
+                r.generation = generation;
+                r.counts = Counts { conflicts: r.counts.conflicts, ..counts };
+                r.index = index;
+                if let Some(v) = &mut r.validation {
+                    v.stale = v.generation != generation;
+                }
+            }
+            // Asked again at the next look.
+            Ok(Err(e)) => self.status = Some(e.message),
+            Err(mpsc::TryRecvError::Disconnected) => {}
+        }
+        if let Some(r) = self.review.as_mut() {
+            r.job = None;
+        }
+        true
     }
 
     /// The line above the two panels: never confusable with LIVE (FC-SBCR-01).
@@ -334,6 +405,9 @@ impl Frontend {
     pub fn review_summary(&self) -> String {
         let Some(r) = &self.review else { return String::new() };
         let c = r.counts;
+        if r.loading() && r.generation == u64::MAX {
+            return "comparing the sandbox with the original…".to_owned();
+        }
         let filter = if r.filter == "changes" { "Changes only" } else { "All" };
         let check = match &r.validation {
             None => "not validated".to_owned(),
@@ -367,8 +441,8 @@ impl Frontend {
         let mut entries = tab.view();
         let mut stones: HashMap<RawPath, usize> = HashMap::new();
         if side == 1 {
-            for &i in r.deleted_in.get(&dir).into_iter().flatten() {
-                let c = &r.changes[i];
+            for &i in r.index.deleted_in.get(&dir).into_iter().flatten() {
+                let c = &r.index.changes[i];
                 let name = RawPath::from_bytes(c.from.as_deref().map_or("", |f| f.rsplit('/').next().unwrap_or(f)).as_bytes().to_vec());
                 entries.push(Entry {
                     name: name.clone(),
@@ -393,7 +467,7 @@ impl Frontend {
                     tombstone: false,
                     from: None,
                     to: None,
-                    inside: r.inside.contains(&path),
+                    inside: r.index.inside.contains(&path),
                     conflict: conflicts.contains(&path),
                 };
                 if stones.contains_key(&row.entry.name) {
@@ -402,17 +476,17 @@ impl Frontend {
                     return row;
                 }
                 if side == 1 {
-                    if let Some(&i) = r.by_to.get(&path) {
-                        let c = &r.changes[i];
+                    if let Some(&i) = r.index.by_to.get(&path) {
+                        let c = &r.index.changes[i];
                         row.mark = Some(c.kind);
                         row.from = c.from.clone().filter(|_| c.kind == Mark::Renamed);
                     }
-                } else if let Some(&i) = r.by_from.get(&path) {
-                    let c = &r.changes[i];
+                } else if let Some(&i) = r.index.by_from.get(&path) {
+                    let c = &r.index.changes[i];
                     row.mark = Some(c.kind);
                     row.to = c.to.clone().filter(|_| c.kind == Mark::Renamed);
-                } else if let Some(&i) = r.by_to.get(&path)
-                    && r.changes[i].kind == Mark::Modified
+                } else if let Some(&i) = r.index.by_to.get(&path)
+                    && r.index.changes[i].kind == Mark::Modified
                 {
                     row.mark = Some(Mark::Modified);
                 }
@@ -537,7 +611,7 @@ impl Frontend {
             return;
         }
         self.review_poll = Some(Instant::now());
-        if let Some(id) = self.review_wait.clone() {
+        if let Some(id) = self.review_wait.clone().filter(|_| !self.review_opening()) {
             self.open_review(&id);
         } else if self.review.is_some() {
             self.refresh_review();

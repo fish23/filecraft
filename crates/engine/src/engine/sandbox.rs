@@ -666,6 +666,25 @@ fn rel_json(o: &mut Map<String, Value>, key: &str, p: Option<&VPath>) {
     }
 }
 
+/// One change of a sandbox, as a review shows it.
+pub struct ReviewChange {
+    pub kind: &'static str,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub entry_kind: filecraft_model::EntryKind,
+    pub size_before: Option<u64>,
+}
+
+/// All changes at one generation.
+pub struct ReviewChanges {
+    pub generation: u64,
+    pub created: u64,
+    pub modified: u64,
+    pub renamed: u64,
+    pub deleted: u64,
+    pub items: Vec<ReviewChange>,
+}
+
 fn counts_json(c: &filecraft_sandbox::Counts) -> Value {
     json!({"created": c.created, "modified": c.modified, "renamed": c.renamed, "deleted": c.deleted, "unchanged": c.unchanged})
 }
@@ -760,6 +779,98 @@ impl Engine {
         let store = self.store()?;
         let id = self.owned(&store, p)?;
         f(&store.open_sandbox(id, filecraft_sandbox::Mode::Read)?)
+    }
+
+    /// `sandbox.create`: a new sandbox over a directory, closed again: an agent continues it
+    /// (`filecraft-mcp --sandbox-open ID`).
+    pub(super) fn sandbox_create(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let store = self.store()?;
+        let base = match Location::from_json(p.get("base").ok_or_else(|| invalid("base required"))?)? {
+            Location::Local(raw) => raw,
+            _ => return Err(invalid("a sandbox lies over a directory on disk")),
+        };
+        // Through this session's scope: a restricted owner stays below its root (AT-FC-AP-05B).
+        let pinned = self.scope.dir(&base, filecraft_platform::Need::Read)?.identity()?;
+        let quota = super::opt_u64(p, "quota")?.unwrap_or(filecraft_sandbox::DEFAULT_QUOTA);
+        let label = p.get("label").and_then(Value::as_str).map(str::to_owned);
+        let sb = store.create(&base, &filecraft_sandbox::CreateOptions { quota, label })?;
+        let id = sb.id();
+        sb.close()?;
+        let info = store.info(id)?;
+        if info.base_id != pinned {
+            store.remove(id)?;
+            return Err(FcError::new(ErrorCode::PolicyDenied, "the directory was exchanged meanwhile"));
+        }
+        Ok(json!({"id": id.as_hex(), "sandbox": inspect_json(&info)}))
+    }
+
+    /// `sandbox.open` for the owner (D-52): a consistent read-only snapshot, so that locations in
+    /// the sandbox can be listed and read. The owner never becomes its writer.
+    pub(super) fn sandbox_look(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let store = self.store()?;
+        let id = self.owned(&store, p)?;
+        match p.get("mode").and_then(Value::as_str).unwrap_or("read") {
+            "read" => {}
+            "write" => {
+                return Err(FcError::new(
+                    ErrorCode::UnsupportedContext,
+                    format!(
+                        "the writer of a sandbox is a program of its own: filecraft-mcp, filecraft-cli or filecraft --sandbox-open {}",
+                        id.as_hex()
+                    ),
+                ));
+            }
+            other => return Err(invalid(format!("mode must be read or write, not {other}"))),
+        }
+        if self.review.is_some() {
+            return Err(FcError::new(ErrorCode::InvalidTransition, "a review is open"));
+        }
+        let snapshot = filecraft_sandbox::Shared::new(store.open_sandbox(id, filecraft_sandbox::Mode::Read)?);
+        self.vfs.set_review(Some(snapshot));
+        self.looked_at = Some(id);
+        let root = Location::Sandbox { id, rel: filecraft_sandbox::VPath::root().to_rel() };
+        Ok(json!({"id": id.as_hex(), "root": root.to_json(), "sandbox": inspect_json(&store.info(id)?)}))
+    }
+
+    pub(super) fn sandbox_look_away(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let id = Self::id_param(p)?.ok_or_else(|| invalid("id required"))?;
+        if self.looked_at != Some(id) {
+            return Err(FcError::new(ErrorCode::NotFound, "this sandbox is not open here"));
+        }
+        self.looked_at = None;
+        self.vfs.set_review(None);
+        Ok(json!({}))
+    }
+
+    /// FC-SBCR-09: the changes of sandbox `id` for a worker; the rights are checked here, the
+    /// index is read and compared there.
+    pub fn review_changes_task(&self, id: &str) -> Result<impl FnOnce() -> Result<ReviewChanges, FcError> + Send + 'static, FcError> {
+        let store = self.store()?;
+        let mut p = Map::new();
+        p.insert("id".into(), json!(id));
+        let id = self.owned(&store, &p)?;
+        Ok(move || {
+            let (generation, counts, changes) = store.open_sandbox(id, filecraft_sandbox::Mode::Read)?.all_changes();
+            let text = |p: &Option<filecraft_sandbox::VPath>| p.as_ref().map(|p| String::from_utf8_lossy(p.as_bytes()).trim_matches('/').to_owned());
+            let items = changes
+                .iter()
+                .map(|c| ReviewChange {
+                    kind: c.kind.as_str(),
+                    from: text(&c.from),
+                    to: text(&c.to),
+                    entry_kind: c.entry_kind,
+                    size_before: c.size_before,
+                })
+                .collect();
+            Ok(ReviewChanges {
+                generation,
+                created: counts.created,
+                modified: counts.modified,
+                renamed: counts.renamed,
+                deleted: counts.deleted,
+                items,
+            })
+        })
     }
 
     /// `sandbox.diff` (§5a.6): the resulting changes, paged, with totals from the engine.

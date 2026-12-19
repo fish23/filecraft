@@ -1874,7 +1874,8 @@ fn menu(fe: &Frontend, frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect,
                 at.push((ci, row, n));
                 let style = if n == item { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
                 let key = fe.shortcut(action);
-                let room = width.saturating_sub(1 + key.len() + usize::from(!key.is_empty()));
+                // Behind a key one cell stays free: the next column begins there.
+                let room = width.saturating_sub(1 + if key.is_empty() { 0 } else { key.len() + 2 });
                 let label: String = label.chars().take(room).collect();
                 let gap = if key.is_empty() { "" } else { " " };
                 Line::styled(format!(" {label:<room$}{gap}{key}"), style)

@@ -241,3 +241,37 @@ impl ParseId for String {
         filecraft_model::SandboxId::parse(self).unwrap()
     }
 }
+
+/// FC-SBCR-09: a window or terminal stays alive while a large sandbox is read and compared.
+#[test]
+fn a_live_frontend_opens_and_compares_in_the_background() {
+    let fx = Fx::new("review-async");
+    let ctx = Context::desktop().with_sandbox_store(fx.store_dir.clone()).with_trash_dir(fx.t.path().join("trash"));
+    let mut f = Frontend::new(Engine::new(ctx));
+    let wait = |f: &mut Frontend| {
+        let start = std::time::Instant::now();
+        while f.busy() {
+            f.pump();
+            f.tick();
+            assert!(start.elapsed().as_secs() < 10);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    };
+    f.open_review(&fx.id);
+    assert!(f.review().is_none() && f.review_opening() && f.busy(), "the call came back at once");
+    while f.review().is_none() {
+        f.pump();
+    }
+    let r = f.review().unwrap();
+    assert!(r.loading() || r.counts.total == 5);
+    wait(&mut f);
+    let c = f.review().unwrap().counts;
+    assert_eq!((c.created, c.modified, c.renamed, c.deleted), (2, 1, 1, 1));
+    assert!(f.review_rows(1).iter().any(|r| r.tombstone && r.entry.name.display_lossy() == "old.txt"));
+
+    // Closed while it is being opened again, and a sandbox that is not there.
+    f.review_close();
+    f.open_review("00000000000000000000000000000000");
+    wait(&mut f);
+    assert!(f.review().is_none() && f.status.is_some());
+}

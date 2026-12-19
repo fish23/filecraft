@@ -1231,3 +1231,27 @@ Podnět uživatele: na disku se 14 kB volnými nešlo soubor zkopírovat ani př
 - **Asociace:** pět skupin, pořadí pravidlo → skupina → systém.
 - Testy **815 / 0 / 18**; terminálové sady 8× bez selhání. fmt, clippy, `layers`, `fs-audit`, `release-audit` PASS.
 - NOT RUN: Wayland, skutečné upozornění okna v liště, OSC 52 v různých terminálech.
+
+## 13 chybějících funkcí (2026-12-19, D-49, D-52)
+
+| Požadavek | Co přibylo |
+|---|---|
+| FC-OPEN-02 | editor asociací s pěti skupinami (viz T4) |
+| FC-PNL-01 | pořadí tabů: klávesy, menu, v okně tažení |
+| FC-PNL-03 | synchronní navigace i do archivů, značka SYNC |
+| FC-UX-02 | volné místo ve stavovém řádku, připojené disky, jména a cesty do schránky |
+| FC-UX-03, FC-SET-02 | vlastní klávesy, Tools → Keys… |
+| FC-VIEW-01 | obrázky v TUI (mřížka, Quick View, F3), snímek z videa |
+| FC-VIEW-03 | řazení a barvy podle oprávnění |
+| FC-UX-06 | nastavení `renderer`, kdo kreslí je v F1, menu Help a logu |
+| FC-UX-07 | nápis SAFE MODE, kontrola nastavení bez zápisu, nic se nespouští |
+| FC-SET-03 | log s rotací |
+| FC-SBCR-09 | otevření review i porovnání na pozadí |
+| FC-CMD-01 | všech 27 dosud neimplementovaných příkazů |
+
+- Navíc **Tools → Settings…** a F9 menu, které se v malém terminálu posouvá po sloupcích (Left/Right skáče po nabídkách).
+- **Změněná očekávání testů:** F9 menu v 100 sloupcích ukáže tři sloupce místo čtyř; prázdný seznam disků už neexistuje; F3 na obrázku v TUI ukáže obrázek místo hexu; kontrola „neimplementovaný příkaz to přizná“ nahrazena kontrolou, že žádný takový není.
+- **Opraveno cestou:** `sort by` na sloupci oprávnění v okně nereagoval; safe mode dřív mohl spustit program přes Enter.
+- Nahodilý test v terminálu (hledal „98“, které bylo i v názvu dočasné složky) opraven, pak 0/25.
+- Testy **843 / 0 / 18** v debug i release; fmt, clippy, `layers`, `fs-audit`, `release-audit`, `verify-vendor`, tui-smoke a gui-smoke (nově 15 kontrol) PASS. Živě okno na Xvfb a TUI v tmux.
+- NOT RUN: Wayland, N4020, DPI, schránka na skutečné ploše. Odezva review se 100k změnami znovu neměřena.

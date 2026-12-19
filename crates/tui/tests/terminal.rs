@@ -343,11 +343,11 @@ fn the_bell_the_cursor_and_scrolling_follow_the_settings() {
     // Typing while scrolled back, and output while scrolled back.
     let back = |t: &Term| t.shows("lines back");
     line(&mut t, "seq 1 99");
-    until(&mut t, "seq", |t| t.shows("99"));
+    until(&mut t, "the numbers, not the command", |t| t.screen().iter().any(|l| l.trim() == "99"));
     set(&mut t, "terminal.scroll_on_key", json!(false));
     t.key(Mods::SHIFT, Key::PageUp);
     t.typed(" ");
-    assert!(back(&t), "the view stays");
+    assert!(back(&t), "the view stays: {:#?}", t.screen());
     set(&mut t, "terminal.scroll_on_key", json!(true));
     t.typed(" ");
     assert!(!back(&t));

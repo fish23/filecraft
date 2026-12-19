@@ -361,6 +361,14 @@ impl Sandbox {
         Ok(DiffPage { generation: self.model.generation, total, counts, items: items.drain(start..end).collect(), next })
     }
 
+    /// Every change at once, sorted as [`Sandbox::diff`] pages them: for a worker that indexes
+    /// them (FC-SBCR-09); the pages would compute the whole diff each time.
+    pub fn all_changes(&self) -> (u64, Counts, Vec<Change>) {
+        let mut items = self.changes();
+        items.sort_by_cached_key(|c| (c.to.as_ref().or(c.from.as_ref()).map(|p| p.as_bytes().to_vec()).unwrap_or_default(), c.kind));
+        (self.model.generation, Counts::of(&items), items)
+    }
+
     /// The journal (history of operations, not the diff): `(total, records)`; each record has
     /// `g`, `op`, `t` and its paths as text (`p`, `from`, `to`, or `pairs`).
     pub fn journal(&self, offset: u64, limit: u64) -> Result<(u64, Vec<Value>), FcError> {

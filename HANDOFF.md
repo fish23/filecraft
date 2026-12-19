@@ -55,7 +55,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 **FC.11c hotové (2026-12-19):** velké výpisy (nad 5000 položek) řadí na desktopu worker (`crates/engine/src/sorting.rs`), vlákno UI nečeká. Nový kód, který potřebuje jen viditelné položky, má použít `Tab::visible()` / `Tab::selected()` (přesné hned), ne `view()` / `rows()` (ty ukazují poslední hotové pořadí). **FC.11d hotové (2026-12-19, D-47):** předěl panelů, jeden panel přes okno (`crates/frontend/src/split.rs`), nápověda F1 se sekcemi a hledáním (`help.rs`; test hlídá, že obsahuje každou klávesu keymapy). Z FC.11 zbývá: FC-SET-03 (logy), 37 částečných, N4020, Wayland.
 
-**D-50 hotové (2026-12-19):** plný disk (REPORT „Plný disk“). Journal v `crates/ops` se zakládá líně přes `Runner::jrec`; nový krok ho má volat stejně, nikdy `Journal::begin` přímo. **Další:** T4 terminálu, pak 13 chybějících funkcí, pak testy.
+**D-50 hotové (2026-12-19):** plný disk (REPORT „Plný disk“). Journal v `crates/ops` se zakládá líně přes `Runner::jrec`; nový krok ho má volat stejně, nikdy `Journal::begin` přímo. **T4 a 13 chybějících funkcí hotové (2026-12-19, D-51, D-52).** Klávesy čti přes `Frontend::shortcut` a `self.keymap`, ne přes konstantu `KEYMAP` (ta je jen výchozí). UI příkazy enginu vyřizuje `crates/frontend/src/ui_request.rs`. **Další:** chybějící testy (seznam v `docs/TRACEABILITY.md`, stav „částečně“).
 
 ## Pracovní pravidla
 

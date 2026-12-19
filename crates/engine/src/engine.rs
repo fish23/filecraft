@@ -37,8 +37,8 @@ pub(crate) mod commands;
 mod git;
 pub(crate) mod keymap;
 mod open;
-mod review;
-mod sandbox;
+pub(crate) mod review;
+pub(crate) mod sandbox;
 
 /// The terminal editor from `$VISUAL`, `$EDITOR`, else the first installed of vim, nano, emacs,
 /// vi (D-29, D-42 b); empty when there is none. `exists` tells whether a program is installed.
@@ -155,6 +155,8 @@ pub struct Engine {
     keymap: Option<keymap::KeymapDefaults>,
     /// What UI commands ask of the frontend, which takes it after each command.
     ui_requests: Vec<commands::UiRequest>,
+    /// A sandbox the owner only looks at without a review (`sandbox.open`).
+    looked_at: Option<filecraft_model::SandboxId>,
     /// The open Change Review (FC.10), with the panels it replaced.
     review: Option<review::State>,
     /// The system git once checked (SPEC §17.4); `None` until the first Git mount.
@@ -283,6 +285,7 @@ impl Engine {
             viewers: std::collections::BTreeMap::new(),
             keymap: None,
             ui_requests: Vec::new(),
+            looked_at: None,
             review: None,
             git_tool: None,
             git_mounts: std::collections::BTreeMap::new(),
@@ -544,6 +547,11 @@ impl Engine {
     /// (FC-MCP-02); the CLI waits for each operation instead.
     fn background(&self) -> bool {
         self.listing.is_some() || self.ctx.background_operations
+    }
+
+    /// Large work belongs to workers here (a window or a terminal that must stay alive).
+    pub fn is_asynchronous(&self) -> bool {
+        self.listing.is_some()
     }
 
     /// Whether panels show the `..` row ([`Tab::rows`]).
@@ -988,6 +996,9 @@ impl Engine {
             "git.mounts" => self.git_list_mounts(),
             "git.unmount" => self.git_unmount(p),
             "git.cache_remove" => self.git_cache_remove(p),
+            "sandbox.create" => self.sandbox_create(p),
+            "sandbox.open" => self.sandbox_look(p),
+            "sandbox.close" => self.sandbox_look_away(p),
             "sandbox.inspect" => self.sandbox_inspect(p),
             "sandbox.list" => self.sandbox_list(),
             "sandbox.diff" => self.sandbox_diff(p),

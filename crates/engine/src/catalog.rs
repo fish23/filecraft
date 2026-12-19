@@ -286,9 +286,10 @@ const CATALOG: &[CommandSpec] = &[
     c("git.mounts", Read, true).with(NONE),
     c("git.unmount", Owner, true).with(&[req("mount", Str)]),
     c("git.cache_remove", Owner, true).with(&[req("mount", Str), req("confirm", Str)]),
-    c("sandbox.create", Owner, false),
-    c("sandbox.open", Owner, false),
-    c("sandbox.close", Session, false),
+    c("sandbox.create", Owner, true).with(&[req("base", L), opt("quota", UInt), opt("label", Str)]),
+    // D-52: only to look at; a writer is started with `--sandbox-open`.
+    c("sandbox.open", Owner, true).with(&[req("id", Str), opt("mode", Str)]),
+    c("sandbox.close", Owner, true).with(&[req("id", Str)]),
     c("sandbox.list", Owner, true).with(NONE),
     c("sandbox.inspect", Read, true).with(&[opt("id", Str)]),
     c("sandbox.diff", Read, true).with(&[opt("id", Str), opt("filter", Str), opt("offset", UInt), opt("limit", UInt)]),

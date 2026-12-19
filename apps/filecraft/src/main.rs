@@ -250,6 +250,11 @@ fn prepare(fe: &mut filecraft_frontend::Frontend, restricted: bool, safe: bool, 
 fn start_review(fe: &mut filecraft_frontend::Frontend, id: &str, cwd: &std::path::Path) -> Result<(), String> {
     fe.open(cwd, cwd);
     fe.open_review(id);
+    // Nothing is drawn yet: a sandbox that cannot be reviewed ends the program here.
+    while fe.review_opening() {
+        fe.pump();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
     if fe.review().is_none() && fe.review_waiting().is_none() {
         return Err(fe.status.take().unwrap_or_else(|| "review could not be opened".into()));
     }

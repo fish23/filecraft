@@ -450,6 +450,8 @@ pub struct Frontend {
     pub(crate) review: Option<crate::review::Review>,
     pub(crate) review_wait: Option<String>,
     pub(crate) review_poll: Option<std::time::Instant>,
+    /// A worker reads this sandbox for a review (FC-SBCR-09).
+    pub(crate) review_opening: Option<(String, std::sync::mpsc::Receiver<Result<filecraft_engine::ReviewReady, FcError>>)>,
     /// `view.colors` as last read: asked for every visible row, so it is not read per row.
     colors: Value,
     /// Row height, icon size, thumbnail size (`view.*` settings).
@@ -526,6 +528,7 @@ impl Frontend {
             review: None,
             review_wait: None,
             review_poll: None,
+            review_opening: None,
             review_exit: false,
             quick_view: false,
             previews: true,
@@ -791,7 +794,7 @@ impl Frontend {
                 self.run("cursor.move", json!({"target": target(side), "to": "first"}));
             }
         }
-        let previews_changed = self.poll_preview() | self.pictures.poll();
+        let previews_changed = self.poll_preview() | self.pictures.poll() | self.poll_review();
         let terminal_changed = self.pump_terminal();
         self.pump_command_line();
         terminal_changed || !events.is_empty() || ops_changed || viewer_changed || previews_changed
@@ -826,6 +829,8 @@ impl Frontend {
             || self.picture.as_ref().is_some_and(crate::picture::PictureView::loading)
             || self.preview_loading()
             || self.pictures.busy()
+            || self.review().is_some_and(crate::review::Review::loading)
+            || self.review_opening()
     }
 
     pub fn active(&self) -> usize {

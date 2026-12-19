@@ -21,6 +21,13 @@ pub(super) struct State {
     saved: Session,
 }
 
+/// A sandbox read and locked for a review, not shown yet.
+pub struct ReviewReady {
+    id: SandboxId,
+    info: filecraft_sandbox::Info,
+    snapshot: std::sync::Arc<Shared>,
+}
+
 /// Commands that would change the panels' shape or the saved session; they are not available
 /// while the two fixed panels are shown (the file-changing ones are stopped by their scope).
 const DENIED: [&str; 7] = ["panel.swap", "panel.sync_set", "tab.open", "tab.close", "tab.reorder", "session.save", "session.restore"];
@@ -70,15 +77,34 @@ impl Engine {
     /// `review.open` (FC-SBCR-01/08): the owner's panels become ORIGINAL | SANDBOX. A sandbox
     /// with a working agent is `busy`: nothing changes, the frontend waits and asks again.
     pub(super) fn review_open(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let ready = self.review_open_task(p)?()?;
+        self.review_open_ready(ready)
+    }
+
+    /// The part of opening a review that reads the sandbox's index (a large one takes a while),
+    /// for a worker; the rights are checked here (FC-SBCR-09).
+    pub fn review_open_task(&self, p: &Map<String, Value>) -> Result<impl FnOnce() -> Result<ReviewReady, FcError> + Send + 'static, FcError> {
         let store = self.store()?;
         let id = self.owned(&store, p)?;
         if self.review.is_some() {
             return Err(FcError::new(ErrorCode::InvalidTransition, "a review is already open"));
         }
-        // A consistent generation and no writer: entering REVIEW takes the exclusive lock.
-        store.review(id)?.close()?;
-        let info = store.info(id)?;
-        let snapshot = Shared::new(store.open_sandbox(id, Mode::Read)?);
+        Ok(move || {
+            // A consistent generation and no writer: entering REVIEW takes the exclusive lock.
+            store.review(id)?.close()?;
+            let info = store.info(id)?;
+            let snapshot = Shared::new(store.open_sandbox(id, Mode::Read)?);
+            Ok(ReviewReady { id, info, snapshot })
+        })
+    }
+
+    /// Shows the two panels of a review a worker got ready.
+    pub fn review_open_ready(&mut self, ready: ReviewReady) -> Result<Value, FcError> {
+        let ReviewReady { id, info, snapshot } = ready;
+        if self.review.is_some() {
+            return Err(FcError::new(ErrorCode::InvalidTransition, "a review is already open"));
+        }
+        self.looked_at = None; // its snapshot gives way to the review's
         self.vfs.set_review(Some(snapshot));
         let fresh = Session::default();
         let saved = std::mem::replace(&mut self.session, fresh);

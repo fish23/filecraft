@@ -36,9 +36,11 @@ fn two_panel_navigation_scenario_through_json_only() {
     assert_eq!(s["panels"][1]["tabs"][0]["location"]["path"], root);
     assert_eq!(s["panels"][1]["tabs"][0]["cursor"], "photos");
 
-    // Mutating commands are listed but not yet implemented: they must say so, not pretend.
+    // Every command of the catalogue is implemented by now; one that cannot do its work says so.
     let r = f.send("sandbox.create", json!({}));
     assert_eq!(r["status"], "error");
-    assert_eq!(r["error"]["code"], "unimplemented");
+    assert_eq!(r["error"]["code"], "invalid_params");
+    let all = f.ok("list_commands", json!({}));
+    assert!(all["commands"].as_array().unwrap().iter().all(|c| c["implemented"] == true));
     assert!(f.transcript.len() >= 10);
 }

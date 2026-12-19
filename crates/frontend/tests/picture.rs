@@ -68,12 +68,16 @@ fn larger_pictures_fit_the_window_smaller_ones_show_at_100_percent() {
 }
 
 #[test]
-fn a_terminal_frontend_views_pictures_as_hex() {
+fn a_terminal_frontend_shows_pictures_too_and_f4_their_bytes() {
     let t = fixture();
     let mut fe = open(&t, true);
     f3_on(&mut fe, "anim.gif");
+    // FC-VIEW-01 (2026-12-19): the TUI draws pictures; before it had only the hex viewer.
+    assert!(fe.picture.is_some() && fe.viewer.is_none());
+    fe.handle_input(&mut filecraft_frontend::ScriptInput::key(filecraft_frontend::Mods::NONE, filecraft_frontend::Key::F(4)));
+    fe.wait_viewer(std::time::Duration::from_secs(5));
     assert!(fe.picture.is_none());
-    assert!(fe.viewer.as_ref().is_some_and(|v| v.hex()), "the TUI keeps the hex viewer for pictures");
+    assert!(fe.viewer.as_ref().is_some_and(|v| v.hex()));
 }
 
 #[test]
