@@ -110,7 +110,7 @@ impl Pty {
         let (out_tx, output) = sync_channel(QUEUE);
         let (input, in_rx) = channel();
         let (ended, drained) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-        wait_for(child, stopped.try_clone()?, ended.clone(), wake.clone())?;
+        wait_for(child, master.try_clone()?, stopped.try_clone()?, ended.clone(), wake.clone())?;
         let reader = (master.try_clone()?, stopped.try_clone()?, drained.clone());
         thread("filecraft-term-out", move || {
             read_output(reader.0, &reader.1, &out_tx, &wake);
@@ -124,6 +124,17 @@ impl Pty {
 
     pub fn pid(&self) -> u32 {
         self.pid
+    }
+
+    /// Closes the terminal and waits up to `limit` for the program to end (when FileCraft itself
+    /// is about to: its threads would not live to see it).
+    pub fn close(self, limit: Duration) {
+        let ended = self.ended.clone();
+        drop(self);
+        let start = std::time::Instant::now();
+        while !ended.load(Ordering::SeqCst) && start.elapsed() < limit {
+            std::thread::sleep(Duration::from_millis(2));
+        }
     }
 
     /// Hands `bytes` to the program; never waits for it.
@@ -194,20 +205,26 @@ fn write_input(master: OwnedFd, stop: &OwnedFd, input: &Receiver<Vec<u8>>) {
     }
 }
 
-/// Waits for the program on a thread of its own; once the terminal is closed only for [`GRACE`].
-fn wait_for(mut child: Child, stop: OwnedFd, ended: Arc<AtomicBool>, wake: Wake) -> std::io::Result<()> {
+/// Waits for the program on a thread of its own. When the terminal is closed the program is told
+/// first (SIGHUP) and keeps the terminal until it ended, at most [`GRACE`], so a shell can end in
+/// order. Then `master`, the last handle, goes, and the kernel hangs up on whatever is left.
+fn wait_for(mut child: Child, master: OwnedFd, stop: OwnedFd, ended: Arc<AtomicBool>, wake: Wake) -> std::io::Result<()> {
+    use rustix::process::{PidfdFlags, Signal, kill_process, pidfd_open};
     let pid = i32::try_from(child.id()).ok().and_then(rustix::process::Pid::from_raw);
-    let pidfd = pid.and_then(|p| rustix::process::pidfd_open(p, rustix::process::PidfdFlags::empty()).ok());
+    let pidfd = pid.and_then(|p| pidfd_open(p, PidfdFlags::empty()).ok());
     thread("filecraft-term-end", move || {
-        if let Some(fd) = &pidfd
+        if let (Some(pid), Some(fd)) = (pid, &pidfd)
             && !ready(fd, PollFlags::IN, &stop)
         {
+            // Not waited for yet, so the number is still the program's.
+            let _ = kill_process(pid, Signal::HUP);
             let limit = Timespec { tv_sec: GRACE.as_secs() as i64, tv_nsec: 0 };
             if !poll(&mut [PollFd::new(fd, PollFlags::IN)], Some(&limit)).is_ok_and(|n| n > 0) {
                 let _ = child.kill();
             }
         }
         let _ = child.wait();
+        drop(master);
         ended.store(true, Ordering::SeqCst);
         wake();
     })

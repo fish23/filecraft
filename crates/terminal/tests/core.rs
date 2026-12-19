@@ -65,6 +65,14 @@ impl Run {
         self.t.write(format!("{text}\r").as_bytes());
     }
 
+    /// Starts a program that runs until a signal and waits until it really does.
+    fn running(&mut self, tag: &str) {
+        self.line(&format!("sh -c 'echo run$(({tag}+1)); exec sleep 60'"));
+        let n: u32 = tag.parse().unwrap();
+        self.shows(&format!("\nrun{}", n + 1));
+        self.until("it is in the foreground", Terminal::busy);
+    }
+
     fn shows(&mut self, text: &str) {
         self.until(text, |t| t.screen().contents().contains(text));
     }
@@ -77,20 +85,19 @@ fn alive(pid: u32) -> bool {
 #[test]
 fn a_shell_has_a_controlling_terminal_and_job_control() {
     let mut r = bash();
-    r.line("tty; echo sig=$(grep SigIgn /proc/$$/status | cut -f2)");
-    r.shows("/dev/pts/");
+    r.line("tty; echo done$((1+1))");
+    r.shows("done2");
     let text = r.t.screen().contents();
-    assert!(!text.contains("no job control"), "{text}");
-    assert!(!r.t.busy(), "the shell waits at its prompt");
-    r.line("sleep 60");
-    r.until("sleep runs", Terminal::busy);
+    assert!(text.contains("/dev/pts/") && !text.contains("no job control"), "{text}");
+    r.until("the shell waits at its prompt", |t| !t.busy());
+    // The program says that it runs: a signal between bash's fork and exec would be lost.
+    r.running("3");
     r.t.write(&[3]);
     r.until("Ctrl+C ends it", |t| !t.busy());
-    r.line("sleep 60");
-    r.until("sleep runs", Terminal::busy);
+    r.running("5");
     r.t.write(&[26]);
     r.shows("Stopped");
-    assert!(!r.t.busy());
+    r.until("the shell is back", |t| !t.busy());
     assert!(r.wakes.load(Ordering::SeqCst) > 0, "the host is woken by output");
 }
 
@@ -207,6 +214,9 @@ fn closing_leaves_no_process_behind() {
     let children = std::fs::read_to_string(format!("/proc/{shell}/task/{shell}/children")).unwrap();
     let mut pids: Vec<u32> = children.split_whitespace().map(|p| p.parse().unwrap()).collect();
     assert_eq!(pids.len(), 2, "{children:?}");
+    // Between bash's fork and exec a signal would be lost: wait until both really are `sleep`.
+    let is_sleep = |p: &u32| std::fs::read_to_string(format!("/proc/{p}/comm")).is_ok_and(|c| c.trim() == "sleep");
+    r.until("both run", |_| pids.iter().all(is_sleep));
     pids.push(shell);
     drop(r);
     let start = Instant::now();

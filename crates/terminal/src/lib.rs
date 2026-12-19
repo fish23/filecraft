@@ -160,6 +160,11 @@ impl Terminal {
         }
     }
 
+    /// Ends the shell and what runs in it, waiting up to `limit` for it.
+    pub fn close(self, limit: Duration) {
+        self.pty.close(limit);
+    }
+
     /// The shell runs a program (it does not wait at its prompt).
     pub fn busy(&self) -> bool {
         self.pty.busy()
