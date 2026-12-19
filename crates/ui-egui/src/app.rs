@@ -68,7 +68,15 @@ impl Input for EguiInput<'_> {
             if i.modifiers.ctrl || i.modifiers.alt || i.modifiers.command {
                 return s;
             }
+            // The frame's modifiers are those at its end: a shortcut pressed and released within
+            // it is told by its own key event, which comes before the text.
+            let mut shortcut = false;
             i.events.retain(|e| match e {
+                egui::Event::Key { pressed: true, modifiers: m, .. } => {
+                    shortcut = m.alt || m.ctrl || m.command;
+                    true
+                }
+                egui::Event::Text(_) if shortcut => false,
                 egui::Event::Text(t) if accept(t) => {
                     s.push_str(t);
                     false
@@ -115,6 +123,9 @@ pub struct App {
 
 /// The longest side of the picture Quick View asks for, in logical pixels.
 const QUICK_VIEW_PICTURE: u32 = 1024;
+
+/// No panel gets narrower than this (FC-PNL-02).
+const MIN_PANEL: f32 = 240.0;
 
 /// The presentation state is the shared frontend's: `app.dialog`, `app.act(…)`, `app.pump()`.
 impl Deref for App {
@@ -469,19 +480,25 @@ impl App {
         }
         egui::Frame::new().fill(p.background).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
+            let area = ui.available_rect_before_wrap();
             let gap = 12.0;
-            let width = ((ui.available_width() - gap) / 2.0).floor();
-            let height = ui.available_height();
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for side in 0..2 {
-                    ui.allocate_ui_with_layout(egui::vec2(width, height), egui::Layout::top_down(Align::Min), |ui| {
-                        ui.set_width(width);
-                        ui.set_min_height(height);
-                        ui.push_id(side, |ui| self.panel(ui, side));
-                    });
+            let [left, right] = self.fe.panel_widths(area.width(), gap, MIN_PANEL);
+            for (side, width) in [left, right].into_iter().enumerate() {
+                if width <= 0.0 {
+                    continue;
                 }
-            });
+                let x = if side == 0 { area.left() } else { area.right() - width };
+                let rect = egui::Rect::from_min_size(egui::pos2(x, area.top()), egui::vec2(width, area.height()));
+                ui.scope_builder(egui::UiBuilder::new().id_salt(side).max_rect(rect).layout(egui::Layout::top_down(Align::Min)), |ui| {
+                    // What does not fit into a narrow panel must not cover the other one.
+                    ui.set_clip_rect(ui.clip_rect().intersect(rect.expand(1.0)));
+                    ui.set_min_size(rect.size());
+                    self.panel(ui, side);
+                });
+            }
+            if left > 0.0 && right > 0.0 {
+                self.splitter(ui, egui::Rect::from_min_size(egui::pos2(area.left() + left, area.top()), egui::vec2(gap, area.height())), area);
+            }
         });
         self.scroll_to_cursor = false;
         self.dialogs(&ctx);
@@ -495,6 +512,25 @@ impl App {
         self.fe.flush_pictures();
         let frame = self.frame_no;
         self.textures.retain(|_, (_, _, used)| *used == frame);
+    }
+
+    /// The line between the panels: drag moves it, a double click makes the panels equal.
+    fn splitter(&mut self, ui: &mut Ui, line: egui::Rect, area: egui::Rect) {
+        let r = ui.interact(line, egui::Id::unique("fc-split"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+        if r.double_clicked() {
+            self.fe.split_equal();
+        } else if r.dragged()
+            && let Some(p) = r.interact_pointer_pos()
+        {
+            self.fe.split_drag(p.x - area.left() - line.width() / 2.0, area.width() - line.width());
+            ui.ctx().request_repaint();
+        } else if r.drag_stopped() {
+            self.fe.split_save();
+        }
+        if r.hovered() || r.dragged() {
+            let grip = egui::Rect::from_center_size(line.center(), egui::vec2(2.0, line.height() - 8.0));
+            ui.painter().rect_filled(grip, 1.0, self.palette.accent);
+        }
     }
 
     /// The entry's picture, decoded for at most `max` logical pixels, fitted into `rect` and
@@ -1354,12 +1390,33 @@ impl App {
         }
         let mut close = false;
         egui::Modal::new(egui::Id::unique("fc-keys-help")).show(ctx, |ui| {
-            ui.heading("Keyboard");
-            egui::Grid::new("keys").num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
-                for (k, what) in KEYS {
-                    ui.label(RichText::new(*k).font(theme::strong_font(13.5)));
-                    ui.label(*what);
-                    ui.end_row();
+            ui.set_width(660.0);
+            let filter = self.fe.help_filter.clone();
+            ui.horizontal(|ui| {
+                ui.heading("Keyboard");
+                let note = if filter.is_empty() { "type to find a key".to_owned() } else { format!("{filter}_") };
+                ui.label(RichText::new(note).color(self.palette.muted));
+            });
+            let step = std::mem::take(&mut self.fe.help_step);
+            let height = (ctx.content_rect().height() - 160.0).max(120.0);
+            egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink([false, false]).show(ui, |ui| {
+                let sections = self.fe.help_sections();
+                if sections.is_empty() {
+                    ui.label("no such key");
+                }
+                for (title, rows) in sections {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(title).font(theme::strong_font(14.5)).color(self.palette.accent));
+                    egui::Grid::new(("keys", title)).num_columns(2).min_col_width(270.0).spacing([16.0, 5.0]).show(ui, |ui| {
+                        for (k, what) in rows {
+                            ui.label(RichText::new(k).font(theme::strong_font(13.5)));
+                            ui.label(what);
+                            ui.end_row();
+                        }
+                    });
+                }
+                if step != 0 {
+                    ui.scroll_with_delta(egui::vec2(0.0, -(step as f32) * 22.0));
                 }
             });
             if ui.button("Close (Esc)").clicked() {

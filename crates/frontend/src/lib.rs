@@ -6,10 +6,12 @@
 //! package may appear in this crate's dependency tree (`cargo xtask layers`).
 
 pub mod git;
+pub mod help;
 pub mod keys;
 pub mod picture;
 pub mod previews;
 pub mod review;
+pub mod split;
 pub mod state;
 pub mod themes;
 pub mod tree;
@@ -17,9 +19,10 @@ pub mod ux;
 pub mod viewer;
 
 pub use filecraft_platform::TimeZone;
+pub use help::{KEYS, KeySection};
 pub use keys::{
-    Action, Binding, Input, InputEvent, KEY_BAR, KEYMAP, KEYS, Key, MENU, Mods, REVIEW_KEY_BAR, REVIEW_KEYMAP, ScriptInput, action_from_id,
-    action_id, chord_label, lookup, shortcut,
+    Action, Binding, Input, InputEvent, KEY_BAR, KEYMAP, Key, MENU, Mods, REVIEW_KEY_BAR, REVIEW_KEYMAP, ScriptInput, action_from_id, action_id,
+    chord_label, lookup, shortcut,
 };
 pub use picture::{FullPicture, PictureView};
 pub use previews::{Picture, Preview, PreviewContent, Thumb};

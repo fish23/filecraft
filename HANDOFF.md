@@ -1,6 +1,6 @@
 # FileCraft — HANDOFF
 
-Stav k 2026-12-19 (po FC.11c; předtím 2026-12-15 po D-39 krocích 0–3, D-40 a D-41; dřív 2026-12-12 po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
+Stav k 2026-12-19 (po FC.11d; předtím 2026-12-15 po D-39 krocích 0–3, D-40 a D-41; dřív 2026-12-12 po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
 Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMAP.md`, skutečné výsledky `REPORT.md`, RED/GREEN záznamy `docs/tdd/`.
 
 ## Kde jsme
@@ -27,7 +27,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 - **FC.08 SandboxFS hotové** (D-35). Kroky: 1 jádro `crates/sandbox` (`c8613df` → `14dd2ec`), 2 kvóta a místo (`f727512` → `6a6b951`), 3a sandboxová session (`70e7099` → `da3d134`), 3b pack/unpack, Multi-Rename, kolize, streamované zápisy, `--root` + sandbox (`1274d70` → `b4d0056`), 4 diff/validate/commit/discard a obnova commitu (`9248916` → `ae13947`), 5 SB-T09/T10, úklid po commitu + `sandbox.remove`, base podle identity (`dbc969b` → `505aaf2`). Body kroku 4 rozhodnuty uživatelem 2026-12-11 (D-35). Odchylky kroku 1 (`sandbox.json`, `flock`, CRC-32) bez námitky.
 - **FC.09 kroky 1–4 hotové** (CLI, MCP dual-era, SB-T01/SB-T08/FC-SB-11/AT-FC-AP-06C, krok 4 = `docs/AGENT_SANDBOX.md` + `apps/filecraft-mcp/tests/doc.rs`), viz REPORT. **FC.09 uzavřené** (brány všechny PASS, 505 testů, release binárka `filecraft` v kořeni repa podle SYNC). **FC.10 technicky hotové** (2026-12-12): Change Review, view modes a sloupce, thumbnaily a Quick View, témata s editorem, toolbar, kontextové menu, klikací cesta. Brány viz REPORT „FC.10 uzavření“ (629 testů, gui-smoke 8/8, tui-smoke 27/27). **Otevřené:** Wayland regrese NOT RUN, vizuální kontrola obrazovky a DPI NOT RUN, TODO asynchronní `tree.children`.
 
-**FC.11 provedené, ale neuzavřené** (2026-12-12, REPORT „FC.11“): `trace`, `release-audit`, benchmarky (`docs/bench/FC11.md`), AP.E, balíček. **Blokuje vydání:** `cargo xtask trace` FAIL (37 částečně, 2 chybí; seznam v `docs/TRACEABILITY.md`), N4020 BLOCKED, Wayland NOT RUN. Release binárku neměnit do G.03 (SYNC).
+**FC.11 provedené, ale neuzavřené** (2026-12-12, REPORT „FC.11“): `trace`, `release-audit`, benchmarky (`docs/bench/FC11.md`), AP.E, balíček. **Blokuje vydání:** `cargo xtask trace` FAIL (37 částečně, 1 chybí; seznam v `docs/TRACEABILITY.md`), N4020 BLOCKED, Wayland NOT RUN. Release binárku neměnit do G.03 (SYNC).
 
 **`v1.0.0-rc1`** (2026-12-12, rozhodnutí uživatele): kandidát = commit `2deb63e` ve `fc-00` (git tagy se nepoužívají), finální `v1.0.0` až po blokerech výše. **G.00 hotové (2026-12-12), rozhodnutí D-36 (WIP):** Git v1.1 přes **systémový `git` ≥ 2.32**, SSH i HTTPS, **nejdřív SSH** (G.0R), HTTPS v G.0H; žádná nová závislost. Izolace ověřena `docs/g00/git-isolation.sh` (11/11 PASS, git 2.43; skutečný OpenSSH NOT RUN). Pravidla volání v SPEC §17.2 (env -i, config jen `-c`, `--git-dir` + cwd mimo repa, `protocol.allow`). Gitoxide audit v `docs/G00-audit.md` je jen podklad. Runtime závislost `git` (a OpenSSH) zapsat do `DEPENDENCIES.md` (generuje `scripts/gen_dependencies.py`) spolu s kódem G.0R. **G.0R krok 1 hotový (2026-12-12, D-37, SPEC §17.4):** crate `crates/git` (`filecraft-git`) — runner, SSH adresy, generovaná `-F` konfigurace, částečný klon, fetch, refs, revize, strom, bloby; 20 testů s falešným `ssh` (`crates/git/tests/common`). Výpis stromu nikdy nesahá na síť, velikost jen u blobů v cache (REPORT „G.0R krok 1“). Brána `release-audit` hlídá `Command::new` mimo `crates/git/src/run.rs`.
 
@@ -53,7 +53,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 **Původní plán kroku 3 (uživatel 2026-12-12: „vše git samozřejmě v TUI i GUI“, D-28; uživatel 2026-12-15: pokračovat):** G.0R krok 3b výběr commitu s hledáním, 3c prefetch / odpojení / správa cache. Celý obsah kroku 3: Git v GUI i TUI přes sdílenou vrstvu `crates/frontend`: dialog „Připojit Git“ (adresa, volitelně CA soubor), výběr commitu s hledáním (větve, tagy, hash; zpráva/autor), Ctrl+R = `git.fetch`, prefetch adresáře, odpojení a správa cache, indikátor Git panelu (jen pro čtení); scénář v `tests/harness/src/scenarios.rs` pro headless, GUI i TUI. Pak G.01 (broker, tokeny pro HTTPS, passphrase SSH). Uzavřeno pro dnešek na žádost uživatele.
 
-**FC.11c hotové (2026-12-19):** velké výpisy (nad 5000 položek) řadí na desktopu worker (`crates/engine/src/sorting.rs`), vlákno UI nečeká. Nový kód, který potřebuje jen viditelné položky, má použít `Tab::visible()` / `Tab::selected()` (přesné hned), ne `view()` / `rows()` (ty ukazují poslední hotové pořadí). Z FC.11 zbývá: FC-PNL-02 (splitter, maximalizace), FC-SET-03 (logy), 37 částečných, N4020, Wayland.
+**FC.11c hotové (2026-12-19):** velké výpisy (nad 5000 položek) řadí na desktopu worker (`crates/engine/src/sorting.rs`), vlákno UI nečeká. Nový kód, který potřebuje jen viditelné položky, má použít `Tab::visible()` / `Tab::selected()` (přesné hned), ne `view()` / `rows()` (ty ukazují poslední hotové pořadí). **FC.11d hotové (2026-12-19, D-47):** předěl panelů, jeden panel přes okno (`crates/frontend/src/split.rs`), nápověda F1 se sekcemi a hledáním (`help.rs`; test hlídá, že obsahuje každou klávesu keymapy). Z FC.11 zbývá: FC-SET-03 (logy), 37 částečných, N4020, Wayland.
 
 ## Pracovní pravidla
 
@@ -103,6 +103,8 @@ Součty testů jsou součty řádků `test result` včetně dětských procesů 
 
 ## Otevřené body
 
+- **Rozhodnutí uživatele:** příkazová řádka a vnitřní terminál, návrh na konci `ROADMAP.md` (2026-12-19).
+- Nahodilé selhání `gui.rs::alt_f5_packs_alt_f9_unpacks_and_zip_writing_needs_the_warning` asi 3–5 % běhů, i před FC.11c: po kopii do ZIPu panel občas neukáže nový soubor. Nevyšetřeno, může to být chyba obnovení výpisu v archivu.
 - **Rozhodnutí uživatele:** P2 je zavedené jen na hranici (uvnitř `Location::Local` = skutečná cesta). Úplné rozdělení typů `HostPath`/`VirtualPath` napříč enginem = samostatný krok, jen pokud ho uživatel chce.
 - `async_listing`: jednou selhal v 75 bězích (krok 2), pak 160 běhů bez chyby; výstup se neuložil. Sledovat — při dalším pádu uložit výstup.
 - Identita `(dev, ino)` se po smazání může recyklovat (jen náhrada cizího souboru uvnitř zapisovatelné oblasti, žádný únik).

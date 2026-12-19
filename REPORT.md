@@ -1174,3 +1174,12 @@ Rozhodnutí D-38 (uživatel: „free/open“ HTTPS repa). TDD: `docs/tdd/G0H-1-h
 - Testy: `crates/engine/tests/view_offthread.rs` (7), `crates/tui/tests/sorting.rs` (1). Test `an_order_dropped_on_arrival_is_built_again_when_wanted_again` přibyl až při implementaci (našel, že zahozené pořadí by se už nikdy nevyžádalo; před opravou selhal).
 - RED `docs/tdd/FC11-c-sort-offthread-RED.txt`, GREEN `docs/tdd/FC11-c-sort-offthread-GREEN.txt`. Brány: fmt, clippy workspace, `layers`, `fs-audit`, `release-audit` PASS; testy workspace **744 / 0 / 18** debug i release; tui-smoke PASS, gui-smoke 8/8 (debug binárka). `trace` **FAIL** (37 částečně, 2 chybí). Wayland, N4020, MSRV a vizuální kontrola NOT RUN. GUI popisek nemá vlastní test.
 - D-41 ověřeno na dotaz uživatele: skryté soubory jsou ve výchozím stavu vidět, volba je v nastavení `view.show_hidden`, přepíná ji Ctrl+H a menu View; beze změny kódu.
+
+## FC.11d — předěl panelů a nápověda kláves (2026-12-19, D-47)
+
+- **Předěl** (`crates/frontend/src/split.rs`, GUI i TUI): Alt+Shift+Left/Right, tažení myší, Alt+E nebo dvojklik 50:50, poměr v `panels.split`. **Alt+Z** jeden panel přes okno a zpět.
+- **F1** (`crates/frontend/src/help.rs`): devět sekcí, první „Panels“; šipky, PgUp/PgDn a kolečko posouvají, psaní hledá. Nový test vyžaduje, aby v ní byla každá klávesa z `KEYMAP` i `REVIEW_KEYMAP`.
+- **Menu:** do Go přibylo „One panel / both“ a „Equal panels (50:50)“. Aby se menu TUI vešlo do 100×30, zmizely dvě duplicity: „Swap panels“ z Tools a „Home“ z Bookmarks (obojí zůstává v Go).
+- **Opravené chyby nalezené cestou:** (1) D-46: pohled se po návratu z adresáře neposunul na kurzor, když výpis dorazil před prvním `pump`; existující test proto selhával asi ve 13 % běhů, teď 0 ze 400. (2) GUI: zkratka s Alt stisknutá a puštěná v jednom snímku se vzala jako psaný text a spustila hledání (nalezeno na Xvfb s xdotool).
+- Testy: `crates/tui/tests/split.rs` (6), `crates/ui-egui/tests/split.rs` (4), `frontend_keys.rs` (+1), sdílený scénář parity. Test zkratky v jednom snímku a test úplnosti nápovědy vznikly až při implementaci.
+- RED `docs/tdd/FC11-d-split-help-RED.txt`, GREEN `docs/tdd/FC11-d-split-help-GREEN.txt`. Brány: fmt, clippy, `layers`, `fs-audit`, `release-audit` PASS; release **755 / 0 / 18**; poslední celý běh debug 754 / 1 / 18, selhal nahodilý test ZIPu (viz HANDOFF, stejná četnost i na `c2561b5`). tui-smoke 34/34, gui-smoke 8/8 (release). Předěl, Alt+Z a F1 prohlédnuty na snímcích z Xvfb a v tmux. `trace` **FAIL** (37 částečně, 1 chybí). Různá DPI, Wayland a N4020 NOT RUN.

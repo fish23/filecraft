@@ -70,6 +70,12 @@ pub enum Action {
     Refresh,
     OtherPanel,
     SwapPanels,
+    /// Alt+Shift+Left/Right (MC): the line between the panels; Alt+E: 50:50 (FC-PNL-02).
+    SplitLeft,
+    SplitRight,
+    SplitEqual,
+    /// Alt+Z: the active panel over the whole window, and back.
+    OnePanel,
     /// Alt+I (MC): the other panel shows the active panel's place, same cursor (D-39).
     MirrorPanel,
     /// Alt+O (MC): the directory under the cursor opens in the other panel (D-39).
@@ -200,6 +206,7 @@ const N: Mods = Mods::NONE;
 const C: Mods = Mods::CTRL;
 const S: Mods = Mods::SHIFT;
 const A: Mods = Mods::ALT;
+const AS: Mods = Mods { ctrl: false, shift: true, alt: true };
 
 /// The panel keymap, most specific first (Alt+F5 before F5, Ctrl+Shift+Tab before Ctrl+Tab).
 /// The first binding whose key is pressed with logically matching modifiers wins.
@@ -213,6 +220,11 @@ pub const KEYMAP: &[Binding] = &[
     b(S, Key::Enter, Action::OpenWith),
     b(N, Key::Enter, Action::Enter),
     b(N, Key::Backspace, Action::Parent),
+    // Alt+Shift before Alt: an unshifted binding also takes the shifted key.
+    b(AS, Key::Left, Action::SplitLeft),
+    b(AS, Key::Right, Action::SplitRight),
+    b(A, Key::Char('e'), Action::SplitEqual),
+    b(A, Key::Char('z'), Action::OnePanel),
     b(A, Key::Left, Action::Back),
     b(A, Key::Right, Action::Forward),
     b(N, Key::Tab, Action::OtherPanel),
@@ -337,49 +349,6 @@ pub fn shortcut(action: Action) -> String {
     KEYMAP.iter().find(|b| b.action == action).map(|b| chord_label(b.mods, b.key)).unwrap_or_default()
 }
 
-/// The key reference shown by Help → Keyboard.
-pub const KEYS: &[(&str, &str)] = &[
-    ("Arrows, PgUp/PgDn, Home/End", "move the cursor"),
-    ("Enter / Backspace", "open / go up"),
-    ("Alt+Left / Alt+Right", "back / forward"),
-    ("Tab", "other panel"),
-    ("Insert, Space, right click", "select"),
-    ("+  -  Num *", "select / unselect by mask (*, abc.*), invert"),
-    ("Ctrl+A", "select all"),
-    ("letters", "quick search (Esc ends)"),
-    ("Ctrl+T / Ctrl+W / Ctrl+Tab", "new / close / next tab"),
-    ("Ctrl+U", "swap panels"),
-    ("Alt+I / Alt+O", "other panel: same place / directory under the cursor"),
-    ("Ctrl+L", "go to a path (Up/Down: history)"),
-    ("Ctrl+F", "filter the panel (Up/Down: type)"),
-    ("Ctrl+P / Ctrl+Shift+B / Ctrl+K", "operation: pause / background / cancel"),
-    ("Ctrl+R / Ctrl+H", "refresh (Git panel: fetch) / hidden files"),
-    ("Ctrl+G", "mount a Git repository read-only"),
-    ("Alt+C / Alt+G", "Git: choose a commit / mounts and cache (P download, U unmount, Del remove)"),
-    ("Alt+F1 / Alt+F2", "drive C: to Z: for the left / right panel (Ctrl+D, F2: give a bookmark a letter)"),
-    ("Ctrl+F1 / F2 / F7 / F8 / F9", "Brief / Full / File List / Custom Columns / Tree"),
-    ("Ctrl+Shift+F1 / Ctrl+Q", "Thumbnails / Quick View in the other panel"),
-    ("Right / Left (Tree)", "open / fold a directory, Left again goes up"),
-    ("Ctrl+F3 … Ctrl+F6", "sort by name, extension, date, size"),
-    ("F1", "this key reference"),
-    ("F3", "view (in the viewer: F4 hex/text, F2 wrap, Left/Right scroll; pictures in the GUI)"),
-    ("F4", "edit with the external editor"),
-    ("Shift+Enter", "open with…"),
-    ("F5 / F6 / Shift+F6", "copy / move / rename"),
-    ("F7", "new directory"),
-    ("F8 / Shift+F8", "trash / delete permanently"),
-    ("Alt+F5 / Alt+F9", "pack / unpack"),
-    ("Ctrl+M", "Multi-Rename"),
-    ("Ctrl+O", "shell in this directory (exit returns); in the window: a terminal"),
-    ("Ctrl+B", "add a bookmark: this place, or a Git address (Tab switches the field)"),
-    ("Ctrl+D", "bookmarks: Enter open, / find by name, D or F3 detail, A add, Del remove"),
-    ("1-9, A", "collision dialog: option, apply to all"),
-    ("F2 / F9 / Shift+F9", "review: validate / commit / discard (the sandbox ID is typed to confirm)"),
-    ("Ctrl+F / Ctrl+J / Esc", "review: All or Changes only / journal / close"),
-    ("Shift+F10, Shift+right click", "context menu"),
-    ("F10", "quit"),
-];
-
 /// The menus: title and items (label, action). The GUI adds Appearance and Theme to View; a
 /// menu shows each item's key from [`shortcut`].
 pub const MENU: &[(&str, &[(&str, Action)])] = &[
@@ -445,17 +414,15 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Swap panels", Action::SwapPanels),
             ("Same place in the other panel", Action::MirrorPanel),
             ("Open in the other panel", Action::OpenInOther),
+            ("One panel / both", Action::OnePanel),
+            ("Equal panels (50:50)", Action::SplitEqual),
         ],
     ),
     // G.0R step 3: Git sits with the bookmarks, which can hold Git addresses (D-39).
-    (
-        "Bookmarks",
-        &[("Bookmarks…", Action::Hotlist), ("Add bookmark…", Action::BookmarkAdd), ("Home", Action::Home), ("Mount Git…", Action::GitMount)],
-    ),
+    ("Bookmarks", &[("Bookmarks…", Action::Hotlist), ("Add bookmark…", Action::BookmarkAdd), ("Mount Git…", Action::GitMount)]),
     (
         "Tools",
         &[
-            ("Swap panels", Action::SwapPanels),
             ("Shell here", Action::Shell),
             ("Multi-Rename…", Action::MultiRename),
             ("Recover interrupted operations", Action::Recover),

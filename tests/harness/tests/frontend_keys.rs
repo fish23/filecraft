@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use filecraft_engine::Engine;
-use filecraft_frontend::{Action, Frontend, KEY_BAR, KEYMAP, Key, Mods, lookup, shortcut};
+use filecraft_frontend::{Action, Frontend, KEY_BAR, KEYMAP, KEYS, Key, Mods, REVIEW_KEYMAP, chord_label, lookup, shortcut};
 use filecraft_testkit::TempDir;
 use filecraft_tests::scenarios::{fixture, headless_snapshot, run_headless, scenarios};
 
@@ -64,4 +64,15 @@ fn the_keymap_is_one_unambiguous_table() {
     for (label, _, action) in KEY_BAR {
         assert_eq!(&shortcut(*action), label, "key bar label of {action:?}");
     }
+}
+
+/// F1 (2026-12-19): the key reference cannot fall behind the keymaps.
+#[test]
+fn the_key_reference_names_every_binding() {
+    let named: HashSet<&str> = KEYS.iter().flat_map(|(_, rows)| rows.iter()).flat_map(|(k, _)| k.split(" / ")).collect();
+    for b in KEYMAP.iter().chain(REVIEW_KEYMAP) {
+        let chord = chord_label(b.mods, b.key);
+        assert!(named.contains(chord.as_str()), "F1 does not mention {chord} ({:?})", b.action);
+    }
+    assert_eq!(KEYS[0].0, "Panels", "what moves between the panels comes first");
 }

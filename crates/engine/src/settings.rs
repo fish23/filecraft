@@ -47,6 +47,8 @@ fn known(key: &str) -> Option<Spec> {
         "view.columns" => (json!([]), |v| crate::view::arrange_columns(&crate::view::default_columns(), v).is_ok()),
         // D-41: new tabs and the start panels show hidden entries unless the user turns it off.
         "view.show_hidden" => (json!(true), is_bool),
+        // FC-PNL-02: the left panel's share of the window in thousandths.
+        "panels.split" => (json!(500), |v| v.as_u64().is_some_and(|n| (50..=950).contains(&n))),
         "view.row_height" => (json!(30), |v| v.as_u64().is_some_and(|n| (18..=96).contains(&n))),
         "view.icon_size" => (json!(22), |v| v.as_u64().is_some_and(|n| (12..=64).contains(&n))),
         "view.thumbnail_size" => (json!(128), |v| v.as_u64().is_some_and(|n| (48..=512).contains(&n))),
@@ -75,6 +77,7 @@ pub const KEYS: &[&str] = &[
     "associations",
     "editor",
     "terminal.program",
+    "panels.split",
     "view.columns",
     "view.show_hidden",
     "view.row_height",

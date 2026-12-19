@@ -395,6 +395,10 @@ pub struct Frontend {
     pub scroll_to_cursor: bool,
     /// Help → Keyboard is open.
     pub show_keys: bool,
+    /// What was typed into it, and the rows to scroll by since the frontend last drew it.
+    pub help_filter: String,
+    pub help_step: i64,
+    pub(crate) split: crate::split::Split,
     /// The open Multi-Rename tool.
     pub multi_rename: Option<MultiRename>,
     /// Zone of the dates in the panels (`TZ`, else `/etc/localtime`), read once at start.
@@ -429,8 +433,6 @@ pub struct Frontend {
     pub(crate) git_lists: crate::git::GitLists,
     /// D-46: the bookmark (panel, id) that Mount Git asks about.
     pub(crate) git_bookmark_pending: Option<(usize, String)>,
-    /// D-46: whether each panel waited for a listing at the last pump.
-    was_pending: [bool; 2],
 }
 
 impl Frontend {
@@ -446,7 +448,6 @@ impl Frontend {
             git_labels: Default::default(),
             git_lists: Default::default(),
             git_bookmark_pending: None,
-            was_pending: [false; 2],
             viewer: None,
             picture: None,
             status: None,
@@ -461,6 +462,9 @@ impl Frontend {
             shell_handoff: false,
             scroll_to_cursor: true,
             show_keys: false,
+            help_filter: String::new(),
+            help_step: 0,
+            split: Default::default(),
             multi_rename: None,
             time_zone: filecraft_platform::local_time_zone(),
             policy_rows: None,
@@ -488,6 +492,7 @@ impl Frontend {
         let size = |key: &str, default: f32| self.engine.setting(key).and_then(|v| v.as_u64()).map_or(default, |n| n as f32);
         self.sizes = (size("view.row_height", 30.0), size("view.icon_size", 22.0), size("view.thumbnail_size", 128.0));
         self.read_toolbar();
+        self.sync_split();
     }
 
     /// The panels' view modes are the engine's (per tab); this copy is what the frontends draw.
@@ -688,8 +693,12 @@ impl Frontend {
             {
                 self.status = Some(m.to_owned());
             }
-            // The order of a large directory arrived: the cursor's row is somewhere else now.
-            if ev["event"] == "view" && ev["panel"] == self.engine.session().active.as_str() {
+            // D-46: a listing is complete, or the order of a large one arrived: the cursor's row may
+            // be somewhere else now. (The event, not "was it pending at the last pump": a fast
+            // listing is there before the first one.)
+            let arrived = ev["event"] == "view" || ev["event"] == "listing" && ev["complete"] == true;
+            let session = self.engine.session();
+            if arrived && ev["panel"] == session.active.as_str() && ev["tab"] == session.panels[session.active.index()].active_tab {
                 self.scroll_to_cursor = true;
             }
         }
@@ -719,15 +728,6 @@ impl Frontend {
                 self.run("cursor.move", json!({"target": target(side), "to": "first"}));
             }
         }
-        // D-46: a listing that just arrived (back from a directory: the cursor on the directory
-        // left) scrolls to the cursor now, not at the next key. Only then: asking again while a
-        // scroll is under way would overshoot.
-        let side = self.active();
-        let pending = self.tab(side).pending.is_some();
-        if self.was_pending[side] && !pending {
-            self.scroll_to_cursor = true;
-        }
-        self.was_pending = [self.tab(0).pending.is_some(), self.tab(1).pending.is_some()];
         let previews_changed = self.poll_preview() | self.pictures.poll();
         !events.is_empty() || ops_changed || viewer_changed || previews_changed
     }
@@ -831,10 +831,7 @@ impl Frontend {
             return;
         }
         if self.show_keys {
-            if input.consume(N, Key::Escape) {
-                self.show_keys = false;
-            }
-            return;
+            return self.help_keys(input);
         }
         if self.multi_rename.is_some() {
             if input.consume(N, Key::Escape) {
@@ -1059,6 +1056,10 @@ impl Frontend {
                 self.scroll_to_cursor = true;
             }
             Action::OtherPanel => self.focus(1 - side),
+            Action::SplitLeft => self.split_step(false),
+            Action::SplitRight => self.split_step(true),
+            Action::SplitEqual => self.split_equal(),
+            Action::OnePanel => self.toggle_one_panel(),
             Action::MirrorPanel => self.mirror_panel(side),
             Action::OpenInOther => self.open_in_other(side),
             Action::SwapPanels => {
@@ -1104,7 +1105,7 @@ impl Frontend {
             Action::ViewTree => self.tree_start(side),
             Action::TreeExpand | Action::TreeCollapse => {}
             Action::ViewThumbnails => self.set_view_mode(side, ViewMode::Thumbnails),
-            Action::QuickView => self.quick_view = !self.quick_view,
+            Action::QuickView => self.toggle_quick_view(),
             Action::Filter => self.start_filter(),
             Action::Columns => self.dialog = Some(Dialog::Columns { columns: self.tab(side).columns.clone(), cursor: 0 }),
             Action::Colors => {
@@ -1165,7 +1166,7 @@ impl Frontend {
                     self.dialog = Some(Dialog::ZipWrite);
                 }
             }
-            Action::KeysHelp => self.show_keys = true,
+            Action::KeysHelp => self.open_help(),
             Action::Edit => self.start_edit(),
             Action::OpenWith => {
                 if !self.engine.can_launch() {

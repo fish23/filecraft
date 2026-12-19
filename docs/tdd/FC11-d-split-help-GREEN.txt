@@ -1,0 +1,28 @@
+
+running 6 tests
+test one_panel_fills_the_window_and_tab_shows_the_other ... ok
+test swap_and_same_place_keep_the_ratio ... ok
+test the_key_reference_has_sections_scrolls_and_finds ... ok
+test keys_move_the_line_and_make_the_panels_equal ... ok
+test the_mouse_drags_the_line_and_a_double_click_makes_the_panels_equal ... ok
+test the_ratio_survives_a_restart ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+
+running 4 tests
+test a_quick_alt_shortcut_is_not_typed_text ... ok
+test dragging_the_line_moves_it_and_a_double_click_makes_the_panels_equal ... ok
+test keys_move_the_line_and_one_panel_fills_the_window ... ok
+test the_key_reference_has_sections_and_finds ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
+
+
+running 3 tests
+test the_key_reference_names_every_binding ... ok
+test the_keymap_is_one_unambiguous_table ... ok
+test every_shared_scenario_passes_headless ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
+

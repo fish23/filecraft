@@ -147,6 +147,21 @@ pub fn location(v: &Value, side: usize) -> String {
 pub fn scenarios() -> Vec<Scenario> {
     vec![
         Scenario {
+            name: "Alt+Shift+Right, Alt+Z: the line moves, one panel fills the window",
+            setup: none,
+            steps: vec![
+                Step::Key(Mods { ctrl: false, shift: true, alt: true }, Key::Right),
+                Step::Key(Mods { ctrl: false, shift: true, alt: true }, Key::Right),
+                Step::Key(Mods { ctrl: false, shift: true, alt: true }, Key::Left),
+                Step::Key(Mods::ALT, Key::Char('z')),
+                key(Key::Tab),
+            ],
+            check: |_, v| {
+                ensure(v["split"] == json!([550, true]), || format!("split {}", v["split"]))?;
+                ensure(active(v) == 1, || "Tab goes to the other panel".into())
+            },
+        },
+        Scenario {
             // G.0R step 3b/3c: Alt+C finds a commit by its message; Alt+G lists the cache.
             name: "Alt+C picks a commit by its message, Alt+G lists the cache",
             setup: |root| drop(git_server(root)),
@@ -491,6 +506,8 @@ pub struct Shown {
     pub operations: Vec<Value>,
     /// The Git indicator of each panel (G.0R step 3).
     pub git: [Option<String>; 2],
+    /// The left panel's share and whether one panel fills the window (FC-PNL-02).
+    pub split: (u64, bool),
 }
 
 impl Shown {
@@ -505,6 +522,7 @@ impl Shown {
             viewer: fe.viewer.as_ref().map(|v| v.rows(20)),
             operations: fe.operations.iter().map(|o| json!({"state": o["state"], "paused": o["paused"], "mode": o["mode"]})).collect(),
             git: [fe.git_label(0), fe.git_label(1)],
+            split: (fe.split(), fe.one_panel()),
         }
     }
 }
@@ -534,6 +552,7 @@ pub fn snapshot(mut session: Value, shown: Shown, root: &Path) -> Value {
         "viewer": shown.viewer,
         "operations": shown.operations,
         "git": shown.git,
+        "split": shown.split,
         "files": files,
     });
     serde_json::from_str(&v.to_string().replace(&root.display().to_string(), "<root>")).expect("snapshot stays JSON")

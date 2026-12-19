@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use filecraft_engine::{Engine, Rows, is_parent_row};
 use filecraft_frontend::{
-    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, KEYS, Key, MENU, Mods, PreviewContent, REVIEW_KEY_BAR, ScriptInput, ViewMode, cell,
-    column_label, format_size, kind_label, shortcut,
+    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, Key, MENU, Mods, PreviewContent, REVIEW_KEY_BAR, ScriptInput, ViewMode, cell, column_label,
+    format_size, kind_label, shortcut,
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
@@ -136,7 +136,12 @@ enum Hit {
     },
     Act(Action),
     MenuItem(usize),
+    /// The line between the panels.
+    Split,
 }
+
+/// No panel gets narrower than this many columns (FC-PNL-02).
+const MIN_PANEL: f32 = 20.0;
 
 /// Two clicks on the same row within this time are a double click.
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
@@ -157,6 +162,12 @@ pub struct Tui {
     hits: RefCell<Vec<(Rect, Hit)>>,
     last_click: Option<(usize, usize, Instant)>,
     rename_scroll: usize,
+    help_scroll: usize,
+    /// Where the panels are, for dragging the line between them.
+    panels: Rect,
+    /// The line is being dragged; whether it moved.
+    drag: Option<bool>,
+    last_split_click: Option<Instant>,
     /// The colours of the active theme, for the generation and mode they were resolved at.
     look: look::Cache,
 }
@@ -189,6 +200,10 @@ impl Tui {
             hits: RefCell::new(Vec::new()),
             last_click: None,
             rename_scroll: 0,
+            help_scroll: 0,
+            panels: Rect::ZERO,
+            drag: None,
+            last_split_click: None,
             look: look::Cache::default(),
         }
     }
@@ -255,7 +270,9 @@ impl Tui {
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 let down = m.kind == MouseEventKind::ScrollDown;
                 let step = |pos: usize, n: usize| if down { (pos + 3).min(n.saturating_sub(1)) } else { pos.saturating_sub(3) };
-                if self.fe.viewer.is_some() {
+                if self.fe.show_keys {
+                    self.fe.help_step += if down { 3 } else { -3 };
+                } else if self.fe.viewer.is_some() {
                     self.fe.viewer_scroll(if down { 3 } else { -3 });
                 } else if let Some(mr) = &self.fe.multi_rename {
                     self.rename_scroll = step(self.rename_scroll, mr.rows.len());
@@ -318,9 +335,25 @@ impl Tui {
                     (MouseButton::Left, Some(Hit::Crumb { side, index })) => self.fe.go_crumb(side, index),
                     (_, Some(Hit::Panel(side) | Hit::Crumb { side, .. })) => self.fe.focus(side),
                     (MouseButton::Left, Some(Hit::Act(a))) => self.fe.act(a),
+                    (MouseButton::Left, Some(Hit::Split)) => {
+                        let now = Instant::now();
+                        if self.last_split_click.is_some_and(|t| now.duration_since(t) < DOUBLE_CLICK) {
+                            self.last_split_click = None;
+                            self.fe.split_equal();
+                        } else {
+                            self.last_split_click = Some(now);
+                            self.drag = Some(false);
+                        }
+                    }
                     _ => {}
                 }
             }
+            MouseEventKind::Drag(MouseButton::Left) if self.drag.is_some() => {
+                self.drag = Some(true);
+                self.last_split_click = None;
+                self.fe.split_drag(f32::from(m.column.saturating_sub(self.panels.x)), f32::from(self.panels.width));
+            }
+            MouseEventKind::Up(MouseButton::Left) if self.drag.take() == Some(true) => self.fe.split_save(),
             _ => {}
         }
     }
@@ -466,9 +499,18 @@ impl Tui {
         if review == 1 {
             frame.render_widget(Line::styled(format!(" {}", self.fe.review_summary()), Style::new().fg(ACCENT)), summary);
         }
-        let [left, right] = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)]).areas(panels);
-        self.panel(frame, left, 0);
-        self.panel(frame, right, 1);
+        self.panels = panels;
+        let [left, right] = self.fe.panel_widths(f32::from(panels.width), 0.0, MIN_PANEL).map(|w| w as u16);
+        if left > 0 {
+            self.panel(frame, Rect { width: left, ..panels }, 0);
+        }
+        if right > 0 {
+            self.panel(frame, Rect { x: panels.x + left, width: right, ..panels }, 1);
+        }
+        if left > 0 && right > 0 {
+            // Both borders at the line can be grabbed.
+            self.hits.get_mut().push((Rect { x: panels.x + left - 1, width: 2, ..panels }, Hit::Split));
+        }
         self.operations(frame, ops_area);
         self.status_line(frame, status);
         let bar = key_bar(frame, keys, self.fe.review().is_some());
@@ -498,13 +540,52 @@ impl Tui {
             self.multi_rename(frame, area);
         }
         if self.fe.show_keys {
-            key_help(frame, area);
+            self.key_help(frame, area);
         }
         if let Some(m) = &self.menu {
             let items = menu(frame, area, m.item);
             self.hits.get_mut().extend(items.into_iter().map(|(r, i)| (r, Hit::MenuItem(i))));
         }
         self.look.paint(frame.buffer_mut(), area);
+    }
+
+    /// F1: the sections of the key reference, scrolled, with what was typed to find a key.
+    fn key_help(&mut self, frame: &mut Frame, area: Rect) {
+        let mut lines: Vec<Line> = Vec::new();
+        for (title, rows) in self.fe.help_sections() {
+            if !lines.is_empty() {
+                lines.push(Line::raw(""));
+            }
+            lines.push(Line::styled(title, Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)));
+            for (k, what) in rows {
+                // A long list of keys gets a line of its own.
+                let name = Span::styled(format!("  {k:<26}"), Style::new().add_modifier(Modifier::BOLD));
+                if k.chars().count() < 26 {
+                    lines.push(Line::from(vec![name, Span::raw(what)]));
+                } else {
+                    lines.push(Line::from(name));
+                    lines.push(Line::raw(format!("{:28}{what}", "")));
+                }
+            }
+        }
+        if lines.is_empty() {
+            lines.push(Line::raw("  no such key"));
+        }
+        let w = 82.min(area.width.saturating_sub(2)).max(1);
+        let h = area.height.saturating_sub(2).max(3);
+        let r = Rect::new(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h);
+        let most = lines.len().saturating_sub(usize::from(h) - 2);
+        let at = (self.help_scroll.min(most) as i64 + std::mem::take(&mut self.fe.help_step)).clamp(0, most as i64);
+        self.help_scroll = at as usize;
+        let filter = &self.fe.help_filter;
+        let title = if filter.is_empty() { " Keyboard ".to_owned() } else { format!(" Keyboard: {filter}_ ") };
+        let block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .title(title)
+            .title_bottom(" type to find · ↑↓ PgUp PgDn scroll · Esc close ")
+            .border_style(Style::new().fg(ACCENT));
+        frame.render_widget(Clear, r);
+        frame.render_widget(Paragraph::new(lines).scroll((at as u16, 0)).block(block), r);
     }
 
     /// The configured toolbar (Tools → Toolbar…): one clickable row under the title.
@@ -1442,19 +1523,6 @@ fn key_bar(frame: &mut Frame, area: Rect, review: bool) -> Vec<(Rect, Action)> {
     }
     frame.render_widget(Line::from(spans), area);
     hits
-}
-
-fn key_help(frame: &mut Frame, area: Rect) {
-    let mut lines: Vec<Line> = KEYS
-        .iter()
-        .map(|(k, what)| Line::from(vec![Span::styled(format!("{k:<30}"), Style::new().add_modifier(Modifier::BOLD)), Span::raw(*what)]))
-        .collect();
-    lines.push(Line::from(vec![
-        Span::styled(format!("{:<30}", "F9"), Style::new().add_modifier(Modifier::BOLD)),
-        Span::raw("menu with every command"),
-    ]));
-    lines.push(Line::styled("Esc close", Style::new().fg(MUTED)));
-    popup(frame, area, "Keyboard", lines, 76);
 }
 
 fn menu(frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {

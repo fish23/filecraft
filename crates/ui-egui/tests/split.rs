@@ -153,3 +153,18 @@ fn the_key_reference_has_sections_and_finds() {
     g.key(Modifiers::NONE, Key::Escape);
     assert!(!g.app.show_keys);
 }
+
+/// Seen on a real X server: Alt pressed and released within one frame. The letter's text must
+/// not start the quick search in place of the shortcut.
+#[test]
+fn a_quick_alt_shortcut_is_not_typed_text() {
+    let (mut g, _t) = gui();
+    let press = |pressed| Event::Key { key: Key::Z, physical_key: None, pressed, repeat: false, modifiers: ALT };
+    g.frame(vec![Event::ModifiersChanged(ALT), press(true), Event::Text("z".into()), press(false), Event::ModifiersChanged(Modifiers::NONE)]);
+    assert_eq!(g.app.quick, None);
+    assert_eq!(g.names().len(), 1, "Alt+Z did its work");
+    // Plain typing still searches.
+    let plain = |pressed| Event::Key { key: Key::A, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    g.frame(vec![plain(true), Event::Text("a".into()), plain(false)]);
+    assert_eq!(g.app.quick.as_deref(), Some("a"));
+}

@@ -27,7 +27,7 @@ Pořadí etap a stav. Normativní obsah je v `SPEC.md` (etapy §14, rozhodnutí 
 **Podmínky vydání v1.0 (release blockers):**
 - ~~Zápisy v automatizaci vynucené jádrem přes handle kořene místo odmítnutí `policy_denied`~~ — **v jádře hotovo** (revize krok 2, D-32: všechny zápisy přes handle, `openat2`, mounty ze startu, závodové a stres testy). Zapojeno do launcherů CLI/MCP (FC.09) i sandboxu (FC.08).
 - ADDON Access Policy (D-31) celý: virtuální kořen, read/write roots, startup gate, indikátor.
-- Zbývá po FC.11: brána `trace` (FC-PNL-02, FC-SET-03 a 37 částečných), N4020, Wayland. ~~Řazení velkých adresářů mimo vlákno UI~~ — hotovo 2026-12-19.
+- Zbývá po FC.11: brána `trace` (FC-SET-03 a 37 částečných), N4020, Wayland. ~~FC-PNL-02 předěl a maximalizace~~ — hotovo 2026-12-19 (D-47). ~~Řazení velkých adresářů mimo vlákno UI~~ — hotovo 2026-12-19.
 
 **`v1.0.0-rc1`** (commit `2deb63e` ve `fc-00`, bez git tagu; 2026-12-12): zmrazený stav po FC.11, testy 640 / 0 / 18 (REPORT „v1.0.0-rc1“). Finální `v1.0.0` po splnění podmínek výše.
 
@@ -56,3 +56,13 @@ Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokáln
 | Sandbox backlog | SB-B01 Automatic Checkpoints / Restore; SB-B02 Time Budget; SB-B03 Operation Budget; SB-B04 Sandbox Forking; SB-B05 Sandbox Comparison (Sandbox A vs. B, např. výsledky dvou agentů); SB-B06 Selective Commit a pokročilé slučování; SB-B07 Advanced Reporting. Návrhy bez schválení: obsahové diff nástroje, automatické slučování, vizualizace historie. | Persistent Journal (není checkpointový systém), Change Review model nezávislý na prezentaci |
 | Mimo plán | OS-level izolace procesů, mountovatelný virtuální disk, více souběžných zapisovatelů sandboxu — ani post-v1.0 nejsou automaticky schválené | — |
 | Ostatní TODO | **Video (D-42 d):** F3 na videu v GUI s fullscreenem, seek šipkami nebo `,`/`.` −5/+5 s, se Shiftem −30/+30 s; video preview. Kolize: „Přeskočit shodné podle obsahu“ (hash, D-20); drag-and-drop ven do jiných oken; ZIP metody bzip2/lzma/zstd; wgpu jen při doložené potřebě; `tree.children` asynchronně (dnes běží synchronně ve vlákně enginu, pomalý FS může zdržet UI) a Tree v restriktivní/sandbox/review relaci | — |
+
+## Návrh: příkazová řádka a vnitřní terminál (2026-12-19, čeká na rozhodnutí uživatele)
+
+Zadání uživatele: chybí příkazová řádka jako v TC/MC/NC, psaní dnes spouští hledání (to schovat pod tlačítko a zkratku); Ctrl+O nestačí a nefunguje, když FileCraft běží v mc. Jen návrh, nic neimplementováno.
+
+- **Zjištěno:** mc se subshellem zachytí Ctrl+O sám a přepne na své panely, FileCraft klávesu nedostane (ověřeno s mc 4.8.30 v tmux; v `mc -u` a v bashi funguje). Nutná druhá klávesa, návrh Alt+T.
+- **Krok 1, příkazová řádka** pod panely v GUI i TUI: psaní jde do ní, Enter spustí přes `$SHELL` v adresáři aktivního panelu, `cd` mění panel, historie, vložení jména pod kurzorem. Prázdná řádka = klávesy panelu jako dnes. Hledání: tlačítko a Ctrl+S.
+- **Krok 2, terminál:** A) jako MC, jen přepnutí celé obrazovky na jeden trvalý shell; B) vestavěný panel dole i přes celé okno, GUI i TUI (doporučeno); C) jen nová klávesa, GUI dál externí terminál.
+- **Závislosti pro B (a pro A v GUI):** `vt100` 0.18.1 (MIT) + `vte` 0.15; PTY umí už používaný `rustix` (feature `pty`). `alacritty_terminal` 0.26 (Apache-2.0) je úplnější, ale přináší víc závislostí. Schválení podle D-08.
+- **Omezení:** v omezené a sandboxové relaci musí zůstat vypnuté, shell by obešel Access Policy i sandbox.
