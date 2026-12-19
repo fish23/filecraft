@@ -23,7 +23,7 @@ pub(super) struct State {
 
 /// Commands that would change the panels' shape or the saved session; they are not available
 /// while the two fixed panels are shown (the file-changing ones are stopped by their scope).
-const DENIED: [&str; 6] = ["panel.swap", "tab.open", "tab.close", "tab.reorder", "session.save", "session.restore"];
+const DENIED: [&str; 7] = ["panel.swap", "panel.sync_set", "tab.open", "tab.close", "tab.reorder", "session.save", "session.restore"];
 
 fn denied(why: &str) -> FcError {
     FcError::new(ErrorCode::PolicyDenied, why)

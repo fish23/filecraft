@@ -25,6 +25,8 @@ fn known(key: &str) -> Option<Spec> {
         "appearance" => (json!("system"), |v| matches!(v.as_str(), Some("system" | "dark" | "light"))),
         // FC-UX-01: the toolbar's buttons as action names; the frontends skip ones they do not know.
         "toolbar" => (json!([]), valid_toolbar),
+        // FC-UX-03: the person's own keys, only what differs from the built-in ones.
+        "keymap" => (json!({}), crate::engine::keymap::valid),
         // D-40: Norton Commander colours unless the user picks another theme.
         "theme" => (json!("classic-commander"), |v| v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 64)),
         "archives.zip_write" => (json!(false), is_bool),
@@ -92,6 +94,7 @@ pub const KEYS: &[&str] = &[
     "appearance",
     "theme",
     "toolbar",
+    "keymap",
     "archives.zip_write",
     "archives.max_depth",
     "terminal.always_tui",

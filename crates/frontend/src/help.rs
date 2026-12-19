@@ -13,6 +13,7 @@ pub const KEYS: &[KeySection] = &[
             ("Tab", "go to the other panel"),
             ("Ctrl+U", "swap the panels"),
             ("Alt+I", "same directory in the other panel"),
+            ("Alt+S", "the panels go together (synchronous navigation)"),
             ("Alt+O", "directory under the cursor in the other panel"),
             ("Alt+Z", "one panel over the whole window / both"),
             ("Alt+E", "both panels equal (50:50)"),
@@ -28,7 +29,7 @@ pub const KEYS: &[KeySection] = &[
             ("Ctrl+L", "go to a path (Up/Down: history)"),
             ("Ctrl+D", "bookmarks (/ find, F3 detail, F2 drive letter)"),
             ("Ctrl+B", "add a bookmark: this place or a Git address"),
-            ("Alt+F1 / Alt+F2", "drive C: to Z: for the left / right panel"),
+            ("Alt+F1 / Alt+F2", "drives C: to Z: and mounted disks, left / right panel"),
             ("Ctrl+S", "quick search: type a name (Esc ends)"),
             ("Ctrl+R", "refresh (Git panel: fetch)"),
             ("Up / Down / PageUp / PageDown / Home / End", "move the cursor"),
@@ -60,6 +61,7 @@ pub const KEYS: &[KeySection] = &[
             ("Ctrl+A", "select all"),
             ("+ / -", "select / unselect by mask (*, abc.*)"),
             ("Num *", "invert the selection"),
+            ("Alt+Y / Alt+Shift+Y", "names / whole paths to the clipboard"),
         ],
     ),
     (
@@ -67,6 +69,7 @@ pub const KEYS: &[KeySection] = &[
         &[
             ("Ctrl+T / Ctrl+W", "new / close tab"),
             ("Ctrl+Tab / Ctrl+Shift+Tab", "next / previous tab"),
+            ("Ctrl+Shift+PageUp / Ctrl+Shift+PageDown", "move the tab left / right"),
             ("Ctrl+F1 / Ctrl+F2", "Brief / Full"),
             ("Ctrl+F7 / Ctrl+F8 / Ctrl+F9", "File List / Custom Columns / Tree"),
             ("Ctrl+Shift+F1", "Thumbnails"),
@@ -132,11 +135,16 @@ impl Frontend {
     }
 
     /// The sections with the rows that contain every typed word.
-    pub fn help_sections(&self) -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
+    /// Keys the person changed come first, under their own title.
+    pub fn help_sections(&self) -> Vec<(&'static str, Vec<(String, String)>)> {
         let filter = self.help_filter.to_lowercase();
         let wanted = |text: &str| filter.split_whitespace().all(|w| text.contains(w));
-        KEYS.iter()
-            .map(|(title, rows)| (*title, rows.iter().filter(|(k, what)| wanted(&format!("{k} {what}").to_lowercase())).copied().collect::<Vec<_>>()))
+        let built_in = KEYS.iter().map(|(title, rows)| (*title, rows.iter().map(|(k, what)| ((*k).to_owned(), (*what).to_owned())).collect()));
+        std::iter::once(("Your own keys (Tools, Keys…)", self.own_keys()))
+            .chain(built_in)
+            .map(|(title, rows): (_, Vec<(String, String)>)| {
+                (title, rows.into_iter().filter(|(k, what)| wanted(&format!("{k} {what}").to_lowercase())).collect::<Vec<_>>())
+            })
             .filter(|(_, rows)| !rows.is_empty())
             .collect()
     }

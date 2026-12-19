@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 use filecraft_model::Location;
 use serde_json::json;
 
-use crate::keys::KEYMAP;
 use crate::state::{Frontend, target};
 use crate::{Input, Key, Mods};
 
@@ -167,7 +166,7 @@ impl Frontend {
         }
         // Alt+Left, Alt+Enter, Shift+Enter… keep their meaning: a plain pattern would take them too.
         let held = |b: &&crate::Binding| b.mods != N && matches!(b.key, Key::Left | Key::Right | Key::Enter);
-        if let Some(action) = KEYMAP.iter().filter(held).find(|b| input.consume(b.mods, b.key)).map(|b| b.action) {
+        if let Some(action) = self.keymap.panels().iter().filter(held).find(|b| input.consume(b.mods, b.key)).map(|b| b.action) {
             self.act(action);
             return true;
         }

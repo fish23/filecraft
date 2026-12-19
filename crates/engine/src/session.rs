@@ -50,6 +50,8 @@ pub struct Pending {
     pub buffer: Vec<Entry>,
     /// Shown when the result lands somewhere else than requested (relocation).
     pub relocation_notice: Option<String>,
+    /// The other panel of synchronous navigation: a failed listing leaves it where it is.
+    pub follows: bool,
     /// The counterpart of a review: a failed listing shows the empty, marked state.
     pub mirror: bool,
 }
@@ -67,6 +69,7 @@ impl Pending {
             got_first: false,
             buffer: Vec::new(),
             relocation_notice: None,
+            follows: false,
             mirror: false,
         }
     }
@@ -112,6 +115,8 @@ pub struct Tab {
     /// Custom Columns and Full: order, visibility, widths (FC-VIEW-02).
     pub columns: Vec<Column>,
     pub mode: ViewMode,
+    /// Free and total bytes of the disk shown, as of the last listing (local directories).
+    pub space: Option<(u64, u64)>,
     /// A review's counterpart that does not exist: shown empty and marked, never created.
     pub missing: bool,
 }
@@ -137,6 +142,7 @@ impl Default for Tab {
             columns: default_columns(),
             mode: ViewMode::default(),
             missing: false,
+            space: None,
         }
     }
 }

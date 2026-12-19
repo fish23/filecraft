@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use filecraft_engine::{Engine, Rows, is_parent_row};
 use filecraft_frontend::{
     Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, Key, MENU, Mods, PreviewContent, REVIEW_KEY_BAR, ScriptInput, TERMINAL_KEY_BAR, ViewMode,
-    cell, column_label, format_size, kind_label, shortcut,
+    cell, column_label, format_size, kind_label,
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
@@ -460,6 +460,14 @@ impl Tui {
             menu.item = (menu.item + n - 1) % n;
         } else if left_over_key(input, Mods::NONE, Key::Down) {
             menu.item = (menu.item + 1) % n;
+        } else if left_over_key(input, Mods::NONE, Key::Right) {
+            // The next menu's first item, or the one before.
+            let title = items[menu.item].0;
+            menu.item = (menu.item..n).find(|i| items[*i].0 != title).unwrap_or(0);
+        } else if left_over_key(input, Mods::NONE, Key::Left) {
+            let title = items[menu.item].0;
+            let before = items[..menu.item].iter().rev().find(|i| i.0 != title).map_or(items[n - 1].0, |i| i.0);
+            menu.item = items.iter().position(|i| i.0 == before).unwrap_or(0);
         } else if left_over_key(input, Mods::NONE, Key::Home) {
             menu.item = 0;
         } else if left_over_key(input, Mods::NONE, Key::End) {
@@ -633,7 +641,7 @@ impl Tui {
         } else {
             KEY_BAR
         };
-        let bar = key_bar(frame, keys, items);
+        let bar = key_bar(&self.fe, frame, keys, items);
         self.hits.get_mut().extend(bar.into_iter().map(|(r, a)| (r, Hit::Act(a))));
         self.fe.scroll_to_cursor = false;
         if let Some(v) = self.fe.viewer.as_mut() {
@@ -663,7 +671,7 @@ impl Tui {
             self.key_help(frame, area);
         }
         if let Some(m) = &self.menu {
-            let items = menu(frame, area, m.item);
+            let items = menu(&self.fe, frame, area, m.item);
             self.hits.get_mut().extend(items.into_iter().map(|(r, i)| (r, Hit::MenuItem(i))));
         }
         self.look.paint(frame.buffer_mut(), area);
@@ -734,6 +742,9 @@ impl Tui {
         let mut right: Vec<String> = Vec::new();
         if let Some(label) = self.fe.engine().sandbox_label() {
             right.push(format!(" SANDBOX {label} "));
+        }
+        if let Some(label) = self.fe.sync_label() {
+            right.push(format!(" {label} "));
         }
         if self.fe.engine().access_policy().is_some() {
             right.push(" RESTRICTED SESSION (Ctrl+I) ".to_owned());
@@ -923,7 +934,7 @@ impl Tui {
             let label = |k: &str| match k {
                 "size" => head("Size", "size"),
                 "modified" => head("Date", "modified"),
-                "permissions" => "Perm".to_owned(),
+                "permissions" => head("Perm", "permissions"),
                 _ => head("Name", "name"),
             };
             let header: Vec<Cell> = keys
@@ -1072,9 +1083,12 @@ impl Tui {
         let sel = tab.selection.len();
         let bytes: u64 = tab.entries.iter().filter(|e| tab.selection.contains(&e.name)).filter_map(|e| e.size.known()).sum();
         let mut spans = vec![Span::styled(format!(" {sel} / {total} selected, {} B", format_size(bytes)), Style::new().fg(MUTED))];
+        if let Some(space) = fe.space_label(fe.active()) {
+            spans.push(Span::styled(format!(" · {space}"), Style::new().fg(MUTED)));
+        }
         if fe.command_line_on() && fe.quick.is_none() {
-            let x = spans[0].width() as u16 + 2;
-            let button = format!("Search {}", shortcut(Action::QuickSearch));
+            let x = spans.iter().map(Span::width).sum::<usize>() as u16 + 2;
+            let button = format!("Search {}", fe.shortcut(Action::QuickSearch));
             self.hits.borrow_mut().push((Rect { x: area.x + x, width: button.len() as u16, ..area }, Hit::Act(Action::QuickSearch)));
             spans.push(Span::raw("  "));
             spans.push(Span::styled(button, Style::new().fg(ACCENT)));
@@ -1087,9 +1101,9 @@ impl Tui {
             spans.push(Span::styled(
                 format!(
                     "  {} pause · {} background · {} cancel",
-                    shortcut(Action::OpPause),
-                    shortcut(Action::OpBackground),
-                    shortcut(Action::OpCancel)
+                    fe.shortcut(Action::OpPause),
+                    fe.shortcut(Action::OpBackground),
+                    fe.shortcut(Action::OpCancel)
                 ),
                 Style::new().fg(ACCENT),
             ));
@@ -1161,7 +1175,7 @@ impl Tui {
                     .enumerate()
                     .map(|(i, (label, action))| {
                         let style = if i == *cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
-                        Line::styled(format!(" {label:<26}{:>10} ", shortcut(*action)), style)
+                        Line::styled(format!(" {label:<26}{:>10} ", fe.shortcut(*action)), style)
                     })
                     .collect();
                 lines.push(ok);
@@ -1270,6 +1284,12 @@ impl Tui {
                     Line::styled("Enter Quit · Esc Stay", Style::new().fg(MUTED)),
                 ],
             ),
+            Dialog::Keys { cursor, filter, ask, note } => {
+                let rows = fe.key_rows(filter);
+                let lines = look::keys((*cursor).min(rows.len().saturating_sub(1)), &rows, ask.is_some(), note.as_deref(), room);
+                let title = if filter.is_empty() { "Keys".to_owned() } else { format!("Keys: {filter}_") };
+                return popup(frame, area, &title, lines, 84);
+            }
             Dialog::Settings { title, cursor, rows, error } => {
                 let lines = look::settings(title, *cursor, rows, error.as_deref(), room);
                 return popup(frame, area, title, lines, 78);
@@ -1477,25 +1497,18 @@ impl Tui {
 
     /// Alt+F1 / Alt+F2 (D-44): the drives by letter, the cursor row highlighted.
     fn drive_lines(&mut self) -> Vec<Line<'static>> {
-        let rows = self.fe.drive_rows();
+        let rows = self.fe.place_rows();
         let cursor = match self.fe.dialog {
             Some(Dialog::Drives { cursor, .. }) => cursor,
             _ => 0,
         };
         let mut lines = Vec::new();
         for (i, b) in rows.iter().enumerate() {
-            let place = if b["git"].is_object() {
-                format!("git  {}", b["git"]["url"].as_str().unwrap_or(""))
-            } else {
-                Location::from_json(&b["location"]).map(|l| self.fe.engine().display_location(&l)).unwrap_or_default()
-            };
+            let (letter, text) = self.fe.place_text(b);
             let style = if i == cursor { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
-            lines.push(Line::from(vec![
-                Span::styled(format!("{}: ", b["drive"].as_str().unwrap_or("?")), Style::new().add_modifier(Modifier::BOLD)),
-                Span::styled(format!("{:<20} {place}", b["label"].as_str().unwrap_or("?")), style),
-            ]));
+            lines.push(Line::from(vec![Span::styled(format!("{letter:<3}"), Style::new().add_modifier(Modifier::BOLD)), Span::styled(text, style)]));
         }
-        lines.push(Line::styled("Letter or Enter open · Esc", Style::new().fg(MUTED)));
+        lines.push(Line::styled("Letter or Enter open · Esc · Ctrl+D then F2 gives a bookmark a letter", Style::new().fg(MUTED)));
         lines
     }
 
@@ -1675,23 +1688,25 @@ fn popup(frame: &mut Frame, area: Rect, title: &str, lines: Vec<Line>, width: u1
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).block(block), r);
 }
 
-fn key_bar(frame: &mut Frame, area: Rect, items: &[(&'static str, &str, Action)]) -> Vec<(Rect, Action)> {
+fn key_bar(fe: &Frontend, frame: &mut Frame, area: Rect, items: &[(&'static str, &str, Action)]) -> Vec<(Rect, Action)> {
     let mut spans = Vec::new();
     let mut hits = Vec::new();
     let mut x = area.x;
-    for (k, label, action) in items {
+    for (usual, label, action) in items {
+        // The usual short name while the key is the usual one.
+        let k = if fe.is_usual(*action) { (*usual).to_owned() } else { fe.shortcut(*action) };
         let text = format!(" {label} ");
         let w = (k.chars().count() + text.chars().count()) as u16;
         hits.push((Rect::new(x, area.y, w.min(area.right().saturating_sub(x)), 1), *action));
         x = x.saturating_add(w);
-        spans.push(Span::styled(*k, Style::new().fg(Color::Black).bg(ACCENT)));
+        spans.push(Span::styled(k, Style::new().fg(Color::Black).bg(ACCENT)));
         spans.push(Span::raw(text));
     }
     frame.render_widget(Line::from(spans), area);
     hits
 }
 
-fn menu(frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {
+fn menu(fe: &Frontend, frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {
     // Every menu at once, flowing down the columns; Up/Down walk the items in menu order.
     enum Entry {
         Gap,
@@ -1726,7 +1741,15 @@ fn menu(frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {
     // Empty lines between the groups only where they cost no column (and the labels their room).
     let (airy, dense) = (flow(true), flow(false));
     let columns = if dense.len() < airy.len() { dense } else { airy };
-    let width = (area.width.saturating_sub(2) as usize / columns.len()).clamp(20, 45);
+    // Whole labels with their keys; columns that do not fit come into view with their items.
+    const LEAST: usize = 32;
+    let room = area.width.saturating_sub(2) as usize;
+    let fit = (room / LEAST).clamp(1, columns.len());
+    let width = (room / fit).clamp(20, 45);
+    let current = columns.iter().position(|c| c.iter().any(|e| matches!(e, Entry::Item(_, _, n) if *n == item))).unwrap_or(0);
+    let first = (current + 1).saturating_sub(fit);
+    let more = (first > 0, first + fit < columns.len());
+    let columns: Vec<Vec<Entry>> = columns.into_iter().skip(first).take(fit).collect();
     let mut cols: Vec<Vec<Line>> = Vec::new();
     // (column, line in column, item index) of every item.
     let mut at: Vec<(usize, usize, usize)> = Vec::new();
@@ -1737,7 +1760,7 @@ fn menu(frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {
             Entry::Item(label, action, n) => {
                 at.push((ci, row, n));
                 let style = if n == item { Style::new().fg(Color::Black).bg(ACCENT) } else { Style::new() };
-                let key = shortcut(action);
+                let key = fe.shortcut(action);
                 let room = width.saturating_sub(1 + key.len() + usize::from(!key.is_empty()));
                 let label: String = label.chars().take(room).collect();
                 let gap = if key.is_empty() { "" } else { " " };
@@ -1749,7 +1772,15 @@ fn menu(frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {
     let w = (cols.len() as u16 * width as u16 + 2).min(area.width);
     let h = (cols.iter().map(Vec::len).max().unwrap_or(1) as u16 + 3).min(area.height);
     let r = Rect::new(area.x + area.width.saturating_sub(w) / 2, area.y + area.height.saturating_sub(h) / 2, w, h);
-    let block = Block::bordered().title(" Menu ").title_bottom(" ↑↓ choose · Enter run · Esc close ").border_style(Style::new().fg(ACCENT));
+    let block = Block::bordered()
+        .title(match more {
+            (false, false) => " Menu ",
+            (false, true) => " Menu ▸ ",
+            (true, false) => " ◂ Menu ",
+            (true, true) => " ◂ Menu ▸ ",
+        })
+        .title_bottom(" ↑↓←→ choose · Enter run · Esc close ")
+        .border_style(Style::new().fg(ACCENT));
     let inner = block.inner(r);
     frame.render_widget(Clear, r);
     frame.render_widget(block, r);

@@ -11,7 +11,7 @@ use egui::{Align, Modifiers, RichText, Sense, Ui};
 use filecraft_engine::{COLUMN_WIDTH, Engine, FilterKind, Rows, is_parent_row};
 use filecraft_frontend::{
     Action, Frontend, FullPicture, Input, KEY_BAR, MENU, Mods, Picture, PictureView, PreviewContent, REVIEW_KEY_BAR, TERMINAL_KEY_BAR, Thumb,
-    column_label, kind_label, shortcut, split_ext, target,
+    column_label, kind_label, split_ext, target,
 };
 use filecraft_model::{Entry, EntryKind, Location, RawPath};
 use serde_json::{Value, json};
@@ -84,6 +84,51 @@ impl Input for EguiInput<'_> {
                 _ => true,
             });
             s
+        })
+    }
+
+    fn take_key(&mut self) -> Option<(Mods, filecraft_frontend::Key)> {
+        use filecraft_frontend::Key as K;
+        let all = [
+            K::Up,
+            K::Down,
+            K::Left,
+            K::Right,
+            K::PageUp,
+            K::PageDown,
+            K::Home,
+            K::End,
+            K::Enter,
+            K::Escape,
+            K::Backspace,
+            K::Tab,
+            K::Insert,
+            K::Delete,
+            K::Space,
+            K::Plus,
+            K::Minus,
+        ];
+        self.0.input_mut(|i| {
+            let mut found = None;
+            i.events.retain(|e| {
+                let hit = match e {
+                    // egui makes these of Ctrl+C, Ctrl+X and Ctrl+V.
+                    egui::Event::Copy => Some((Modifiers::COMMAND, K::Char('c'))),
+                    egui::Event::Cut => Some((Modifiers::COMMAND, K::Char('x'))),
+                    egui::Event::Paste(_) => Some((Modifiers::COMMAND, K::Char('v'))),
+                    egui::Event::Key { key, pressed: true, modifiers, .. } => {
+                        let chars = ('a'..='z').chain('0'..='9').map(K::Char);
+                        all.into_iter().chain((1..=12).map(K::F)).chain(chars).find(|k| egui_key(*k) == *key).map(|k| (*modifiers, k))
+                    }
+                    _ => None,
+                };
+                let take = found.is_none() && hit.is_some();
+                if take {
+                    found = hit;
+                }
+                !take
+            });
+            found.map(|(m, k)| (Mods { ctrl: m.ctrl || m.command, shift: m.shift, alt: m.alt }, k))
         })
     }
 
@@ -684,7 +729,7 @@ impl App {
         egui::MenuBar::new().ui(ui, |ui| {
             // Shortcut texts come from the shared keymap (D-32 P8).
             let mut item = |ui: &mut Ui, label: &str, action: Action| {
-                if ui.add(egui::Button::new(label).shortcut_text(shortcut(action))).clicked() {
+                if ui.add(egui::Button::new(label).shortcut_text(self.fe.shortcut(action))).clicked() {
                     act = Some(action);
                 }
             };
@@ -741,8 +786,15 @@ impl App {
             // detail with Ctrl+I); FC.08 the sandbox, whose changes never reach the originals.
             let restricted = self.engine().access_policy().is_some();
             let sandbox = self.engine().sandbox_label();
-            if restricted || sandbox.is_some() {
+            let sync = self.sync_label();
+            if restricted || sandbox.is_some() || sync.is_some() {
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    if let Some(label) = sync {
+                        let text = RichText::new(label).font(theme::strong_font(12.0)).color(self.palette.accent);
+                        if ui.add(egui::Button::new(text)).on_hover_text("The panels go together (Alt+S)").clicked() {
+                            act = Some(Action::SyncPanels);
+                        }
+                    }
                     if restricted {
                         let text = RichText::new("RESTRICTED SESSION ▾").font(theme::strong_font(12.0)).color(self.palette.warn);
                         let b =
@@ -781,10 +833,11 @@ impl App {
         };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            for &(k, label, action) in bar {
+            for &(usual, label, action) in bar {
+                let k = if self.fe.is_usual(action) { usual.to_owned() } else { self.fe.shortcut(action) };
                 let font = egui::TextStyle::Button.resolve(ui.style());
                 let key_font = theme::strong_font(13.0);
-                let kw = ui.painter().layout_no_wrap(k.to_owned(), key_font.clone(), p.text).size().x + 14.0;
+                let kw = ui.painter().layout_no_wrap(k.clone(), key_font.clone(), p.text).size().x + 14.0;
                 let lw = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), p.text).size().x;
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(kw + lw + 22.0, 32.0), Sense::click());
                 let fill = if resp.hovered() { p.hover } else { p.panel };
@@ -822,9 +875,12 @@ impl App {
                 ""
             };
             ui.label(RichText::new(format!("{sel} / {total} selected, {} B{note}", format_size(bytes))).color(p.muted));
+            if let Some(space) = self.space_label(self.active()) {
+                ui.label(RichText::new(format!("·  {space}")).color(p.muted));
+            }
             if self.fe.command_line_on() && self.quick.is_none() {
                 ui.separator();
-                let button = format!("Search  {}", shortcut(Action::QuickSearch));
+                let button = format!("Search  {}", self.fe.shortcut(Action::QuickSearch));
                 if ui.small_button(button).clicked() {
                     search = true;
                 }
@@ -888,7 +944,7 @@ impl App {
         let mut chosen = None;
         ui.horizontal(|ui| {
             for (action, label) in buttons {
-                let tip = filecraft_frontend::shortcut(action);
+                let tip = self.fe.shortcut(action);
                 let button = ui.button(label);
                 let button = if tip.is_empty() { button } else { button.on_hover_text(tip) };
                 if button.clicked() {
@@ -1047,6 +1103,8 @@ impl App {
         });
         // Tabs, only when there is more than one.
         let mut clicked_tab = None;
+        let mut tab_rects: Vec<egui::Rect> = Vec::new();
+        let mut tab_drop = None;
         {
             let panel = &self.engine().session().panels[side];
             if panel.tabs.len() > 1 {
@@ -1057,7 +1115,14 @@ impl App {
                             let d = self.engine().display_location(l);
                             d.rsplit('/').find(|s| !s.is_empty()).unwrap_or("/").to_owned()
                         });
-                        if ui.add(egui::Button::selectable(i == panel.active_tab, name.unwrap_or_else(|| "…".into()))).clicked() {
+                        let button = egui::Button::selectable(i == panel.active_tab, name.unwrap_or_else(|| "…".into()));
+                        let resp = ui.add(button.sense(Sense::click_and_drag()));
+                        // FC-PNL-01: a tab dropped on another one takes its place.
+                        tab_rects.push(resp.rect);
+                        if resp.drag_stopped() {
+                            tab_drop = resp.interact_pointer_pos().map(|at| (i, at.x));
+                        }
+                        if resp.clicked() {
                             clicked_tab = Some(i);
                         }
                     }
@@ -1265,7 +1330,7 @@ impl App {
                         let r = egui::Rect::from_center_size(egui::pos2(text_rect.right() + 10.0, rect.center().y), egui::vec2(14.0, 14.0));
                         icons::paint(ui.painter(), if sort.descending { "arrow-down" } else { "arrow-up" }, r, p.muted);
                     }
-                    if resp.clicked() && key != "permissions" && resp.interact_pointer_pos().is_some_and(|q| q.x >= x && q.x < x + cw) {
+                    if resp.clicked() && resp.interact_pointer_pos().is_some_and(|q| q.x >= x && q.x < x + cw) {
                         sort_click = Some(key);
                     }
                     x += cw;
@@ -1421,6 +1486,12 @@ impl App {
             }
             self.scroll_to_cursor = true;
         }
+        if let Some((from, x)) = tab_drop
+            && let Some(to) = tab_rects.iter().position(|r| x <= r.right()).or(tab_rects.len().checked_sub(1))
+            && to != from
+        {
+            self.run("tab.reorder", json!({"target": target(side), "index": from, "to": to}));
+        }
         if let Some(i) = clicked_tab {
             self.run("tab.activate", json!({"target": target(side), "index": i}));
         }
@@ -1494,7 +1565,7 @@ impl App {
     /// A, Del), a click opens, the row button shows the detail.
     /// Alt+F1 / Alt+F2 (D-44): the drives by letter; a click, a letter or Enter opens one.
     fn drives(&mut self, ctx: &egui::Context, side: usize, cursor: usize) {
-        let rows = self.drive_rows();
+        let rows = self.place_rows();
         let mut open = None;
         let mut close = false;
         egui::Modal::new(egui::Id::unique("fc-drives")).show(ctx, |ui| {
@@ -1502,19 +1573,15 @@ impl App {
             ui.heading(if side == 0 { "Drive: left panel" } else { "Drive: right panel" });
             egui::Grid::new("drives").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
                 for (i, b) in rows.iter().enumerate() {
-                    ui.label(RichText::new(format!("{}:", b["drive"].as_str().unwrap_or("?"))).font(theme::strong_font(13.0)));
-                    let place = if b["git"].is_object() {
-                        format!("git  {}", b["git"]["url"].as_str().unwrap_or(""))
-                    } else {
-                        Location::from_json(&b["location"]).map(|l| self.engine().display_location(&l)).unwrap_or_default()
-                    };
-                    if ui.selectable_label(i == cursor, format!("{}   {place}", b["label"].as_str().unwrap_or("?"))).clicked() {
+                    let (letter, text) = self.place_text(b);
+                    ui.label(RichText::new(letter).font(theme::strong_font(13.0)));
+                    if ui.selectable_label(i == cursor, text).clicked() {
                         open = Some(i);
                     }
                     ui.end_row();
                 }
             });
-            ui.label(RichText::new("Letter or Enter open · Esc").small());
+            ui.label(RichText::new("Letter or Enter open · Esc · Ctrl+D then F2 gives a bookmark a letter").small());
             close = ui.button("Close (Esc)").clicked();
         });
         if let Some(i) = open {
@@ -1748,6 +1815,62 @@ impl App {
         }
     }
 
+    /// Tools → Keys…: every action with its keys; the shared layer reads the keyboard.
+    fn keys_window(&mut self, ctx: &egui::Context) {
+        let Some(Dialog::Keys { cursor, filter, ask, note }) = self.dialog.clone() else { return };
+        let rows = self.fe.key_rows(&filter);
+        let cursor = cursor.min(rows.len().saturating_sub(1));
+        let p = self.palette;
+        let mut to = None;
+        let mut close = false;
+        egui::Modal::new(egui::Id::unique("fc-keys")).show(ctx, |ui| {
+            ui.set_min_width(560.0);
+            ui.heading("Keys");
+            ui.label(if filter.is_empty() { "Type to find an action or a key".to_owned() } else { format!("Find: {filter}_") });
+            let room = ctx.content_rect().height() * 0.55;
+            let h = ui.text_style_height(&egui::TextStyle::Body) + 6.0;
+            let top = (cursor as f32 * h - room / 2.0).max(0.0);
+            let mut area = egui::ScrollArea::vertical().max_height(room).auto_shrink([false, true]);
+            // Follow the cursor when a key moved it, leave the wheel alone.
+            let id = egui::Id::unique("fc-keys-seen");
+            let seen = (cursor, filter.clone());
+            if ctx.data(|d| d.get_temp::<(usize, String)>(id)) != Some(seen.clone()) {
+                ctx.data_mut(|d| d.insert_temp(id, seen));
+                area = area.vertical_scroll_offset(top);
+            }
+            ui.spacing_mut().item_spacing.y = 0.0;
+            area.show_rows(ui, h, rows.len(), |ui, range| {
+                for i in range {
+                    let r = &rows[i];
+                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), Sense::click());
+                    if i == cursor {
+                        ui.painter().rect_filled(rect, 4.0, p.accent_soft);
+                    }
+                    let keys = if ask.is_some() && i == cursor { "press a key…".to_owned() } else { r.keys.join(", ") };
+                    let name = format!("{}{}", if r.context == "review" { "Review: " } else { "" }, r.label);
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let colour = if r.own { p.accent } else { p.text };
+                    ui.painter().text(egui::pos2(rect.left() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, name, font.clone(), colour);
+                    ui.painter().text(egui::pos2(rect.left() + 320.0, rect.center().y), egui::Align2::LEFT_CENTER, keys, font, p.muted);
+                    if resp.clicked() {
+                        to = Some(i);
+                    }
+                }
+            });
+            ui.add_space(6.0);
+            if let Some(n) = &note {
+                ui.colored_label(p.warn, n);
+            }
+            ui.label(RichText::new(filecraft_frontend::keymap::HELP).small());
+            close = ui.button("Close (Esc)").clicked();
+        });
+        if close {
+            self.fe.close_dialog();
+        } else if let Some(i) = to {
+            self.dialog = Some(Dialog::Keys { cursor: i, filter, ask: None, note: None });
+        }
+    }
+
     fn dialogs(&mut self, ctx: &egui::Context) {
         if self.dialog == Some(Dialog::Hotlist) {
             self.hotlist(ctx);
@@ -1764,6 +1887,7 @@ impl App {
         match self.dialog {
             Some(Dialog::Themes { .. }) => return self.theme_list_window(ctx),
             Some(Dialog::ThemeEdit { .. }) => return self.theme_editor_window(ctx),
+            Some(Dialog::Keys { .. }) => return self.keys_window(ctx),
             _ => {}
         }
         let what = self.selection_label().unwrap_or_default();
@@ -1775,6 +1899,10 @@ impl App {
         let git_rows = self.git_commit_rows();
         let mount_rows = self.git_mount_rows();
         let quota = self.git_quota();
+        let context_keys: Vec<String> = match &self.dialog {
+            Some(Dialog::Context { items, .. }) => items.iter().map(|(_, a)| self.fe.shortcut(*a)).collect(),
+            _ => Vec::new(),
+        };
         let Some(dialog) = self.dialog.as_mut() else { return };
         let mut chosen = false;
         let mut ok = false;
@@ -1985,13 +2113,13 @@ impl App {
                 }
                 Dialog::Context { cursor, title, items } => {
                     ui.heading(title.as_str());
-                    for (i, (label, action)) in items.iter().enumerate() {
+                    for (i, (label, _)) in items.iter().enumerate() {
                         ui.horizontal(|ui| {
                             if ui.selectable_label(i == *cursor, *label).clicked() {
                                 *cursor = i;
                                 chosen = true;
                             }
-                            ui.label(RichText::new(filecraft_frontend::shortcut(*action)).small().weak());
+                            ui.label(RichText::new(context_keys.get(i).cloned().unwrap_or_default()).small().weak());
                         });
                     }
                 }
@@ -2024,7 +2152,7 @@ impl App {
                     ui.label(RichText::new("Space show/hide · Shift+Up/Down move").small());
                 }
                 // Drawn by their own windows.
-                Dialog::Themes { .. } | Dialog::ThemeEdit { .. } => {}
+                Dialog::Themes { .. } | Dialog::ThemeEdit { .. } | Dialog::Keys { .. } => {}
                 Dialog::EditCopy { what } => {
                     ui.heading("Edit a copy?");
                     ui.label(format!(

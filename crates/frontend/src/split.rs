@@ -83,6 +83,12 @@ impl Frontend {
         self.split_save();
     }
 
+    pub(crate) fn split_set(&mut self, thousandths: u64) {
+        self.split.ratio = thousandths;
+        self.split.one = false;
+        self.split_save();
+    }
+
     pub fn split_equal(&mut self) {
         self.split.ratio = EQUAL;
         self.split.one = false;

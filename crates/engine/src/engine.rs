@@ -32,7 +32,9 @@ enum RenameDir {
     Sandbox(filecraft_sandbox::VPath),
 }
 
+pub(crate) mod commands;
 mod git;
+pub(crate) mod keymap;
 mod open;
 mod review;
 mod sandbox;
@@ -144,6 +146,14 @@ pub struct Engine {
     foreground: Option<filecraft_platform::Launch>,
     /// The shell `terminal.open` left for the frontend's built-in terminal (D-48).
     terminal: Option<filecraft_platform::Launch>,
+    /// FC-PNL-03: the pair of places whose subdirectories the panels show side by side.
+    pub(crate) sync: Option<commands::Sync>,
+    /// Viewers without a window (`file.view`), by number.
+    viewers: std::collections::BTreeMap<u64, commands::Viewing>,
+    /// The keys and actions of the frontend, for `keymap.*`.
+    keymap: Option<keymap::KeymapDefaults>,
+    /// What UI commands ask of the frontend, which takes it after each command.
+    ui_requests: Vec<commands::UiRequest>,
     /// The open Change Review (FC.10), with the panels it replaced.
     review: Option<review::State>,
     /// The system git once checked (SPEC §17.4); `None` until the first Git mount.
@@ -268,6 +278,10 @@ impl Engine {
             scope,
             foreground: None,
             terminal: None,
+            sync: None,
+            viewers: std::collections::BTreeMap::new(),
+            keymap: None,
+            ui_requests: Vec::new(),
             review: None,
             git_tool: None,
             git_mounts: std::collections::BTreeMap::new(),
@@ -404,6 +418,10 @@ impl Engine {
         match r {
             JobResult::Failed { error, .. } => {
                 let Some(pending) = tab.pending.take() else { return };
+                if pending.follows {
+                    events.push(self.sync_failed(&pending.requested, &error));
+                    return;
+                }
                 events.push(notice_json(NoticeLevel::Error, Some(error.code), error.message.clone()));
                 if pending.mirror && matches!(error.code, ErrorCode::NotFound | ErrorCode::NotADirectory) {
                     self.session.panels[side.index()].tabs[i].show_missing(pending.requested.clone());
@@ -411,7 +429,7 @@ impl Engine {
                     self.relocate(side, i, &pending.requested);
                 }
             }
-            JobResult::Batch { location, entries, first, last, watch, .. } => {
+            JobResult::Batch { location, entries, first, last, watch, space, .. } => {
                 let Some(pending) = tab.pending.as_mut() else { return };
                 if pending.keep_state {
                     pending.buffer.extend(entries);
@@ -425,6 +443,9 @@ impl Engine {
                     tab.generation = generation;
                 } else {
                     tab.entries.extend(entries);
+                }
+                if last {
+                    tab.space = space;
                 }
                 if last && let Some(pending) = tab.pending.take() {
                     if pending.keep_state {
@@ -788,6 +809,34 @@ impl Engine {
             }
             "panel.swap" => {
                 self.session.panels.swap(0, 1);
+                if let Some(s) = self.sync.as_mut() {
+                    s.roots.swap(0, 1);
+                }
+                Ok(json!({}))
+            }
+            "panel.sync_set" => self.sync_set(p),
+            "panel.resize" | "panel.reset_split" | "panel.maximize" | "panel.restore" | "view.quick_search" | "ui.dialog_open"
+            | "ui.dialog_close" => self.ui_request(id, p),
+            "clipboard.copy_name" | "clipboard.copy_path" => self.copy_text(id == "clipboard.copy_path", p),
+            "keymap.list" | "keymap.bind" | "keymap.unbind" | "keymap.reset" => self.keymap_command(id, p),
+            "nav.mounts" => self.list_places(),
+            "nav.mount_open" => self.open_place(p),
+            "selection.set" => self.selection_set(p),
+            "file.view" => self.view_open(p),
+            "viewer.read" => self.view_read(p),
+            "viewer.goto" | "viewer.mode_set" | "viewer.close" => self.view_change(id, p),
+            "tab.reorder" => {
+                let side = self.target_side(p)?;
+                let from = self.tab_index(side, p)?;
+                let panel = &mut self.session.panels[side.index()];
+                let to = opt_u64(p, "to")?
+                    .and_then(|t| usize::try_from(t).ok())
+                    .filter(|t| *t < panel.tabs.len())
+                    .ok_or_else(|| invalid("no such place for the tab"))?;
+                let shown = panel.tabs[panel.active_tab].id;
+                let tab = panel.tabs.remove(from);
+                panel.tabs.insert(to, tab);
+                panel.active_tab = panel.tabs.iter().position(|t| t.id == shown).unwrap_or(0);
                 Ok(json!({}))
             }
             "tab.open" => self.tab_open(p),
@@ -1058,6 +1107,7 @@ impl Engine {
                 Ok(json!({"entry": self.vfs.stat(&loc)?.to_json()}))
             }
             "file.read" => self.file_read(p),
+            "file.execute" => self.file_execute(p),
             "file.open" => self.file_open(p),
             "file.edit" => self.file_edit(p),
             "shell.open" => self.shell_open(p),
@@ -2262,17 +2312,21 @@ impl Engine {
         if self.listing.is_some() {
             let (side, i) = self.target_tab(p)?;
             self.review_mirror(side, &loc);
+            self.sync_follow(side, i, &loc);
             let generation = self.start_listing(side, i, vec![loc], Pending::navigation(cursor, record));
             return Ok(json!({"pending": true, "generation": generation}));
         }
         let entries = self.vfs.list(&loc)?;
-        let (side, _) = self.target_tab(p)?;
+        let (side, i) = self.target_tab(p)?;
         self.review_mirror(side, &loc);
+        self.sync_follow(side, i, &loc);
+        let space = crate::listing::space_of(&loc);
         let tab = self.tab_mut(p)?;
         if record {
             tab.push_history(loc.clone());
         }
         tab.set_listing(loc, entries, false);
+        tab.space = space;
         tab.cursor = cursor.filter(|c| tab.entries.iter().any(|e| &e.name == c));
         Ok(json!({"generation": tab.generation}))
     }
@@ -2351,6 +2405,7 @@ impl Engine {
             let (side, i) = self.target_tab(p)?;
             let mut pending = Pending::navigation(None, false);
             pending.history_index = Some(target);
+            self.sync_follow(side, i, &loc);
             let generation = self.start_listing(side, i, vec![loc], pending);
             return Ok(json!({"pending": true, "generation": generation}));
         }
@@ -2368,7 +2423,9 @@ impl Engine {
             return Ok(json!({"pending": true, "generation": generation}));
         }
         let entries = self.vfs.list(&loc)?;
+        let space = crate::listing::space_of(&loc);
         let tab = self.tab_mut(p)?;
+        tab.space = space;
         tab.set_listing(loc, entries, true);
         Ok(json!({"generation": tab.generation}))
     }

@@ -14,6 +14,8 @@ pub use tz::{PosixTz, TimeZone, civil};
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
+mod linux_mounts;
+#[cfg(target_os = "linux")]
 mod linux_tz;
 #[cfg(target_os = "linux")]
 mod linux_wake;
@@ -21,9 +23,11 @@ mod linux_wake;
 mod linux_watch;
 #[cfg(target_os = "linux")]
 pub use linux::{
-    Confinement, DirHandle, FileStamp, capabilities, current_uid, free_bytes, io_error, is_hidden, join, kind_of_mode, lstat_stamp,
+    Confinement, DirHandle, FileStamp, capabilities, current_uid, free_bytes, fs_space, io_error, is_hidden, join, kind_of_mode, lstat_stamp,
     open_existing_for_overwrite, open_file_follow, open_file_nofollow, path_to_raw, raw_to_path, rename_noreplace, rename_replace, split_parent,
 };
+#[cfg(target_os = "linux")]
+pub use linux_mounts::{Mount, mounts, parse_mounts};
 #[cfg(target_os = "linux")]
 pub use linux_tz::{local_time_zone, zone_from};
 #[cfg(target_os = "linux")]

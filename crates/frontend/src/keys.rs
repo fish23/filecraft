@@ -95,6 +95,14 @@ pub enum Action {
     TabClose,
     TabNext,
     TabPrev,
+    /// Ctrl+Shift+PageUp/PageDown: the tab's place among the panel's tabs (FC-PNL-01).
+    TabLeft,
+    TabRight,
+    /// Alt+S: synchronous navigation, from what the panels show now (FC-PNL-03).
+    SyncPanels,
+    /// Alt+Y / Alt+Shift+Y: names or whole paths into the clipboard (FC-UX-02).
+    CopyName,
+    CopyPath,
     ToggleHidden,
     ViewBrief,
     ViewFull,
@@ -116,6 +124,8 @@ pub enum Action {
     Colors,
     /// The theme list and editor (FC-THM).
     Themes,
+    /// Tools → Keys…: the keymap editor (FC-UX-03).
+    Keys,
     /// Which buttons the toolbar shows, and their order (FC-UX-01).
     Toolbar,
     /// Shift+F10 (or Shift+right click): what can be done with the entry under the cursor.
@@ -137,6 +147,7 @@ pub enum Action {
     SortExtension,
     SortDate,
     SortSize,
+    SortPermissions,
     View,
     Copy,
     Move,
@@ -259,7 +270,12 @@ pub const KEYMAP: &[Binding] = &[
     b(C, Key::Char('w'), Action::TabClose),
     b(Mods::CTRL_SHIFT, Key::Tab, Action::TabPrev),
     b(C, Key::Tab, Action::TabNext),
+    b(Mods::CTRL_SHIFT, Key::PageUp, Action::TabLeft),
+    b(Mods::CTRL_SHIFT, Key::PageDown, Action::TabRight),
     b(C, Key::Char('u'), Action::SwapPanels),
+    b(A, Key::Char('s'), Action::SyncPanels),
+    b(AS, Key::Char('y'), Action::CopyPath),
+    b(A, Key::Char('y'), Action::CopyName),
     b(A, Key::Char('i'), Action::MirrorPanel),
     b(A, Key::Char('o'), Action::OpenInOther),
     b(C, Key::Char('r'), Action::Refresh),
@@ -371,7 +387,8 @@ pub fn chord_label(mods: Mods, key: Key) -> String {
     s
 }
 
-/// The first key of `action` in the keymap, as shown in menus (`""` for menu-only actions).
+/// The first built-in key of `action` (`""` for menu-only actions); frontends show
+/// [`crate::Frontend::shortcut`], which knows the person's own keys.
 pub fn shortcut(action: Action) -> String {
     KEYMAP.iter().find(|b| b.action == action).map(|b| chord_label(b.mods, b.key)).unwrap_or_default()
 }
@@ -398,7 +415,16 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Quit", Action::Quit),
         ],
     ),
-    ("Edit", &[("Select all", Action::SelectAll), ("Select none", Action::SelectNone), ("Invert selection", Action::SelectInvert)]),
+    (
+        "Edit",
+        &[
+            ("Select all", Action::SelectAll),
+            ("Select none", Action::SelectNone),
+            ("Invert selection", Action::SelectInvert),
+            ("Copy name to clipboard", Action::CopyName),
+            ("Copy path to clipboard", Action::CopyPath),
+        ],
+    ),
     (
         "View",
         &[
@@ -426,6 +452,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Sort by extension", Action::SortExtension),
             ("Sort by date", Action::SortDate),
             ("Sort by size", Action::SortSize),
+            ("Sort by permissions", Action::SortPermissions),
         ],
     ),
     (
@@ -442,6 +469,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Swap panels", Action::SwapPanels),
             ("Same place in the other panel", Action::MirrorPanel),
             ("Open in the other panel", Action::OpenInOther),
+            ("Synchronous navigation", Action::SyncPanels),
             ("One panel / both", Action::OnePanel),
             ("Equal panels (50:50)", Action::SplitEqual),
         ],
@@ -459,6 +487,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Access policy…", Action::AccessPolicy),
             ("Terminal settings…", Action::TerminalSettings),
             ("Associations…", Action::Associations),
+            ("Keys…", Action::Keys),
             ("Toolbar…", Action::Toolbar),
             ("Context menu", Action::ContextMenu),
         ],
@@ -502,6 +531,8 @@ pub trait Input {
     /// Removes and returns the typed text that `accept` takes. Text typed while Ctrl or Alt is
     /// held is never returned.
     fn take_text(&mut self, accept: &mut dyn FnMut(&str) -> bool) -> String;
+    /// Removes and returns one key press, whatever it is (asking for a new key).
+    fn take_key(&mut self) -> Option<(Mods, Key)>;
     /// Drops all typed text of this frame (a modal dialog owns the keyboard).
     fn discard_text(&mut self);
 }
@@ -550,6 +581,14 @@ impl Input for ScriptInput {
             _ => true,
         });
         s
+    }
+
+    fn take_key(&mut self) -> Option<(Mods, Key)> {
+        let at = self.events.iter().position(|e| matches!(e, InputEvent::Key(..)))?;
+        match self.events.remove(at) {
+            InputEvent::Key(m, k) => Some((m, k)),
+            InputEvent::Text(_) => None,
+        }
     }
 
     fn discard_text(&mut self) {

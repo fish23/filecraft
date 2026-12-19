@@ -113,5 +113,15 @@ fn a_letter_is_assigned_in_the_bookmark_list_with_f2() {
     key(&mut fe, Mods::NONE, Key::Escape);
     key(&mut fe, Mods::ALT, Key::F(1));
     assert!(fe.drive_rows().is_empty());
-    assert!(fe.status.as_deref().is_some_and(|s| s.contains("Ctrl+D")), "an empty list says how to make drives: {:?}", fe.status);
+    // FC-UX-02: the mounted disks are there without any letter; Enter goes to one.
+    let rows = fe.place_rows();
+    assert!(rows.iter().any(|r| r["location"]["path"] == "/" && r["total"].as_u64().is_some_and(|n| n > 0)), "{rows:?}");
+    let root = rows.iter().position(|r| r["location"]["path"] == "/").unwrap();
+    assert!(fe.place_text(&rows[root]).1.contains(" free of "));
+    for _ in 0..root {
+        key(&mut fe, Mods::NONE, Key::Down);
+    }
+    key(&mut fe, Mods::NONE, Key::Enter);
+    assert_eq!(here(&fe, 0), "/");
+    assert!(fe.space_label(0).is_some_and(|s| s.contains(" free of ")), "the status line knows the space");
 }

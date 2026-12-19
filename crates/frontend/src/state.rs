@@ -13,7 +13,8 @@ use filecraft_model::{CommandEnvelope, Entry, EntryKind, FcError, Location, RawP
 use filecraft_platform::TimeZone;
 use serde_json::{Map, Value, json};
 
-use crate::keys::{Action, Input, KEYMAP, Key, Mods, REVIEW_KEYMAP};
+use crate::keys::{Action, Input, Key, Mods};
+use crate::review::human_size;
 
 /// How many rows PgUp/PgDn move.
 pub const PAGE: i64 = 20;
@@ -50,6 +51,13 @@ pub enum Dialog {
     },
     /// Quit while a program runs in the built-in terminal (D-48)?
     QuitRunning,
+    /// Tools → Keys… ([`crate::keymap`]).
+    Keys {
+        cursor: usize,
+        filter: String,
+        ask: Option<crate::keymap::KeyAsk>,
+        note: Option<String>,
+    },
     /// Tools → Terminal settings… and Associations… ([`crate::settings_dialog`]).
     Settings {
         title: &'static str,
@@ -199,6 +207,7 @@ impl Dialog {
             | Dialog::ZipWrite
             | Dialog::QuitRunning
             | Dialog::FullDisk { .. }
+            | Dialog::Keys { .. }
             | Dialog::Hotlist
             | Dialog::Drives { .. }
             | Dialog::GitMounts { .. }
@@ -402,6 +411,10 @@ pub struct Frontend {
     last_summary: Option<String>,
     /// Text for the clipboard, until the frontend takes it.
     pub(crate) clipboard: Option<String>,
+    /// The keys in effect (FC-UX-03).
+    pub(crate) keymap: crate::keymap::Keymap,
+    /// The mounted disks as of the last Alt+F1 or Alt+F2.
+    mounts: Vec<Value>,
     /// "Apply to all remaining" in the collision dialog.
     pub apply_to_rest: bool,
     /// The last answered decision: the cached operation list can still show it until the worker
@@ -464,7 +477,8 @@ pub struct Frontend {
 }
 
 impl Frontend {
-    pub fn new(engine: Engine) -> Frontend {
+    pub fn new(mut engine: Engine) -> Frontend {
+        engine.set_keymap_defaults(crate::keymap::defaults());
         let mut fe = Frontend {
             engine,
             next_request: 1,
@@ -483,6 +497,8 @@ impl Frontend {
             reported_ops: Default::default(),
             last_summary: None,
             clipboard: None,
+            mounts: Vec::new(),
+            keymap: crate::keymap::Keymap::default(),
             apply_to_rest: false,
             answered: None,
             cancelling: Vec::new(),
@@ -527,6 +543,7 @@ impl Frontend {
         self.sync_split();
         self.sync_terminal();
         self.sync_command_line();
+        self.keymap = crate::keymap::Keymap::read(&self.engine.setting("keymap").unwrap_or_default());
     }
 
     /// The panels' view modes are the engine's (per tab); this copy is what the frontends draw.
@@ -697,7 +714,8 @@ impl Frontend {
             ResponseEnvelope::Accepted { operation_id, .. } => Ok(json!({"operation_id": operation_id})),
             ResponseEnvelope::Error { error, .. } => Err(error),
         };
-        if command.starts_with("settings.") || command.starts_with("view.") || command.starts_with("toolbar.") {
+        let result = result.and_then(|data| self.ui_requested().map(|()| data));
+        if command.starts_with("settings.") || command.starts_with("view.") || command.starts_with("toolbar.") || command.starts_with("keymap.") {
             self.sync_settings();
         }
         self.sync_view();
@@ -919,7 +937,13 @@ impl Frontend {
             *on_url = !*on_url;
             return;
         }
-        if self.settings_keys(input) || self.full_disk_keys(input) || self.column_keys(input) || self.theme_keys(input) || self.ux_keys(input) {
+        if self.key_editor_keys(input)
+            || self.settings_keys(input)
+            || self.full_disk_keys(input)
+            || self.column_keys(input)
+            || self.theme_keys(input)
+            || self.ux_keys(input)
+        {
             return;
         }
         if let Some(Dialog::Filter { kind, .. }) = self.dialog.as_mut() {
@@ -1014,17 +1038,17 @@ impl Frontend {
             return;
         }
         if self.review.is_some()
-            && let Some(action) = REVIEW_KEYMAP.iter().find(|b| input.consume(b.mods, b.key)).map(|b| b.action)
+            && let Some(action) = self.keymap.review().iter().find(|b| input.consume(b.mods, b.key)).map(|b| b.action)
         {
             return self.act(action);
         }
-        if let Some(action) = KEYMAP.iter().find(|b| input.consume(b.mods, b.key)).map(|b| b.action) {
+        if let Some(action) = self.keymap.panels().iter().find(|b| input.consume(b.mods, b.key)).map(|b| b.action) {
             self.act(action);
         }
     }
 
     /// Moves the cursor to the first visible entry starting with `q` (case-insensitive).
-    fn quick_jump(&mut self, q: &str) {
+    pub(crate) fn quick_jump(&mut self, q: &str) {
         let side = self.active();
         let needle = q.to_lowercase();
         let rows = self.tab(side).rows(false);
@@ -1183,6 +1207,19 @@ impl Frontend {
             Action::SortExtension => self.sort_by("extension"),
             Action::SortDate => self.sort_by("modified"),
             Action::SortSize => self.sort_by("size"),
+            Action::SortPermissions => self.sort_by("permissions"),
+            Action::TabLeft | Action::TabRight => {
+                let panel = &self.engine.session().panels[side];
+                let (at, n) = (panel.active_tab, panel.tabs.len());
+                let to = if action == Action::TabLeft { (at + n - 1) % n } else { (at + 1) % n };
+                self.run("tab.reorder", json!({"target": t, "index": at, "to": to}));
+            }
+            Action::SyncPanels => {
+                let on = self.engine.sync_state().is_none();
+                self.run("panel.sync_set", json!({"enabled": on}));
+            }
+            Action::CopyName => self.run("clipboard.copy_name", json!({"target": t})),
+            Action::CopyPath => self.run("clipboard.copy_path", json!({"target": t})),
             Action::View => self.open_viewer(),
             Action::Copy => self.start_transfer(false),
             Action::Move => self.start_transfer(true),
@@ -1214,6 +1251,7 @@ impl Frontend {
             Action::Toolbar => self.open_toolbar(),
             Action::TerminalSettings => self.terminal_settings_dialog(),
             Action::Associations => self.associations_dialog(),
+            Action::Keys => self.keys_dialog(),
             Action::ContextMenu => self.open_context_menu(),
             Action::AccessPolicy => self.open_access_policy(),
             Action::Recover => match self.cmd("operation.recover", json!({})) {
@@ -1598,7 +1636,7 @@ impl Frontend {
                 self.settings_save(title, rows);
                 Ok(json!({}))
             }
-            Dialog::FullDisk { agreed: false, .. } => Ok(json!({})),
+            Dialog::FullDisk { agreed: false, .. } | Dialog::Keys { .. } => Ok(json!({})),
             Dialog::FullDisk { moving, sources, dest, .. } => self.overwrite_in_place(moving, &sources, &dest),
             Dialog::ZipWrite => {
                 self.engine.set_zip_write(true);
@@ -1665,6 +1703,39 @@ impl Frontend {
         }
     }
 
+    /// What Alt+F1 and Alt+F2 offer: the virtual drives, then the mounted disks (FC-UX-02).
+    pub fn place_rows(&mut self) -> Vec<Value> {
+        let mut rows = self.drive_rows();
+        rows.extend(self.mounts.iter().cloned());
+        rows
+    }
+
+    /// A row of [`Frontend::place_rows`]: the letter (none for a disk), then the text.
+    pub fn place_text(&self, row: &Value) -> (String, String) {
+        let place = Location::from_json(&row["location"]).map(|l| self.engine.display_location(&l)).unwrap_or_default();
+        if let Some(letter) = row["drive"].as_str() {
+            let place = if row["git"].is_object() { format!("git  {}", row["git"]["url"].as_str().unwrap_or("")) } else { place };
+            return (format!("{letter}:"), format!("{:<20} {place}", row["label"].as_str().unwrap_or("?")));
+        }
+        let space = match (row["free"].as_u64(), row["total"].as_u64()) {
+            (Some(free), Some(total)) => format!("{} free of {}", human_size(free), human_size(total)),
+            _ => "network".into(),
+        };
+        let lock = if row["read_only"] == true { ", read-only" } else { "" };
+        (String::new(), format!("{place:<20} {space} ({}{lock})", row["filesystem"].as_str().unwrap_or("?")))
+    }
+
+    /// The free space of the disk panel `side` shows, for the status line.
+    pub fn space_label(&self, side: usize) -> Option<String> {
+        let (free, total) = self.tab(side).space?;
+        Some(format!("{} free of {}", human_size(free), human_size(total)))
+    }
+
+    /// The mark of synchronous navigation: on, or on but this place has no counterpart.
+    pub fn sync_label(&self) -> Option<&'static str> {
+        self.engine.sync_state().map(|matched| if matched { "SYNC" } else { "SYNC: no match" })
+    }
+
     /// The virtual drives (D-44): bookmarks with a letter, by letter.
     pub fn drive_rows(&mut self) -> Vec<Value> {
         let mut rows: Vec<Value> = self.bookmarks().into_iter().filter(|b| b["drive"].is_string()).collect();
@@ -1674,7 +1745,8 @@ impl Frontend {
 
     /// Alt+F1 / Alt+F2: the drive list for panel `side`, or how to make drives when there are none.
     fn drives_dialog(&mut self, side: usize) {
-        if self.drive_rows().is_empty() {
+        self.mounts = self.cmd("nav.mounts", json!({})).ok().and_then(|v| v["mounts"].as_array().cloned()).unwrap_or_default();
+        if self.place_rows().is_empty() {
             self.status = Some("No drives yet: in the bookmarks (Ctrl+D) F2 and a letter C to Z makes a bookmark a drive".into());
         } else {
             self.dialog = Some(Dialog::Drives { side, cursor: 0 });
@@ -1685,7 +1757,7 @@ impl Frontend {
     fn drive_keys(&mut self, input: &mut dyn Input) {
         const N: Mods = Mods::NONE;
         let Some(Dialog::Drives { side, cursor }) = self.dialog else { return };
-        let rows = self.drive_rows();
+        let rows = self.place_rows();
         let last = rows.len().saturating_sub(1);
         let to = |c: usize| Some(Dialog::Drives { side, cursor: c });
         if input.consume(N, Key::Escape) {
@@ -1712,11 +1784,14 @@ impl Frontend {
         input.discard_text();
     }
 
-    /// Opens drive row `i` of [`Frontend::drive_rows`] in panel `side`, which becomes active.
+    /// Opens row `i` of [`Frontend::place_rows`] in panel `side`, which becomes active.
     pub fn open_drive(&mut self, side: usize, i: usize) {
-        let Some(b) = self.drive_rows().get(i).cloned() else { return };
+        let Some(b) = self.place_rows().get(i).cloned() else { return };
         self.dialog = None;
         self.run("panel.focus", json!({"panel": side_name(side)}));
+        if b["filesystem"].is_string() {
+            return self.run("nav.mount_open", json!({"target": target(side), "location": b["location"]}));
+        }
         self.open_bookmark_value(side, &b);
     }
 
@@ -2212,6 +2287,9 @@ fn review_blocks(action: Action) -> bool {
             | Action::TabNew
             | Action::TabClose
             | Action::SwapPanels
+            | Action::SyncPanels
+            | Action::TabLeft
+            | Action::TabRight
             | Action::Terminal
             | Action::TerminalShow
             | Action::Shell

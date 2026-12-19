@@ -51,12 +51,22 @@ pub enum JobResult {
         first: bool,
         last: bool,
         watch: Option<WatchId>,
+        /// With the last batch: free and total bytes of the disk.
+        space: Option<(u64, u64)>,
     },
     Failed {
         tab_id: u64,
         generation: u64,
         error: FcError,
     },
+}
+
+/// Free and total bytes where `loc` lies. Never on the UI thread: a lost network disk hangs.
+pub fn space_of(loc: &Location) -> Option<(u64, u64)> {
+    match loc {
+        Location::Local(p) => filecraft_platform::fs_space(p).ok(),
+        _ => None,
+    }
 }
 
 pub const BATCH: usize = 1000;
@@ -155,6 +165,7 @@ fn run_job(vfs: &Vfs, watcher: Option<&Watcher>, job: &Job, results: &Sender<Job
                 first,
                 last: false,
                 watch: None,
+                space: None,
             };
             first = false;
             let delivered = results.send(msg).is_ok();
@@ -172,6 +183,7 @@ fn run_job(vfs: &Vfs, watcher: Option<&Watcher>, job: &Job, results: &Sender<Job
                         first: !sent_any,
                         last: true,
                         watch: watch.take(),
+                        space: space_of(location),
                     };
                     if let Err(std::sync::mpsc::SendError(JobResult::Batch { watch: Some(id), .. })) = results.send(last)
                         && let Some(w) = watcher

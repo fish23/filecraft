@@ -21,6 +21,8 @@ mod view;
 
 pub use catalog::{CommandSpec, Scope, catalog};
 pub use context::{Context, GitSetup};
+pub use engine::commands::UiRequest;
+pub use engine::keymap::KeymapDefaults;
 pub use engine::{Engine, WindowReader, default_terminal_editor, join_command, split_command};
 pub use session::{Entries, PARENT_ROW, Panel, Rows, Session, Side, Tab, is_parent_row};
 pub use theme::Theme;

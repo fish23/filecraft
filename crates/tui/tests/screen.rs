@@ -122,8 +122,20 @@ fn hotlist_and_multi_rename_are_drawn() {
 fn f9_menu_reaches_actions_without_a_key() {
     let (mut t, _root) = term();
     t.key(N, Key::F(9));
-    assert!(t.shows("Recover interrupted operations"), "{}", t.screen().join("\n"));
+    // What does not fit into 100 columns comes into view with its menu: Edit, View, Go, Bookmarks, Tools.
+    assert!(t.shows("Menu ▸") && t.shows("Show hidden files"));
+    for _ in 0..5 {
+        t.key(N, Key::Right);
+    }
+    assert!(t.shows("Recover interrupted operations") && t.shows("Associations…"), "{}", t.screen().join("\n"));
     assert!(t.shows("Allow writing into ZIP archives"));
+    t.key(N, Key::Left);
+    t.key(N, Key::Enter);
+    assert_eq!(t.tui.dialog, Some(filecraft_frontend::Dialog::Hotlist), "Left went back to Bookmarks");
+    t.key(N, Key::Escape);
+    t.key(N, Key::F(9));
+    t.key(N, Key::Left);
+    assert!(t.shows("Keyboard"), "round to Help");
     t.key(N, Key::Escape);
     assert!(!t.shows("Recover interrupted operations"), "Esc closes the menu");
 }

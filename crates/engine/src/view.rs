@@ -65,6 +65,7 @@ pub enum SortKey {
     Extension,
     Size,
     Modified,
+    Permissions,
 }
 
 impl SortKey {
@@ -74,6 +75,7 @@ impl SortKey {
             "extension" => Some(SortKey::Extension),
             "size" => Some(SortKey::Size),
             "modified" => Some(SortKey::Modified),
+            "permissions" => Some(SortKey::Permissions),
             _ => None,
         }
     }
@@ -84,6 +86,7 @@ impl SortKey {
             SortKey::Extension => "extension",
             SortKey::Size => "size",
             SortKey::Modified => "modified",
+            SortKey::Permissions => "permissions",
         }
     }
 }
@@ -129,6 +132,7 @@ pub fn compare_entries(a: &Entry, b: &Entry, spec: SortSpec) -> Ordering {
         SortKey::Extension => cmp_text(extension(a.name.as_bytes()), extension(b.name.as_bytes())),
         SortKey::Size => a.size.known().cmp(&b.size.known()),
         SortKey::Modified => a.modified_ns.known().cmp(&b.modified_ns.known()),
+        SortKey::Permissions => a.mode.known().map(|m| m & 0o7777).cmp(&b.mode.known().map(|m| m & 0o7777)),
     };
     let ord = primary.then(by_name);
     if spec.descending { ord.reverse() } else { ord }
@@ -366,7 +370,7 @@ fn valid_rule(r: &serde_json::Value) -> bool {
         return false;
     }
     if let Some(k) = o.get("kind") {
-        matches!(k.as_str(), Some("dir" | "file" | "link" | "executable"))
+        matches!(k.as_str(), Some("dir" | "file" | "link" | "executable" | "writable_by_all" | "setuid" | "read_only"))
     } else if let Some(x) = o.get("extensions") {
         x.as_array().is_some_and(|a| {
             !a.is_empty() && a.len() <= 64 && a.iter().all(|e| e.as_str().is_some_and(|e| !e.is_empty() && e.len() <= 64 && !e.contains(['.', '/'])))
@@ -392,6 +396,11 @@ pub fn color_of(rules: &serde_json::Value, e: &Entry) -> Option<String> {
                 "dir" => is_dir(e),
                 "file" => e.kind == EntryKind::File,
                 "link" => e.kind == EntryKind::Symlink,
+                // By permissions: anyone may write (and it is no shared /tmp), runs as its owner
+                // or group, nobody may write.
+                "writable_by_all" => e.kind != EntryKind::Symlink && e.mode.known().is_some_and(|m| m & 0o1002 == 0o002),
+                "setuid" => e.kind == EntryKind::File && e.mode.known().is_some_and(|m| m & 0o6000 != 0),
+                "read_only" => e.kind == EntryKind::File && e.mode.known().is_some_and(|m| m & 0o222 == 0),
                 _ => e.kind == EntryKind::File && e.mode.known().is_some_and(|m| m & 0o111 != 0),
             }
         } else if let Some(list) = r["extensions"].as_array() {

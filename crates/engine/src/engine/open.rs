@@ -382,6 +382,31 @@ impl Engine {
         }
     }
 
+    /// `file.execute`: runs the program at the location with `args`, exactly as given and without
+    /// a shell. Enter (`file.open`) decides what a file is; this one only runs programs.
+    pub(super) fn file_execute(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        let (loc, name) = self.file_location(p)?;
+        let Location::Local(raw) = &loc else {
+            return Err(denied("programs are never run from archives, extract it first"));
+        };
+        let args: Vec<&str> = p.get("args").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        if args.len() != p.get("args").and_then(Value::as_array).map_or(0, Vec::len) {
+            return Err(invalid("args must be a list of strings (no shell: each item is one argument)"));
+        }
+        let (head, _) = self.read_task(loc.clone(), HEAD)()?;
+        if !self.vfs.stat(&loc)?.mode.known().is_some_and(|m| m & 0o111 != 0) || !is_program(&head) {
+            return Err(invalid(format!("{} is not a program (the executable bit and an ELF or #! start)", name.display_lossy())));
+        }
+        let path = filecraft_platform::raw_to_path(raw);
+        let ask = self.settings.get("open.confirm_execute").ok().and_then(|v| v.as_bool()).unwrap_or(true);
+        if ask && p.get("confirmed").and_then(Value::as_bool) != Some(true) {
+            return Ok(json!({"confirm": {"kind": "execute", "name": name.display_lossy(), "path": path.display().to_string()}}));
+        }
+        let cwd = path.parent().map(Path::to_path_buf);
+        let argv = std::iter::once(path.into_os_string()).chain(args.into_iter().map(OsString::from)).collect();
+        self.start(argv, cwd, p.get("terminal").and_then(Value::as_bool).unwrap_or(false))
+    }
+
     /// The first user association whose mask (name) or media type (header) matches, else the
     /// program of the file's group (D-49), else the system opener; `%f` arguments become the path, without one the path is appended.
     fn launch_document(&mut self, path: &Path, name: &RawPath, head: &[u8], terminal: bool) -> Result<Value, FcError> {

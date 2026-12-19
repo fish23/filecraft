@@ -3,6 +3,7 @@
 //! editor dialogs.
 
 use filecraft_engine::theme::{Colors, DEFAULT_THEME, Rgb, base_colors, contrast};
+use filecraft_frontend::keymap::{HELP, KeyRow};
 use filecraft_frontend::settings_dialog::{ASSOCIATIONS_HELP, KEYS_HELP, SettingRow};
 use filecraft_frontend::{EditRow, Frontend, ThemeRow};
 use ratatui::buffer::Buffer;
@@ -176,5 +177,28 @@ pub fn settings(title: &str, cursor: usize, rows: &[SettingRow], error: Option<&
     }
     lines.push(Line::styled(KEYS_HELP, help));
     lines.push(Line::styled("Enter save · Esc cancel", help));
+    lines
+}
+
+pub fn keys(cursor: usize, rows: &[KeyRow], asking: bool, note: Option<&str>, room: usize) -> Vec<Line<'static>> {
+    let mut lines: Vec<Line> = window(cursor, rows.len(), room)
+        .map(|i| {
+            let r = &rows[i];
+            let keys = if asking && i == cursor { "press a key…".to_owned() } else { r.keys.join(", ") };
+            let review = if r.context == "review" { "Review: " } else { "" };
+            let mark = if r.own { "*" } else { " " };
+            Line::from(vec![
+                Span::styled(format!("{mark}{:<40}", format!("{review}{}", r.label)), cursor_style(i == cursor)),
+                Span::raw(format!("  {keys}")),
+            ])
+        })
+        .collect();
+    if rows.is_empty() {
+        lines.push(Line::raw("  no such action"));
+    }
+    if let Some(n) = note {
+        lines.push(Line::styled(n.to_owned(), Style::new().fg(WARN)));
+    }
+    lines.push(Line::styled(HELP, Style::new().fg(MUTED)));
     lines
 }

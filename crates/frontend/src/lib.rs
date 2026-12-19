@@ -9,6 +9,7 @@ pub mod cmdline;
 pub mod full_disk;
 pub mod git;
 pub mod help;
+pub mod keymap;
 pub mod keys;
 pub mod picture;
 pub mod previews;
@@ -19,6 +20,7 @@ pub mod state;
 pub mod terminal;
 pub mod themes;
 pub mod tree;
+pub mod ui_request;
 pub mod ux;
 pub mod viewer;
 
@@ -31,6 +33,7 @@ pub use keys::{
 };
 pub use picture::{FullPicture, PictureView};
 pub use previews::{Picture, Preview, PreviewContent, Thumb};
+pub use review::human_size;
 pub use review::{Counts, Journal, Mark, Review, ReviewRow, Validation};
 pub use state::{
     AccessRows, CASES, Dialog, Frontend, Hotlist, MultiRename, PAGE, ViewMode, Viewer, cell, column_label, format_mode, format_size, format_time,

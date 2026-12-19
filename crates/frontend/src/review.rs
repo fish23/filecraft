@@ -148,8 +148,8 @@ pub struct Review {
     deleted_in: HashMap<String, Vec<usize>>,
 }
 
-/// A size for a header line: `24 KiB`, `256 MiB`.
-fn human(n: u64) -> String {
+/// A size in one glance: `24 KiB`, `256 MiB`.
+pub fn human_size(n: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let (mut v, mut u) = (n as f64, 0);
     while v >= 1024.0 && u + 1 < UNITS.len() {
@@ -325,8 +325,8 @@ impl Frontend {
             "REVIEW ORIGINAL | SANDBOX {name} ({}) {} · {}/{} · {agent}",
             r.id.chars().take(8).collect::<String>(),
             r.state,
-            human(r.used),
-            human(r.quota)
+            human_size(r.used),
+            human_size(r.quota)
         )
     }
 

@@ -171,6 +171,12 @@ pub fn free_bytes(path: &Path) -> Result<u64, FcError> {
     Ok(st.f_bavail.saturating_mul(st.f_frsize))
 }
 
+/// Free (for this user) and total bytes of the filesystem `path` is on.
+pub fn fs_space(path: &RawPath) -> Result<(u64, u64), FcError> {
+    let st = rustix::fs::statvfs(path.as_bytes()).map_err(|e| errno_error(e, "statvfs"))?;
+    Ok((st.f_bavail.saturating_mul(st.f_frsize), st.f_blocks.saturating_mul(st.f_frsize)))
+}
+
 /// The real user ID (for `$topdir/.Trash-$uid`).
 pub fn current_uid() -> u32 {
     rustix::process::getuid().as_raw()

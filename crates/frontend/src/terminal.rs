@@ -411,15 +411,21 @@ impl Frontend {
     /// One key while the terminal has the keys. The panels keep only what leads back to them and
     /// what changes the terminal itself; everything else is the program's.
     pub fn terminal_key(&mut self, mods: Mods, code: TermCode) {
-        let is = |c: char| matches!(code, TermCode::Char(x) | TermCode::Key(Key::Char(x)) if x.eq_ignore_ascii_case(&c));
-        if mods.alt && !mods.ctrl && is('t') || mods.ctrl && !mods.alt && is('o') && !self.term.term.as_ref().is_some_and(Terminal::busy) {
-            return self.toggle_terminal();
-        }
-        if mods.alt && !mods.ctrl && is('z') {
-            return self.toggle_terminal_full();
-        }
-        if mods.alt && mods.shift && !mods.ctrl && matches!(code, TermCode::Key(Key::Up | Key::Down)) {
-            return self.act(if code == TermCode::Key(Key::Up) { Action::TerminalTaller } else { Action::TerminalShorter });
+        let key = match code {
+            TermCode::Key(k) => k,
+            TermCode::Char(c) => Key::Char(c.to_ascii_lowercase()),
+        };
+        // The person's keys count here too, but only for what leads back; with Ctrl or Alt held,
+        // or a function key, so that typing never does.
+        if mods.ctrl || mods.alt || matches!(key, Key::F(_)) {
+            let busy = self.term.term.as_ref().is_some_and(Terminal::busy);
+            match self.keymap.lookup(mods, key) {
+                Some(Action::Terminal) => return self.toggle_terminal(),
+                Some(Action::TerminalShow) if !busy => return self.toggle_terminal(),
+                Some(Action::OnePanel) => return self.toggle_terminal_full(),
+                Some(a @ (Action::TerminalTaller | Action::TerminalShorter)) => return self.act(a),
+                _ => {}
+            }
         }
         let Some(t) = self.term.term.as_mut() else { return };
         if mods == Mods::SHIFT && !t.screen().alternate_screen() {
