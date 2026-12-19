@@ -114,6 +114,15 @@ impl Host {
         let app = &mut self.app;
         let out = self.egui.run_ui(raw, |ui| app.ui(ui));
         state.handle_platform_output(backend.window(), out.platform_output);
+        // In the terminal Ctrl+C, Ctrl+X and Ctrl+V are the program's keys.
+        state.set_clipboard_shortcuts(!self.app.terminal_focused());
+        if self.app.take_paste_request() {
+            state.request_paste(backend.window());
+            backend.window().request_redraw();
+        }
+        if self.app.terminal_more() {
+            backend.window().request_redraw();
+        }
         let ppp = out.pixels_per_point;
         let prims = self.egui.tessellate(out.shapes, ppp);
         self.textures.append(out.textures_delta);
@@ -199,7 +208,12 @@ impl ApplicationHandler<Wake> for Host {
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match &event {
             WindowEvent::CloseRequested => {
-                el.exit();
+                // A program running in the terminal is asked about first (D-48).
+                if self.app.close_requested() {
+                    el.exit();
+                } else if let Some(b) = &self.backend {
+                    b.window().request_redraw();
+                }
                 return;
             }
             WindowEvent::RedrawRequested => {

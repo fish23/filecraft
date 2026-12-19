@@ -13,6 +13,7 @@ pub mod previews;
 pub mod review;
 pub mod split;
 pub mod state;
+pub mod terminal;
 pub mod themes;
 pub mod tree;
 pub mod ux;
@@ -21,8 +22,8 @@ pub mod viewer;
 pub use filecraft_platform::TimeZone;
 pub use help::{KEYS, KeySection};
 pub use keys::{
-    Action, Binding, Input, InputEvent, KEY_BAR, KEYMAP, Key, MENU, Mods, REVIEW_KEY_BAR, REVIEW_KEYMAP, ScriptInput, action_from_id, action_id,
-    chord_label, lookup, shortcut,
+    Action, Binding, Input, InputEvent, KEY_BAR, KEYMAP, Key, MENU, Mods, REVIEW_KEY_BAR, REVIEW_KEYMAP, ScriptInput, TERMINAL_KEY_BAR,
+    action_from_id, action_id, chord_label, lookup, shortcut,
 };
 pub use picture::{FullPicture, PictureView};
 pub use previews::{Picture, Preview, PreviewContent, Thumb};
@@ -31,6 +32,7 @@ pub use state::{
     AccessRows, CASES, Dialog, Frontend, Hotlist, MultiRename, PAGE, ViewMode, Viewer, cell, column_label, format_mode, format_size, format_time,
     format_time_in, is_archive, kind_label, side_name, split_ext, target,
 };
+pub use terminal::TermCode;
 pub use themes::{EditRow, ThemeRow};
 pub use tree::{TreeRow, TreeState};
 pub use ux::{Crumb, ToolItem};

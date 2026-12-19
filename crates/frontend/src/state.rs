@@ -48,6 +48,8 @@ pub enum Dialog {
         dest: String,
         subdir: bool,
     },
+    /// Quit while a program runs in the built-in terminal (D-48)?
+    QuitRunning,
     /// Confirms switching on writing into ZIP archives (D-27).
     ZipWrite,
     /// Ctrl+D: bookmarks by name (FC-SET-01, D-39); the cursor, `/` search and detail are in
@@ -178,6 +180,7 @@ impl Dialog {
             Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::Toolbar { .. } | Dialog::Context { .. } => None,
             Dialog::Remove { .. }
             | Dialog::ZipWrite
+            | Dialog::QuitRunning
             | Dialog::Hotlist
             | Dialog::Drives { .. }
             | Dialog::GitMounts { .. }
@@ -394,6 +397,7 @@ pub struct Frontend {
     /// The built-in terminal (D-48) starts its shell through this program (`filecraft` itself);
     /// `None`: this program has no terminal.
     pub terminal_helper: Option<std::path::PathBuf>,
+    pub(crate) term: crate::terminal::Pane,
     /// The cursor moved: the frontend brings it into view on the next frame.
     pub scroll_to_cursor: bool,
     /// Help → Keyboard is open.
@@ -464,6 +468,7 @@ impl Frontend {
             terminal: false,
             shell_handoff: false,
             terminal_helper: None,
+            term: Default::default(),
             scroll_to_cursor: true,
             show_keys: false,
             help_filter: String::new(),
@@ -497,6 +502,7 @@ impl Frontend {
         self.sizes = (size("view.row_height", 30.0), size("view.icon_size", 22.0), size("view.thumbnail_size", 128.0));
         self.read_toolbar();
         self.sync_split();
+        self.sync_terminal();
     }
 
     /// The panels' view modes are the engine's (per tab); this copy is what the frontends draw.
@@ -733,7 +739,8 @@ impl Frontend {
             }
         }
         let previews_changed = self.poll_preview() | self.pictures.poll();
-        !events.is_empty() || ops_changed || viewer_changed || previews_changed
+        let terminal_changed = self.pump_terminal();
+        terminal_changed || !events.is_empty() || ops_changed || viewer_changed || previews_changed
     }
 
     /// Per-frame upkeep that does not depend on drawing: the Multi-Rename preview follows the
@@ -759,6 +766,7 @@ impl Frontend {
     pub fn busy(&self) -> bool {
         self.operations.iter().any(|o| !finished(o["state"].as_str()))
             || (0..2).any(|side| self.tab(side).sorting())
+            || self.terminal_busy()
             || self.viewer.as_ref().is_some_and(Viewer::loading)
             || self.picture.as_ref().is_some_and(crate::picture::PictureView::loading)
             || self.preview_loading()
@@ -1063,7 +1071,11 @@ impl Frontend {
             Action::SplitLeft => self.split_step(false),
             Action::SplitRight => self.split_step(true),
             Action::SplitEqual => self.split_equal(),
+            Action::OnePanel if self.terminal_focused() => self.toggle_terminal_full(),
             Action::OnePanel => self.toggle_one_panel(),
+            Action::Terminal => self.toggle_terminal(),
+            Action::TerminalTaller => self.terminal_resize_step(true),
+            Action::TerminalShorter => self.terminal_resize_step(false),
             Action::MirrorPanel => self.mirror_panel(side),
             Action::OpenInOther => self.open_in_other(side),
             Action::SwapPanels => {
@@ -1193,7 +1205,7 @@ impl Frontend {
             Action::ReviewDiscard => self.review_ask(false),
             Action::ReviewFilter => self.review_filter_toggle(),
             Action::ReviewJournal => self.review_journal_toggle(),
-            Action::Quit => self.quit_requested = true,
+            Action::Quit => self.quit(),
         }
     }
 
@@ -1533,6 +1545,10 @@ impl Frontend {
                 .engine
                 .user_location(dest.trim())
                 .and_then(|dest| self.cmd("archive.unpack", json!({"target": t, "dest": dest.to_json(), "subdir": subdir}))),
+            Dialog::QuitRunning => {
+                self.quit_requested = true;
+                Ok(json!({}))
+            }
             Dialog::ZipWrite => {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))
@@ -2110,15 +2126,10 @@ impl Frontend {
 
     // --- session -------------------------------------------------------------------------
 
-    /// The window is about to close; `false`: not yet, the user is asked.
-    pub fn close_requested(&mut self) -> bool {
-        self.quit_requested = true;
-        true
-    }
-
     /// Called once when the frontend closes: the session is saved for the next start.
     pub fn before_exit(&mut self) {
         let _ = self.cmd("session.save", json!({}));
+        self.close_terminal();
     }
 }
 
@@ -2142,6 +2153,8 @@ fn review_blocks(action: Action) -> bool {
             | Action::TabNew
             | Action::TabClose
             | Action::SwapPanels
+            | Action::Terminal
+            | Action::Shell
     )
 }
 

@@ -12,12 +12,13 @@ use std::time::{Duration, Instant};
 
 use filecraft_engine::{Engine, Rows, is_parent_row};
 use filecraft_frontend::{
-    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, Key, MENU, Mods, PreviewContent, REVIEW_KEY_BAR, ScriptInput, ViewMode, cell, column_label,
-    format_size, kind_label, shortcut,
+    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, Key, MENU, Mods, PreviewContent, REVIEW_KEY_BAR, ScriptInput, TERMINAL_KEY_BAR, ViewMode,
+    cell, column_label, format_size, kind_label, shortcut,
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
 mod look;
+mod term;
 
 pub use ratatui::crossterm;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -138,6 +139,9 @@ enum Hit {
     MenuItem(usize),
     /// The line between the panels.
     Split,
+    /// The built-in terminal and the line above it (D-48).
+    Terminal,
+    TerminalLine,
 }
 
 /// No panel gets narrower than this many columns (FC-PNL-02).
@@ -168,6 +172,9 @@ pub struct Tui {
     /// The line is being dragged; whether it moved.
     drag: Option<bool>,
     last_split_click: Option<Instant>,
+    /// The line above the terminal is being dragged; the part of the screen it divides.
+    term_drag: bool,
+    middle: Rect,
     /// The colours of the active theme, for the generation and mode they were resolved at.
     look: look::Cache,
 }
@@ -204,6 +211,8 @@ impl Tui {
             panels: Rect::ZERO,
             drag: None,
             last_split_click: None,
+            term_drag: false,
+            middle: Rect::ZERO,
             look: look::Cache::default(),
         }
     }
@@ -225,6 +234,17 @@ impl Tui {
     pub fn event(&mut self, ev: Event) {
         if let Event::Mouse(m) = ev {
             self.mouse(m);
+            return;
+        }
+        if self.fe.terminal_focused() && self.menu.is_none() {
+            match &ev {
+                Event::Paste(s) => self.fe.terminal_paste(s),
+                _ => {
+                    if let Some((mods, code)) = term::key_of(&ev) {
+                        self.fe.terminal_key(mods, code);
+                    }
+                }
+            }
             return;
         }
         let mut input = input_of(&ev);
@@ -272,6 +292,8 @@ impl Tui {
                 let step = |pos: usize, n: usize| if down { (pos + 3).min(n.saturating_sub(1)) } else { pos.saturating_sub(3) };
                 if self.fe.show_keys {
                     self.fe.help_step += if down { 3 } else { -3 };
+                } else if !self.modal() && self.menu.is_none() && matches!(hit, Some(Hit::Terminal | Hit::TerminalLine)) {
+                    self.fe.terminal_scroll(if down { -3 } else { 3 });
                 } else if self.fe.viewer.is_some() {
                     self.fe.viewer_scroll(if down { 3 } else { -3 });
                 } else if let Some(mr) = &self.fe.multi_rename {
@@ -304,7 +326,12 @@ impl Tui {
                 if self.modal() {
                     return;
                 }
+                // A click outside the terminal gives the keys back to the panels.
+                self.fe.terminal_focus(
+                    matches!(hit, Some(Hit::Terminal | Hit::TerminalLine)) || matches!(hit, Some(Hit::Act(_))) && self.fe.terminal_focused(),
+                );
                 match (button, hit) {
+                    (MouseButton::Left, Some(Hit::TerminalLine)) => self.term_drag = true,
                     (_, Some(Hit::Row { side, index })) => {
                         self.fe.focus(side);
                         let name = self.fe.tab(side).rows(self.fe.engine().parent_row()).get(index).map(|e| e.name.clone());
@@ -347,6 +374,13 @@ impl Tui {
                     }
                     _ => {}
                 }
+            }
+            MouseEventKind::Drag(MouseButton::Left) if self.term_drag => {
+                self.fe.terminal_drag(f32::from(self.middle.bottom().saturating_sub(m.row)), f32::from(self.middle.height));
+            }
+            MouseEventKind::Up(MouseButton::Left) if self.term_drag => {
+                self.term_drag = false;
+                self.fe.terminal_height_save();
             }
             MouseEventKind::Drag(MouseButton::Left) if self.drag.is_some() => {
                 self.drag = Some(true);
@@ -499,8 +533,23 @@ impl Tui {
         if review == 1 {
             frame.render_widget(Line::styled(format!(" {}", self.fe.review_summary()), Style::new().fg(ACCENT)), summary);
         }
+        self.middle = panels;
+        let high = (self.fe.terminal_height(f32::from(panels.height), 1.0, 1.0) as u16).min(panels.height);
+        let below = Rect { y: panels.bottom() - high, height: high, ..panels };
+        let panels = Rect { height: panels.height - high, ..panels };
         self.panels = panels;
-        let [left, right] = self.fe.panel_widths(f32::from(panels.width), 0.0, MIN_PANEL).map(|w| w as u16);
+        let [left, right] = if panels.height == 0 { [0, 0] } else { self.fe.panel_widths(f32::from(panels.width), 0.0, MIN_PANEL).map(|w| w as u16) };
+        let cursor = if high > 0 {
+            self.hits.get_mut().push((below, Hit::Terminal));
+            self.hits.get_mut().push((Rect { height: 1, ..below }, Hit::TerminalLine));
+            let panel = self.look.colors().map(|c| c.panel);
+            term::draw(&mut self.fe, frame, below, panel)
+        } else {
+            None
+        };
+        if let Some(at) = cursor.filter(|_| self.menu.is_none()) {
+            frame.set_cursor_position(at);
+        }
         if left > 0 {
             self.panel(frame, Rect { width: left, ..panels }, 0);
         }
@@ -513,7 +562,14 @@ impl Tui {
         }
         self.operations(frame, ops_area);
         self.status_line(frame, status);
-        let bar = key_bar(frame, keys, self.fe.review().is_some());
+        let items = if self.fe.review().is_some() {
+            REVIEW_KEY_BAR
+        } else if self.fe.terminal_focused() {
+            TERMINAL_KEY_BAR
+        } else {
+            KEY_BAR
+        };
+        let bar = key_bar(frame, keys, items);
         self.hits.get_mut().extend(bar.into_iter().map(|(r, a)| (r, Hit::Act(a))));
         self.fe.scroll_to_cursor = false;
         if let Some(v) = self.fe.viewer.as_mut() {
@@ -1117,6 +1173,13 @@ impl Tui {
                     Line::styled("Enter Run · Esc Cancel", Style::new().fg(MUTED)),
                 ],
             ),
+            Dialog::QuitRunning => (
+                "Quit FileCraft?",
+                vec![
+                    Line::raw("A program is still running in the terminal. Quitting ends it."),
+                    Line::styled("Enter Quit · Esc Stay", Style::new().fg(MUTED)),
+                ],
+            ),
             Dialog::ZipWrite => (
                 "Allow writing into ZIP archives?",
                 vec![
@@ -1509,11 +1572,11 @@ fn popup(frame: &mut Frame, area: Rect, title: &str, lines: Vec<Line>, width: u1
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).block(block), r);
 }
 
-fn key_bar(frame: &mut Frame, area: Rect, review: bool) -> Vec<(Rect, Action)> {
+fn key_bar(frame: &mut Frame, area: Rect, items: &[(&'static str, &str, Action)]) -> Vec<(Rect, Action)> {
     let mut spans = Vec::new();
     let mut hits = Vec::new();
     let mut x = area.x;
-    for (k, label, action) in if review { REVIEW_KEY_BAR } else { KEY_BAR } {
+    for (k, label, action) in items {
         let text = format!(" {label} ");
         let w = (k.chars().count() + text.chars().count()) as u16;
         hits.push((Rect::new(x, area.y, w.min(area.right().saturating_sub(x)), 1), *action));
@@ -1532,29 +1595,34 @@ fn menu(frame: &mut Frame, area: Rect, item: usize) -> Vec<(Rect, usize)> {
         Title(&'static str),
         Item(&'static str, Action, usize),
     }
-    let mut flow = Vec::new();
-    let mut i = 0;
-    for (title, group) in MENU {
-        flow.push(Entry::Gap);
-        flow.push(Entry::Title(title));
-        for (label, action) in group.iter().filter(|(_, a)| in_terminal(*a)) {
-            flow.push(Entry::Item(label, *action, i));
-            i += 1;
-        }
-    }
     let col_h = area.height.saturating_sub(4).max(4) as usize;
-    let mut columns: Vec<Vec<Entry>> = vec![Vec::new()];
-    for e in flow {
-        // A title never ends a column, a gap never starts one.
-        let full = columns.last().is_some_and(|c| c.len() >= col_h || (matches!(e, Entry::Title(_)) && c.len() + 1 >= col_h));
-        if full {
-            columns.push(Vec::new());
+    let flow = |gaps: bool| {
+        let mut columns: Vec<Vec<Entry>> = vec![Vec::new()];
+        let mut i = 0;
+        for (title, group) in MENU {
+            let mut entries = if gaps { vec![Entry::Gap] } else { Vec::new() };
+            entries.push(Entry::Title(title));
+            for (label, action) in group.iter().filter(|(_, a)| in_terminal(*a)) {
+                entries.push(Entry::Item(label, *action, i));
+                i += 1;
+            }
+            for e in entries {
+                // A title never ends a column, a gap never starts one.
+                let full = columns.last().is_some_and(|c| c.len() >= col_h || (matches!(e, Entry::Title(_)) && c.len() + 1 >= col_h));
+                if full {
+                    columns.push(Vec::new());
+                }
+                let col = columns.last_mut().expect("one column at least");
+                if !(col.is_empty() && matches!(e, Entry::Gap)) {
+                    col.push(e);
+                }
+            }
         }
-        let col = columns.last_mut().expect("one column at least");
-        if !(col.is_empty() && matches!(e, Entry::Gap)) {
-            col.push(e);
-        }
-    }
+        columns
+    };
+    // Empty lines between the groups only where they cost no column (and the labels their room).
+    let (airy, dense) = (flow(true), flow(false));
+    let columns = if dense.len() < airy.len() { dense } else { airy };
     let width = (area.width.saturating_sub(2) as usize / columns.len()).clamp(20, 45);
     let mut cols: Vec<Vec<Line>> = Vec::new();
     // (column, line in column, item index) of every item.
@@ -1601,7 +1669,7 @@ fn run_in_terminal(terminal: ratatui::DefaultTerminal, l: &filecraft_platform::L
     use ratatui::crossterm::event;
     use std::io::Write;
     drop(terminal);
-    let _ = ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture);
+    let _ = ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture, event::DisableBracketedPaste);
     ratatui::restore();
     let shell = std::mem::take(&mut tui.shell_handoff);
     let shown = l.argv.iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ");
@@ -1635,7 +1703,7 @@ fn run_in_terminal(terminal: ratatui::DefaultTerminal, l: &filecraft_platform::L
     // A fresh terminal draws the whole (fresh, alternate) screen on its first frame; no clear,
     // which would ask the terminal for the cursor position.
     let terminal = ratatui::try_init()?;
-    ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
+    ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture, event::EnableBracketedPaste)?;
     Ok(terminal)
 }
 
@@ -1643,7 +1711,10 @@ fn run_in_terminal(terminal: ratatui::DefaultTerminal, l: &filecraft_platform::L
 pub fn run(mut tui: Tui) -> std::io::Result<()> {
     use ratatui::crossterm::event;
     let mut terminal = ratatui::try_init()?;
-    ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
+    ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture, event::EnableBracketedPaste)?;
+    // Output of the built-in terminal and finished background work end the wait for a key.
+    let wake = filecraft_platform::WakePipe::new()?;
+    tui.engine_mut().set_waker(wake.waker());
     let result = (|| -> std::io::Result<()> {
         loop {
             tui.pump();
@@ -1652,19 +1723,20 @@ pub fn run(mut tui: Tui) -> std::io::Result<()> {
             if tui.quit_requested {
                 return Ok(());
             }
-            let wait = if tui.busy() { Duration::from_millis(50) } else { Duration::from_millis(250) };
-            if event::poll(wait)? {
+            // Keys and the engine's threads end the wait; the tick is only a safety net.
+            let wait = Duration::from_millis(if tui.busy() { 50 } else { 1000 });
+            if !event::poll(Duration::ZERO)? && !wake.wait(wait) {
+                event::poll(wait)?;
+            }
+            while event::poll(Duration::ZERO)? {
                 tui.event(event::read()?);
-                while event::poll(Duration::ZERO)? {
-                    tui.event(event::read()?);
-                }
             }
             if let Some(l) = tui.engine_mut().take_foreground() {
                 terminal = run_in_terminal(terminal, &l, &mut tui)?;
             }
         }
     })();
-    let _ = ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture);
+    let _ = ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture, event::DisableBracketedPaste);
     ratatui::restore();
     tui.before_exit();
     result

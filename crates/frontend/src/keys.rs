@@ -158,7 +158,11 @@ pub enum Action {
     DrivesRight,
     /// Ctrl+G: mount a Git repository (G.0R step 3).
     GitMount,
-    /// Ctrl+O (MC): a shell in the active panel's directory (D-39).
+    /// Alt+T, Ctrl+O: the built-in terminal (D-48); Alt+Shift+Up/Down: its height.
+    Terminal,
+    TerminalTaller,
+    TerminalShorter,
+    /// The desktop's terminal, or the whole screen for a shell (D-39); menu only since D-48.
     Shell,
     AccessPolicy,
     Recover,
@@ -211,6 +215,9 @@ const AS: Mods = Mods { ctrl: false, shift: true, alt: true };
 /// The panel keymap, most specific first (Alt+F5 before F5, Ctrl+Shift+Tab before Ctrl+Tab).
 /// The first binding whose key is pressed with logically matching modifiers wins.
 pub const KEYMAP: &[Binding] = &[
+    // Before the plain arrows, which take any Shift and Alt.
+    b(AS, Key::Up, Action::TerminalTaller),
+    b(AS, Key::Down, Action::TerminalShorter),
     b(N, Key::Up, Action::CursorUp),
     b(N, Key::Down, Action::CursorDown),
     b(N, Key::PageUp, Action::PageUp),
@@ -258,7 +265,9 @@ pub const KEYMAP: &[Binding] = &[
     b(A, Key::Char('g'), Action::GitMounts),
     b(A, Key::F(1), Action::DrivesLeft),
     b(A, Key::F(2), Action::DrivesRight),
-    b(C, Key::Char('o'), Action::Shell),
+    // Alt+T first: menus show it, and Ctrl+O never arrives inside Midnight Commander.
+    b(A, Key::Char('t'), Action::Terminal),
+    b(C, Key::Char('o'), Action::Terminal),
     b(C, Key::Char('k'), Action::OpCancel),
     b(Mods::CTRL_SHIFT, Key::F(1), Action::ViewThumbnails),
     b(C, Key::F(1), Action::ViewBrief),
@@ -423,7 +432,8 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
     (
         "Tools",
         &[
-            ("Shell here", Action::Shell),
+            ("Terminal", Action::Terminal),
+            ("External terminal", Action::Shell),
             ("Multi-Rename…", Action::MultiRename),
             ("Recover interrupted operations", Action::Recover),
             ("Allow writing into ZIP archives…", Action::ZipWrite),
@@ -447,6 +457,9 @@ pub const KEY_BAR: &[(&str, &str, Action)] = &[
     ("Shift+F8", "Delete", Action::Delete),
     ("F10", "Quit", Action::Quit),
 ];
+
+/// The key bar while the built-in terminal has the keys (D-48).
+pub const TERMINAL_KEY_BAR: &[(&str, &str, Action)] = &[("Alt+T", "Hide", Action::Terminal), ("Alt+Z", "Whole window / back", Action::OnePanel)];
 
 /// The key bar of a Change Review: nothing that changes files is offered.
 pub const REVIEW_KEY_BAR: &[(&str, &str, Action)] = &[

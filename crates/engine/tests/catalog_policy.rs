@@ -148,6 +148,8 @@ const SPEC_IDS: &[&str] = &[
     "tree.children",
     // D-39 Ctrl+O.
     "shell.open",
+    // D-48 the built-in terminal.
+    "terminal.open",
     "list_commands",
     "session.inspect",
 ];

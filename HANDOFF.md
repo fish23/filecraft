@@ -1,6 +1,6 @@
 # FileCraft — HANDOFF
 
-Stav k 2026-12-19 (po FC.11d; předtím 2026-12-15 po D-39 krocích 0–3, D-40 a D-41; dřív 2026-12-12 po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
+Stav k 2026-12-19 (po T2 terminálu; předtím 2026-12-15 po D-39 krocích 0–3, D-40 a D-41; dřív 2026-12-12 po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
 Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMAP.md`, skutečné výsledky `REPORT.md`, RED/GREEN záznamy `docs/tdd/`.
 
 ## Kde jsme
@@ -102,6 +102,7 @@ Součty testů jsou součty řádků `test result` včetně dětských procesů 
 
 ## Otevřené body
 
+- **Terminál (D-48):** T1 jádro (`crates/terminal`) a T2 terminál v GUI i TUI hotové 2026-12-19 (`crates/frontend/src/terminal.rs` = stav a klávesy, `crates/tui/src/term.rs`, `crates/ui-egui/src/term.rs` = kreslení). Shell startuje přes `filecraft --pty-child`; testy používají `testkit::pty_helper` (testovací binárka nesmí spouštět sama sebe). Zbývá T3 příkazová řádka + hledání na Ctrl+S, T4 nastavení, výběr textu, myš do programů.
 - **Další krok:** vestavěný terminál a příkazová řádka (D-48, varianta B), plán `docs/PLAN-terminal.md`; schváleno. Pořadí (D-49): terminál T1–T4 → 13 požadavků s chybějící funkcí (skupina „chybějící funkce“: FC-SET-03, FC-UX-02, FC-UX-03 + FC-SET-02, FC-OPEN-02, FC-PNL-01, FC-PNL-03, FC-VIEW-01, FC-VIEW-03, FC-UX-06, FC-UX-07, FC-SBCR-09, FC-CMD-01) → chybějící testy.
 - Nahodilé selhání `gui.rs::alt_f5_packs_alt_f9_unpacks_and_zip_writing_needs_the_warning` asi 3–5 % běhů, i před FC.11c: po kopii do ZIPu panel občas neukáže nový soubor. Nevyšetřeno, může to být chyba obnovení výpisu v archivu.
 - **Rozhodnutí uživatele:** P2 je zavedené jen na hranici (uvnitř `Location::Local` = skutečná cesta). Úplné rozdělení typů `HostPath`/`VirtualPath` napříč enginem = samostatný krok, jen pokud ho uživatel chce.

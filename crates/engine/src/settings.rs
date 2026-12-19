@@ -31,6 +31,13 @@ fn known(key: &str) -> Option<Spec> {
         "archives.max_depth" => (json!(5), |v| v.as_u64().is_some_and(|d| (1..=10).contains(&d))),
         // D-39: a terminal start opens the TUI even inside a desktop; `--gui` overrides.
         "terminal.always_tui" => (json!(true), is_bool),
+        // D-48: the built-in terminal.
+        "terminal.shell" => {
+            (json!([]), |v| v.as_array().is_some_and(|a| a.len() <= 64 && a.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty()))))
+        }
+        "terminal.height" => (json!(35), |v| v.as_u64().is_some_and(|n| (10..=90).contains(&n))),
+        "terminal.scrollback" => (json!(5000), |v| v.as_u64().is_some_and(|n| n <= 100_000)),
+        "terminal.fullscreen_apps" | "terminal.confirm_close" => (json!(true), is_bool),
         "session.restore" => (json!(true), is_bool),
         // D-34 a: ask before Smart Open runs a program.
         "open.confirm_execute" => (json!(true), is_bool),
@@ -77,6 +84,11 @@ pub const KEYS: &[&str] = &[
     "associations",
     "editor",
     "terminal.program",
+    "terminal.shell",
+    "terminal.height",
+    "terminal.scrollback",
+    "terminal.fullscreen_apps",
+    "terminal.confirm_close",
     "panels.split",
     "view.columns",
     "view.show_hidden",

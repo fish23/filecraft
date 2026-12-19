@@ -5,6 +5,7 @@
 
 pub mod app;
 pub mod host;
+mod term;
 
 pub use app::{App, Dialog, ViewMode};
 pub use host::{HostOptions, HostReport, Renderer, run};

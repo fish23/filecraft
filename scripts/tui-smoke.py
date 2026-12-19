@@ -324,7 +324,8 @@ def sandbox_session():
 sandbox_session()
 
 
-# D-39 Ctrl+O: $SHELL in the panel's directory, `exit` returns to the panels, F10 quits.
+# D-48: the built-in terminal. Alt+T (and Ctrl+O) open $SHELL in the panel's directory through the
+# real binary's helper, `exit` closes it, F10 asks while a program runs and leaves none behind.
 def shell_session():
     work = tempfile.mkdtemp(prefix="fc-tui-shell-")
     os.mkdir(os.path.join(work, "a"))
@@ -332,12 +333,22 @@ def shell_session():
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env.update({"TERM": "xterm-256color", "HOME": work, "SHELL": "/bin/sh", "PS1": "$ ", "XDG_STATE_HOME": os.path.join(work, "state"),
                 "XDG_CONFIG_HOME": os.path.join(work, "config"), "XDG_CACHE_HOME": os.path.join(work, "cache")})
+    read = lambda n: open(os.path.join(work, n)).read().strip() if os.path.exists(os.path.join(work, n)) else ""
+    for key, name in ((b"\x1bt", "Alt+T"), (b"\x0f", "Ctrl+O")):
+        first, out, status = pty_run(["--tui", os.path.join(work, "a")], work, env,
+                                     [key, b"pwd > ../shell-pwd.txt; tty > ../shell-tty.txt\r", b"exit\r", F10], pause=0.8)
+        check(f"{name}: the shell runs in the panel's directory", read("shell-pwd.txt") == os.path.join(work, "a"), read("shell-pwd.txt"))
+        check(f"{name}: on a terminal of its own", read("shell-tty.txt").startswith("/dev/pts/"), read("shell-tty.txt"))
+        check(f"{name}: exit closes it, F10 exits 0", b"ended" in out and status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
+        for n in ("shell-pwd.txt", "shell-tty.txt"):
+            if os.path.exists(os.path.join(work, n)):
+                os.remove(os.path.join(work, n))
     first, out, status = pty_run(["--tui", os.path.join(work, "a")], work, env,
-                                 [b"\x0f", b"pwd > ../shell-pwd.txt\r", b"exit\r", F10], pause=0.8)
-    pwd = open(os.path.join(work, "shell-pwd.txt")).read().strip() if os.path.exists(os.path.join(work, "shell-pwd.txt")) else ""
-    check("Ctrl+O: the shell runs in the panel's directory", pwd == os.path.join(work, "a"), pwd)
-    check("Ctrl+O: says how to return", b"exit" in out and b"FileCraft" in out)
-    check("Ctrl+O: after exit, F10 exits 0", status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
+                                 [b"\x1bt", b"echo $$ > ../pid.txt; sleep 4321\r", b"\x1bt", F10, b"\r"], pause=0.8)
+    check("F10 with a running program asks, Enter quits", b"Quitting" in out and status is not None and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, str(status))
+    pid = read("pid.txt")
+    time.sleep(0.5)
+    check("quitting leaves no shell behind", pid != "" and not os.path.exists(f"/proc/{pid}/cwd"), pid)
     shutil.rmtree(work, ignore_errors=True)
 
 

@@ -106,7 +106,7 @@ fn ctrl_o_toggles_at_the_prompt_and_goes_to_a_running_program() {
 fn full_screen_programs_take_the_window_and_give_it_back() {
     let (mut t, _root) = term();
     open(&mut t);
-    line(&mut t, r"printf '\e[?1049h\e[2J\e[HFULL'; sleep 0.6; printf '\e[?1049l'");
+    line(&mut t, r"printf '\e[?1049h\e[2J\e[HFU''LL'; sleep 0.6; printf '\e[?1049l'");
     until(&mut t, "full", |t| t.shows("FULL") && !panels(t));
     until(&mut t, "back", |t| !t.shows("FULL") && panels(t));
 }
@@ -176,6 +176,7 @@ fn the_mouse_changes_the_focus_and_the_wheel_shows_the_history() {
     assert!(!t.shows("end2") && t.shows("history"), "{}", t.screen().join("\n"));
     t.typed("x");
     until(&mut t, "typing goes back to the end", |t| t.shows("end2"));
+    t.key(N, Key::Backspace);
     t.click("beta.log");
     t.key(N, Key::Down);
     assert_eq!(t.tui.tab(0).cursor.as_ref().unwrap().display_lossy(), "readme.md", "the panels have the keys");
@@ -194,7 +195,12 @@ fn colours_the_cursor_and_pasted_lines() {
     use ratatui::style::Color;
     let buf = t.term.backend().buffer();
     assert_eq!(buf[(0, y)].fg, Color::Rgb(10, 20, 30));
-    assert!(matches!(buf[(3, y)].fg, Color::Rgb(r, g, b) if r > 150 && g < 90 && b < 90), "{:?}", buf[(3, y)].fg);
+    // A numbered colour keeps its hue but stays readable on the theme's blue.
+    let Color::Rgb(r, g, b) = buf[(3, y)].fg else { panic!("{:?}", buf[(3, y)].fg) };
+    assert!(r > g && r > b, "red: {r} {g} {b}");
+    let rgb = filecraft_engine::theme::Rgb;
+    let Color::Rgb(br, bg, bb) = buf[(3, y)].bg else { panic!("{:?}", buf[(3, y)].bg) };
+    assert!(filecraft_engine::theme::contrast(rgb(r, g, b), rgb(br, bg, bb)) >= 3.9);
     // Pasted lines wait for Enter (bash asks for bracketed paste).
     t.send(Event::Paste("echo one$((1+1))\necho two$((1+1))".into()));
     until(&mut t, "pasted", |t| t.shows("echo two$((1+1))"));
@@ -214,4 +220,17 @@ fn without_the_right_to_start_programs_there_is_no_terminal() {
     assert!(term.tui.status.is_some() && panels(&term), "{:?}", term.tui.status);
     term.typed("be");
     assert_eq!(term.tui.quick.as_deref(), Some("be"), "the panels keep the keys");
+}
+
+/// Found here: the directory watcher's pipe leaked into every program started; a shell holding
+/// it kept FileCraft from ending.
+#[test]
+fn the_shell_inherits_nothing_but_its_terminal() {
+    let (mut t, root) = term();
+    open(&mut t);
+    line(&mut t, "ls -l /proc/$$/fd > fds; echo re$((1+1))ady");
+    until(&mut t, "the list", |t| t.shows("re2ady"));
+    let list = std::fs::read_to_string(root.path().join("a/fds")).unwrap();
+    let leaked: Vec<&str> = list.lines().filter(|l| l.contains("->") && !l.contains("/dev/pts/") && !l.ends_with("/a/fds")).collect();
+    assert!(leaked.is_empty(), "{list}");
 }

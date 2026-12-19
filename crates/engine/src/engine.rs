@@ -133,6 +133,8 @@ pub struct Engine {
     scope: Arc<dyn filecraft_platform::Scope>,
     /// A program `file.open` left for a terminal frontend to run in the foreground.
     foreground: Option<filecraft_platform::Launch>,
+    /// The shell `terminal.open` left for the frontend's built-in terminal (D-48).
+    terminal: Option<filecraft_platform::Launch>,
     /// The open Change Review (FC.10), with the panels it replaced.
     review: Option<review::State>,
     /// The system git once checked (SPEC §17.4); `None` until the first Git mount.
@@ -256,6 +258,7 @@ impl Engine {
             last_rename: Arc::default(),
             scope,
             foreground: None,
+            terminal: None,
             review: None,
             git_tool: None,
             git_mounts: std::collections::BTreeMap::new(),
@@ -1049,6 +1052,7 @@ impl Engine {
             "file.open" => self.file_open(p),
             "file.edit" => self.file_edit(p),
             "shell.open" => self.shell_open(p),
+            "terminal.open" => self.terminal_open(p),
             "file.open_with" => self.file_open_with(p),
             "association.list" | "association.set" | "association.remove" | "association.reset" => self.association(id, p),
             "file.find" => self.file_find(p),
@@ -1978,6 +1982,11 @@ impl Engine {
     /// The program `file.open` left for the frontend to run in its terminal (TUI), taken once.
     pub fn take_foreground(&mut self) -> Option<filecraft_platform::Launch> {
         self.foreground.take()
+    }
+
+    /// The shell `terminal.open` left for the frontend's built-in terminal, taken once.
+    pub fn take_terminal(&mut self) -> Option<filecraft_platform::Launch> {
+        self.terminal.take()
     }
 
     /// The location of entry `name` inside directory location `dir` (local or archive).

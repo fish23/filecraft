@@ -165,6 +165,26 @@ impl Engine {
         self.start(argv, Some(dir), false)
     }
 
+    /// Alt+T (D-48): the shell for the frontend's built-in terminal: `terminal.shell`, else
+    /// `$SHELL`, else `/bin/sh`, in the target panel's directory; where the panel shows no
+    /// directory on disk, in the home directory. Never in a Change Review.
+    pub(super) fn terminal_open(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
+        if self.review.is_some() {
+            return Err(denied("a Change Review runs no programs"));
+        }
+        let cwd = match self.current(p) {
+            Ok(Location::Local(raw)) => filecraft_platform::raw_to_path(&raw),
+            _ => std::env::var_os("HOME").filter(|h| !h.is_empty()).map_or_else(|| PathBuf::from("/"), PathBuf::from),
+        };
+        let mut argv: Vec<OsString> =
+            self.settings.get("terminal.shell")?.as_array().into_iter().flatten().filter_map(Value::as_str).map(OsString::from).collect();
+        if argv.is_empty() {
+            argv.push(std::env::var_os("SHELL").filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/sh".into()));
+        }
+        self.terminal = Some(Launch { argv, cwd: Some(cwd) });
+        Ok(json!({"opened": "terminal"}))
+    }
+
     /// `$TERMINAL`, else the first known terminal on `PATH`; terminals that keep one process
     /// for all windows are told the directory, the rest start in it.
     fn default_terminal(dir: &Path) -> Vec<OsString> {

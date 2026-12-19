@@ -79,6 +79,16 @@ pub const KEYS: &[KeySection] = &[
     ),
     ("Git", &[("Ctrl+G", "mount a repository read-only"), ("Alt+C", "choose a commit"), ("Alt+G", "mounts and cache (P download, U unmount)")]),
     (
+        "Terminal",
+        &[
+            ("Alt+T / Ctrl+O", "open, go to, hide (Ctrl+O: not while a program runs)"),
+            ("Alt+Z", "in the terminal: whole window / back"),
+            ("Alt+Shift+Up / Alt+Shift+Down", "taller / shorter"),
+            ("Shift+PageUp / Shift+PageDown", "its history (also the wheel)"),
+            ("Ctrl+Shift+V", "paste (window)"),
+        ],
+    ),
+    (
         "Running operation",
         &[
             ("Ctrl+P", "pause / resume"),
@@ -92,7 +102,6 @@ pub const KEYS: &[KeySection] = &[
         &[
             ("F1", "this key reference"),
             ("F9", "menu with every command (terminal)"),
-            ("Ctrl+O", "shell in this directory (exit returns)"),
             ("Ctrl+I", "access policy of a restricted session"),
             ("F10 / Alt+F4", "quit"),
         ],

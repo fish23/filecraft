@@ -10,8 +10,8 @@ use std::sync::Arc;
 use egui::{Align, Modifiers, RichText, Sense, Ui};
 use filecraft_engine::{COLUMN_WIDTH, Engine, FilterKind, Rows, is_parent_row};
 use filecraft_frontend::{
-    Action, Frontend, FullPicture, Input, KEY_BAR, MENU, Mods, Picture, PictureView, PreviewContent, REVIEW_KEY_BAR, Thumb, column_label, kind_label,
-    shortcut, split_ext, target,
+    Action, Frontend, FullPicture, Input, KEY_BAR, MENU, Mods, Picture, PictureView, PreviewContent, REVIEW_KEY_BAR, TERMINAL_KEY_BAR, Thumb,
+    column_label, kind_label, shortcut, split_ext, target,
 };
 use filecraft_model::{Entry, EntryKind, Location, RawPath};
 use serde_json::{Value, json};
@@ -94,6 +94,8 @@ impl Input for EguiInput<'_> {
 
 pub struct App {
     fe: Frontend,
+    /// Ctrl+Shift+V was pressed in the terminal.
+    paste_wanted: bool,
     /// Dark or light, and the palette of the engine's active theme in that mode (D-24).
     mode: ModePref,
     /// The `appearance` setting as last read: a `--mode` override holds until it changes.
@@ -182,6 +184,7 @@ impl App {
     pub fn new(engine: Engine) -> App {
         App {
             fe: Frontend::new(engine),
+            paste_wanted: false,
             mode: ModePref::System,
             appearance_seen: None,
             palette: theme::base_palette(true),
@@ -220,7 +223,22 @@ impl App {
             }
             return;
         }
+        if self.fe.terminal_focused() {
+            self.paste_wanted |= crate::term::keys(&mut self.fe, ctx);
+            // Tab, arrows and Escape must not move egui's own focus meanwhile.
+            let id = egui::Id::unique("fc-terminal");
+            ctx.memory_mut(|m| {
+                m.request_focus(id);
+                m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true });
+            });
+            return;
+        }
         self.fe.handle_input(&mut EguiInput(ctx));
+    }
+
+    /// Ctrl+Shift+V in the terminal: the host fetches the clipboard, once.
+    pub fn take_paste_request(&mut self) -> bool {
+        std::mem::take(&mut self.paste_wanted)
     }
 
     /// A menu item or button: the same action as its key, then bring the cursor into view.
@@ -480,8 +498,24 @@ impl App {
         }
         egui::Frame::new().fill(p.background).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            let area = ui.available_rect_before_wrap();
+            let whole = ui.available_rect_before_wrap();
             let gap = 12.0;
+            let (_, row) = crate::term::cell_size(ui.ctx());
+            let high = self.fe.terminal_height(whole.height(), crate::term::TITLE, row);
+            let above = if high > 0.0 { (whole.height() - high - gap / 2.0).max(0.0) } else { whole.height() };
+            let area = egui::Rect::from_min_size(whole.min, egui::vec2(whole.width(), above));
+            if high > 0.0 {
+                // A click on the panels gives them the keys.
+                let on_panels = ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| area.contains(p)));
+                if on_panels && !self.fe.modal_open() {
+                    self.fe.terminal_focus(false);
+                }
+                let rect = egui::Rect::from_min_max(egui::pos2(whole.left(), whole.bottom() - high), whole.max);
+                crate::term::draw(&mut self.fe, ui, rect, &p);
+                if self.fe.terminal_full() {
+                    return;
+                }
+            }
             let [left, right] = self.fe.panel_widths(area.width(), gap, MIN_PANEL);
             for (side, width) in [left, right].into_iter().enumerate() {
                 if width <= 0.0 {
@@ -729,9 +763,16 @@ impl App {
     fn key_bar(&mut self, ui: &mut Ui) {
         let p = self.palette;
         let mut clicked = None;
+        let bar = if self.fe.review().is_some() {
+            REVIEW_KEY_BAR
+        } else if self.fe.terminal_focused() {
+            TERMINAL_KEY_BAR
+        } else {
+            KEY_BAR
+        };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            for &(k, label, action) in if self.fe.review().is_some() { REVIEW_KEY_BAR } else { KEY_BAR } {
+            for &(k, label, action) in bar {
                 let font = egui::TextStyle::Button.resolve(ui.style());
                 let key_font = theme::strong_font(13.0);
                 let kw = ui.painter().layout_no_wrap(k.to_owned(), key_font.clone(), p.text).size().x + 14.0;
@@ -1980,6 +2021,10 @@ impl App {
                     ui.heading("Run program?");
                     ui.label(format!("Run \"{what}\"? It starts in the background, without a terminal."));
                     ui.label(RichText::new("Settings: open.confirm_execute turns this question off.").small());
+                }
+                Dialog::QuitRunning => {
+                    ui.heading("Quit FileCraft?");
+                    ui.label("A program is still running in the terminal. Quitting ends it.");
                 }
                 Dialog::ZipWrite => {
                     ui.heading("Allow writing into ZIP archives?");

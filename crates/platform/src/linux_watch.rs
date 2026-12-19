@@ -56,7 +56,7 @@ impl Watcher {
     pub fn new(on_event: impl Fn(WatchEvent) + Send + 'static) -> Result<Watcher, FcError> {
         let io = |e: Errno| FcError::new(ErrorCode::Io, format!("inotify: {e}"));
         let fd = Arc::new(inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).map_err(io)?);
-        let (stop_read, stop_write) = rustix::pipe::pipe().map_err(io)?;
+        let (stop_read, stop_write) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).map_err(io)?;
         let thread_fd = fd.clone();
         let thread = std::thread::Builder::new()
             .name("filecraft-watch".into())

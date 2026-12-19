@@ -129,7 +129,7 @@ fn a_click_moves_the_focus_and_a_full_screen_program_fills_the_window() {
     g.key(Modifiers::NONE, Key::Escape);
     let prompt = g.shows("bash-").into_iter().find(|(t, _)| t.contains("bash-")).unwrap().1;
     click(&mut g, prompt + vec2(5.0, 5.0));
-    g.line(r"printf '\e[?1049h\e[2J\e[HFULL'; sleep 0.5; printf '\e[?1049l'");
+    g.line(r"printf '\e[?1049h\e[2J\e[HFU''LL'; sleep 0.5; printf '\e[?1049l'");
     g.until("full", |x| x.iter().any(|(t, _)| t.contains("FULL")) && !x.iter().any(|(t, _)| t == "alpha"));
     g.until("and back", |x| x.iter().any(|(t, _)| t == "alpha"));
 }

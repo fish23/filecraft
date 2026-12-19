@@ -56,7 +56,7 @@ fn blend(a: Rgb, b: Rgb, t: f32) -> Rgb {
 }
 
 /// Moves `fg` towards white or black (away from `bg`) until it reaches `min` contrast.
-fn ensure_contrast(fg: Rgb, bg: Rgb, min: f32) -> Rgb {
+pub fn ensure_contrast(fg: Rgb, bg: Rgb, min: f32) -> Rgb {
     if contrast(fg, bg) >= min {
         return fg;
     }

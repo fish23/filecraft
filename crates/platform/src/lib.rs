@@ -16,6 +16,8 @@ mod linux;
 #[cfg(target_os = "linux")]
 mod linux_tz;
 #[cfg(target_os = "linux")]
+mod linux_wake;
+#[cfg(target_os = "linux")]
 mod linux_watch;
 #[cfg(target_os = "linux")]
 pub use linux::{
@@ -24,6 +26,8 @@ pub use linux::{
 };
 #[cfg(target_os = "linux")]
 pub use linux_tz::{local_time_zone, zone_from};
+#[cfg(target_os = "linux")]
+pub use linux_wake::WakePipe;
 #[cfg(all(target_os = "linux", feature = "fault-injection"))]
 pub use linux_watch::set_watch_delay_for_tests;
 #[cfg(target_os = "linux")]

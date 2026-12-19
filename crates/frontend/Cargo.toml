@@ -12,6 +12,7 @@ filecraft-model.workspace = true
 filecraft-engine.workspace = true
 filecraft-platform.workspace = true
 filecraft-thumbs.workspace = true
+filecraft-terminal.workspace = true
 serde_json.workspace = true
 
 [lints]
