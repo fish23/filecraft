@@ -1,0 +1,32 @@
+test a_full_disk_with_the_journal_on_it_still_moves_and_copies_away ... FAILED
+test a_direct_write_is_offered_exactly_when_it_would_fit ... FAILED
+test direct_write_overwrites_where_the_safe_path_cannot ... ok
+test preflight_refuses_with_numbers_before_writing ... ok
+test space_child ... ignored, child process of the ENOSPC tests
+test the_journal_never_takes_the_space_the_file_needs ... FAILED
+test real_enospc_midway_leaves_no_debris_and_complete_files ... ok
+thread 'a_full_disk_with_the_journal_on_it_still_moves_and_copies_away' (4862) panicked at crates/ops/tests/space.rs:51:5:
+test space_child ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+thread 'space_child' (4867) panicked at crates/ops/tests/space.rs:113:79:
+called `Result::unwrap()` on an `Err` value: FcError { code: Io, message: "crash journal unavailable, refusing the step: journal write: No space left on device (os error 28)", retryable: true, operation_id: None, details: Null, subject: None }
+thread 'a_direct_write_is_offered_exactly_when_it_would_fit' (4861) panicked at crates/ops/tests/space.rs:51:5:
+test space_child ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+thread 'space_child' (4868) panicked at crates/ops/tests/space.rs:170:13:
+assertion `left == right` failed: a new file needs its space either way: {"direct_possible":true,"free":57344,"needed":153600}
+  left: Bool(true)
+ right: false
+thread 'the_journal_never_takes_the_space_the_file_needs' (4879) panicked at crates/ops/tests/space.rs:51:5:
+test space_child ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+thread 'space_child' (4884) panicked at crates/ops/tests/space.rs:150:13:
+assertion `left == right` failed: [("/tmp/filecraft-test-space-src-4860-10-1797712058680344821/fits", FcError { code: NoSpace, message: "write: No space left on device (os error 28)", retryable: false, operation_id: None, details: Null, subject: None })]
+  left: Failed
+ right: Completed
+test result: FAILED. 3 passed; 3 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.02s
+error: test failed, to rerun pass `-p filecraft-ops --test space`
+error: 1 target failed:
+error[E0599]: no variant named `FullDisk` found for enum `Dialog`
+   |                                                        ^^^^^^^^ variant not found in `Dialog`
+error: could not compile `filecraft-tui` (test "full_disk") due to 1 previous error
