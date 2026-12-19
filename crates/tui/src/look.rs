@@ -3,6 +3,7 @@
 //! editor dialogs.
 
 use filecraft_engine::theme::{Colors, DEFAULT_THEME, Rgb, base_colors, contrast};
+use filecraft_frontend::settings_dialog::{ASSOCIATIONS_HELP, KEYS_HELP, SettingRow};
 use filecraft_frontend::{EditRow, Frontend, ThemeRow};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -149,5 +150,31 @@ pub fn editor(cursor: usize, value: &str, rows: &[EditRow], room: usize) -> Vec<
     let help = Style::new().fg(MUTED);
     lines.push(Line::styled("Type a value (#rrggbb or {token}), Enter sets it, empty = base", help));
     lines.push(Line::styled("Tab dark/light · Esc back", help));
+    lines
+}
+
+pub fn settings(title: &str, cursor: usize, rows: &[SettingRow], error: Option<&str>, room: usize) -> Vec<Line<'static>> {
+    let help = Style::new().fg(MUTED);
+    let mut lines: Vec<Line> = window(cursor, rows.len(), room)
+        .map(|i| {
+            let r = &rows[i];
+            let on = i == cursor;
+            let typed = Style::new().add_modifier(Modifier::UNDERLINED);
+            let value = match (on, r.typed()) {
+                (true, true) => Span::styled(format!("{}_", crate::elide_left(&r.value, 30)), typed),
+                (true, false) => Span::raw(format!("◂ {} ▸", r.value)),
+                _ => Span::raw(crate::elide_left(&r.value, 31)),
+            };
+            Line::from(vec![Span::styled(format!(" {:<40}", r.label), cursor_style(on)), Span::raw("  "), value])
+        })
+        .collect();
+    if title == "Associations" {
+        lines.push(Line::styled(ASSOCIATIONS_HELP, help));
+    }
+    if let Some(e) = error {
+        lines.push(Line::styled(e.to_owned(), Style::new().fg(WARN)));
+    }
+    lines.push(Line::styled(KEYS_HELP, help));
+    lines.push(Line::styled("Enter save · Esc cancel", help));
     lines
 }

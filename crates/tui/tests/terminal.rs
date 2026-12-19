@@ -9,7 +9,7 @@ use filecraft_engine::{Context, Engine};
 use filecraft_frontend::{Key, Mods};
 use filecraft_testkit::{TempDir, pty_helper};
 use filecraft_tests::scenarios::fixture;
-use filecraft_tui::crossterm::event::{Event, MouseButton, MouseEventKind};
+use filecraft_tui::crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use serde_json::json;
 
 const N: Mods = Mods::NONE;
@@ -233,4 +233,173 @@ fn the_shell_inherits_nothing_but_its_terminal() {
     let list = std::fs::read_to_string(root.path().join("a/fds")).unwrap();
     let leaked: Vec<&str> = list.lines().filter(|l| l.contains("->") && !l.contains("/dev/pts/") && !l.ends_with("/a/fds")).collect();
     assert!(leaked.is_empty(), "{list}");
+}
+
+// --- T4 -------------------------------------------------------------------------------------
+
+fn set(t: &mut Term, key: &str, value: serde_json::Value) {
+    t.tui.cmd("settings.set", json!({"key": key, "value": value})).unwrap();
+}
+
+/// What the TUI writes to the terminal it runs in, besides the screen.
+fn outer(t: &mut Term) -> String {
+    let mut out = Vec::new();
+    t.tui.to_terminal(&mut out).unwrap();
+    String::from_utf8(out).unwrap().replace('\x1b', "^").replace('\x07', "!")
+}
+
+#[test]
+fn marked_text_is_copied_also_from_the_history() {
+    let (mut t, _root) = term();
+    open(&mut t);
+    line(&mut t, "clear; for i in $(seq 100 160); do echo \"line $i  /usr/share/doc\"; done");
+    until(&mut t, "the end", |t| t.shows("line 160"));
+    let (x, y) = t.find("line 160").unwrap();
+    outer(&mut t);
+    // A double click takes a whole path.
+    for _ in 0..2 {
+        t.mouse(MouseEventKind::Down(MouseButton::Left), x + 14, y);
+        t.mouse(MouseEventKind::Up(MouseButton::Left), x + 14, y);
+    }
+    assert_eq!(outer(&mut t), "", "marking alone copies nothing");
+    t.mouse(MouseEventKind::Down(MouseButton::Right), x, y);
+    assert!(outer(&mut t).contains("^]52;c;L3Vzci9zaGFyZS9kb2M=!"), "/usr/share/doc");
+    // Dragging up over lines that are then scrolled away; copied at once when wanted.
+    set(&mut t, "terminal.copy_on_select", json!(true));
+    let (x, y) = t.find("line 155").unwrap();
+    t.mouse(MouseEventKind::Down(MouseButton::Left), x + 7, y);
+    for _ in 0..2 {
+        t.mouse(MouseEventKind::ScrollUp, x, y);
+    }
+    let (x, y) = t.find("line 154").expect("an older line");
+    t.mouse(MouseEventKind::Drag(MouseButton::Left), x + 5, y);
+    t.mouse(MouseEventKind::Up(MouseButton::Left), x + 5, y);
+    // "154  /usr/share/doc\nline 155"
+    assert!(outer(&mut t).contains("^]52;c;MTU0ICAvdXNyL3NoYXJlL2RvYwpsaW5lIDE1NQ==!"));
+}
+
+#[test]
+fn a_program_that_asked_gets_the_mouse_and_shift_still_marks() {
+    let (mut t, _root) = term();
+    open(&mut t);
+    line(&mut t, "clear; printf '\\e[?1002h\\e[?1006h'; sh -c 'echo read$((1+1)); exec cat -v'");
+    until(&mut t, "cat runs", |t| t.shows("read2"));
+    let (x, y) = t.find("read2").unwrap();
+    t.mouse(MouseEventKind::Down(MouseButton::Left), x + 2, y);
+    t.mouse(MouseEventKind::Drag(MouseButton::Left), x + 3, y);
+    t.mouse(MouseEventKind::Up(MouseButton::Left), x + 3, y);
+    t.mouse(MouseEventKind::ScrollDown, x, y);
+    t.key(N, Key::Enter);
+    until(&mut t, "the reports", |t| t.shows("^[[<0;3;1M^[[<32;4;1M^[[<0;4;1m^[[<65;1;1M"));
+    for (kind, x) in [(MouseEventKind::Down(MouseButton::Left), x), (MouseEventKind::Drag(MouseButton::Left), x + 4)] {
+        t.send(Event::Mouse(MouseEvent { kind, column: x, row: y, modifiers: KeyModifiers::SHIFT }));
+    }
+    t.tui.terminal_copy();
+    assert_eq!(t.tui.take_clipboard().as_deref(), Some("read2"));
+}
+
+#[test]
+fn full_screen_programs_without_the_mouse_scroll_by_arrows() {
+    let (mut t, _root) = term();
+    open(&mut t);
+    set(&mut t, "terminal.scroll_step", json!(2));
+    line(&mut t, "sh -c 'printf \"\\033[?1049h\"; echo read$((1+1)); exec cat -v'");
+    until(&mut t, "cat runs", |t| t.shows("read2"));
+    let (x, y) = t.find("read2").unwrap();
+    t.mouse(MouseEventKind::ScrollUp, x, y);
+    t.key(N, Key::Enter);
+    until(&mut t, "two arrows", |t| t.shows("^[[A^[[A") && !t.shows("^[[A^[[A^[[A"));
+}
+
+#[test]
+fn the_bell_the_cursor_and_scrolling_follow_the_settings() {
+    let (mut t, _root) = term();
+    open(&mut t);
+    assert_eq!(outer(&mut t), "^[2 q", "a steady block");
+    let ring = |t: &mut Term| {
+        line(t, "printf '\\a'; echo rang$((1+1)); clear");
+        until(t, "the prompt", |t| t.shows("bash-"));
+        std::thread::sleep(Duration::from_millis(50));
+        t.settle();
+    };
+    ring(&mut t);
+    assert_eq!(outer(&mut t), "", "visual: nothing leaves the window");
+    set(&mut t, "terminal.bell", json!("alert"));
+    set(&mut t, "terminal.cursor", json!("bar"));
+    let start = Instant::now();
+    line(&mut t, "printf '\\a'");
+    let mut all = String::new();
+    while !all.contains('!') {
+        t.tui.pump();
+        all += &outer(&mut t);
+        assert!(start.elapsed() < Duration::from_secs(10), "{all:?}");
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    assert!(all.contains("^[6 q"), "{all:?}");
+    set(&mut t, "terminal.bell", json!("off"));
+    ring(&mut t);
+    assert!(!t.tui.terminal_bell() && !t.tui.take_bell_alert());
+
+    // Typing while scrolled back, and output while scrolled back.
+    let back = |t: &Term| t.shows("lines back");
+    line(&mut t, "seq 1 99");
+    until(&mut t, "seq", |t| t.shows("99"));
+    set(&mut t, "terminal.scroll_on_key", json!(false));
+    t.key(Mods::SHIFT, Key::PageUp);
+    t.typed(" ");
+    assert!(back(&t), "the view stays");
+    set(&mut t, "terminal.scroll_on_key", json!(true));
+    t.typed(" ");
+    assert!(!back(&t));
+    line(&mut t, "sleep 0.3; echo so$((1+1))me");
+    t.key(Mods::SHIFT, Key::PageUp);
+    assert!(back(&t));
+    set(&mut t, "terminal.scroll_on_output", json!(true));
+    until(&mut t, "followed", |t| t.shows("so2me") && !back(t));
+}
+
+#[test]
+fn the_settings_dialog_changes_checks_and_cancels() {
+    let (mut t, _root) = term();
+    let get = |t: &mut Term, k: &str| t.tui.cmd("settings.get", json!({"key": k})).unwrap()["value"].clone();
+    t.tui.act(filecraft_frontend::Action::TerminalSettings);
+    t.draw();
+    assert!(t.shows("Terminal") && t.shows("/bin/bash --norc --noprofile_") && t.shows("Lines per wheel step"), "{:#?}", t.screen());
+    t.typed(" -i");
+    t.key(N, Key::Down);
+    t.key(N, Key::Right);
+    for _ in 0..3 {
+        t.key(N, Key::Down);
+    }
+    t.key(N, Key::Backspace);
+    t.typed("99");
+    t.key(N, Key::Enter);
+    assert!(t.shows("a number from 1 to 20"), "nothing is saved yet: {:#?}", t.screen());
+    assert_eq!(get(&mut t, "terminal.bell"), "visual");
+    t.key(N, Key::Backspace);
+    t.key(N, Key::Enter);
+    assert!(t.tui.dialog.is_none());
+    assert_eq!(get(&mut t, "terminal.shell"), json!(["/bin/bash", "--norc", "--noprofile", "-i"]));
+    assert_eq!(get(&mut t, "terminal.bell"), "alert");
+    assert_eq!(get(&mut t, "terminal.scroll_step"), 9);
+    t.tui.act(filecraft_frontend::Action::TerminalSettings);
+    t.key(N, Key::Down);
+    t.key(N, Key::Space);
+    t.key(N, Key::Escape);
+    assert_eq!(get(&mut t, "terminal.bell"), "alert", "Esc changes nothing");
+}
+
+#[test]
+fn the_association_editor_has_five_groups() {
+    let (mut t, _root) = term();
+    t.tui.act(filecraft_frontend::Action::Associations);
+    t.draw();
+    for group in ["Documents", "Source code", "Images", "Audio", "Video"] {
+        assert!(t.shows(group));
+    }
+    t.key(N, Key::Down);
+    t.typed("vim -p \"%f\"");
+    t.key(N, Key::Enter);
+    assert_eq!(t.tui.cmd("settings.get", json!({"key": "open.source"})).unwrap()["value"], json!(["vim", "-p", "%f"]));
+    assert_eq!(t.tui.cmd("settings.get", json!({"key": "open.images"})).unwrap()["value"], json!([]));
 }

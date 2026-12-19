@@ -474,6 +474,9 @@ impl App {
         self.update_look(&ctx);
         self.handle_keys(&ctx);
         self.fe.tick();
+        if let Some(text) = self.fe.take_clipboard() {
+            ctx.copy_text(text);
+        }
         self.frame_no += 1;
         let p = self.palette;
         let chrome = egui::Frame::new().fill(p.chrome).inner_margin(egui::Margin::symmetric(10, 6));
@@ -506,7 +509,7 @@ impl App {
             ui.set_min_size(ui.available_size());
             let whole = ui.available_rect_before_wrap();
             let gap = 12.0;
-            let (_, row) = crate::term::cell_size(ui.ctx());
+            let (_, row) = crate::term::cell_size(&self.fe, ui.ctx());
             let high = self.fe.terminal_height(whole.height(), crate::term::TITLE, row);
             let above = if high > 0.0 { (whole.height() - high - gap / 2.0).max(0.0) } else { whole.height() };
             let area = egui::Rect::from_min_size(whole.min, egui::vec2(whole.width(), above));
@@ -517,7 +520,7 @@ impl App {
                     self.fe.terminal_focus(false);
                 }
                 let rect = egui::Rect::from_min_max(egui::pos2(whole.left(), whole.bottom() - high), whole.max);
-                crate::term::draw(&mut self.fe, ui, rect, &p);
+                self.paste_wanted |= crate::term::draw(&mut self.fe, ui, rect, &p);
                 if self.fe.terminal_full() {
                     return;
                 }
@@ -2042,6 +2045,58 @@ impl App {
                 Dialog::QuitRunning => {
                     ui.heading("Quit FileCraft?");
                     ui.label("A program is still running in the terminal. Quitting ends it.");
+                }
+                Dialog::Settings { title, cursor, rows, error } => {
+                    use filecraft_frontend::settings_dialog::{ASSOCIATIONS_HELP, Control, KEYS_HELP};
+                    ui.heading(*title);
+                    egui::ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.65).show(ui, |ui| {
+                        egui::Grid::new("fc-settings").num_columns(2).spacing([16.0, 4.0]).show(ui, |ui| {
+                            for (i, r) in rows.iter_mut().enumerate() {
+                                if ui.selectable_label(i == *cursor, r.label).clicked() {
+                                    *cursor = i;
+                                }
+                                match r.control {
+                                    Control::Switch => {
+                                        let mut on = r.value == "on";
+                                        if ui.checkbox(&mut on, "").clicked() {
+                                            r.step(true);
+                                            *cursor = i;
+                                        }
+                                    }
+                                    Control::Choice(all) => {
+                                        ui.horizontal(|ui| {
+                                            for c in all {
+                                                if ui.selectable_label(r.value == *c, *c).clicked() {
+                                                    r.value = (*c).to_owned();
+                                                    *cursor = i;
+                                                }
+                                            }
+                                        });
+                                    }
+                                    Control::Number(..) | Control::Command => {
+                                        let width = if r.control == Control::Command { 300.0 } else { 90.0 };
+                                        let edit = ui.add(egui::TextEdit::singleline(&mut r.value).desired_width(width));
+                                        if edit.clicked() {
+                                            *cursor = i;
+                                        }
+                                        if i == *cursor {
+                                            edit.request_focus();
+                                        } else if edit.has_focus() {
+                                            edit.surrender_focus();
+                                        }
+                                    }
+                                }
+                                ui.end_row();
+                            }
+                        });
+                    });
+                    if *title == "Associations" {
+                        ui.label(RichText::new(ASSOCIATIONS_HELP).small());
+                    }
+                    if let Some(e) = error {
+                        ui.colored_label(warn, e.as_str());
+                    }
+                    ui.label(RichText::new(KEYS_HELP).small());
                 }
                 Dialog::FullDisk { needed, free, agreed, .. } => {
                     ui.heading("Not enough space");

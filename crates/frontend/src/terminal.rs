@@ -5,7 +5,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use filecraft_terminal::{Options, Terminal};
+use filecraft_terminal::mouse::{self, Button, Mouse};
+use filecraft_terminal::{CursorStyle, MouseProtocolMode, Options, Terminal};
 use serde_json::json;
 
 use crate::state::{Dialog, Frontend, target};
@@ -16,6 +17,7 @@ const HEIGHT: (u64, u64) = (10, 90);
 const STEP: u64 = 5;
 /// How long the frame lights up for a bell.
 const BELL: Duration = Duration::from_millis(250);
+const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 /// How long the end of the shell is awaited when FileCraft quits.
 const LAST_MOMENT: Duration = Duration::from_millis(500);
 
@@ -38,6 +40,16 @@ pub(crate) struct Pane {
     more: bool,
     running: bool,
     bell: Option<Instant>,
+    /// `terminal.bell` = `alert` and the bell rang: the frontend passes it on.
+    alert: bool,
+    /// What the mouse marked: from a cell to a cell, lines counted as the terminal does.
+    marked: Option<((usize, u16), (usize, u16))>,
+    /// The button went down here; it marks once the mouse moves.
+    pressed: Option<(usize, u16)>,
+    /// The program has a button held: its moves and its release are the program's too.
+    program_button: Option<Button>,
+    last_cell: Option<(u16, u16)>,
+    last_click: Option<(Instant, (usize, u16))>,
     /// The last output; none yet: the shell still starts.
     output: Option<Instant>,
 }
@@ -47,6 +59,129 @@ impl Frontend {
         let setting = |fe: &Frontend, key: &str| fe.engine().setting(key).unwrap_or_default();
         self.term.height = setting(self, "terminal.height").as_u64().unwrap_or(35);
         self.term.fullscreen_apps = setting(self, "terminal.fullscreen_apps").as_bool().unwrap_or(true);
+    }
+
+    fn terminal_flag(&self, key: &str) -> bool {
+        self.engine().setting(key).and_then(|v| v.as_bool()).unwrap_or(false)
+    }
+
+    /// The cursor's shape: the program's, else `terminal.cursor`.
+    pub fn terminal_cursor(&self) -> CursorStyle {
+        let asked = self.term.term.as_ref().map_or(CursorStyle::Default, |t| t.screen().cursor_style());
+        if asked != CursorStyle::Default {
+            return asked;
+        }
+        match self.engine().setting("terminal.cursor").as_ref().and_then(|v| v.as_str()) {
+            Some("bar") => CursorStyle::SteadyVerticalBar,
+            Some("underline") => CursorStyle::SteadyUnderline,
+            _ => CursorStyle::SteadyBlock,
+        }
+    }
+
+    /// The bell should reach outside the window (`terminal.bell` = `alert`); asked once.
+    pub fn take_bell_alert(&mut self) -> bool {
+        std::mem::take(&mut self.term.alert)
+    }
+
+    /// Lines per step of the mouse wheel.
+    pub fn terminal_scroll_step(&self) -> i64 {
+        self.engine().setting("terminal.scroll_step").and_then(|v| v.as_i64()).unwrap_or(3)
+    }
+
+    /// Whether the cell of the view is marked.
+    pub fn terminal_marked(&self, row: u16, col: u16) -> bool {
+        let (Some((a, b)), Some(t)) = (self.term.marked, self.term.term.as_ref()) else { return false };
+        let (a, b) = if a <= b { (a, b) } else { (b, a) };
+        let at = (t.top_line() + usize::from(row), col);
+        a <= at && at <= b
+    }
+
+    pub fn terminal_has_mark(&self) -> bool {
+        self.term.marked.is_some()
+    }
+
+    /// The marked text to the clipboard; the mark goes away.
+    pub fn terminal_copy(&mut self) {
+        if let (Some((a, b)), Some(t)) = (self.term.marked.take(), self.term.term.as_mut()) {
+            let text = t.text(a, b);
+            if !text.is_empty() {
+                self.clipboard = Some(text);
+            }
+        }
+    }
+
+    /// The mouse over the terminal's cells. A program that asked for the mouse gets it, unless
+    /// Shift is held; else the left button marks text (twice: a word), the right one copies the
+    /// mark, and the wheel scrolls. `true`: a right click without a mark, the frontend pastes.
+    pub fn terminal_mouse(&mut self, what: Mouse, row: u16, col: u16, mods: Mods) -> bool {
+        let step = self.terminal_scroll_step();
+        let copy_on_select = self.terminal_flag("terminal.copy_on_select");
+        let Some(t) = self.term.term.as_mut() else { return false };
+        let (mode, encoding) = (t.screen().mouse_protocol_mode(), t.screen().mouse_protocol_encoding());
+        let held = self.term.program_button;
+        if mode != MouseProtocolMode::None && (!mods.shift || held.is_some()) {
+            // A move that stays in its cell is no news.
+            if matches!(what, Mouse::Move(_)) && self.term.last_cell == Some((row, col)) {
+                return false;
+            }
+            self.term.last_cell = Some((row, col));
+            match what {
+                Mouse::Down(b) => self.term.program_button = Some(b),
+                Mouse::Up(_) => self.term.program_button = None,
+                _ => {}
+            }
+            self.term.marked = None;
+            if let Some(bytes) = mouse::encode(mode, encoding, what, row, col, (mods.shift, mods.alt, mods.ctrl)) {
+                t.write(&bytes);
+            }
+            return false;
+        }
+        self.term.program_button = None;
+        let at = (t.top_line() + usize::from(row), col);
+        match what {
+            Mouse::WheelUp | Mouse::WheelDown => {
+                let up = what == Mouse::WheelUp;
+                if t.screen().alternate_screen() {
+                    // A full-screen program without the mouse (less, man): arrows, as xterm does.
+                    let key = encode(Mods::NONE, TermCode::Key(if up { Key::Up } else { Key::Down }), t.screen().application_cursor());
+                    t.write(&key.repeat(usize::try_from(step).unwrap_or(1)));
+                } else {
+                    self.terminal_scroll(if up { step } else { -step });
+                }
+            }
+            Mouse::Down(Button::Left) => {
+                let again = self.term.last_click.take().is_some_and(|(when, cell)| when.elapsed() < DOUBLE_CLICK && cell == at);
+                if again {
+                    let (first, last) = t.word_at(row, col);
+                    self.term.marked = Some(((at.0, first), (at.0, last)));
+                    self.term.pressed = None;
+                } else {
+                    self.term.last_click = Some((Instant::now(), at));
+                    self.term.marked = None;
+                    self.term.pressed = Some(at);
+                }
+            }
+            Mouse::Move(Some(Button::Left)) => {
+                if let Some(from) = self.term.pressed.filter(|from| *from != at || self.term.marked.is_some()) {
+                    self.term.marked = Some((from, at));
+                    self.term.last_click = None;
+                }
+            }
+            Mouse::Up(Button::Left) => {
+                self.term.pressed = None;
+                if copy_on_select && let (Some((a, b)), Some(t)) = (self.term.marked, self.term.term.as_mut()) {
+                    self.clipboard = Some(t.text(a, b)).filter(|s| !s.is_empty());
+                }
+            }
+            Mouse::Down(Button::Right) => {
+                if self.term.marked.is_none() {
+                    return true;
+                }
+                self.terminal_copy();
+            }
+            _ => {}
+        }
+        false
     }
 
     /// The terminal to draw, while it shows.
@@ -190,7 +325,13 @@ impl Frontend {
     /// The frontend drew the terminal with this many rows and columns of text.
     pub fn terminal_size(&mut self, rows: u16, cols: u16) {
         if let Some(t) = self.term.term.as_mut() {
+            let size = t.screen().size();
             t.resize(rows, cols);
+            if t.screen().size() != size {
+                // The lines are counted anew.
+                self.term.marked = None;
+                self.term.pressed = None;
+            }
         }
     }
 
@@ -200,8 +341,22 @@ impl Frontend {
             self.term.bell = None;
         }
         let mut changed = had_bell && self.term.bell.is_none();
+        if self.term.term.is_none() {
+            return changed;
+        }
+        let follow = self.terminal_flag("terminal.scroll_on_output");
+        let bell = self.engine().setting("terminal.bell").unwrap_or_default();
         let Some(t) = self.term.term.as_mut() else { return changed };
+        let (kept, alternate) = (t.screen().scrollback_len(), t.screen().alternate_screen());
         let p = t.pump();
+        // Cleared history or another screen: the marked lines are gone.
+        if t.screen().scrollback_len() < kept || t.screen().alternate_screen() != alternate {
+            self.term.marked = None;
+            self.term.pressed = None;
+        }
+        if p.output && follow {
+            t.scroll_to(0);
+        }
         self.term.more = p.more;
         let running = t.busy();
         if p.output {
@@ -209,8 +364,9 @@ impl Frontend {
         }
         changed |= p.output || running != self.term.running;
         self.term.running = running;
-        if p.bell {
+        if p.bell && bell != "off" {
             self.term.bell = Some(Instant::now());
+            self.term.alert |= bell == "alert";
         }
         if p.exited {
             let height = self.term.height;
@@ -281,8 +437,13 @@ impl Frontend {
         }
         let bytes = encode(mods, code, t.screen().application_cursor());
         if !bytes.is_empty() {
-            t.scroll_to(0);
             t.write(&bytes);
+            self.term.marked = None;
+            if self.terminal_flag("terminal.scroll_on_key")
+                && let Some(t) = self.term.term.as_mut()
+            {
+                t.scroll_to(0);
+            }
         }
     }
 

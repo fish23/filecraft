@@ -172,8 +172,13 @@ pub struct Tui {
     /// The line is being dragged; whether it moved.
     drag: Option<bool>,
     last_split_click: Option<Instant>,
+    /// The cursor shape the outer terminal was told (DECSCUSR; 0: its own).
+    cursor_shape: u8,
     /// The line above the terminal is being dragged; the part of the screen it divides.
     term_drag: bool,
+    /// A button went down over the terminal's cells; where those are.
+    term_mouse: bool,
+    term_body: Rect,
     middle: Rect,
     /// The colours of the active theme, for the generation and mode they were resolved at.
     look: look::Cache,
@@ -211,7 +216,10 @@ impl Tui {
             panels: Rect::ZERO,
             drag: None,
             last_split_click: None,
+            cursor_shape: 0,
             term_drag: false,
+            term_mouse: false,
+            term_body: Rect::ZERO,
             middle: Rect::ZERO,
             look: look::Cache::default(),
         }
@@ -276,6 +284,29 @@ impl Tui {
         }
     }
 
+    /// What the outer terminal should do besides showing the screen: ring, take text into its
+    /// clipboard (OSC 52; terminals that do not know it ignore it), change the cursor's shape.
+    pub fn to_terminal(&mut self, out: &mut dyn std::io::Write) -> std::io::Result<()> {
+        let mut bytes: Vec<u8> = Vec::new();
+        if self.fe.take_bell_alert() {
+            bytes.push(7);
+        }
+        if let Some(text) = self.fe.take_clipboard() {
+            bytes.extend(format!("\x1b]52;c;{}\x07", term::base64(text.as_bytes())).bytes());
+            self.fe.status = Some("Copied (if your terminal allows it: OSC 52)".into());
+        }
+        let shape = if self.fe.terminal_focused() { term::shape(self.fe.terminal_cursor()) } else { 0 };
+        if shape != self.cursor_shape {
+            self.cursor_shape = shape;
+            bytes.extend(format!("\x1b[{shape} q").bytes());
+        }
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        out.write_all(&bytes)?;
+        out.flush()
+    }
+
     /// The topmost thing drawn at a cell.
     fn hit(&self, x: u16, y: u16) -> Option<Hit> {
         self.hits.borrow().iter().rev().find(|(r, _)| r.contains(ratatui::layout::Position::new(x, y))).map(|(_, h)| *h)
@@ -293,7 +324,7 @@ impl Tui {
                 if self.fe.show_keys {
                     self.fe.help_step += if down { 3 } else { -3 };
                 } else if !self.modal() && self.menu.is_none() && matches!(hit, Some(Hit::Terminal | Hit::TerminalLine)) {
-                    self.fe.terminal_scroll(if down { -3 } else { 3 });
+                    self.terminal_mouse(m);
                 } else if self.fe.viewer.is_some() {
                     self.fe.viewer_scroll(if down { 3 } else { -3 });
                 } else if let Some(mr) = &self.fe.multi_rename {
@@ -324,6 +355,12 @@ impl Tui {
                     return;
                 }
                 if self.modal() {
+                    return;
+                }
+                if hit == Some(Hit::Terminal) {
+                    self.fe.terminal_focus(true);
+                    self.terminal_mouse(m);
+                    self.term_mouse = true;
                     return;
                 }
                 // A click outside the terminal gives the keys back to the panels.
@@ -375,6 +412,11 @@ impl Tui {
                     _ => {}
                 }
             }
+            MouseEventKind::Drag(_) | MouseEventKind::Up(_) if self.term_mouse => {
+                self.term_mouse = matches!(m.kind, MouseEventKind::Drag(_));
+                self.terminal_mouse(m);
+            }
+            MouseEventKind::Moved if hit == Some(Hit::Terminal) && !self.modal() && self.menu.is_none() => self.terminal_mouse(m),
             MouseEventKind::Drag(MouseButton::Left) if self.term_drag => {
                 self.fe.terminal_drag(f32::from(self.middle.bottom().saturating_sub(m.row)), f32::from(self.middle.height));
             }
@@ -389,6 +431,22 @@ impl Tui {
             }
             MouseEventKind::Up(MouseButton::Left) if self.drag.take() == Some(true) => self.fe.split_save(),
             _ => {}
+        }
+    }
+
+    /// The mouse over the terminal's cells; beyond them it acts at the nearest one.
+    fn terminal_mouse(&mut self, m: MouseEvent) {
+        let body = self.term_body;
+        let row = m.row.clamp(body.y, body.bottom().saturating_sub(1).max(body.y)) - body.y;
+        let col = m.column.clamp(body.x, body.right().saturating_sub(1).max(body.x)) - body.x;
+        let mods = Mods {
+            ctrl: m.modifiers.contains(KeyModifiers::CONTROL),
+            shift: m.modifiers.contains(KeyModifiers::SHIFT),
+            alt: m.modifiers.contains(KeyModifiers::ALT),
+        };
+        if let Some(what) = term::mouse_of(m.kind) {
+            // A terminal cannot hand over its clipboard: a right click without a mark does nothing.
+            self.fe.terminal_mouse(what, row, col, mods);
         }
     }
 
@@ -545,6 +603,7 @@ impl Tui {
             self.hits.get_mut().push((below, Hit::Terminal));
             self.hits.get_mut().push((Rect { height: 1, ..below }, Hit::TerminalLine));
             let panel = self.look.colors().map(|c| c.panel);
+            self.term_body = Rect { y: below.y + 1, height: below.height.saturating_sub(1), ..below };
             term::draw(&mut self.fe, frame, below, panel)
         } else {
             None
@@ -1211,6 +1270,10 @@ impl Tui {
                     Line::styled("Enter Quit · Esc Stay", Style::new().fg(MUTED)),
                 ],
             ),
+            Dialog::Settings { title, cursor, rows, error } => {
+                let lines = look::settings(title, *cursor, rows, error.as_deref(), room);
+                return popup(frame, area, title, lines, 78);
+            }
             Dialog::FullDisk { needed, free, agreed, .. } => (
                 "Not enough space",
                 vec![
@@ -1760,6 +1823,7 @@ pub fn run(mut tui: Tui) -> std::io::Result<()> {
             tui.pump();
             tui.tick();
             terminal.draw(|f| tui.draw(f))?;
+            tui.to_terminal(&mut std::io::stdout())?;
             if tui.quit_requested {
                 return Ok(());
             }
@@ -1776,7 +1840,12 @@ pub fn run(mut tui: Tui) -> std::io::Result<()> {
             }
         }
     })();
-    let _ = ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture, event::DisableBracketedPaste);
+    let _ = ratatui::crossterm::execute!(
+        std::io::stdout(),
+        event::DisableMouseCapture,
+        event::DisableBracketedPaste,
+        ratatui::crossterm::cursor::SetCursorStyle::DefaultUserShape
+    );
     ratatui::restore();
     tui.before_exit();
     result

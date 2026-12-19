@@ -1222,3 +1222,12 @@ Podnět uživatele: na disku se 14 kB volnými nešlo soubor zkopírovat ani př
 - **Změněný význam:** `direct_possible` je pravda jen tehdy, když by se přímý zápis vešel (dřív vždy).
 - Zápis do logu, který FC-FS-09 chce, čeká na logy (FC-SET-03).
 - RED `docs/tdd/D50-full-disk-RED.txt`, GREEN `D50-full-disk-GREEN.txt`. Brány: fmt, clippy, `layers`, `fs-audit`, `release-audit`, `verify-vendor`, tui-smoke, gui-smoke PASS; testy **803 / 0 / 18** debug i release; nové sady 15× bez selhání; živě v tmux na disku s 0 kB. `trace` FAIL jako dřív.
+
+## T4 — pohodlí terminálu a editor asociací (2026-12-19, D-51, FC-OPEN-02)
+
+- **Tools → Terminal settings…** a **Associations…** v GUI i TUI, jeden sdílený dialog (`crates/frontend/src/settings_dialog.rs`): nic se neuloží před Enter, vadné číslo se ohlásí a neuloží se nic.
+- **Myš:** tažení označí i přes historii, dvojklik slovo nebo cestu, pravé tlačítko kopíruje. Programy s myší (vim, htop, mc) ji dostanou, `less` bez myši dostane šipky. Kódování v `crates/terminal/src/mouse.rs`.
+- **Nastavení:** `terminal.bell`, `cursor`, `scroll_step`, `scroll_on_output`, `scroll_on_key`, `copy_on_select`, `font_size`. Každé má test účinku; `scrollback` platí pro nový terminál.
+- **Asociace:** pět skupin, pořadí pravidlo → skupina → systém.
+- Testy **815 / 0 / 18**; terminálové sady 8× bez selhání. fmt, clippy, `layers`, `fs-audit`, `release-audit` PASS.
+- NOT RUN: Wayland, skutečné upozornění okna v liště, OSC 52 v různých terminálech.

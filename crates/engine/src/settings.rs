@@ -40,6 +40,17 @@ fn known(key: &str) -> Option<Spec> {
         "terminal.fullscreen_apps" | "terminal.confirm_close" | "terminal.follow_panel" | "terminal.follow_shell" | "terminal.focus_running" => {
             (json!(true), is_bool)
         }
+        // T4: the bell, scrolling, the cursor, copying.
+        "terminal.bell" => (json!("visual"), |v| matches!(v.as_str(), Some("off" | "visual" | "alert"))),
+        "terminal.cursor" => (json!("block"), |v| matches!(v.as_str(), Some("block" | "bar" | "underline"))),
+        "terminal.scroll_step" => (json!(3), |v| v.as_u64().is_some_and(|n| (1..=20).contains(&n))),
+        "terminal.font_size" => (json!(14), |v| v.as_u64().is_some_and(|n| (8..=32).contains(&n))),
+        "terminal.scroll_on_key" => (json!(true), is_bool),
+        "terminal.scroll_on_output" | "terminal.copy_on_select" => (json!(false), is_bool),
+        // FC-OPEN-02, D-49: one program per group of files (`%f` the file); empty: the system's.
+        "open.documents" | "open.source" | "open.images" | "open.audio" | "open.video" => {
+            (json!([]), |v| v.as_array().is_some_and(|a| a.len() <= 64 && a.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty()))))
+        }
         // T3: the command line; off: typing searches.
         "commandline.enabled" => (json!(true), is_bool),
         "commandline.history" => (json!(1000), |v| v.as_u64().is_some_and(|n| n <= 10_000)),
@@ -97,8 +108,20 @@ pub const KEYS: &[&str] = &[
     "terminal.follow_panel",
     "terminal.follow_shell",
     "terminal.focus_running",
+    "terminal.bell",
+    "terminal.cursor",
+    "terminal.scroll_step",
+    "terminal.scroll_on_key",
+    "terminal.scroll_on_output",
+    "terminal.copy_on_select",
+    "terminal.font_size",
     "commandline.enabled",
     "commandline.history",
+    "open.documents",
+    "open.source",
+    "open.images",
+    "open.audio",
+    "open.video",
     "panels.split",
     "view.columns",
     "view.show_hidden",

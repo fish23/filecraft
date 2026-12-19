@@ -164,6 +164,9 @@ pub enum Action {
     TerminalShow,
     TerminalTaller,
     TerminalShorter,
+    /// Tools → Terminal settings…, Associations… (T4, FC-OPEN-02).
+    TerminalSettings,
+    Associations,
     /// Ctrl+S: find a name by typing (D-48; without a command line typing alone does it).
     QuickSearch,
     /// Alt+Enter / Alt+A: names or the panel's path into the command line.
@@ -454,6 +457,8 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Recover interrupted operations", Action::Recover),
             ("Allow writing into ZIP archives…", Action::ZipWrite),
             ("Access policy…", Action::AccessPolicy),
+            ("Terminal settings…", Action::TerminalSettings),
+            ("Associations…", Action::Associations),
             ("Toolbar…", Action::Toolbar),
             ("Context menu", Action::ContextMenu),
         ],

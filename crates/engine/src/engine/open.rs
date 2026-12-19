@@ -21,6 +21,63 @@ const HEAD: u64 = 4096;
 /// Largest archive entry copied out to be opened by another program.
 const COPY_LIMIT: u64 = 512 << 20;
 
+/// The five groups of the association editor (D-49) and what belongs to them.
+const GROUPS: [(&str, &[&str]); 5] = [
+    (
+        "open.documents",
+        &[
+            "pdf", "txt", "md", "markdown", "rst", "rtf", "doc", "docx", "odt", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "epub", "djvu",
+            "ps", "tex", "log",
+        ],
+    ),
+    (
+        "open.source",
+        &[
+            "rs", "c", "h", "cc", "cpp", "cxx", "hh", "hpp", "cs", "java", "kt", "go", "py", "rb", "pl", "php", "js", "mjs", "ts", "tsx", "jsx",
+            "lua", "swift", "scala", "hs", "ml", "zig", "asm", "s", "sh", "bash", "zsh", "fish", "sql", "r", "html", "htm", "css", "scss", "xml",
+            "json", "toml", "yaml", "yml", "ini", "cfg", "conf", "cmake", "mk", "diff", "patch",
+        ],
+    ),
+    ("open.images", &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg", "ico", "avif", "heic", "jxl", "xcf", "psd"]),
+    ("open.audio", &["mp3", "ogg", "oga", "opus", "flac", "wav", "m4a", "aac", "wma", "aiff", "mid", "midi"]),
+    ("open.video", &["mp4", "m4v", "mkv", "webm", "avi", "mov", "mpg", "mpeg", "wmv", "flv", "ogv", "3gp", "m2ts"]),
+];
+
+/// The setting of the group a file name belongs to.
+fn group_of(name: &str) -> Option<&'static str> {
+    let name = name.to_lowercase();
+    if matches!(name.as_str(), "makefile" | "dockerfile" | "cmakelists.txt") {
+        return Some("open.source");
+    }
+    let ext = name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty())?.1;
+    GROUPS.iter().find(|(_, all)| all.contains(&ext)).map(|(key, _)| *key)
+}
+
+/// Programs that draw in a terminal: they need one, wherever they are started from.
+fn needs_terminal(argv0: &OsString) -> bool {
+    const KNOWN: [&str; 18] = [
+        "vi",
+        "vim",
+        "nvim",
+        "nano",
+        "pico",
+        "micro",
+        "hx",
+        "helix",
+        "kak",
+        "joe",
+        "ne",
+        "mcedit",
+        "mcview",
+        "less",
+        "more",
+        "most",
+        "w3m",
+        "emacs-nox",
+    ];
+    Path::new(argv0).file_name().and_then(|n| n.to_str()).is_some_and(|n| KNOWN.contains(&n))
+}
+
 fn is_program(head: &[u8]) -> bool {
     head.starts_with(b"#!") || fc_sniff::identify(head) == Some(fc_sniff::Kind::Elf)
 }
@@ -207,6 +264,23 @@ impl Engine {
         argv
     }
 
+    /// `argv` in a terminal window: the way the known terminals are told a command.
+    fn in_a_terminal(argv: Vec<OsString>, dir: &Path) -> Result<Vec<OsString>, FcError> {
+        let mut t = Self::default_terminal(dir);
+        let Some(first) = t.first() else {
+            return Err(FcError::new(ErrorCode::NotFound, "this program needs a terminal window and none was found ($TERMINAL)"));
+        };
+        match Path::new(first).file_name().and_then(|n| n.to_str()).unwrap_or_default() {
+            "gnome-terminal" => t.push("--".into()),
+            "wezterm" => t.extend(["start".into(), "--".into()]),
+            "kitty" | "foot" => {}
+            "xfce4-terminal" => t.push("-x".into()),
+            _ => t.push("-e".into()),
+        }
+        t.extend(argv);
+        Ok(t)
+    }
+
     /// Open With / Always Open With (FC-OPEN-02): the given argv for this file; `always` keeps
     /// it as the association for the file's extension (or exact name).
     pub(super) fn file_open_with(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
@@ -279,7 +353,7 @@ impl Engine {
                     )));
                 }
                 let copy = self.private_copy(&loc, &name)?;
-                self.launch_document(&copy, &name, &head)
+                self.launch_document(&copy, &name, &head, terminal)
             }
             Location::Local(raw) => {
                 let entry = self.vfs.stat(&loc)?;
@@ -301,7 +375,7 @@ impl Engine {
                     filecraft_platform::spawn_detached(&l).map_err(|e| launch_error(&l.argv[0], &e))?;
                     return Ok(json!({"opened": "executed"}));
                 }
-                self.launch_document(&path, &name, &head)
+                self.launch_document(&path, &name, &head, terminal)
             }
             #[allow(unreachable_patterns)]
             _ => Err(denied("only local files and archive entries can be opened")),
@@ -309,8 +383,8 @@ impl Engine {
     }
 
     /// The first user association whose mask (name) or media type (header) matches, else the
-    /// system opener; `%f` arguments become the path, without one the path is appended.
-    fn launch_document(&mut self, path: &Path, name: &RawPath, head: &[u8]) -> Result<Value, FcError> {
+    /// program of the file's group (D-49), else the system opener; `%f` arguments become the path, without one the path is appended.
+    fn launch_document(&mut self, path: &Path, name: &RawPath, head: &[u8], terminal: bool) -> Result<Value, FcError> {
         let lower: Vec<char> = name.display_lossy().to_lowercase().chars().collect();
         let mime = fc_sniff::identify(head).map(|k| k.mime_type());
         let rules = self.settings.get("associations").ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
@@ -318,24 +392,27 @@ impl Engine {
             let m = r["match"].as_str().unwrap_or("").trim().to_lowercase();
             if m.contains('/') { Some(m.as_str()) == mime } else { glob(&m.chars().collect::<Vec<char>>(), &lower) }
         });
-        let mut argv: Vec<OsString> = match rule {
-            Some(r) => r["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).map(OsString::from).collect(),
-            None => self.ctx.opener.clone(),
+        let words = |v: &Value| v.as_array().into_iter().flatten().filter_map(Value::as_str).map(OsString::from).collect::<Vec<_>>();
+        let mut argv = match rule {
+            Some(r) => words(&r["argv"]),
+            None => group_of(&name.display_lossy()).and_then(|key| self.settings.get(key).ok()).map(|v| words(&v)).unwrap_or_default(),
         };
+        let chosen = !argv.is_empty();
+        if !chosen {
+            argv.clone_from(&self.ctx.opener);
+        }
         if argv.is_empty() {
             return Err(denied("no program is set up to open documents"));
         }
-        let file = path.as_os_str().to_owned();
-        if argv.iter().skip(1).any(|a| a == "%f") {
-            for a in argv.iter_mut().skip(1) {
-                if a == "%f" {
-                    a.clone_from(&file);
-                }
+        argv = Self::with_file(argv, path);
+        let cwd = path.parent().map(Path::to_path_buf);
+        if chosen && needs_terminal(&argv[0]) {
+            if terminal {
+                return self.start(argv, cwd, true);
             }
-        } else {
-            argv.push(file);
+            argv = Self::in_a_terminal(argv, cwd.as_deref().unwrap_or(Path::new("/")))?;
         }
-        let l = Launch { argv, cwd: path.parent().map(Path::to_path_buf) };
+        let l = Launch { argv, cwd };
         filecraft_platform::spawn_detached(&l).map_err(|e| launch_error(&l.argv[0], &e))?;
         Ok(json!({"opened": "launched", "program": Path::new(&l.argv[0]).display().to_string()}))
     }

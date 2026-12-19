@@ -50,6 +50,13 @@ pub enum Dialog {
     },
     /// Quit while a program runs in the built-in terminal (D-48)?
     QuitRunning,
+    /// Tools → Terminal settings… and Associations… ([`crate::settings_dialog`]).
+    Settings {
+        title: &'static str,
+        cursor: usize,
+        rows: Vec<crate::settings_dialog::SettingRow>,
+        error: Option<String>,
+    },
     /// A copy or move that does not fit, but would when written over the old files (D-50).
     FullDisk {
         moving: bool,
@@ -185,6 +192,7 @@ impl Dialog {
             Dialog::SelectMask { mask, .. } => Some(mask),
             Dialog::GitCommits { query, .. } => Some(query),
             Dialog::ThemeEdit { value, .. } => Some(value),
+            Dialog::Settings { cursor, rows, .. } => rows.get_mut(*cursor).filter(|r| r.typed()).map(|r| &mut r.value),
             Dialog::ThemeFile { path, .. } => Some(path),
             Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::Toolbar { .. } | Dialog::Context { .. } => None,
             Dialog::Remove { .. }
@@ -392,6 +400,8 @@ pub struct Frontend {
     /// Finished operations already reported in the status line (D-43).
     reported_ops: std::collections::BTreeSet<u64>,
     last_summary: Option<String>,
+    /// Text for the clipboard, until the frontend takes it.
+    pub(crate) clipboard: Option<String>,
     /// "Apply to all remaining" in the collision dialog.
     pub apply_to_rest: bool,
     /// The last answered decision: the cached operation list can still show it until the worker
@@ -472,6 +482,7 @@ impl Frontend {
             operations: Vec::new(),
             reported_ops: Default::default(),
             last_summary: None,
+            clipboard: None,
             apply_to_rest: false,
             answered: None,
             cancelling: Vec::new(),
@@ -908,7 +919,7 @@ impl Frontend {
             *on_url = !*on_url;
             return;
         }
-        if self.full_disk_keys(input) || self.column_keys(input) || self.theme_keys(input) || self.ux_keys(input) {
+        if self.settings_keys(input) || self.full_disk_keys(input) || self.column_keys(input) || self.theme_keys(input) || self.ux_keys(input) {
             return;
         }
         if let Some(Dialog::Filter { kind, .. }) = self.dialog.as_mut() {
@@ -1201,6 +1212,8 @@ impl Frontend {
             Action::BookmarkAdd => self.dialog = Some(Dialog::BookmarkAdd { label: String::new(), url: String::new(), on_url: false }),
             Action::Themes => self.open_themes(),
             Action::Toolbar => self.open_toolbar(),
+            Action::TerminalSettings => self.terminal_settings_dialog(),
+            Action::Associations => self.associations_dialog(),
             Action::ContextMenu => self.open_context_menu(),
             Action::AccessPolicy => self.open_access_policy(),
             Action::Recover => match self.cmd("operation.recover", json!({})) {
@@ -1579,6 +1592,10 @@ impl Frontend {
                 .and_then(|dest| self.cmd("archive.unpack", json!({"target": t, "dest": dest.to_json(), "subdir": subdir}))),
             Dialog::QuitRunning => {
                 self.quit_requested = true;
+                Ok(json!({}))
+            }
+            Dialog::Settings { title, rows, .. } => {
+                self.settings_save(title, rows);
                 Ok(json!({}))
             }
             Dialog::FullDisk { agreed: false, .. } => Ok(json!({})),
@@ -2029,6 +2046,11 @@ impl Frontend {
             let n = usize::try_from(rows.unsigned_abs()).unwrap_or(usize::MAX);
             if rows < 0 { v.up(n) } else { v.down(n) }
         }
+    }
+
+    /// Text that should go to the clipboard; the frontend puts it there.
+    pub fn take_clipboard(&mut self) -> Option<String> {
+        self.clipboard.take()
     }
 
     /// Waits (bounded) until the picture viewer has decoded its picture; for tests.

@@ -2,9 +2,10 @@
 
 use filecraft_engine::theme::{Rgb, ensure_contrast};
 use filecraft_frontend::{Frontend, Key, Mods, TermCode};
-use filecraft_terminal::Color as TermColor;
+use filecraft_terminal::mouse::{Button, Mouse};
+use filecraft_terminal::{Color as TermColor, CursorStyle};
 use ratatui::Frame;
-use ratatui::crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -28,6 +29,49 @@ pub fn key_of(ev: &Event) -> Option<(Mods, TermCode)> {
         filecraft_frontend::InputEvent::Key(m, key) if !matches!(key, Key::Char(_)) => Some((m, TermCode::Key(key))),
         _ => None,
     })
+}
+
+/// A crossterm mouse event for the terminal's cells.
+pub fn mouse_of(kind: MouseEventKind) -> Option<Mouse> {
+    let button = |b: MouseButton| match b {
+        MouseButton::Left => Button::Left,
+        MouseButton::Middle => Button::Middle,
+        MouseButton::Right => Button::Right,
+    };
+    Some(match kind {
+        MouseEventKind::Down(b) => Mouse::Down(button(b)),
+        MouseEventKind::Up(b) => Mouse::Up(button(b)),
+        MouseEventKind::Drag(b) => Mouse::Move(Some(button(b))),
+        MouseEventKind::Moved => Mouse::Move(None),
+        MouseEventKind::ScrollUp => Mouse::WheelUp,
+        MouseEventKind::ScrollDown => Mouse::WheelDown,
+        _ => return None,
+    })
+}
+
+/// DECSCUSR's number of a cursor shape.
+pub fn shape(s: CursorStyle) -> u8 {
+    match s {
+        CursorStyle::Default => 0,
+        CursorStyle::BlinkBlock => 1,
+        CursorStyle::SteadyBlock => 2,
+        CursorStyle::BlinkUnderline => 3,
+        CursorStyle::SteadyUnderline => 4,
+        CursorStyle::BlinkVerticalBar => 5,
+        CursorStyle::SteadyVerticalBar => 6,
+    }
+}
+
+pub fn base64(data: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n = u32::from(c[0]) << 16 | u32::from(c.get(1).copied().unwrap_or(0)) << 8 | u32::from(c.get(2).copied().unwrap_or(0));
+        for i in 0..4 {
+            out.push(if i <= c.len() { char::from(ABC[(n >> (18 - 6 * i) & 63) as usize]) } else { '=' });
+        }
+    }
+    out
 }
 
 /// Numbered colours become true colours, so the theme painted over the screen leaves them
@@ -97,7 +141,7 @@ pub fn draw(fe: &mut Frontend, frame: &mut Frame, area: Rect, panel: Option<Rgb>
                 (c.dim(), Modifier::DIM),
                 (c.italic(), Modifier::ITALIC),
                 (c.underline(), Modifier::UNDERLINED),
-                (c.inverse(), Modifier::REVERSED),
+                (c.inverse() != fe.terminal_marked(y, x), Modifier::REVERSED),
             ] {
                 if on {
                     m |= flag;

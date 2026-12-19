@@ -116,6 +116,9 @@ impl Host {
         state.handle_platform_output(backend.window(), out.platform_output);
         // In the terminal Ctrl+C, Ctrl+X and Ctrl+V are the program's keys.
         state.set_clipboard_shortcuts(!self.app.terminal_focused());
+        if self.app.take_bell_alert() {
+            backend.window().request_user_attention(Some(winit::window::UserAttentionType::Informational));
+        }
         if self.app.take_paste_request() {
             state.request_paste(backend.window());
             backend.window().request_redraw();

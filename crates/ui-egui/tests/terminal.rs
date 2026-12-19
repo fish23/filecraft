@@ -13,6 +13,8 @@ struct Gui {
     app: App,
     ctx: egui::Context,
     time: f64,
+    /// What went to the clipboard last.
+    copied: String,
     t: TempDir,
 }
 
@@ -26,7 +28,7 @@ impl Gui {
         app.open(&t.path().join("a"), &t.path().join("b"));
         app.terminal_helper = Some(pty_helper(t.path()));
         app.cmd("settings.set", json!({"key": "terminal.shell", "value": ["/bin/bash", "--norc", "--noprofile"]})).unwrap();
-        let mut g = Gui { app, ctx: egui::Context::default(), time: 0.0, t };
+        let mut g = Gui { app, ctx: egui::Context::default(), time: 0.0, copied: String::new(), t };
         g.until("the listing", |x| x.iter().any(|(t, _)| t == "alpha"));
         g
     }
@@ -39,6 +41,11 @@ impl Gui {
         let app = &mut self.app;
         let mut out = self.ctx.run_ui(RawInput { events, screen_rect, time: Some(self.time), ..RawInput::default() }, |ui| app.ui(ui));
         out.textures_delta.clear();
+        for c in &out.platform_output.commands {
+            if let egui::OutputCommand::CopyText(text) = c {
+                self.copied.clone_from(text);
+            }
+        }
         out.shapes
             .iter()
             .filter_map(|c| match &c.shape {
@@ -170,4 +177,58 @@ fn the_command_line_runs_in_the_terminal_and_ctrl_s_searches() {
     g.key(Modifiers::COMMAND, Key::S);
     g.frame(vec![Event::Text("al".into())]);
     assert_eq!(g.app.quick.as_deref(), Some("al"));
+}
+
+#[test]
+fn text_is_marked_copied_and_the_settings_take_effect() {
+    let mut g = Gui::new();
+    g.key(Modifiers::ALT, Key::T);
+    g.shows("bash-");
+    g.line("clear; echo mark-$((40+2)) rest");
+    let x = g.shows("mark-42 rest");
+    let at = x.iter().find(|(t, _)| t.contains("mark-42 rest")).unwrap().1;
+    let size = g.app.cmd("settings.get", json!({"key": "terminal.font_size"})).unwrap()["value"].clone();
+    assert_eq!(size, 14);
+    let button = |pos, pressed, button| Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE };
+    let (from, to) = (at + vec2(2.0, 6.0), at + vec2(55.0, 6.0));
+    g.frame(vec![Event::PointerMoved(from), button(from, true, PointerButton::Primary)]);
+    g.frame(vec![Event::PointerMoved(to)]);
+    g.frame(vec![button(to, false, PointerButton::Primary)]);
+    assert!(g.app.terminal_has_mark());
+    // Ctrl+Shift+C copies, Ctrl+C alone stays the program's.
+    g.key(Modifiers { shift: true, ..Modifiers::CTRL }, Key::C);
+    let copied = g.copied.clone();
+    assert!(copied.starts_with("mark-4"), "{copied:?}");
+    assert!(!g.app.terminal_has_mark());
+
+    let rows = |g: &mut Gui, n: u32| {
+        g.line(&format!("clear; stty size; echo en$(({n}+1))d"));
+        let x = g.shows(&format!("en{}d", n + 1));
+        let size = |t: &str| t.trim().split_once(' ').and_then(|(r, c)| Some((r.parse::<u32>().ok()?, c.parse::<u32>().ok()?)));
+        let t = x.iter().find_map(|(t, _)| size(t).map(|(rows, _)| rows));
+        t.expect("rows")
+    };
+    let before = rows(&mut g, 1);
+    g.app.cmd("settings.set", json!({"key": "terminal.font_size", "value": 28})).unwrap();
+    g.frame(Vec::new());
+    assert!(rows(&mut g, 2) < before);
+}
+
+#[test]
+fn the_settings_dialog_is_drawn_with_its_controls() {
+    let mut g = Gui::new();
+    g.app.act(filecraft_frontend::Action::TerminalSettings);
+    g.frame(Vec::new());
+    let x = g.frame(Vec::new());
+    for text in ["Bell", "visual", "Lines per wheel step", "Font size (window only)"] {
+        assert!(x.iter().any(|(t, _)| t == text), "{text}: {x:?}");
+    }
+    // A click on a choice, Enter saves.
+    let at = x.iter().find(|(t, _)| t == "alert").unwrap().1 + vec2(4.0, 4.0);
+    for pressed in [true, false] {
+        g.frame(vec![Event::PointerMoved(at), Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }]);
+    }
+    g.key(Modifiers::NONE, Key::Enter);
+    assert!(g.app.dialog.is_none());
+    assert_eq!(g.app.cmd("settings.get", json!({"key": "terminal.bell"})).unwrap()["value"], "alert");
 }

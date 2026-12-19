@@ -2,6 +2,7 @@
 //! ([`pty`]) and the screen it draws (the `vt100` emulator, only used through [`Terminal`]).
 //! The frontends draw [`Terminal::screen`] and send bytes; nothing here knows a GUI or a TUI.
 
+pub mod mouse;
 pub mod palette;
 pub mod pty;
 
@@ -191,6 +192,64 @@ impl Terminal {
     /// Shows the history `lines` above the end (0: the live screen).
     pub fn scroll_to(&mut self, lines: usize) {
         self.parser.screen_mut().set_scrollback(lines);
+    }
+
+    /// The line at the top of the view, counted from the oldest line kept.
+    pub fn top_line(&self) -> usize {
+        self.screen().scrollback_len().saturating_sub(self.screen().scrollback())
+    }
+
+    /// The text from one cell to another (both included), lines counted as [`Terminal::top_line`]
+    /// does; lines the terminal wrapped are joined, spaces at their ends dropped.
+    pub fn text(&mut self, from: (usize, u16), to: (usize, u16)) -> String {
+        let (from, to) = if from <= to { (from, to) } else { (to, from) };
+        let view = self.screen().scrollback();
+        let (rows, cols) = (usize::from(self.screen().size().0.get()), self.screen().size().1.get());
+        let kept = self.screen().scrollback_len();
+        let mut out = String::new();
+        for line in from.0..=to.0.min(kept + rows - 1) {
+            self.scroll_to(kept.saturating_sub(line));
+            let row = u16::try_from(line.saturating_sub(kept)).unwrap_or(u16::MAX);
+            let screen = self.parser.screen();
+            let start = if line == from.0 { from.1 } else { 0 };
+            let end = if line == to.0 { to.1.min(cols - 1) } else { cols - 1 };
+            let mut text = String::new();
+            for col in start..=end {
+                match screen.cell(row, col) {
+                    Some(c) if c.is_wide_continuation() => {}
+                    Some(c) if c.has_contents() => text.push_str(c.contents()),
+                    _ => text.push(' '),
+                }
+            }
+            if line < to.0 && screen.row_wrapped(row) {
+                out.push_str(&text);
+            } else {
+                out.push_str(text.trim_end());
+                if line < to.0 {
+                    out.push('\n');
+                }
+            }
+        }
+        self.scroll_to(view);
+        out
+    }
+
+    /// The word (or run of other characters that belong together) at a cell of the view, as its
+    /// first and last column.
+    pub fn word_at(&self, row: u16, col: u16) -> (u16, u16) {
+        let screen = self.screen();
+        // Paths, options and addresses stay whole.
+        let part = |c: u16| {
+            screen.cell(row, c).is_some_and(|c| {
+                c.is_wide_continuation() || c.contents().chars().next().is_some_and(|x| x.is_alphanumeric() || "_-./~:@%+=?&#".contains(x))
+            })
+        };
+        if !part(col) {
+            return (col, col);
+        }
+        let last = screen.size().1.get() - 1;
+        let first = (0..col).rev().take_while(|c| part(*c)).last().unwrap_or(col);
+        (first, (col + 1..=last).take_while(|c| part(*c)).last().unwrap_or(col))
     }
 
     /// The title the program set, without control characters.

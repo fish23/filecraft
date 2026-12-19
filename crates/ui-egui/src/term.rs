@@ -1,25 +1,26 @@
 //! The built-in terminal in the window (D-48): egui events for its program, and its cells.
 
-use egui::{Color32, Event, FontId, Modifiers, Pos2, Rect, Sense, Ui, pos2, vec2};
+use egui::{Color32, Event, FontId, Modifiers, PointerButton, Pos2, Rect, Sense, Ui, pos2, vec2};
 use filecraft_engine::theme::{Rgb, ensure_contrast};
 use filecraft_frontend::{Frontend, Key, Mods, TermCode};
+use filecraft_terminal::mouse::{Button, Mouse};
 use filecraft_terminal::{Cell, Color, CursorStyle};
 
 use crate::theme::Palette;
 
-const FONT: f32 = 14.0;
 /// The least contrast of a numbered colour on the theme's background.
 const READABLE: f32 = 4.0;
 /// The title line above the cells.
 pub const TITLE: f32 = 22.0;
 
-fn font() -> FontId {
-    FontId::monospace(FONT)
+fn font(fe: &Frontend) -> FontId {
+    FontId::monospace(fe.engine().setting("terminal.font_size").and_then(|v| v.as_u64()).unwrap_or(14) as f32)
 }
 
 /// Width and height of one cell.
-pub fn cell_size(ctx: &egui::Context) -> (f32, f32) {
-    ctx.fonts_mut(|f| (f.glyph_width(&font(), 'M'), f.row_height(&font()).ceil()))
+pub fn cell_size(fe: &Frontend, ctx: &egui::Context) -> (f32, f32) {
+    let font = font(fe);
+    ctx.fonts_mut(|f| (f.glyph_width(&font, 'M'), f.row_height(&font).ceil()))
 }
 
 fn named(key: egui::Key) -> Option<Key> {
@@ -75,6 +76,8 @@ pub fn keys(fe: &mut Frontend, ctx: &egui::Context) -> bool {
                 shortcut = ctrl || m.alt;
                 if ctrl && m.shift && key == egui::Key::V {
                     paste = true;
+                } else if ctrl && m.shift && key == egui::Key::C {
+                    fe.terminal_copy();
                 } else if let Some(k) = named(key) {
                     fe.terminal_key(mods, TermCode::Key(k));
                 } else if shortcut && let Some(c) = character(key, m) {
@@ -89,7 +92,8 @@ pub fn keys(fe: &mut Frontend, ctx: &egui::Context) -> bool {
                 }
             }
             Event::Paste(t) => fe.terminal_paste(&t),
-            // What egui made of Ctrl+C and Ctrl+X.
+            // What egui made of Ctrl+C and Ctrl+X; with Shift it copies the mark.
+            Event::Copy if ctx.input(|i| i.modifiers.shift) => fe.terminal_copy(),
             Event::Copy => fe.terminal_key(Mods::CTRL, TermCode::Char('c')),
             Event::Cut => fe.terminal_key(Mods::CTRL, TermCode::Char('x')),
             _ => {}
@@ -120,19 +124,63 @@ fn colours(c: &Cell, p: &Palette) -> (Color32, Color32) {
     (if c.dim() { fg.gamma_multiply(0.6) } else { fg }, bg)
 }
 
-/// Draws the terminal into `rect`, its title line first.
-pub fn draw(fe: &mut Frontend, ui: &mut Ui, rect: Rect, p: &Palette) {
-    let (w, h) = cell_size(ui.ctx());
+/// The mouse over the cells (`body`, the first at `origin`); `true`: paste.
+fn mouse(fe: &mut Frontend, ui: &Ui, area: &egui::Response, body: Rect, (w, h): (f32, f32)) -> bool {
+    let Some((rows, cols)) = fe.terminal().map(|t| (t.screen().size().0.get(), t.screen().size().1.get())) else { return false };
+    let origin = pos2(body.left() + 4.0, body.top());
+    let cell = |at: Pos2| {
+        let one = |v: f32, size: f32, n: u16| (v / size).floor().clamp(0.0, f32::from(n - 1)) as u16;
+        (one(at.y - origin.y, h, rows), one(at.x - origin.x, w, cols))
+    };
+    let held = area.is_pointer_button_down_on() || area.dragged();
+    if !area.contains_pointer() && !held {
+        return false;
+    }
+    let button = |b: PointerButton| match b {
+        PointerButton::Primary => Some(Button::Left),
+        PointerButton::Middle => Some(Button::Middle),
+        PointerButton::Secondary => Some(Button::Right),
+        _ => None,
+    };
+    // The focus follows the click; the frame's events go to the cells in their order.
+    let (events, down) = ui.input(|i| {
+        let down = [PointerButton::Primary, PointerButton::Middle, PointerButton::Secondary].into_iter().find(|b| i.pointer.button_down(*b));
+        (i.events.clone(), down.and_then(button))
+    });
+    let mut paste = false;
+    for e in events {
+        match e {
+            Event::PointerButton { pos, button: b, pressed, modifiers: m } => {
+                let Some(b) = button(b) else { continue };
+                let (row, col) = cell(pos);
+                let mods = Mods { ctrl: m.ctrl, shift: m.shift, alt: m.alt };
+                paste |= fe.terminal_mouse(if pressed { Mouse::Down(b) } else { Mouse::Up(b) }, row, col, mods);
+            }
+            Event::PointerMoved(pos) => {
+                let (row, col) = cell(pos);
+                fe.terminal_mouse(Mouse::Move(down), row, col, Mods { shift: ui.input(|i| i.modifiers.shift), ..Mods::NONE });
+            }
+            _ => {}
+        }
+    }
+    paste
+}
+
+/// Draws the terminal into `rect`, its title line first; `true`: the clipboard should be pasted.
+pub fn draw(fe: &mut Frontend, ui: &mut Ui, rect: Rect, p: &Palette) -> bool {
+    let (w, h) = cell_size(fe, ui.ctx());
+    let font = font(fe);
     let title = Rect::from_min_size(rect.min, vec2(rect.width(), TITLE));
     let body = Rect::from_min_max(pos2(rect.left(), title.bottom()), rect.max);
     let fits = |room: f32, one: f32| (room / one).floor().clamp(1.0, 2000.0) as u16;
     fe.terminal_size(fits(body.height(), h), fits(body.width() - 8.0, w));
 
     let line = ui.interact(title, egui::Id::unique("fc-terminal-line"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::ResizeVertical);
-    let area = ui.interact(body, egui::Id::unique("fc-terminal"), Sense::click()).on_hover_cursor(egui::CursorIcon::Text);
-    if line.clicked() || area.clicked() {
+    let area = ui.interact(body, egui::Id::unique("fc-terminal"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::Text);
+    if line.clicked() || area.clicked() || area.is_pointer_button_down_on() {
         fe.terminal_focus(true);
     }
+    let paste = mouse(fe, ui, &area, body, (w, h));
     if line.dragged()
         && let Some(at) = line.interact_pointer_pos()
     {
@@ -142,10 +190,16 @@ pub fn draw(fe: &mut Frontend, ui: &mut Ui, rect: Rect, p: &Palette) {
         fe.terminal_height_save();
     }
     if area.contains_pointer() || line.contains_pointer() {
-        let wheel = ui.input(|i| i.smooth_scroll_delta().y);
-        let lines = (wheel / h * 1.5).round() as i64;
-        if lines != 0 {
-            fe.terminal_scroll(lines);
+        // One step of a wheel is 40 points in egui; a touchpad sends many small ones.
+        const STEP: f32 = 40.0;
+        let id = egui::Id::unique("fc-terminal-wheel");
+        let wheel = ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0) + ui.input(|i| i.smooth_scroll_delta().y);
+        let clicks = (wheel / STEP).trunc();
+        ui.ctx().data_mut(|d| d.insert_temp(id, wheel - clicks * STEP));
+        let at = ui.input(|i| i.pointer.hover_pos()).unwrap_or(body.min) - body.min;
+        for _ in 0..(clicks.abs() as u32).min(50) {
+            let what = if clicks > 0.0 { Mouse::WheelUp } else { Mouse::WheelDown };
+            fe.terminal_mouse(what, (at.y.max(0.0) / h) as u16, (at.x.max(0.0) / w) as u16, Mods::NONE);
         }
     }
 
@@ -153,7 +207,8 @@ pub fn draw(fe: &mut Frontend, ui: &mut Ui, rect: Rect, p: &Palette) {
     if bell {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
     }
-    let Some(t) = fe.terminal() else { return };
+    let shape = fe.terminal_cursor();
+    let Some(t) = fe.terminal() else { return paste };
     let screen = t.screen();
     let painter = ui.painter_at(rect);
     let frame = if bell {
@@ -184,11 +239,13 @@ pub fn draw(fe: &mut Frontend, ui: &mut Ui, rect: Rect, p: &Palette) {
         while col < cols {
             let Some(first) = screen.cell(row, col) else { break };
             // One piece per run of cells that look the same; a wide character stands alone.
-            let (fg, bg) = colours(first, p);
-            let look = |c: &Cell| (colours(c, p), c.underline(), c.bold(), c.italic());
+            let marked = fe.terminal_marked(row, col);
+            let colours = |c: &Cell| if marked { (p.selected_text, p.selected) } else { colours(c, p) };
+            let (fg, bg) = colours(first);
+            let look = |c: &Cell| (colours(c), c.underline(), c.bold(), c.italic());
             let start = col;
             let mut text = String::new();
-            while let Some(c) = screen.cell(row, col).filter(|c| look(c) == look(first)) {
+            while let Some(c) = screen.cell(row, col).filter(|c| look(c) == look(first) && fe.terminal_marked(row, col) == marked) {
                 let plain = !c.has_contents() || c.contents().is_ascii();
                 if !plain && !text.is_empty() {
                     break;
@@ -204,10 +261,10 @@ pub fn draw(fe: &mut Frontend, ui: &mut Ui, rect: Rect, p: &Palette) {
                 painter.rect_filled(piece, 0.0, bg);
             }
             if !text.trim().is_empty() {
-                painter.text(piece.min, egui::Align2::LEFT_TOP, text.trim_end(), font(), fg);
+                painter.text(piece.min, egui::Align2::LEFT_TOP, text.trim_end(), font.clone(), fg);
                 // The font has one weight: bold is drawn twice, a hair apart.
                 if first.bold() {
-                    painter.text(piece.min + vec2(0.5, 0.0), egui::Align2::LEFT_TOP, text.trim_end(), font(), fg);
+                    painter.text(piece.min + vec2(0.5, 0.0), egui::Align2::LEFT_TOP, text.trim_end(), font.clone(), fg);
                 }
             }
             if first.underline() {
@@ -217,11 +274,12 @@ pub fn draw(fe: &mut Frontend, ui: &mut Ui, rect: Rect, p: &Palette) {
     }
     if !screen.hide_cursor() && screen.scrollback() == 0 {
         let (row, col) = screen.cursor_position();
-        cursor(&painter, screen.cursor_style(), focused, Rect::from_min_max(at(row, col), at(row + 1, col + 1)), p, screen.cell(row, col));
+        cursor(&painter, &font, shape, focused, Rect::from_min_max(at(row, col), at(row + 1, col + 1)), p, screen.cell(row, col));
     }
+    paste
 }
 
-fn cursor(painter: &egui::Painter, style: CursorStyle, focused: bool, r: Rect, p: &Palette, under: Option<&Cell>) {
+fn cursor(painter: &egui::Painter, font: &FontId, style: CursorStyle, focused: bool, r: Rect, p: &Palette, under: Option<&Cell>) {
     if !focused {
         painter.rect_stroke(r, 0.0, egui::Stroke::new(1.0, p.muted), egui::StrokeKind::Inside);
         return;
@@ -236,14 +294,15 @@ fn cursor(painter: &egui::Painter, style: CursorStyle, focused: bool, r: Rect, p
         && let Some(c) = under.filter(|c| c.has_contents())
     {
         let at: Pos2 = r.min;
-        painter.text(at, egui::Align2::LEFT_TOP, c.contents(), font(), p.panel);
+        painter.text(at, egui::Align2::LEFT_TOP, c.contents(), font.clone(), p.panel);
     }
 }
 
 /// The command line (T3): the directory, the text and its cursor.
 pub fn command_line(fe: &Frontend, ui: &mut Ui, p: &Palette) {
     let Some(l) = fe.command_line() else { return };
-    let (w, h) = cell_size(ui.ctx());
+    let (w, h) = cell_size(fe, ui.ctx());
+    let font = font(fe);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
     let cols = (rect.width() / w) as usize;
     let place: Vec<char> = l.place.chars().collect();
@@ -257,8 +316,8 @@ pub fn command_line(fe: &Frontend, ui: &mut Ui, p: &Palette) {
     let at = |col: usize| pos2(rect.left() + col as f32 * w, rect.top());
     let painter = ui.painter_at(rect);
     let owner = !fe.terminal_focused() && fe.quick.is_none();
-    painter.text(at(0), egui::Align2::LEFT_TOP, place, font(), p.muted);
-    painter.text(at(start), egui::Align2::LEFT_TOP, text, font(), if owner { p.text } else { p.muted });
+    painter.text(at(0), egui::Align2::LEFT_TOP, place, font.clone(), p.muted);
+    painter.text(at(start), egui::Align2::LEFT_TOP, text, font, if owner { p.text } else { p.muted });
     if owner {
         painter.rect_filled(Rect::from_min_size(at(start + l.cursor - skip), vec2(2.0, h)), 0.0, p.accent);
     }

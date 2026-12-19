@@ -1,6 +1,6 @@
 # Plán: příkazová řádka a vestavěný terminál (D-48)
 
-Stav: **schváleno 2026-12-19 (D-48, D-49).** T1, T2 a T3 hotové 2026-12-19, zbývá T4. Odchylky: vložený text s více řádky se spojí do jednoho (bez dotazu, nic se nespustí samo); Ctrl+O schová terminál i s fokusem v panelech; po příkazu se panely neobnovují zvlášť, stačí sledování změn. Uživatel vybral variantu B (vestavěný terminál) s nastavením. Vše platí pro GUI i TUI (D-28).
+Stav: **schváleno 2026-12-19 (D-48, D-49).** T1–T4 hotové 2026-12-19 (rozhodnutí k T4: SPEC D-51). Odchylky: vložený text s více řádky se spojí do jednoho (bez dotazu, nic se nespustí samo); Ctrl+O schová terminál i s fokusem v panelech; po příkazu se panely neobnovují zvlášť, stačí sledování změn. Uživatel vybral variantu B (vestavěný terminál) s nastavením. Vše platí pro GUI i TUI (D-28).
 
 ## Co je ověřené pokusem (mimo repo, 2026-12-19)
 

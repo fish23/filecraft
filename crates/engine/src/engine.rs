@@ -49,6 +49,15 @@ pub fn default_terminal_editor(visual: Option<&str>, editor: Option<&str>, exist
     ["vim", "nano", "emacs", "vi"].into_iter().find(|n| exists(n)).map(|n| vec![n.to_owned()]).unwrap_or_default()
 }
 
+/// An argv as a command line [`split_command`] splits back into the same arguments.
+pub fn join_command<S: AsRef<str>>(argv: &[S]) -> String {
+    let one = |s: &str| {
+        let plain = !s.is_empty() && !s.chars().any(|c| c.is_whitespace() || matches!(c, '\'' | '"' | '\\'));
+        if plain { s.to_owned() } else { format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")) }
+    };
+    argv.iter().map(|s| one(s.as_ref())).collect::<Vec<_>>().join(" ")
+}
+
 /// A typed command line as an argv: whitespace separates, `'…'`, `"…"` and `\` group, nothing
 /// is expanded and nothing runs it through a shell.
 pub fn split_command(line: &str) -> Vec<String> {

@@ -13,6 +13,7 @@ pub mod keys;
 pub mod picture;
 pub mod previews;
 pub mod review;
+pub mod settings_dialog;
 pub mod split;
 pub mod state;
 pub mod terminal;
