@@ -4,13 +4,14 @@
 use std::collections::BTreeSet;
 use std::ops::{Deref, DerefMut, Index};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use filecraft_model::{Entry, EntryKind, Field, Location, RawPath, put_raw_field};
 use filecraft_platform::WatchId;
 use serde_json::{Map, Value, json};
 
-use crate::view::{Column, Filter, SortSpec, ViewMode, compare_entries, default_columns};
+use crate::sorting::{INLINE, SortJob, Sorted, Sorter, ViewKey, order};
+use crate::view::{Column, Filter, SortSpec, ViewMode, default_columns, sort_entries};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
@@ -97,6 +98,8 @@ pub struct Tab {
     pub entries: Entries,
     /// The view of `entries` last built, shared by everyone who reads it.
     cache: ViewCache,
+    /// Builds the order of a large listing (desktop); without it every order is built when read.
+    pub(crate) sorter: Option<Sorter>,
     /// Bumped on every new listing; stale async results are discarded by it (FC-PNL-05).
     pub generation: u64,
     /// Cursor and selection are kept by entry name (identity within the directory).
@@ -123,7 +126,8 @@ impl Default for Tab {
             history: Vec::new(),
             history_index: 0,
             entries: Entries::default(),
-            cache: Arc::default(),
+            cache: ViewCache::default(),
+            sorter: None,
             generation: 0,
             cursor: None,
             selection: BTreeSet::new(),
@@ -167,15 +171,50 @@ impl DerefMut for Entries {
     }
 }
 
-/// The last built order and the state it was built from.
-type ViewCache = Arc<Mutex<Option<(ViewKey, Arc<[u32]>)>>>;
+/// An order and the listing it belongs to; `key` is `None` for the preview of a listing whose
+/// order does not exist yet.
+#[derive(Clone)]
+struct Built {
+    key: Option<ViewKey>,
+    list: Arc<Vec<Entry>>,
+    ids: Arc<[u32]>,
+}
 
-#[derive(PartialEq, Eq)]
-struct ViewKey {
-    version: u64,
-    sort: SortSpec,
-    show_hidden: bool,
-    filter: Filter,
+#[derive(Default)]
+struct ViewState {
+    built: Option<Built>,
+    /// What the worker was asked for last, and how to call it off.
+    wanted: Option<(ViewKey, Arc<AtomicBool>)>,
+}
+
+impl ViewState {
+    fn call_off(&mut self) {
+        if let Some((_, cancel)) = self.wanted.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+impl Drop for ViewState {
+    fn drop(&mut self) {
+        self.call_off();
+    }
+}
+
+#[derive(Default)]
+struct ViewCache(Mutex<ViewState>);
+
+impl ViewCache {
+    fn lock(&self) -> MutexGuard<'_, ViewState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A copy of a tab starts with the same order and asks the worker by itself.
+impl Clone for ViewCache {
+    fn clone(&self) -> ViewCache {
+        ViewCache(Mutex::new(ViewState { built: self.lock().built.clone(), wanted: None }))
+    }
 }
 
 /// The rows of a panel: an optional row in front, then entries in display order.
@@ -238,38 +277,104 @@ pub fn view_builds() -> u64 {
 }
 
 impl Tab {
-    /// Visible entries in display order.
+    fn view_key(&self) -> ViewKey {
+        ViewKey { version: self.entries.version, sort: self.sort, show_hidden: self.show_hidden, filter: self.filter.clone() }
+    }
+
+    /// Visible entries in no particular order: exact at once, also while the order of a large
+    /// listing is still being built.
+    pub fn visible(&self) -> impl Iterator<Item = &Entry> {
+        let key = self.view_key();
+        self.entries.iter().filter(move |e| key.shows(e))
+    }
+
+    /// Selected visible entries in display order; exact at once like [`Tab::visible`].
+    pub fn selected(&self) -> Vec<Entry> {
+        let mut list: Vec<Entry> = self.visible().filter(|e| self.selection.contains(&e.name)).cloned().collect();
+        sort_entries(&mut list, self.sort);
+        list
+    }
+
+    /// The entries shown, in display order.
     pub fn view(&self) -> Vec<Entry> {
-        self.view_ids().iter().map(|&i| self.entries[i as usize].clone()).collect()
+        self.rows(false).iter().cloned().collect()
     }
 
-    /// How many entries the view shows.
+    /// How many entries are shown.
     pub fn view_len(&self) -> usize {
-        self.view_ids().len()
+        self.shown().1.len()
     }
 
-    /// Positions in `entries` of the visible ones, in display order. Built once per state of the
-    /// listing, the sort, the hidden switch and the filter (FC-ECO-02).
-    fn view_ids(&self) -> Arc<[u32]> {
-        let key = ViewKey { version: self.entries.version, sort: self.sort, show_hidden: self.show_hidden, filter: self.filter.clone() };
-        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((built, ids)) = &*cache
-            && *built == key
+    /// Whether the worker builds the orders of this tab now (a large listing on the desktop).
+    fn in_background(&self) -> bool {
+        self.sorter.is_some() && self.entries.len() > INLINE
+    }
+
+    /// True while the rows shown are not yet those of the current listing, sort and filter.
+    pub fn sorting(&self) -> bool {
+        self.in_background() && self.cache.lock().built.as_ref().is_none_or(|b| b.key.as_ref() != Some(&self.view_key()))
+    }
+
+    /// The listing and the positions in it to show, in display order. Built once per state of the
+    /// listing, the sort, the hidden switch and the filter (FC-ECO-02). For a large listing that
+    /// is the worker's job; until it is done the last finished order stays, or a preview of the
+    /// first entries when there is none.
+    fn shown(&self) -> (Arc<Vec<Entry>>, Arc<[u32]>) {
+        let key = self.view_key();
+        let mut state = self.cache.lock();
+        if let Some(b) = &state.built
+            && b.key.as_ref() == Some(&key)
         {
-            return ids.clone();
+            return (b.list.clone(), b.ids.clone());
+        }
+        let mut list = self.entries.items.clone();
+        let mut built_from = Some(key.clone());
+        if self.in_background() && self.ask_for(&mut state, &key) {
+            if let Some(b) = &state.built {
+                return (b.list.clone(), b.ids.clone());
+            }
+            list = Arc::new(list[..INLINE].to_vec());
+            built_from = None;
+        } else {
+            state.call_off();
         }
         VIEW_BUILDS.set(VIEW_BUILDS.get() + 1);
-        let visible = self
-            .entries
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| self.show_hidden || !filecraft_platform::is_hidden(&e.name))
-            .filter(|(_, e)| self.filter.accepts(e));
-        let mut refs: Vec<(u32, &Entry)> = visible.map(|(i, e)| (u32::try_from(i).unwrap_or(u32::MAX), e)).collect();
-        refs.sort_by(|a, b| compare_entries(a.1, b.1, self.sort));
-        let ids: Arc<[u32]> = refs.into_iter().map(|(i, _)| i).collect();
-        *cache = Some((key, ids.clone()));
-        ids
+        let ids = order(&list, &key, &AtomicBool::new(false)).unwrap_or_default();
+        state.built = Some(Built { key: built_from, list: list.clone(), ids: ids.clone() });
+        (list, ids)
+    }
+
+    /// Asks the worker for an order unless it already works on it; `false` when it is gone.
+    fn ask_for(&self, state: &mut ViewState, key: &ViewKey) -> bool {
+        // Still loading: every batch would start over (and copy the listing). Once, at the end.
+        if self.pending.as_ref().is_some_and(|p| !p.keep_state) || state.wanted.as_ref().is_some_and(|(k, _)| k == key) {
+            return true;
+        }
+        state.call_off();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let job = SortJob { tab_id: self.id, key: key.clone(), list: self.entries.items.clone(), cancel: cancel.clone() };
+        state.wanted = Some((key.clone(), cancel));
+        self.sorter.as_ref().is_some_and(|s| s.submit(job))
+    }
+
+    /// Starts building the order if it is due, without reading it.
+    pub(crate) fn prepare_view(&self) {
+        if self.in_background() {
+            self.shown();
+        }
+    }
+
+    /// Takes over an order from the worker; `false` when the tab has moved on meanwhile.
+    pub(crate) fn take_order(&self, sorted: Sorted) -> bool {
+        let mut state = self.cache.lock();
+        if state.wanted.as_ref().is_some_and(|(k, _)| *k == sorted.key) {
+            state.wanted = None; // delivered; if it is dropped here, it has to be asked for again
+        }
+        if sorted.key != self.view_key() {
+            return false;
+        }
+        state.built = Some(Built { key: Some(sorted.key), list: sorted.list, ids: sorted.ids });
+        true
     }
 
     /// Rows in display order: the `..` row first when `parent_row` is on and there is a parent,
@@ -283,7 +388,8 @@ impl Tab {
             mode: Field::Unknown,
             identity: None,
         });
-        Rows { head, list: self.entries.items.clone(), ids: Some(self.view_ids()) }
+        let (list, ids) = self.shown();
+        Rows { head, list, ids: Some(ids) }
     }
 
     /// Whether the location has a parent to go up to (same rule as `Vfs::parent`).
@@ -302,14 +408,18 @@ impl Tab {
         self.missing = false;
         self.generation += 1;
         if keep_state {
-            let present = |n: &RawPath| entries.iter().any(|e| &e.name == n);
-            if self.cursor.as_ref().is_some_and(|c| !present(c) && !is_parent_row(c)) {
+            if self.cursor.as_ref().is_some_and(|c| !is_parent_row(c) && !entries.iter().any(|e| &e.name == c)) {
                 self.cursor = None;
             }
-            self.selection.retain(|n| present(n));
+            // One pass over the listing, however many names are selected.
+            if !self.selection.is_empty() {
+                self.selection = entries.iter().filter(|e| self.selection.contains(&e.name)).map(|e| e.name.clone()).collect();
+            }
         } else {
             self.cursor = None;
             self.selection.clear();
+            // Another directory: nothing of the one before may show.
+            self.cache = ViewCache::default();
         }
         self.entries = entries.into();
     }
@@ -341,6 +451,7 @@ impl Tab {
         obj.insert("selection_count".into(), json!(self.selection.len()));
         obj.insert("generation".into(), json!(self.generation));
         obj.insert("loading".into(), json!(self.pending.is_some()));
+        obj.insert("sorting".into(), json!(self.sorting()));
         obj.insert("history_len".into(), json!(self.history.len()));
         obj.insert("history_index".into(), json!(self.history_index));
         obj.insert("sort".into(), json!({"key": self.sort.key.as_str(), "descending": self.sort.descending, "dirs_first": self.sort.dirs_first}));

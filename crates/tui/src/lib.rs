@@ -578,7 +578,15 @@ impl Tui {
         }
         // Long paths lose their beginning, not the directory the panel shows (as in MC).
         let before = title.iter().map(Span::width).sum::<usize>();
-        let room = (area.width as usize).saturating_sub(4 + before);
+        // What the panel waits for keeps its place behind a long path.
+        let note = if tab.pending.is_some() {
+            "loading… "
+        } else if tab.sorting() {
+            "sorting… "
+        } else {
+            ""
+        };
+        let room = (area.width as usize).saturating_sub(4 + before + note.chars().count());
         // Each part of the path is clickable (FC-UX-01); the parts cut off on the left are not.
         let mut crumbs = Vec::new();
         {
@@ -600,8 +608,8 @@ impl Tui {
         if tabs.tabs.len() > 1 {
             title.push(Span::styled(format!("[tab {}/{}] ", tabs.active_tab + 1, tabs.tabs.len()), Style::new().fg(MUTED)));
         }
-        if tab.pending.is_some() {
-            title.push(Span::styled("loading… ", Style::new().fg(MUTED)));
+        if !note.is_empty() {
+            title.push(Span::styled(note, Style::new().fg(MUTED)));
         }
         self.hits.get_mut().push((area, Hit::Panel(side)));
         // Above the panel: the last rectangle pushed wins.

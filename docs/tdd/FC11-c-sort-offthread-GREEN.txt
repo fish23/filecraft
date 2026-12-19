@@ -1,0 +1,27 @@
+
+running 7 tests
+test a_large_directory_is_sorted_off_the_engine_thread ... ok
+test another_directory_never_shows_the_entries_of_the_one_before ... ok
+test an_order_dropped_on_arrival_is_built_again_when_wanted_again ... ok
+test entries_show_while_a_large_directory_loads_and_before_its_order_is_built ... ok
+test only_the_last_of_several_quick_changes_is_shown ... ok
+test selection_and_filter_are_exact_while_the_order_is_being_built ... ok
+test small_directories_and_synchronous_runs_are_sorted_at_once ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.72s
+
+
+running 1 test
+test a_large_directory_says_sorting_and_then_scrolls_to_the_cursor ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+BENCH listing n=1000 first_rows_p95_ms=3.5 complete_p95_ms=3.9 load_ui_blocked_max_ms=1.3
+BENCH listing n=1000 sort_max_ms=2.6 sort_ui_blocked_max_ms=2.29 cursor_and_page_p95_ms=0.28
+BENCH listing n=1000 rss_before_mib=4 rss_loaded_mib=7 rss_peak_mib=7
+BENCH listing n=100000 first_rows_p95_ms=13.2 complete_p95_ms=395.8 load_ui_blocked_max_ms=2.0
+BENCH listing n=100000 sort_max_ms=406.7 sort_ui_blocked_max_ms=0.63 cursor_and_page_p95_ms=0.30
+BENCH listing n=100000 rss_before_mib=4 rss_loaded_mib=28 rss_peak_mib=28
+BENCH listing n=1000000 first_rows_p95_ms=114.1 complete_p95_ms=6118.3 load_ui_blocked_max_ms=32.4
+BENCH listing n=1000000 sort_max_ms=5678.1 sort_ui_blocked_max_ms=2.93 cursor_and_page_p95_ms=0.28
+BENCH listing n=1000000 rss_before_mib=4 rss_loaded_mib=272 rss_peak_mib=272

@@ -41,7 +41,7 @@ fn settle(e: &mut Engine) -> Vec<Value> {
         if t["loading"] == false && t["sorting"] != true {
             return events;
         }
-        assert!(start.elapsed() < Duration::from_secs(60), "does not settle: {t}");
+        assert!(start.elapsed() < Duration::from_secs(15), "does not settle: {t}");
         std::thread::sleep(Duration::from_millis(2));
     }
 }
@@ -116,6 +116,24 @@ fn only_the_last_of_several_quick_changes_is_shown() {
     let page = ok(&mut e, "nav.list", json!({"limit": 13}));
     let names: Vec<&str> = page["entries"].as_array().unwrap().iter().map(|x| x["name"].as_str().unwrap()).collect();
     assert_eq!((names[0], names[11], names[12]), ("f00000.md", "f11000.md", "f00001.txt"), "by extension, then name");
+}
+
+/// Back to an order that was dropped unseen: it has to be asked for again, not waited for.
+#[test]
+fn an_order_dropped_on_arrival_is_built_again_when_wanted_again() {
+    let t = TempDir::new("offsort-again");
+    let goto = large(&t);
+    let mut e = Engine::new(Context::desktop());
+    ok(&mut e, "nav.goto", goto);
+    settle(&mut e);
+    ok(&mut e, "view.sort_set", json!({"key": "name", "descending": true}));
+    assert_eq!(first(&mut e), "f00000.md"); // asked for
+    std::thread::sleep(Duration::from_millis(500)); // finished, not taken over
+    ok(&mut e, "view.sort_set", json!({"key": "name"}));
+    e.pump(); // dropped
+    ok(&mut e, "view.sort_set", json!({"key": "name", "descending": true}));
+    settle(&mut e);
+    assert_eq!(first(&mut e), format!("f{:05}.txt", N - 1));
 }
 
 #[test]

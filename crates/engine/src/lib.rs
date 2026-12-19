@@ -11,6 +11,7 @@ mod listing;
 mod queue;
 mod session;
 pub mod settings;
+mod sorting;
 pub mod theme;
 
 pub use session::view_builds;

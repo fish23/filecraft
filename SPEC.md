@@ -614,7 +614,7 @@ NÁVRH JSON: local `path` pouze pro validní UTF-8; alternativně `path_bytes_he
 | ID | Požadavek | Akceptace |
 |---|---|---|
 | FC-ECO-01 | N4020 class, event-driven GUI a žádný zbytečný polling či permanentní idle CPU; žádný disk I/O na UI threadu. | Idle CPU/wakeup měření, zablokovaný disk, input latency. |
-| FC-ECO-02 | Progressive 100k/1M listing, virtualizace, lazy metadata, visible priority, cancel a bounded workers/caches; stream files >RAM. | Scale benchmark a RSS, cancellation, widget count, queue limits. |
+| FC-ECO-02 | Progressive 100k/1M listing, filtrování a řazení výpisů nad 5000 položek ve workeru (desktop; panel do té doby drží poslední hotové pořadí, výběr a filtr jsou přesné hned, událost `view` = nové pořadí, `sorting` v `session.inspect`), virtualizace, lazy metadata, visible priority, cancel a bounded workers/caches; stream files >RAM. | Scale benchmark a RSS, cancellation, widget count, queue limits. |
 | FC-ECO-03 | Před implementací schválit měřitelné cíle a referenční benchmarky; skutečné měření, ne odhady. | Reprodukovatelný harness, raw výsledky, HW/OS/FS/backend a PASS/FAIL. |
 
 **NÁVRH počátečních cílů**, k odsouhlasení v FC.00 (nikoliv naměřené hodnoty):

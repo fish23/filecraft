@@ -46,6 +46,22 @@ fn percentile(v: &mut [f64], p: f64) -> f64 {
     v[((v.len() - 1) as f64 * p).round() as usize]
 }
 
+/// Pumps until the order shown is the one asked for; returns the longest single step in ms, i.e.
+/// what the UI thread was held up.
+fn settle_order(e: &mut Engine) -> f64 {
+    let mut longest: f64 = 0.0;
+    loop {
+        let t = Instant::now();
+        e.pump();
+        run(e, "nav.list", json!({"limit": 50}));
+        longest = longest.max(ms(t.elapsed()));
+        if !e.session().panels[0].tabs[0].sorting() {
+            return longest;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// A directory with `n` empty files, kept between runs when `FC_BENCH_DIR` is set.
 fn fixture(n: usize, temp: &TempDir) -> PathBuf {
     let dir = std::env::var_os("FC_BENCH_DIR").map_or_else(|| temp.path().to_path_buf(), PathBuf::from).join(format!("list-{n}"));
@@ -65,27 +81,33 @@ fn bench_listing() {
     let n: usize = std::env::var("FC_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(100_000);
     let temp = TempDir::new("bench-list");
     let dir = fixture(n, &temp);
-    let (mut first, mut full) = (Vec::new(), Vec::new());
+    let (mut first, mut full, mut load_blocked) = (Vec::new(), Vec::new(), Vec::new());
     let base = memory("VmRSS:");
     let mut engine = None;
     // One warm-up run, then five measured ones (warm cache).
     for round in 0..6 {
         drop(engine.take());
         let mut e = Engine::new(Context::desktop());
+        // D-41 shows hidden entries; the fixture's `.complete` mark is not one of the `n`.
+        run(&mut e, "view.hidden_set", json!({"show": false}));
         let start = Instant::now();
         run(&mut e, "nav.goto", json!({"location": loc(&dir)}));
         let mut shown = None;
         loop {
+            let step = Instant::now();
             let done = e.pump().iter().any(|ev| ev["event"] == "listing" && ev["complete"] == true);
             if shown.is_none() && listed(&mut e) > 0 {
                 shown = Some(start.elapsed());
             }
+            load_blocked.push(ms(step.elapsed()));
             if done {
                 break;
             }
             assert!(start.elapsed() < Duration::from_secs(600), "listing does not finish");
             std::thread::sleep(Duration::from_millis(1));
         }
+        // Complete for the user: every entry, in order.
+        load_blocked.push(settle_order(&mut e));
         if round > 0 {
             first.push(ms(shown.unwrap_or_else(|| start.elapsed())));
             full.push(ms(start.elapsed()));
@@ -96,12 +118,14 @@ fn bench_listing() {
     assert_eq!(run(&mut e, "nav.list", json!({"limit": 1}))["total"], n as u64);
     let loaded = memory("VmRSS:");
     let peak = memory("VmHWM:");
-    let mut sorts = Vec::new();
+    let (mut sorts, mut blocked) = (Vec::new(), Vec::new());
     for key in ["size", "name", "modified", "extension", "name"] {
         let t = Instant::now();
         run(&mut e, "view.sort_set", json!({"key": key}));
-        // The order is built by the first reader.
+        // The first reader asks for the order; a large one comes from the worker.
         run(&mut e, "nav.list", json!({"limit": 50}));
+        blocked.push(ms(t.elapsed()));
+        blocked.push(settle_order(&mut e));
         sorts.push(ms(t.elapsed()));
     }
     let mut moves = Vec::new();
@@ -111,8 +135,18 @@ fn bench_listing() {
         run(&mut e, "nav.list", json!({"offset": i, "limit": 50}));
         moves.push(ms(t.elapsed()));
     }
-    println!("BENCH listing n={n} first_rows_p95_ms={:.1} complete_p95_ms={:.1}", percentile(&mut first, 0.95), percentile(&mut full, 0.95));
-    println!("BENCH listing n={n} sort_max_ms={:.1} cursor_and_page_p95_ms={:.2}", percentile(&mut sorts, 1.0), percentile(&mut moves, 0.95));
+    println!(
+        "BENCH listing n={n} first_rows_p95_ms={:.1} complete_p95_ms={:.1} load_ui_blocked_max_ms={:.1}",
+        percentile(&mut first, 0.95),
+        percentile(&mut full, 0.95),
+        percentile(&mut load_blocked, 1.0)
+    );
+    println!(
+        "BENCH listing n={n} sort_max_ms={:.1} sort_ui_blocked_max_ms={:.2} cursor_and_page_p95_ms={:.2}",
+        percentile(&mut sorts, 1.0),
+        percentile(&mut blocked, 1.0),
+        percentile(&mut moves, 0.95)
+    );
     println!("BENCH listing n={n} rss_before_mib={base:.0} rss_loaded_mib={loaded:.0} rss_peak_mib={peak:.0}");
 }
 

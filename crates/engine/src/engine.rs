@@ -17,6 +17,7 @@ use crate::context::Context;
 use crate::listing::{Job, JobResult, ListingService, Waker, WakerSlot};
 use crate::queue::{Kind, Lane, Mode, Operations};
 use crate::session::{Pending, Session, Side, Tab, is_parent_row};
+use crate::sorting::{Sorted, Sorter};
 use crate::view::SortKey;
 
 const MAX_PAGE: u64 = 10_000;
@@ -103,6 +104,8 @@ pub struct Engine {
     ctx: Context,
     vfs: Arc<Vfs>,
     session: Session,
+    /// Builds the orders of large listings off this thread (desktop only).
+    sorter: Option<(Sorter, Receiver<Sorted>)>,
     limits: Limits,
     waker: WakerSlot,
     /// Background listing (desktop); `None` = synchronous (CLI, MCP, tests).
@@ -221,6 +224,7 @@ impl Engine {
         } else {
             (None, None, None)
         };
+        let sorter = if ctx.asynchronous { Sorter::start(waker.clone()) } else { None };
         let mut operations = Operations::new(waker.clone(), ctx.journal_dir.clone(), vfs.clone());
         operations.scope = scope.clone();
         let (settings, settings_notice) = crate::settings::Settings::load(ctx.config_dir.as_deref());
@@ -236,6 +240,7 @@ impl Engine {
             ctx,
             vfs,
             session: Session::default(),
+            sorter,
             limits: Limits::default(),
             waker,
             listing,
@@ -310,6 +315,7 @@ impl Engine {
         for r in results {
             self.apply_result(r, &mut events);
         }
+        self.take_orders(&mut events);
         let (op_events, finished) = self.operations.events();
         events.extend(op_events);
         if finished {
@@ -320,6 +326,21 @@ impl Engine {
             self.outbound(ev);
         }
         events
+    }
+
+    /// Takes over the orders of large listings the worker finished and starts those that are due.
+    fn take_orders(&self, events: &mut Vec<Value>) {
+        let Some((_, results)) = &self.sorter else { return };
+        for sorted in results.try_iter() {
+            let Some((side, i)) = self.find_tab(sorted.tab_id) else { continue };
+            let tab = &self.session.panels[side.index()].tabs[i];
+            if tab.take_order(sorted) {
+                events.push(json!({"event": "view", "panel": side.as_str(), "tab": i, "generation": tab.generation, "total": tab.view_len()}));
+            }
+        }
+        for panel in &self.session.panels {
+            panel.tabs[panel.active_tab].prepare_view();
+        }
     }
 
     fn find_tab(&self, id: u64) -> Option<(Side, usize)> {
@@ -334,6 +355,7 @@ impl Engine {
         if let Some(old) = &tab.pending {
             old.cancel.store(true, Ordering::Relaxed);
         }
+        tab.sorter = self.sorter.as_ref().map(|(s, _)| s.clone());
         tab.generation += 1;
         pending.generation = tab.generation;
         pending.requested = candidates[0].clone();
@@ -805,14 +827,13 @@ impl Engine {
                 let masks = if masks.is_empty() { vec![vec!['*']] } else { masks };
                 let tab = self.tab_mut(p)?;
                 let matched: Vec<RawPath> = tab
-                    .view()
-                    .into_iter()
+                    .visible()
                     .filter(|e| !is_parent_row(&e.name) && (dirs || e.kind != EntryKind::Dir))
                     .filter(|e| {
                         let name: Vec<char> = e.name.display_lossy().to_lowercase().chars().collect();
                         masks.iter().any(|m| glob(m, &name))
                     })
-                    .map(|e| e.name)
+                    .map(|e| e.name.clone())
                     .collect();
                 let n = matched.len();
                 for name in matched {
@@ -826,11 +847,10 @@ impl Engine {
             }
             "selection.all" | "selection.invert" | "selection.clear" => {
                 let tab = self.tab_mut(p)?;
-                let visible: Vec<RawPath> = tab.view().into_iter().map(|e| e.name).collect();
                 match id {
-                    "selection.all" => tab.selection = visible.into_iter().collect(),
+                    "selection.all" => tab.selection = tab.visible().map(|e| e.name.clone()).collect(),
                     "selection.clear" => tab.selection.clear(),
-                    _ => tab.selection = visible.into_iter().filter(|n| !tab.selection.contains(n)).collect(),
+                    _ => tab.selection = tab.visible().filter(|e| !tab.selection.contains(&e.name)).map(|e| e.name.clone()).collect(),
                 }
                 Ok(json!({}))
             }
@@ -1497,7 +1517,7 @@ impl Engine {
                 .iter()
                 .map(|v| v.as_str().map(|s| RawPath::from_bytes(s.as_bytes().to_vec())).ok_or_else(|| invalid("names must be strings")))
                 .collect::<Result<_, _>>()?,
-            None if !tab.selection.is_empty() => tab.view().into_iter().filter(|e| tab.selection.contains(&e.name)).map(|e| e.name).collect(),
+            None if !tab.selection.is_empty() => tab.selected().into_iter().map(|e| e.name).collect(),
             None => tab.cursor.iter().filter(|c| !is_parent_row(c)).cloned().collect(),
         };
         if names.is_empty() {
@@ -2358,8 +2378,9 @@ impl Engine {
         let tab = self.tab_mut(p)?;
         tab.filter = filter;
         // What the view no longer shows leaves the selection.
-        let visible: std::collections::BTreeSet<RawPath> = tab.view().into_iter().map(|e| e.name).collect();
-        tab.selection.retain(|n| visible.contains(n));
+        if !tab.selection.is_empty() {
+            tab.selection = tab.visible().filter(|e| tab.selection.contains(&e.name)).map(|e| e.name.clone()).collect();
+        }
         Ok(crate::view::filter_json(&tab.filter))
     }
 

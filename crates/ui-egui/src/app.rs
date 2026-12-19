@@ -727,7 +727,14 @@ impl App {
             let total = tab.view_len();
             let sel = tab.selection.len();
             let bytes: u64 = tab.entries.iter().filter(|e| tab.selection.contains(&e.name)).filter_map(|e| e.size.known()).sum();
-            ui.label(RichText::new(format!("{sel} / {total} selected, {} B", format_size(bytes))).color(p.muted));
+            let note = if tab.pending.is_some() {
+                " · loading…"
+            } else if tab.sorting() {
+                " · sorting…"
+            } else {
+                ""
+            };
+            ui.label(RichText::new(format!("{sel} / {total} selected, {} B{note}", format_size(bytes))).color(p.muted));
             if let Some(q) = &self.quick {
                 ui.separator();
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());

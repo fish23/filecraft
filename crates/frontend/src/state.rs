@@ -688,6 +688,10 @@ impl Frontend {
             {
                 self.status = Some(m.to_owned());
             }
+            // The order of a large directory arrived: the cursor's row is somewhere else now.
+            if ev["event"] == "view" && ev["panel"] == self.engine.session().active.as_str() {
+                self.scroll_to_cursor = true;
+            }
         }
         let ops = self.cmd("operation.list", json!({})).ok().and_then(|v| v["operations"].as_array().cloned()).unwrap_or_default();
         let ops_changed = ops != self.operations;
@@ -711,7 +715,7 @@ impl Frontend {
         for side in 0..2 {
             let tab = self.tab(side);
             // D-43: an empty directory still has its ".." row; the cursor stands on it.
-            if tab.cursor.is_none() && tab.pending.is_none() && !tab.rows(self.engine.parent_row()).is_empty() {
+            if tab.cursor.is_none() && tab.pending.is_none() && !tab.sorting() && !tab.rows(self.engine.parent_row()).is_empty() {
                 self.run("cursor.move", json!({"target": target(side), "to": "first"}));
             }
         }
@@ -747,9 +751,10 @@ impl Frontend {
         }
     }
 
-    /// True while something runs in the background (copy, viewer load, pictures).
+    /// True while something runs in the background (copy, sorting, viewer load, pictures).
     pub fn busy(&self) -> bool {
         self.operations.iter().any(|o| !finished(o["state"].as_str()))
+            || (0..2).any(|side| self.tab(side).sorting())
             || self.viewer.as_ref().is_some_and(Viewer::loading)
             || self.picture.as_ref().is_some_and(crate::picture::PictureView::loading)
             || self.preview_loading()
@@ -1829,7 +1834,7 @@ impl Frontend {
         let names: Vec<RawPath> = if tab.selection.is_empty() {
             tab.cursor.iter().filter(|c| !is_parent_row(c)).cloned().collect()
         } else {
-            tab.view().into_iter().filter(|e| tab.selection.contains(&e.name)).map(|e| e.name).collect()
+            tab.selected().into_iter().map(|e| e.name).collect()
         };
         if names.is_empty() {
             return;
