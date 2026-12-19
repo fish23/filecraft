@@ -81,7 +81,7 @@ T3 mění dnešní psaní = hledání, takže se upraví i stávající testy ry
 
 ## Rizika
 
-- **`vt100` nepřelamuje** staré řádky při změně šířky; první verze to tak nechá.
+- **`vt100` při zúžení ořízne už vypsané řádky natrvalo** (ověřeno: 20 → 10 → 40 sloupců konce řádků nevrátí). Týká se jen zúžení celého okna; terminál je přes celou šířku, takže předěl panelů ani změna výšky vliv nemají. Nový výstup je v pořádku. První verze to přijme; kdyby to vadilo, náhradou je `alacritty_terminal` (Apache-2.0, víc závislostí), proto bude emulátor v `crates/terminal` za vlastním rozhraním.
 - **Rozepsaný text v promptu shellu** by se spojil s příkazem z řádky; před odesláním se řádek shellu smaže, ověřit v bash, zsh a fish.
 - **Některé terminály neposílají Alt+Enter nebo Alt+Shift+šipky**; vše půjde i z menu F9.
 - **Ctrl+S** v některých nastaveních zastavuje výstup (XOFF); TUI běží v raw režimu, ověřit v tmux a mc.
