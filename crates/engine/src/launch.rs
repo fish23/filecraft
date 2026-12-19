@@ -23,6 +23,12 @@ pub fn state_dir() -> Option<PathBuf> {
     xdg("XDG_STATE_HOME", ".local/state")
 }
 
+/// The local log of all three programs, `$XDG_STATE_HOME/filecraft/log` (FC-SET-03).
+pub fn log() -> Option<Arc<filecraft_platform::log::Log>> {
+    let dir = state_dir()?.join("log");
+    Some(Arc::new(filecraft_platform::log::Log::new(&dir, Some(filecraft_platform::log::Level::Info))))
+}
+
 /// `$XDG_CACHE_HOME/filecraft` (D-30 b): private copies and the spool of nested archives.
 pub fn cache_dir() -> Option<PathBuf> {
     xdg("XDG_CACHE_HOME", ".cache")

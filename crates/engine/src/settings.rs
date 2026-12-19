@@ -57,6 +57,10 @@ fn known(key: &str) -> Option<Spec> {
         "commandline.enabled" => (json!(true), is_bool),
         "commandline.history" => (json!(1000), |v| v.as_u64().is_some_and(|n| n <= 10_000)),
         "session.restore" => (json!(true), is_bool),
+        // FC-SET-03: how much the local log keeps.
+        "log.level" => (json!("info"), |v| matches!(v.as_str(), Some("off" | "error" | "warn" | "info" | "debug"))),
+        // FC-UX-06: what `--hw` and `--soft` say for one start.
+        "renderer" => (json!("auto"), |v| matches!(v.as_str(), Some("auto" | "hw" | "soft"))),
         // D-34 a: ask before Smart Open runs a program.
         "open.confirm_execute" => (json!(true), is_bool),
         // D-29: the F4 editor as an argv (`%f` the file); empty = the default.
@@ -99,6 +103,8 @@ pub const KEYS: &[&str] = &[
     "archives.max_depth",
     "terminal.always_tui",
     "session.restore",
+    "log.level",
+    "renderer",
     "open.confirm_execute",
     "associations",
     "editor",
@@ -200,6 +206,24 @@ impl Settings {
                     }
                 }
             }
+        }
+    }
+
+    /// What is wrong with the settings in `dir`, only read (safe mode, FC-UX-07).
+    pub fn diagnose(dir: &Path) -> Vec<String> {
+        let bytes = match std::fs::read(dir.join("settings.json")) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+            Err(e) => return vec![format!("settings.json cannot be read: {e}")],
+        };
+        match serde_json::from_slice::<Value>(&bytes) {
+            Ok(Value::Object(data)) => data
+                .iter()
+                .filter(|(k, v)| known(k).is_some_and(|(_, valid)| !valid(v)))
+                .map(|(k, _)| format!("the setting {k} has a value that is not valid"))
+                .collect(),
+            Ok(_) => vec!["settings.json is not a settings file".into()],
+            Err(e) => vec![format!("settings.json is damaged at line {}", e.line())],
         }
     }
 

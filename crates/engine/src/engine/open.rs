@@ -264,6 +264,43 @@ impl Engine {
         argv
     }
 
+    /// The program that takes a picture out of a video, when this session may start programs.
+    pub fn video_tool(&self) -> Option<PathBuf> {
+        if !self.can_launch() {
+            return None;
+        }
+        self.ctx.video_tool.clone().or_else(|| {
+            static FOUND: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+            FOUND.get_or_init(|| filecraft_platform::find_program("ffmpeg")).clone()
+        })
+    }
+
+    /// A task for a worker: one picture (PNG) of a local video, for at most `side` pixels. The
+    /// file is untrusted: no network, a few seconds at most, bounded output.
+    pub fn video_frame_task(&self, loc: &Location, side: u32) -> Option<impl FnOnce() -> Result<Vec<u8>, FcError> + Send + 'static> {
+        let Location::Local(raw) = loc else { return None };
+        let tool = self.video_tool()?;
+        let mut input = OsString::from("file:");
+        input.push(filecraft_platform::raw_to_path(raw));
+        Some(move || {
+            // A moment after the start (it is often black), else the very first picture.
+            for at in ["3", "0"] {
+                let scale = format!("scale=w={side}:h={side}:force_original_aspect_ratio=decrease");
+                let mut argv: Vec<OsString> = vec![tool.clone().into_os_string()];
+                argv.extend(["-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe", "-ss", at, "-i"].map(OsString::from));
+                argv.push(input.clone());
+                argv.extend(["-an", "-sn", "-dn", "-frames:v", "1", "-vf", &scale, "-f", "image2pipe", "-c:v", "png", "pipe:1"].map(OsString::from));
+                let l = Launch { argv, cwd: None };
+                let png = filecraft_platform::launch::run_captured(&l, 16 << 20, std::time::Duration::from_secs(5))
+                    .map_err(|e| FcError::new(ErrorCode::Io, format!("video: {e}")))?;
+                if !png.is_empty() {
+                    return Ok(png);
+                }
+            }
+            Err(FcError::new(ErrorCode::Unsupported, "no picture could be taken from this video"))
+        })
+    }
+
     /// `argv` in a terminal window: the way the known terminals are told a command.
     fn in_a_terminal(argv: Vec<OsString>, dir: &Path) -> Result<Vec<OsString>, FcError> {
         let mut t = Self::default_terminal(dir);

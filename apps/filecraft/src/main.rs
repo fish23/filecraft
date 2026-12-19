@@ -57,6 +57,8 @@ enum Ui {
 
 #[derive(Debug, PartialEq)]
 struct Args {
+    /// `--hw` or `--soft` was given: the setting does not count.
+    renderer_given: bool,
     ui: Option<Ui>,
     opts: HostOptions,
     dirs: Vec<PathBuf>,
@@ -181,7 +183,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
     if sandbox.is_some() && !dirs.is_empty() {
         return Err("a sandbox session starts both panels at the sandbox root; no LEFT_DIR/RIGHT_DIR".into());
     }
-    Ok(Args { ui, opts, dirs, mode, theme, sandbox, review })
+    Ok(Args { ui, renderer_given: renderer_flag.is_some(), opts, dirs, mode, theme, sandbox, review })
 }
 
 /// Start directories of the two panels (decision 6). `Ok(None)`: no directories were given and
@@ -239,6 +241,7 @@ fn prepare(fe: &mut filecraft_frontend::Frontend, restricted: bool, safe: bool, 
     fe.terminal_helper = Some("/proc/self/exe".into());
     // FC-UX-07: safe mode decodes no pictures; the internal viewer stays.
     fe.previews = !safe;
+    fe.safe_mode = safe;
     prepare_session(fe, restricted, safe, start, cwd);
 }
 
@@ -367,8 +370,11 @@ fn main() -> ExitCode {
         ctx = ctx.with_access(std::sync::Arc::new(policy));
     } else {
         // Smart Open (FC-OPEN-02): documents without a user association go to the desktop's
-        // opener. A restricted session gets no launch capability (the engine refuses it anyway).
-        ctx = ctx.with_launch(vec!["xdg-open".into()]);
+        // opener. A restricted session gets no launch capability (the engine refuses it anyway),
+        // nor does safe mode (FC-UX-07): only the internal viewer, no terminal.
+        if !args.opts.safe_mode {
+            ctx = ctx.with_launch(vec!["xdg-open".into()]);
+        }
     }
     if let Some(dir) = cache_dir().and_then(launch::private_dir) {
         ctx = ctx.with_spool_dir(dir);
@@ -386,7 +392,21 @@ fn main() -> ExitCode {
             ctx = ctx.with_state_dir(dir);
         }
     }
+    let log = launch::log();
+    if let Some(log) = &log {
+        ctx = ctx.with_log(log.clone());
+    }
     let engine = Engine::new(ctx);
+    engine.log(
+        filecraft_engine::LogLevel::Info,
+        format_args!("filecraft {} starts{}", env!("CARGO_PKG_VERSION"), if safe { ", safe mode" } else { "" }),
+    );
+    if safe {
+        for what in config_dir().map(|d| filecraft_engine::settings::Settings::diagnose(&d)).unwrap_or_default() {
+            engine.log(filecraft_engine::LogLevel::Warn, &what);
+            eprintln!("filecraft: {what}");
+        }
+    }
     let always_tui = engine.setting("terminal.always_tui").and_then(|v| v.as_bool()).unwrap_or(true);
     {
         use std::io::IsTerminal;
@@ -414,6 +434,15 @@ fn main() -> ExitCode {
         eprintln!("filecraft: {why}");
         return ExitCode::FAILURE;
     }
+    let mut opts = args.opts;
+    if !args.renderer_given && !safe {
+        // FC-UX-06: the setting, unless the command line says otherwise.
+        opts.renderer = match engine.setting("renderer").as_ref().and_then(|v| v.as_str()) {
+            Some("hw") => Renderer::Hw,
+            Some("soft") => Renderer::Soft,
+            _ => Renderer::Auto,
+        };
+    }
     let mut app = App::new(engine);
     app.load_look_settings();
     if args.mode != filecraft_ui_egui::ModePref::System {
@@ -439,7 +468,7 @@ fn main() -> ExitCode {
     } else {
         prepare(&mut app, restricted, safe, start, &cwd);
     }
-    match filecraft_ui_egui::run(app, args.opts) {
+    match filecraft_ui_egui::run(app, opts) {
         Ok(report) => {
             if std::env::var_os("FILECRAFT_REPORT").is_some() {
                 eprintln!(

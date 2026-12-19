@@ -342,3 +342,28 @@ fn tree_mode_draws_directories_and_follows_the_cursor() {
     t.key(Mods::NONE, Key::Tab);
     assert_eq!(t.tui.tab(0).location.as_ref().map(|l| l.display()).unwrap_or_default(), root.path().join("a/sub").display().to_string());
 }
+
+/// FC-UX-06, FC-UX-07: safe mode says so all the time; F1 names what draws and where the log is.
+#[test]
+fn safe_mode_has_a_banner_and_f1_says_what_draws() {
+    let (mut t, _root) = term();
+    assert!(!t.shows("SAFE MODE"));
+    t.tui.safe_mode = true;
+    t.draw();
+    assert!(t.screen()[0].contains("SAFE MODE"));
+    t.key(N, Key::F(1));
+    t.typed("drawn");
+    assert!(t.shows("the terminal"));
+}
+
+/// Tools → Settings…
+#[test]
+fn the_general_settings_are_there() {
+    let (mut t, _root) = term();
+    t.tui.act(filecraft_frontend::Action::Settings);
+    t.draw();
+    assert!(t.shows("Window drawn by (next start)") && t.shows("Local log keeps"));
+    t.key(N, Key::Space);
+    t.key(N, Key::Enter);
+    assert_eq!(t.tui.engine().setting("session.restore"), Some(serde_json::json!(false)));
+}

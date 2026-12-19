@@ -50,6 +50,18 @@ const TERMINAL: &[Spec] = &[
     ("commandline.history", "Commands remembered (0: none)", Control::Number(0, 10_000, 100)),
 ];
 
+const GENERAL: &[Spec] = &[
+    ("session.restore", "Open the last places at start", Control::Switch),
+    ("view.show_hidden", "New tabs show hidden files", Control::Switch),
+    ("open.confirm_execute", "Ask before Enter runs a program", Control::Switch),
+    ("editor", "Editor for F4 (empty: usual one)", Control::Command),
+    ("archives.max_depth", "Archives inside archives, levels", Control::Number(1, 10, 1)),
+    ("terminal.always_tui", "In a terminal start the terminal version", Control::Switch),
+    ("terminal.program", "External terminal (empty: usual one)", Control::Command),
+    ("renderer", "Window drawn by (next start)", Control::Choice(&["auto", "hw", "soft"])),
+    ("log.level", "Local log keeps", Control::Choice(&["off", "error", "warn", "info", "debug"])),
+];
+
 const ASSOCIATIONS: &[Spec] = &[
     ("open.documents", "Documents", Control::Command),
     ("open.source", "Source code", Control::Command),
@@ -105,6 +117,10 @@ impl SettingRow {
 }
 
 impl Frontend {
+    pub(crate) fn general_settings_dialog(&mut self) {
+        self.open_settings("Settings", GENERAL);
+    }
+
     pub(crate) fn terminal_settings_dialog(&mut self) {
         self.open_settings("Terminal", TERMINAL);
     }

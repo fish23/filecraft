@@ -458,6 +458,11 @@ pub struct Frontend {
     pub review_exit: bool,
     /// Ctrl+Q: the panel that is not active previews the cursor entry of the active one.
     pub quick_view: bool,
+    /// FC-UX-07: nothing of the person's is read or written, nothing is started; both frontends
+    /// say so all the time.
+    pub safe_mode: bool,
+    /// What draws the window (FC-UX-06), for the key reference and the log.
+    pub renderer: Option<&'static str>,
     /// Pictures are decoded and shown; off in safe mode (FC-UX-07).
     pub previews: bool,
     /// Entries per row of each panel's thumbnail grid (the graphical frontend sets it).
@@ -497,6 +502,8 @@ impl Frontend {
             reported_ops: Default::default(),
             last_summary: None,
             clipboard: None,
+            safe_mode: false,
+            renderer: None,
             mounts: Vec::new(),
             keymap: crate::keymap::Keymap::default(),
             apply_to_rest: false,
@@ -859,6 +866,9 @@ impl Frontend {
         if self.picture.is_some() {
             if input.consume(N, Key::Escape) || input.consume(N, Key::F(3)) || input.consume(N, Key::F(10)) {
                 self.picture = None;
+            } else if input.consume(N, Key::F(4)) {
+                self.picture = None;
+                self.open_text_viewer();
             }
             input.discard_text();
             return;
@@ -1252,6 +1262,7 @@ impl Frontend {
             Action::TerminalSettings => self.terminal_settings_dialog(),
             Action::Associations => self.associations_dialog(),
             Action::Keys => self.keys_dialog(),
+            Action::Settings => self.general_settings_dialog(),
             Action::ContextMenu => self.open_context_menu(),
             Action::AccessPolicy => self.open_access_policy(),
             Action::Recover => match self.cmd("operation.recover", json!({})) {
@@ -2091,6 +2102,15 @@ impl Frontend {
     // --- viewer --------------------------------------------------------------------------
 
     pub fn open_viewer(&mut self) {
+        self.view_file(self.previews);
+    }
+
+    /// F4 in the picture viewer: the file as text or hex.
+    fn open_text_viewer(&mut self) {
+        self.view_file(false);
+    }
+
+    fn view_file(&mut self, pictures: bool) {
         let Some(e) = self.cursor_entry() else { return };
         if e.kind != EntryKind::File {
             return;
@@ -2103,10 +2123,10 @@ impl Frontend {
                 return;
             }
         };
-        // D-42 c: a picture in a graphical frontend opens the picture viewer; a terminal keeps
-        // the text/hex viewer.
+        // D-42 c: a picture opens the picture viewer, in a terminal too (FC-VIEW-01); F4 there
+        // shows its bytes. Where pictures are off it is text or hex as any file.
         let name = e.name.display_lossy();
-        if !self.terminal && filecraft_thumbs::is_picture(&name) {
+        if pictures && filecraft_thumbs::is_picture(&name) {
             self.picture = Some(crate::picture::PictureView::new(name, self.engine.window_reader(loc)));
             return;
         }

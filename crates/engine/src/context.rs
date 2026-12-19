@@ -45,6 +45,10 @@ pub struct Context {
     /// File operations run as background jobs and answer with a handle (`operation.status`,
     /// `cancel`, `resolve_collision`) although listing stays synchronous: MCP (FC-MCP-02).
     pub(crate) background_operations: bool,
+    /// `ffmpeg`, for one picture out of a video (FC-VIEW-01); `None`: the one on `PATH`, if any.
+    pub(crate) video_tool: Option<PathBuf>,
+    /// The local log (FC-SET-03); `None`: none is kept.
+    pub(crate) log: Option<std::sync::Arc<filecraft_platform::log::Log>>,
     /// Git mounts (SPEC §17.4): the programs, private directories and cache quota; `None`:
     /// `git.*` answers `unsupported`.
     pub(crate) git: Option<GitSetup>,
@@ -175,6 +179,18 @@ impl Context {
         self
     }
 
+    /// Uses this program as `ffmpeg` (tests, portable setups).
+    pub fn with_video_tool(mut self, program: PathBuf) -> Context {
+        self.video_tool = Some(program);
+        self
+    }
+
+    /// Keeps the local log; the setting `log.level` says how much (FC-SET-03).
+    pub fn with_log(mut self, log: std::sync::Arc<filecraft_platform::log::Log>) -> Context {
+        self.log = Some(log);
+        self
+    }
+
     pub fn with_spool_dir(mut self, dir: PathBuf) -> Context {
         self.spool_dir = Some(dir);
         self
@@ -225,6 +241,8 @@ impl Context {
             sandbox_store: None,
             background_operations: false,
             git: None,
+            log: None,
+            video_tool: None,
         }
     }
 
@@ -256,6 +274,8 @@ impl Context {
             sandbox_store: None,
             background_operations: false,
             git: None,
+            log: None,
+            video_tool: None,
         })
     }
 
@@ -284,6 +304,8 @@ impl Context {
             sandbox_store: None,
             background_operations: false,
             git: None,
+            log: None,
+            video_tool: None,
         }
     }
 
@@ -310,6 +332,8 @@ impl Context {
             sandbox_store: None,
             background_operations: false,
             git: None,
+            log: None,
+            video_tool: None,
         }
     }
 

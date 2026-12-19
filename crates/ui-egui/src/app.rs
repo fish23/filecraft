@@ -778,6 +778,7 @@ impl App {
                     }
                     if *title == "Help" {
                         ui.label(format!("FileCraft {}", env!("CARGO_PKG_VERSION")));
+                        ui.label(RichText::new(format!("Drawn by {}", self.fe.renderer.unwrap_or("?"))).small());
                     }
                 });
             }
@@ -787,8 +788,17 @@ impl App {
             let restricted = self.engine().access_policy().is_some();
             let sandbox = self.engine().sandbox_label();
             let sync = self.sync_label();
-            if restricted || sandbox.is_some() || sync.is_some() {
+            let safe = self.safe_mode;
+            if restricted || sandbox.is_some() || sync.is_some() || safe {
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    if safe {
+                        let text = RichText::new("SAFE MODE").font(theme::strong_font(12.0)).color(self.palette.warn);
+                        let b = ui.add(egui::Button::new(text).stroke(egui::Stroke::new(1.0, self.palette.warn)));
+                        if b.on_hover_text("Your settings are not used or changed, no program is started; start again without --safe-mode").clicked()
+                        {
+                            act = Some(Action::KeysHelp);
+                        }
+                    }
                     if let Some(label) = sync {
                         let text = RichText::new(label).font(theme::strong_font(12.0)).color(self.palette.accent);
                         if ui.add(egui::Button::new(text)).on_hover_text("The panels go together (Alt+S)").clicked() {

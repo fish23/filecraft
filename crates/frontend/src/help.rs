@@ -128,6 +128,19 @@ pub const KEYS: &[KeySection] = &[
 ];
 
 impl Frontend {
+    /// Version, renderer and log (FC-UX-06, FC-SET-03).
+    fn about(&self) -> Vec<(String, String)> {
+        let mut rows = vec![("Version".to_owned(), env!("CARGO_PKG_VERSION").to_owned())];
+        rows.push(("Drawn by".to_owned(), self.renderer.unwrap_or("the terminal").to_owned()));
+        if let Some(p) = self.engine().log_path() {
+            rows.push(("Log".to_owned(), p.display().to_string()));
+        }
+        if self.safe_mode {
+            rows.push(("Safe mode".to_owned(), "your settings are not used or changed, no program is started".to_owned()));
+        }
+        rows
+    }
+
     pub(crate) fn open_help(&mut self) {
         self.show_keys = true;
         self.help_filter.clear();
@@ -142,6 +155,7 @@ impl Frontend {
         let built_in = KEYS.iter().map(|(title, rows)| (*title, rows.iter().map(|(k, what)| ((*k).to_owned(), (*what).to_owned())).collect()));
         std::iter::once(("Your own keys (Tools, Keys…)", self.own_keys()))
             .chain(built_in)
+            .chain(std::iter::once(("This program", self.about())))
             .map(|(title, rows): (_, Vec<(String, String)>)| {
                 (title, rows.into_iter().filter(|(k, what)| wanted(&format!("{k} {what}").to_lowercase())).collect::<Vec<_>>())
             })

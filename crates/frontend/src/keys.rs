@@ -124,6 +124,8 @@ pub enum Action {
     Colors,
     /// The theme list and editor (FC-THM).
     Themes,
+    /// Tools → Settings…
+    Settings,
     /// Tools → Keys…: the keymap editor (FC-UX-03).
     Keys,
     /// Which buttons the toolbar shows, and their order (FC-UX-01).
@@ -485,6 +487,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Recover interrupted operations", Action::Recover),
             ("Allow writing into ZIP archives…", Action::ZipWrite),
             ("Access policy…", Action::AccessPolicy),
+            ("Settings…", Action::Settings),
             ("Terminal settings…", Action::TerminalSettings),
             ("Associations…", Action::Associations),
             ("Keys…", Action::Keys),

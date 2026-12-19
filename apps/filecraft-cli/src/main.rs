@@ -489,6 +489,9 @@ fn context(policy: Option<AccessPolicy>, sandbox: Option<std::sync::Arc<filecraf
     if let Some(dir) = launch::config_dir() {
         ctx = ctx.with_config_dir(dir);
     }
+    if let Some(log) = launch::log() {
+        ctx = ctx.with_log(log);
+    }
     ctx
 }
 

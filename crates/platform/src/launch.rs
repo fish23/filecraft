@@ -37,6 +37,33 @@ pub fn spawn_detached(l: &Launch) -> std::io::Result<u32> {
     Ok(id)
 }
 
+/// What `l` writes to its standard output, at most `max` bytes, within `limit`; it sees no
+/// input and no terminal, and is killed when it takes longer or writes more.
+pub fn run_captured(l: &Launch, max: u64, limit: std::time::Duration) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut c = command(l)?;
+    let mut child = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    let out = child.stdout.take();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new().name("filecraft-capture".into()).spawn(move || {
+        let mut bytes = Vec::new();
+        let read = out.map(|o| o.take(max + 1).read_to_end(&mut bytes));
+        let _ = tx.send(read.transpose().map(|_| bytes));
+    })?;
+    let got = rx.recv_timeout(limit);
+    let ended = matches!(&got, Ok(Ok(b)) if b.len() as u64 <= max);
+    if !ended {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+    match got {
+        Ok(Ok(bytes)) if ended => Ok(bytes),
+        Ok(Err(e)) => Err(e),
+        _ => Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "took too long or wrote too much")),
+    }
+}
+
 /// Runs `l` in the caller's terminal and waits for it (a terminal frontend that has handed the
 /// terminal over first).
 pub fn run_foreground(l: &Launch) -> std::io::Result<std::process::ExitStatus> {

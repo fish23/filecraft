@@ -12,12 +12,13 @@ use std::time::{Duration, Instant};
 
 use filecraft_engine::{Engine, Rows, is_parent_row};
 use filecraft_frontend::{
-    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, Key, MENU, Mods, PreviewContent, REVIEW_KEY_BAR, ScriptInput, TERMINAL_KEY_BAR, ViewMode,
-    cell, column_label, format_size, kind_label,
+    Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, Key, MENU, Mods, Picture, PictureView, Preview, PreviewContent, REVIEW_KEY_BAR,
+    ScriptInput, TERMINAL_KEY_BAR, ViewMode, cell, column_label, format_size, kind_label,
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
 mod look;
+mod pictures;
 mod term;
 
 pub use ratatui::crossterm;
@@ -157,6 +158,8 @@ pub struct Tui {
     fe: Frontend,
     /// Rows scrolled away per panel (the cursor stays visible).
     table: [TableState; 2],
+    /// First visible row of the thumbnail grid.
+    grid_first: [usize; 2],
     /// First visible column in Brief.
     brief_offset: [usize; 2],
     /// Focused Multi-Rename field: name mask, extension mask, search, replace.
@@ -180,6 +183,9 @@ pub struct Tui {
     term_mouse: bool,
     term_body: Rect,
     middle: Rect,
+    /// The F3 picture as last drawn, and when its animation last moved.
+    picture_cache: pictures::Cache,
+    picture_clock: Option<Instant>,
     /// The colours of the active theme, for the generation and mode they were resolved at.
     look: look::Cache,
 }
@@ -205,6 +211,7 @@ impl Tui {
         Tui {
             fe,
             table: [TableState::default(), TableState::default()],
+            grid_first: [0, 0],
             brief_offset: [0, 0],
             rename_field: 0,
             policy_scroll: 0,
@@ -221,6 +228,8 @@ impl Tui {
             term_mouse: false,
             term_body: Rect::ZERO,
             middle: Rect::ZERO,
+            picture_cache: pictures::Cache::default(),
+            picture_clock: None,
             look: look::Cache::default(),
         }
     }
@@ -235,7 +244,12 @@ impl Tui {
 
     fn modal(&self) -> bool {
         let fe = &self.fe;
-        fe.viewer.is_some() || fe.show_keys || fe.multi_rename.is_some() || fe.dialog.is_some() || fe.pending_decision().is_some()
+        fe.viewer.is_some()
+            || fe.picture.is_some()
+            || fe.show_keys
+            || fe.multi_rename.is_some()
+            || fe.dialog.is_some()
+            || fe.pending_decision().is_some()
     }
 
     /// One terminal event is one frame of input.
@@ -650,6 +664,9 @@ impl Tui {
             v.set_width(usize::from(area.width.saturating_sub(2)));
             self.viewer(frame, area);
         }
+        self.picture_window(frame, area);
+        // What was asked for in this frame is what is decoded next.
+        self.fe.flush_pictures();
         if let Some(j) = self.fe.review().and_then(|r| r.journal.as_ref()) {
             let mut lines =
                 vec![Line::styled(format!("{} records, the history of operations (the diff is the result)", j.total), Style::new().fg(MUTED))];
@@ -675,6 +692,95 @@ impl Tui {
             self.hits.get_mut().extend(items.into_iter().map(|(r, i)| (r, Hit::MenuItem(i))));
         }
         self.look.paint(frame.buffer_mut(), area);
+    }
+
+    /// F3 on a picture: over the whole screen, two pixels per cell.
+    fn picture_window(&mut self, frame: &mut Frame, area: Rect) {
+        let Some(view) = self.fe.picture.as_mut() else {
+            self.picture_clock = None;
+            return;
+        };
+        let now = Instant::now();
+        let passed = self.picture_clock.map_or(0, |t| u32::try_from(now.duration_since(t).as_millis()).unwrap_or(u32::MAX));
+        self.picture_clock = Some(now);
+        view.advance(passed);
+        let size = view.size().map(|(w, h)| format!("· {w}×{h} ")).unwrap_or_default();
+        let block = Block::bordered()
+            .title(format!(" {} {size}", view.title))
+            .title_bottom(" Esc/F3 close · F4 text or hex ")
+            .border_style(Style::new().fg(ACCENT));
+        let inner = block.inner(area);
+        frame.render_widget(Clear, area);
+        frame.render_widget(block, area);
+        let note = match (&view.error, view.picture()) {
+            (Some(e), _) => Line::styled(e.clone(), Style::new().fg(WARN)),
+            (None, None) => Line::raw("Loading…"),
+            (None, Some(p)) => {
+                if let Some(f) = self.picture_cache.get(p, view.frame(), inner) {
+                    pictures::draw(frame.buffer_mut(), inner, f);
+                }
+                return;
+            }
+        };
+        frame.render_widget(note, Rect { height: 1, ..inner });
+    }
+
+    /// The small picture of an entry in `room`; `false`: there is none (yet).
+    fn small_picture(&mut self, frame: &mut Frame, side: usize, e: &filecraft_model::Entry, room: Rect) -> bool {
+        if room.width == 0 || room.height == 0 {
+            return false;
+        }
+        let max = u32::from(room.width).max(u32::from(room.height) * 2);
+        let Picture::Ready(t) = self.fe.picture(side, e, max) else { return false };
+        pictures::draw(frame.buffer_mut(), room, &pictures::scale(&t.rgba, t.width as usize, t.height as usize, room));
+        true
+    }
+
+    /// Thumbnails (FC-VIEW-01): pictures in a grid, names below; other files show their kind.
+    fn thumbnails(&mut self, frame: &mut Frame, inner: Rect, side: usize) {
+        const CELL: (u16, u16) = (18, 8);
+        let columns = usize::from(inner.width / CELL.0).max(1);
+        let shown = usize::from(inner.height / CELL.1).max(1);
+        self.fe.grid_columns[side] = columns;
+        let tab = self.fe.tab(side);
+        let rows = tab.rows(self.fe.engine().parent_row());
+        let (cursor, selection) = (tab.cursor.clone(), tab.selection.clone());
+        let at = rows.iter().position(|e| Some(&e.name) == cursor.as_ref()).unwrap_or(0);
+        let first = (at / columns).saturating_sub(shown - 1).min(rows.len().div_ceil(columns).saturating_sub(shown)).max(
+            // Scrolling back shows the cursor's row at the top only when it must.
+            (self.grid_first[side]).min(at / columns),
+        );
+        self.grid_first[side] = first;
+        let active = self.fe.active() == side;
+        for (n, e) in rows.iter().enumerate().skip(first * columns).take(shown * columns) {
+            let (row, col) = (n / columns - first, n % columns);
+            let cell = Rect::new(inner.x + col as u16 * CELL.0, inner.y + row as u16 * CELL.1, CELL.0.min(inner.width), CELL.1).intersection(inner);
+            self.hits.get_mut().push((cell, Hit::Row { side, index: n }));
+            let up = is_parent_row(&e.name);
+            let body = Rect { width: cell.width.saturating_sub(1), height: cell.height.saturating_sub(1), ..cell };
+            if !self.small_picture(frame, side, e, body) {
+                let name = e.name.display_lossy();
+                let kind = match e.kind {
+                    EntryKind::Dir => "[ dir ]".to_owned(),
+                    EntryKind::Symlink => "[ link ]".to_owned(),
+                    _ => format!("[ {} ]", name.rsplit_once('.').filter(|(s, x)| !s.is_empty() && x.len() <= 8).map_or("file", |(_, x)| x)),
+                };
+                let mid = Rect { y: body.y + body.height / 2, height: 1.min(body.height), ..body };
+                frame.render_widget(Line::styled(kind, Style::new().fg(MUTED)).centered(), mid);
+            }
+            let name = if up { "..".to_owned() } else { e.name.display_lossy() };
+            let mut style = Style::new();
+            if selection.contains(&e.name) {
+                style = style.fg(MARKED);
+            }
+            if n == at && active {
+                style = style.fg(Color::Black).bg(if selection.contains(&e.name) { MARKED } else { ACCENT });
+            } else if n == at {
+                style = style.add_modifier(Modifier::UNDERLINED);
+            }
+            let label = Rect { y: cell.bottom().saturating_sub(1), height: 1, width: body.width, ..cell };
+            frame.render_widget(Line::styled(elide_left(&name, usize::from(label.width)), style).centered(), label);
+        }
     }
 
     /// F1: the sections of the key reference, scrolled, with what was typed to find a key.
@@ -742,6 +848,9 @@ impl Tui {
         let mut right: Vec<String> = Vec::new();
         if let Some(label) = self.fe.engine().sandbox_label() {
             right.push(format!(" SANDBOX {label} "));
+        }
+        if self.fe.safe_mode {
+            right.push(" SAFE MODE ".to_owned());
         }
         if let Some(label) = self.fe.sync_label() {
             right.push(format!(" {label} "));
@@ -837,14 +946,16 @@ impl Tui {
         frame.render_widget(block, area);
         // Quick View: the list gives way to the preview; the title still says where F5 copies to.
         if fe.quick_view_side() == Some(side) {
-            return preview(frame, inner, fe);
+            let used = preview(frame, inner, fe);
+            if let Some(Preview { content: PreviewContent::Picture(e), .. }) = fe.preview() {
+                // The picture's panel is the other one: the source of the preview.
+                let (e, room) = (e.clone(), Rect { y: inner.y + used, height: inner.height.saturating_sub(used), ..inner });
+                self.small_picture(frame, 1 - side, &e, room);
+            }
+            return;
         }
-        let mut inner = inner;
-        if fe.view_mode[side] == ViewMode::Thumbnails && inner.height > 1 {
-            let note = Line::styled("Thumbnails (pictures: graphical window)", Style::new().fg(MUTED));
-            frame.render_widget(note, Rect::new(inner.x, inner.y, inner.width, 1));
-            inner.y += 1;
-            inner.height -= 1;
+        if fe.view_mode[side] == ViewMode::Thumbnails && fe.review().is_none() {
+            return self.thumbnails(frame, inner, side);
         }
         // A review draws its own rows: marks in front, tombstones for what the agent deleted.
         let review_rows = fe.review().map(|_| fe.review_rows(side));
@@ -1594,7 +1705,8 @@ impl Tui {
 /// `text` cut to at most `room` characters from the left, marked with `…`.
 /// The terminal colour of a type-colour rule.
 /// The Quick View half: name, size and date, then the internal viewer's rows.
-fn preview(frame: &mut Frame, area: Rect, fe: &Frontend) {
+/// The text of Quick View; how many rows it took.
+fn preview(frame: &mut Frame, area: Rect, fe: &Frontend) -> u16 {
     let mut lines = vec![Line::styled("Quick View", Style::new().fg(ACCENT).add_modifier(Modifier::BOLD))];
     if let Some(p) = fe.preview() {
         lines.push(Line::styled(p.title.clone(), Style::new().add_modifier(Modifier::BOLD)));
@@ -1612,11 +1724,12 @@ fn preview(frame: &mut Frame, area: Rect, fe: &Frontend) {
                     lines.extend(rows.into_iter().map(Line::raw));
                 }
             }
-            PreviewContent::Picture(_) => lines.push(Line::styled("Picture: shown in the graphical window", Style::new().fg(MUTED))),
-            PreviewContent::Directory | PreviewContent::Other => {}
+            PreviewContent::Picture(_) | PreviewContent::Directory | PreviewContent::Other => {}
         }
     }
+    let used = lines.len() as u16;
     frame.render_widget(Paragraph::new(lines), area);
+    used
 }
 
 fn type_colour(name: &str) -> Option<Color> {
@@ -1859,7 +1972,8 @@ pub fn run(mut tui: Tui) -> std::io::Result<()> {
                 return Ok(());
             }
             // Keys and the engine's threads end the wait; the tick is only a safety net.
-            let wait = Duration::from_millis(if tui.busy() { 50 } else { 1000 });
+            let frame = tui.picture.as_ref().and_then(PictureView::delay_ms).map_or(1000, |ms| u64::from(ms.clamp(20, 1000)));
+            let wait = Duration::from_millis(if tui.busy() { 50 } else { frame });
             if !event::poll(Duration::ZERO)? && !wake.wait(wait) {
                 event::poll(wait)?;
             }

@@ -15,6 +15,12 @@ use filecraft_thumbs::{MAX_INPUT, Request, State, Thumbnailer, is_picture};
 use crate::state::{Frontend, ViewMode, format_size, format_time_in};
 use crate::viewer::Viewer;
 
+/// Videos by their names; a picture of one comes from `ffmpeg` when there is one.
+fn is_video(name: &str) -> bool {
+    const VIDEOS: [&str; 12] = ["mp4", "m4v", "mkv", "webm", "avi", "mov", "mpg", "mpeg", "wmv", "flv", "ogv", "3gp"];
+    name.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && VIDEOS.iter().any(|v| ext.eq_ignore_ascii_case(v)))
+}
+
 /// Memory for decoded pictures (FC-VIEW-04).
 const PICTURE_BUDGET: usize = 32 << 20;
 
@@ -76,7 +82,9 @@ impl Frontend {
         if !self.previews || self.review().is_some() || e.kind != EntryKind::File || is_parent_row(&e.name) {
             return None;
         }
-        if !is_picture(&e.name.display_lossy()) || e.size.known().is_some_and(|n| n > MAX_INPUT) {
+        let name = e.name.display_lossy();
+        let video = is_video(&name) && self.engine().video_tool().is_some();
+        if !video && (!is_picture(&name) || e.size.known().is_some_and(|n| n > MAX_INPUT)) {
             return None;
         }
         // Inside archives reading every picture would unpack the archive over and over.
@@ -89,6 +97,7 @@ impl Frontend {
     pub fn picture(&mut self, side: usize, entry: &Entry, max: u32) -> Picture {
         let Some(loc) = self.picture_location(side, entry) else { return Picture::None };
         let key = format!("{max} {}", identity(&loc, entry));
+        let video = if is_video(&entry.name.display_lossy()) { self.engine().video_frame_task(&loc, max) } else { None };
         let read = self.engine().read_task(loc, MAX_INPUT);
         let waker = self.engine().waker_fn();
         let worker = self.pictures.worker.get_or_insert_with(|| Thumbnailer::new(PICTURE_BUDGET, waker));
@@ -99,10 +108,13 @@ impl Frontend {
         self.pictures.wishes.push(Request {
             key,
             max,
-            load: Box::new(move || match read() {
-                Ok((bytes, false)) => Ok(bytes),
-                Ok(_) => Err("too large".into()),
-                Err(e) => Err(e.message),
+            load: Box::new(move || match video {
+                Some(frame) => frame().map_err(|e| e.message),
+                None => match read() {
+                    Ok((bytes, false)) => Ok(bytes),
+                    Ok(_) => Err("too large".into()),
+                    Err(e) => Err(e.message),
+                },
             }),
         });
         match state {

@@ -4,6 +4,7 @@
 
 mod caps;
 pub mod launch;
+pub mod log;
 pub mod scope;
 mod tz;
 pub use caps::Capabilities;

@@ -186,6 +186,14 @@ impl ApplicationHandler<Wake> for Host {
         }
         match self.create_backend(el) {
             Ok(b) => {
+                use filecraft_platform::log::Level;
+                let (name, level) = match (&b, &self.report.fallback_reason) {
+                    (Backend::Gl { .. }, _) => ("the graphics card (OpenGL)", Level::Info),
+                    (Backend::Soft { .. }, None) => ("the processor (software)", Level::Info),
+                    (Backend::Soft { .. }, Some(_)) => ("the processor (OpenGL is not available)", Level::Warn),
+                };
+                self.app.renderer = Some(name);
+                self.app.engine().log(level, format_args!("window drawn by {name}"));
                 let max_tex = match &b {
                     Backend::Gl { painter, .. } => Some(painter.max_texture_side()),
                     Backend::Soft { .. } => None,

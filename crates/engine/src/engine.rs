@@ -19,6 +19,7 @@ use crate::queue::{Kind, Lane, Mode, Operations};
 use crate::session::{Pending, Session, Side, Tab, is_parent_row};
 use crate::sorting::{Sorted, Sorter};
 use crate::view::SortKey;
+use filecraft_platform::log::Level;
 
 const MAX_PAGE: u64 = 10_000;
 
@@ -289,6 +290,7 @@ impl Engine {
         for side in 0..2 {
             engine.session.panels[side].tabs = vec![engine.new_tab()];
         }
+        engine.apply_log_level();
         engine
     }
 
@@ -296,6 +298,38 @@ impl Engine {
     /// whenever [`Engine::pump`] has something to deliver. Nothing polls (FC-ECO-01).
     pub fn set_waker(&mut self, waker: Waker) {
         self.waker.set(waker);
+    }
+
+    /// A line in the local log. No names, paths or contents (FC-SET-03).
+    pub fn log(&self, level: Level, text: impl std::fmt::Display) {
+        if let Some(log) = &self.ctx.log {
+            log.write(level, text);
+        }
+    }
+
+    /// Where the log is, while one is kept.
+    pub fn log_path(&self) -> Option<&std::path::Path> {
+        self.ctx.log.as_ref().map(|l| l.path())
+    }
+
+    fn log_operation(&self, ev: &Value) {
+        let state = ev["state"].as_str().unwrap_or("");
+        if !matches!(state, "completed" | "failed" | "partial" | "cancelled" | "recovery_required") {
+            return;
+        }
+        let r = &ev["report"];
+        let mut codes: Vec<&str> = r["failed"].as_array().into_iter().flatten().filter_map(|f| f["error"]["code"].as_str()).collect();
+        codes.extend(r["error"]["code"].as_str());
+        codes.sort_unstable();
+        codes.dedup();
+        let failed = r["failed"].as_array().map_or(0, Vec::len);
+        let level = if state == "completed" { Level::Info } else { Level::Warn };
+        let direct = if ev["direct"] == true { " direct, without guarantees" } else { "" };
+        let done = r["copied"].as_u64().or_else(|| r["removed"].as_u64()).unwrap_or(0);
+        self.log(
+            level,
+            format_args!("{} {state}{direct}: {done} done, {failed} failed {}", ev["kind"].as_str().unwrap_or("operation"), codes.join(" ")),
+        );
     }
 
     /// Wakes the host from a frontend's own worker (pictures), whenever its waker was set.
@@ -343,6 +377,9 @@ impl Engine {
         }
         self.take_orders(&mut events);
         let (op_events, finished) = self.operations.events();
+        for ev in &op_events {
+            self.log_operation(ev);
+        }
         events.extend(op_events);
         if finished {
             self.refresh_all();
@@ -553,8 +590,18 @@ impl Engine {
                 .and_then(|()| self.dispatch(spec.id, obj(&env.params))),
         };
         match result {
-            Ok(data) => ResponseEnvelope::ok(&env.request_id, data),
+            Ok(data) => {
+                self.log(Level::Debug, &env.command);
+                // An operation done at once (CLI); background ones are logged when they end.
+                if data["state"].is_string() && data["failed"].is_array() {
+                    self.log_operation(&json!({"kind": env.command, "state": data["state"], "report": data, "direct": env.params["direct"]}));
+                }
+                ResponseEnvelope::ok(&env.request_id, data)
+            }
             Err(mut e) => {
+                // The code only: messages name files.
+                let command = if catalog::find(&env.command).is_some() { &env.command } else { "unknown command" };
+                self.log(Level::Warn, format_args!("{command}: {}", e.code.as_str()));
                 e.message = self.scrub(&e.message);
                 ResponseEnvelope::error(&env.request_id, e)
             }
@@ -1677,6 +1724,14 @@ impl Engine {
     }
 
     /// Applies a changed setting that the engine itself uses.
+    fn apply_log_level(&self) {
+        if let Some(log) = &self.ctx.log {
+            let level = self.settings.get("log.level").ok().and_then(|v| v.as_str().and_then(Level::parse));
+            // Safe mode keeps more, whatever the settings say; they are not read there.
+            log.set_level(if self.ctx.config_dir.is_none() && !self.ctx.headless { Some(Level::Debug) } else { level });
+        }
+    }
+
     fn apply_setting(&mut self, key: &str) {
         match key {
             "archives.zip_write" => self.ctx.zip_write = self.settings.get(key).ok().and_then(|v| v.as_bool()).unwrap_or(false),
@@ -1685,6 +1740,7 @@ impl Engine {
                 self.vfs.set_max_depth(usize::try_from(d).unwrap_or(5));
             }
             "theme" | "appearance" => self.themes.changed(),
+            "log.level" => self.apply_log_level(),
             _ => {}
         }
     }

@@ -114,6 +114,9 @@ fn context(policy: Option<AccessPolicy>, sandbox: Option<std::sync::Arc<filecraf
         // Read for archive limits and ZIP writing (D-27); automation never changes configuration.
         ctx = ctx.with_config_dir(dir);
     }
+    if let Some(log) = launch::log() {
+        ctx = ctx.with_log(log);
+    }
     Ok(ctx)
 }
 
