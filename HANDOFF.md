@@ -103,7 +103,7 @@ Součty testů jsou součty řádků `test result` včetně dětských procesů 
 
 ## Otevřené body
 
-- **Rozhodnutí uživatele:** příkazová řádka a vnitřní terminál, návrh na konci `ROADMAP.md` (2026-12-19).
+- **Další krok:** vestavěný terminál a příkazová řádka (D-48, varianta B), plán `docs/PLAN-terminal.md`; před T1 počkat na souhlas s plánem a s `vt100` + `vte`.
 - Nahodilé selhání `gui.rs::alt_f5_packs_alt_f9_unpacks_and_zip_writing_needs_the_warning` asi 3–5 % běhů, i před FC.11c: po kopii do ZIPu panel občas neukáže nový soubor. Nevyšetřeno, může to být chyba obnovení výpisu v archivu.
 - **Rozhodnutí uživatele:** P2 je zavedené jen na hranici (uvnitř `Location::Local` = skutečná cesta). Úplné rozdělení typů `HostPath`/`VirtualPath` napříč enginem = samostatný krok, jen pokud ho uživatel chce.
 - `async_listing`: jednou selhal v 75 bězích (krok 2), pak 160 běhů bez chyby; výstup se neuložil. Sledovat — při dalším pádu uložit výstup.
