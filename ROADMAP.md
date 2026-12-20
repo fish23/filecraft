@@ -61,4 +61,4 @@ Milník **M1** = konec FC.04: denně použitelný dvoupanelový správce lokáln
 
 Uživatel vybral variantu B (2026-12-19). Plán a kroky T1 jádro → T2 terminál → T3 příkazová řádka → T4 pohodlí a nastavení: `docs/PLAN-terminal.md`. Schváleno 2026-12-19 včetně `vt100` + `vte`, patří do v1.0 (D-49). **T1–T3 hotové 2026-12-19**, zbývá T4.
 
-**Plný disk (D-50, podnět z praxe):** hotové 2026-12-19. **T4 a 13 chybějících funkcí hotové 2026-12-19 (D-51, D-52).** **Chybějící testy hotové 2026-12-20 (D-53).** Zbývá do v1.0: ověření na strojích uživatele (Wayland, N4020, DPI) a rozhodnutí o slučování složek při přesunu a rozbalení.
+**Plný disk (D-50, podnět z praxe):** hotové 2026-12-19. **T4 a 13 chybějících funkcí hotové 2026-12-19 (D-51, D-52).** **Chybějící testy hotové 2026-12-20 (D-53).** Zbývá do v1.0: ověření na strojích uživatele (Wayland, N4020, DPI). **Slučování složek hotové 2026-12-20 (D-54).**

@@ -32,7 +32,10 @@ struct Fx {
 fn fixture() -> Fx {
     let t = TempDir::new("fe-edit");
     let got = t.path().join("got.txt");
-    let prog = t.file("bin/rec", format!("#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{}'\n", got.display()).as_bytes());
+    let prog = t.file(
+        "bin/rec",
+        format!("#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{0}.part'; mv '{0}.part' '{0}'\n", got.display()).as_bytes(),
+    );
     std::fs::set_permissions(&prog, std::fs::Permissions::from_mode(0o755)).unwrap();
     t.file("a/notes.txt", b"hello\n");
     let mut w = fc_zip::Writer::new();

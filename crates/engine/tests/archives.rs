@@ -208,7 +208,13 @@ fn pack_and_unpack_through_commands() {
     assert_eq!(r["state"], "completed", "{r}");
     assert_eq!(std::fs::read(t.path().join("a/proj/proj/d/y.txt")).unwrap_or_default(), b"y", "into `proj/` named after the archive");
     let r = ok(&mut e, "archive.unpack", json!({"target": {"panel": "right"}, "on_collision": "skip"}));
-    assert_eq!(r["skipped"], 1, "the existing `proj` directory is a collision: {r}");
+    // D-54: the existing `proj` directory is merged into, not skipped whole.
+    assert_eq!((r["state"].as_str(), r["skipped"].as_u64()), (Some("completed"), Some(0)), "{r}");
+    assert_eq!(std::fs::read(t.path().join("a/proj/x.txt")).unwrap_or_default(), b"x");
+    std::fs::write(t.path().join("a/proj/x.txt"), b"mine").unwrap();
+    let r = ok(&mut e, "archive.unpack", json!({"target": {"panel": "right"}, "on_collision": "skip"}));
+    assert_eq!(r["skipped"], 2, "its files are the collisions: {r}");
+    assert_eq!(std::fs::read(t.path().join("a/proj/x.txt")).unwrap(), b"mine");
 }
 
 #[test]

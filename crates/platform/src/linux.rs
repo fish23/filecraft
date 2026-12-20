@@ -515,6 +515,15 @@ impl DirHandle {
         rustix::fs::unlinkat(&self.fd, n, AtFlags::REMOVEDIR).map_err(|e| errno_error(e, "remove directory"))
     }
 
+    /// Removes the directory `name` when it is empty; `false` when it is not.
+    pub fn remove_empty_dir(&self, name: &RawPath) -> Result<bool, FcError> {
+        match rustix::fs::unlinkat(&self.fd, single_name(name)?, AtFlags::REMOVEDIR) {
+            Ok(()) => Ok(true),
+            Err(Errno::NOTEMPTY | Errno::EXIST) => Ok(false),
+            Err(e) => Err(errno_error(e, "remove directory")),
+        }
+    }
+
     /// Renames entry `name` to `to_name` in directory `to` (`renameat2`). Without `replace` an
     /// existing target is never replaced (`RENAME_NOREPLACE`); with it, it is replaced in one
     /// atomic step. Only names change: nothing is followed.

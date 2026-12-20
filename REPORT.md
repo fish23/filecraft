@@ -1281,5 +1281,10 @@ Mezery z `docs/TRACEABILITY.md`: z 27 částečných požadavků zbylo 11, samé
 - **Prošlo bez opravy:** krátký zápis, chyba čtení zdroje, odpojený disk, plný disk při balení, přetečení inotify, cykly symlinků, pád při ukládání nastavení a tématu.
 - RED `docs/tdd/D53-missing-tests-RED.txt`.
 
-**Otevřené, ne chyba testů:** přesun (F6) a rozbalení do složky, která v cíli už je, obsah neslučují: „přeskočit“ přeskočí celou složku, „přepsat“ skončí chybou. Kopírování (F5) slučuje. Total Commander slučuje i tady; rozhodne uživatel.
 **Omezení:** staging soubor balení (`.<jméno>.filecraft-pack-…`) po zabití procesu zůstane, uklidí ho jen normální konec nebo chyba.
+
+## Slučování složek (2026-12-20, D-54)
+
+- F6, Alt+F9 a kopie i přesun v sandboxu slučují do existující složky; dřív „přeskočit“ přeskočilo celou složku a „přepsat“ skončilo chybou.
+- Testy `crates/ops/tests/merge.rs` (jeden i dva disky, všechna pravidla, výsledek stejný jako u F5, zrušení, symlink a soubor proti složce, `x/x` o úroveň výš), `crates/engine/tests/merge.rs` (ZIP, TAR.GZ, sandbox), pád uprostřed v `recovery.rs`. Před opravou 7 z 8 testů `ops` selhalo.
+- **Změněné očekávání:** `archives.rs::pack_and_unpack_through_commands` čekal přeskočení celé složky; teď čeká sloučení a přeskočení jednotlivých souborů.

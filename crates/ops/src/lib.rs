@@ -931,17 +931,47 @@ fn finish(mut r: Runner<'_>, cancelled: bool) -> Report {
     r.report
 }
 
-/// The source of a move, resolved through the scope when the move runs.
+/// One entry to move: the source, resolved through the scope when the move runs, and the
+/// directory it goes to.
 struct MoveSource {
     src: PathBuf,
     dir: Arc<DirHandle>,
     name: RawPath,
+    dest: Arc<DirHandle>,
+    dest_dir: PathBuf,
+}
+
+/// The work of a move, the next step last. A directory that meets a directory of the same name
+/// becomes its entries and, after them, its own end (D-54).
+enum MoveStep {
+    Entry(MoveSource),
+    /// The entries of this directory were merged: it goes when nothing stayed in it.
+    Merged(MoveSource),
+}
+
+/// The entries of the directory `ms` as moves into the existing directory of the same name.
+fn merge_entries(ms: &MoveSource) -> Result<Vec<MoveSource>, FcError> {
+    let from = Arc::new(ms.dir.open_dir_nofollow(&ms.name)?);
+    let into = Arc::new(ms.dest.open_dir_nofollow(&ms.name)?);
+    if from.identity()? == into.identity()? {
+        return Err(invalid("source and destination are the same directory"));
+    }
+    let mut names: Vec<RawPath> = from.list()?.into_iter().map(|e| e.name).collect();
+    // `x/x` moved up into `x` merges its own `x` into itself: only once the rest has left it, or
+    // entries still waiting here would look like ones to be overwritten.
+    names.sort_by(|a, b| (*a == ms.name, a.as_bytes()).cmp(&(*b == ms.name, b.as_bytes())));
+    let dest_dir = ms.dest_dir.join(raw_to_path(&ms.name));
+    Ok(names
+        .into_iter()
+        .map(|name| MoveSource { src: ms.src.join(raw_to_path(&name)), dir: from.clone(), name, dest: into.clone(), dest_dir: dest_dir.clone() })
+        .collect())
 }
 
 /// F6: moves `sources` into `dest_dir`. On one filesystem each top-level item is renamed
 /// without replacing anything (identity kept); across filesystems it is copied with the same
 /// verified publish as F5 and the source is removed only after its whole copy succeeded
-/// (FC-FS-04). Collisions follow [`CopyOptions::policy`]. Every directory is opened through
+/// (FC-FS-04). A directory merges into an existing one like in F5 (D-54). Other collisions follow
+/// [`CopyOptions::policy`]. Every directory is opened through
 /// `opts.scope` here, when the move runs.
 pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &mut dyn OpUi) -> Result<Report, FcError> {
     let dest = Arc::new(opts.scope.dir(&path_to_raw(dest_dir), Need::Write)?);
@@ -961,7 +991,13 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
         {
             return Err(invalid("cannot move a directory into itself"));
         }
-        resolved.push(MoveSource { src: src.clone(), dir: Arc::new(dir), name });
+        resolved.push(MoveStep::Entry(MoveSource {
+            src: src.clone(),
+            dir: Arc::new(dir),
+            name,
+            dest: dest.clone(),
+            dest_dir: dest_dir.to_path_buf(),
+        }));
     }
     let empty = Plan { dest_dir: dest_dir.to_path_buf(), tops: Vec::new(), need: EntryNeed::Change, items: Vec::new(), total_bytes: 0 };
     let mut r = new_runner(opts, ui, &empty);
@@ -975,11 +1011,26 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
     }
     // Every item ends as moved, skipped or failed: an error about one source never aborts the
     // operation after others already moved (truthful Partial, journal closed; review B4).
-    for ms in &resolved {
+    resolved.reverse();
+    while let Some(step) = resolved.pop() {
         if cancelled || r.checkpoint() {
             cancelled = true;
             break;
         }
+        let ms = match step {
+            MoveStep::Entry(ms) => ms,
+            MoveStep::Merged(ms) => {
+                match ms.dir.remove_empty_dir(&ms.name) {
+                    Ok(true) => r.report.copied += 1,
+                    Ok(false) => {} // what was skipped or failed is still there
+                    Err(e) => r.report.failed.push((ms.src, e)),
+                }
+                r.done_items += 1;
+                r.progress();
+                continue;
+            }
+        };
+        let (dest, dest_dir) = (ms.dest.clone(), ms.dest_dir.as_path());
         let src = &ms.src;
         let dst = dest_dir.join(raw_to_path(&ms.name));
         let mut target = ms.name.clone();
@@ -1005,8 +1056,19 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                     continue;
                 }
             };
-            let files = filecraft_platform::kind_of_mode(src_stamp.mode) == EntryKind::File
-                && filecraft_platform::kind_of_mode(existing.mode) == EntryKind::File;
+            let both = |k| filecraft_platform::kind_of_mode(src_stamp.mode) == k && filecraft_platform::kind_of_mode(existing.mode) == k;
+            if both(EntryKind::Dir) {
+                match merge_entries(&ms) {
+                    Ok(entries) => {
+                        r.total_items += entries.len() as u64;
+                        resolved.push(MoveStep::Merged(ms));
+                        resolved.extend(entries.into_iter().rev().map(MoveStep::Entry));
+                    }
+                    Err(e) => r.report.failed.push((ms.src, e)),
+                }
+                continue;
+            }
+            let files = both(EntryKind::File);
             let facts = files.then_some(Facts { src: src_stamp, dst: existing, tolerance: opts.mtime_tolerance_ns });
             match r.resolve(&dst, facts.as_ref()) {
                 Action::Cancel => {
@@ -1065,7 +1127,7 @@ pub fn run_move(sources: &[PathBuf], dest_dir: &Path, opts: &CopyOptions, ui: &m
                 fault("move.item_done");
                 true
             }
-            Err(e) if e.code == ErrorCode::CrossDevice => match move_across_devices(&mut r, ms, &target, replace.is_some(), dest_dir, opts) {
+            Err(e) if e.code == ErrorCode::CrossDevice => match move_across_devices(&mut r, &ms, &target, replace.is_some(), dest_dir, opts) {
                 XdevOutcome::Moved => true,
                 XdevOutcome::NotMoved => false,
                 XdevOutcome::Cancelled => {

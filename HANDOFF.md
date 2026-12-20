@@ -57,7 +57,7 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 
 **D-50 hotové (2026-12-19):** plný disk (REPORT „Plný disk“). Journal v `crates/ops` se zakládá líně přes `Runner::jrec`; nový krok ho má volat stejně, nikdy `Journal::begin` přímo. **T4 a 13 chybějících funkcí hotové (2026-12-19, D-51, D-52).** Klávesy čti přes `Frontend::shortcut` a `self.keymap`, ne přes konstantu `KEYMAP` (ta je jen výchozí). UI příkazy enginu vyřizuje `crates/frontend/src/ui_request.rs`. **Další:** chybějící testy (seznam v `docs/TRACEABILITY.md`, stav „částečně“).
 
-**Chybějící testy hotové (2026-12-20, D-53, REPORT „Chybějící testy“):** `trace` hlásí 11 částečných požadavků, jen prostředí a proces. Nový příkaz katalogu hlídají testy v `tests/harness/tests/catalogue.rs` samy. Dlouhé čtení archivů obaluj `filecraft_vfs::stoppable`. Kdo maže po pádu, musí respektovat zámek žurnálu. Nová brána `scripts/isolated.sh` (před vydáním s `--build`, asi 15 minut a 5 GB). **Na rozhodnutí uživatele:** slučování složek při přesunu a rozbalení.
+**Chybějící testy hotové (2026-12-20, D-53, REPORT „Chybějící testy“):** `trace` hlásí 11 částečných požadavků, jen prostředí a proces. Nový příkaz katalogu hlídají testy v `tests/harness/tests/catalogue.rs` samy. Dlouhé čtení archivů obaluj `filecraft_vfs::stoppable`. Kdo maže po pádu, musí respektovat zámek žurnálu. Nová brána `scripts/isolated.sh` (před vydáním s `--build`, asi 15 minut a 5 GB). **D-54 hotové:** slučování složek při přesunu, rozbalení a v sandboxu.
 
 ## Pracovní pravidla
 

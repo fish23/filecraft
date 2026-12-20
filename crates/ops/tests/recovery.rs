@@ -51,6 +51,10 @@ fn crash_child() {
         "move_rename_existing" => {
             run_move(&[base.join("src/a.txt")], &base.join("dst"), &opts(CollisionPolicy::RenameExisting, &journal), &mut Quiet).unwrap();
         }
+        "merge" => {
+            let to = std::env::var("FC_OTHER").map_or_else(|_| base.join("dst"), PathBuf::from);
+            run_move(&[base.join("src/app")], &to, &opts(CollisionPolicy::Overwrite, &journal), &mut Quiet).unwrap();
+        }
         "trash" => {
             trash(&[base.join("w/x.txt")], &base.join("Trash"), Some(&journal));
         }
@@ -131,6 +135,32 @@ fn names(dir: &Path) -> Vec<String> {
     let mut v: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     v.sort();
     v
+}
+
+/// D-54: the process dies in the middle of merging a directory into another.
+#[test]
+fn crash_while_merging_directories_loses_nothing() {
+    for (at, two_disks) in [("move.item_done", false), ("move.xdev_copied", true)] {
+        let t = TempDir::new("crash-merge");
+        let shm = TempDir::new_in(Path::new("/dev/shm"), "crash-merge");
+        let dst = if two_disks { shm.path().to_path_buf() } else { t.dir("dst") };
+        t.file("src/app/a", b"new a");
+        t.file("src/app/b", b"new b");
+        std::fs::create_dir(dst.join("app")).unwrap();
+        std::fs::write(dst.join("app/a"), "old a").unwrap();
+        std::fs::write(dst.join("app/keep"), "k").unwrap();
+        crash("merge", t.path(), at, Some(&dst));
+        recover(&t.path().join("journal"));
+        assert_eq!(names(&dst.join("app")), ["a", "keep"], "{at}");
+        assert_eq!(std::fs::read(dst.join("app/a")).unwrap(), b"new a", "{at}");
+        assert_eq!(names(&t.path().join("src/app")), ["b"], "{at}: the rest still waits in the source");
+        // Started again, it finishes.
+        let o = opts(CollisionPolicy::Overwrite, &t.path().join("journal"));
+        let r = run_move(&[t.path().join("src/app")], &dst, &o, &mut Quiet).unwrap();
+        assert_eq!(r.state, OpState::Completed, "{at}: {:?}", r.failed);
+        assert_eq!(names(&dst.join("app")), ["a", "b", "keep"], "{at}");
+        assert!(names(&t.path().join("src")).is_empty(), "{at}");
+    }
 }
 
 #[test]

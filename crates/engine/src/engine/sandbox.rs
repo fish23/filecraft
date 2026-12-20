@@ -434,8 +434,24 @@ pub(super) struct SbCopy {
 /// dialog need facts a sandbox copy does not gather yet).
 const SB_OPTIONS: &[(&str, &str)] = &[("overwrite", "Overwrite"), ("skip", "Skip"), ("cancel", "Cancel")];
 
+fn read_only_archive() -> FcError {
+    FcError::new(ErrorCode::Unsupported, "archives are read-only; copy entries out with F5 (FC-VFS-04)")
+}
+
+/// The work of a copy or move, the next step last.
+enum Step {
+    /// An entry and the directory it goes to.
+    Entry(Location, VPath),
+    /// The entries of this moved directory were merged: it goes when nothing stayed in it.
+    Merged(Location),
+}
+
 enum Then {
-    Go { replace: bool },
+    Go {
+        replace: bool,
+    },
+    /// Both are directories: the target, and the name they share.
+    Merge(VPath, RawPath),
     Skip,
     Fail(FcError),
     Cancel,
@@ -480,25 +496,46 @@ impl SbCopy {
         }
     }
 
+    /// A directory that meets a directory of the same name merges into it (D-54), like outside a
+    /// sandbox: it becomes its entries and, when moving, its own end after them.
     pub fn run(&self, ui: &mut dyn OpUi) -> Report {
         let mut report = Report { state: OpState::Completed, copied: 0, skipped: 0, failed: Vec::new(), located: Vec::new() };
         let (mut rule, mut asked) = (None, 0u64);
-        let total = self.sources.len() as u64;
-        for (i, src) in self.sources.iter().enumerate() {
+        let (mut done, mut total) = (0u64, self.sources.len() as u64);
+        let mut steps: Vec<Step> = self.sources.iter().rev().map(|s| Step::Entry(s.clone(), self.dest.clone())).collect();
+        while let Some(step) = steps.pop() {
             if ui.cancelled() {
                 report.state = OpState::Cancelled;
                 return report;
             }
-            ui.progress(&ProgressEvent { operation_id: 0, done_bytes: 0, total_bytes: None, done_items: i as u64, total_items: Some(total) });
+            ui.progress(&ProgressEvent { operation_id: 0, done_bytes: 0, total_bytes: None, done_items: done, total_items: Some(total) });
+            let (src, dest) = match step {
+                Step::Entry(src, dest) => (src, dest),
+                Step::Merged(src) => {
+                    match self.remove_if_empty(&src) {
+                        Ok(true) => report.copied += 1,
+                        Ok(false) => {} // what was skipped or failed is still there
+                        Err(e) => report.located.push((src, e)),
+                    }
+                    continue;
+                }
+            };
+            done += 1;
             let then = (|| -> Result<Then, FcError> {
-                let name = last_name(src).ok_or_else(|| invalid("a source without a name"))?;
-                let target = self.dest.join(name.as_bytes())?;
-                if let Location::Sandbox { rel, .. } = src
+                let name = last_name(&src).ok_or_else(|| invalid("a source without a name"))?;
+                let target = dest.join(name.as_bytes())?;
+                if let Location::Sandbox { rel, .. } = &src
                     && target.is_within(&VPath::from_rel(rel)?)
                 {
                     return Err(invalid("cannot copy or move a directory into itself"));
                 }
                 Ok(match self.shared.with(|s| s.stat(&target)) {
+                    Ok(e) if e.kind == EntryKind::Dir && self.vfs.stat(&src)?.kind == EntryKind::Dir => {
+                        if self.moving && !matches!(src, Location::Sandbox { .. }) {
+                            return Err(read_only_archive());
+                        }
+                        Then::Merge(target, name)
+                    }
                     Ok(e) => self.decide(&target, e.kind == EntryKind::Dir, &mut rule, &mut asked, ui),
                     Err(_) => Then::Go { replace: false },
                 })
@@ -513,11 +550,24 @@ impl SbCopy {
                     report.state = OpState::Cancelled;
                     return report;
                 }
-                Ok(Then::Go { replace }) => self.one(src, replace),
+                Ok(Then::Merge(target, name)) => match self.entries(&src, &name) {
+                    Ok(entries) => {
+                        total += entries.len() as u64;
+                        if self.moving {
+                            steps.push(Step::Merged(src));
+                        } else {
+                            report.copied += 1;
+                        }
+                        steps.extend(entries.into_iter().rev().map(|e| Step::Entry(e, target.clone())));
+                        continue;
+                    }
+                    Err(e) => Err(e),
+                },
+                Ok(Then::Go { replace }) => self.one(&src, &dest, replace),
             };
             match result {
                 Ok(()) => report.copied += 1,
-                Err(e) => report.located.push((src.clone(), e)),
+                Err(e) => report.located.push((src, e)),
             }
         }
         report.state = match (report.copied, report.located.len()) {
@@ -528,13 +578,29 @@ impl SbCopy {
         report
     }
 
-    fn one(&self, src: &Location, replace: bool) -> Result<(), FcError> {
+    /// What is in the directory `src` called `name`; its own namesake last (see `merge_entries`
+    /// of the local move).
+    fn entries(&self, src: &Location, name: &RawPath) -> Result<Vec<Location>, FcError> {
+        let mut names: Vec<RawPath> = self.vfs.list(src)?.into_iter().map(|e| e.name).filter(|n| !is_parent_row(n)).collect();
+        names.sort_by(|a, b| (a == name, a.as_bytes()).cmp(&(b == name, b.as_bytes())));
+        names.iter().map(|n| self.vfs.child(src, n)).collect()
+    }
+
+    fn remove_if_empty(&self, src: &Location) -> Result<bool, FcError> {
+        let Location::Sandbox { rel, .. } = src else { return Ok(false) };
+        if self.vfs.list(src)?.iter().any(|e| !is_parent_row(&e.name)) {
+            return Ok(false);
+        }
+        self.shared.with(|s| s.remove(&VPath::from_rel(rel)?)).map(|()| true)
+    }
+
+    fn one(&self, src: &Location, dest: &VPath, replace: bool) -> Result<(), FcError> {
         let name = last_name(src).ok_or_else(|| invalid("a source without a name"))?;
-        let target = self.dest.join(name.as_bytes())?;
+        let target = dest.join(name.as_bytes())?;
         if self.moving {
             let from = match src {
                 Location::Sandbox { rel, .. } => VPath::from_rel(rel)?,
-                _ => return Err(FcError::new(ErrorCode::Unsupported, "archives are read-only; copy entries out with F5 (FC-VFS-04)")),
+                _ => return Err(read_only_archive()),
             };
             if replace {
                 self.shared.with(|s| s.remove(&target))?;
