@@ -215,7 +215,7 @@ const CATALOG: &[CommandSpec] = &[
     c("file.read", Read, true).with(&[req("location", L), opt("offset", UInt), opt("length", UInt)]),
     c("file.write", Write, true).with(&[req("location", L), opt("mode", Str), opt("expected", Object), opt("text", Str), opt("bytes_hex", Str)]),
     c("file.write_begin", Write, true).with(&[req("location", L), opt("mode", Str), opt("expected", Object)]),
-    c("file.write_chunk", Write, true).with(&[req("handle", Str), opt("text", Str), opt("bytes_hex", Str)]),
+    c("file.write_chunk", Write, true).with(&[req("handle", Str), opt("offset", UInt), opt("text", Str), opt("bytes_hex", Str)]),
     c("file.write_commit", Write, true).with(&[req("handle", Str)]),
     c("file.write_abort", Write, true).with(&[req("handle", Str)]),
     c("file.stat", Read, true).with(&[req("location", L)]),

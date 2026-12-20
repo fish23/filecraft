@@ -441,3 +441,43 @@ fn git_bookmarks_mount_once_and_list_by_name_d39() {
     assert_eq!(server.ssh_calls().len(), calls, "an open mount is reused: no new connection");
     assert_eq!(ok(&mut e, "git.mounts", json!({}))["mounts"].as_array().unwrap().len(), 1);
 }
+
+/// Runs in a private mount namespace: `out/` becomes a tiny disk.
+#[test]
+#[ignore = "child process of the test below"]
+fn full_disk_child() {
+    if std::env::var_os("FC_GIT_FULL").is_none() {
+        return;
+    }
+    let mut f = fixture("egit-full");
+    mount(&mut f);
+    let root = location(&mut f.e, 0);
+    let at = |rel: &str| {
+        let mut l = root.clone();
+        l["rel"] = json!(rel);
+        l
+    };
+    let out = f.t.path().join("out");
+    let mounted = std::process::Command::new("mount").args(["-t", "tmpfs", "-o", "size=200k", "fc"]).arg(&out).status().unwrap();
+    assert!(mounted.success());
+    std::fs::write(out.join("big.bin"), "mine").unwrap();
+    let v = run(&mut f.e, "file.copy", json!({"sources": [at("/big.bin"), at("/d")], "dest": loc(&out), "on_collision": "overwrite"}));
+    assert!(v.to_string().contains("no_space"), "{v}");
+    assert_eq!(std::fs::read_to_string(out.join("big.bin")).unwrap(), "mine", "never replaced by a file cut short");
+    assert_eq!(std::fs::read(out.join("d/a.txt")).unwrap(), b"hello\n", "what fits is there");
+    assert!(std::fs::read_dir(&out).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().starts_with('.')), "no staging left");
+    let _ = std::process::Command::new("umount").arg("-l").arg(&out).status();
+}
+
+#[test]
+fn a_copy_out_onto_a_full_disk_publishes_whole_files_only() {
+    let out = std::process::Command::new("unshare")
+        .arg("-rm")
+        .arg(std::env::current_exe().unwrap())
+        .args(["full_disk_child", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
+        .env("FC_GIT_FULL", "1")
+        .output()
+        .expect("unshare is needed for the ENOSPC tests");
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success() && text.contains("1 passed"), "child failed:\n{text}");
+}

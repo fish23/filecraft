@@ -219,8 +219,57 @@ fn utf8_name(n: &Node) -> Result<&str, FcError> {
     std::str::from_utf8(&n.name).map_err(|_| FcError::new(ErrorCode::InvalidParams, "ZIP entry names must be UTF-8"))
 }
 
+/// What a ZIP is written into. `ZipWriter` finishes the archive even when it is dropped after an
+/// error and complains on stderr when that fails, over the screen of the TUI. After the first
+/// error this takes everything silently: the caller has the error, removes the file, and
+/// [`Quiet::done`] never gives out one that failed.
+struct Quiet<W> {
+    inner: W,
+    failed: bool,
+}
+
+impl<W> Quiet<W> {
+    fn new(inner: W) -> Quiet<W> {
+        Quiet { inner, failed: false }
+    }
+
+    fn note<T>(&mut self, r: io::Result<T>) -> io::Result<T> {
+        self.failed |= r.as_ref().is_err_and(|e| e.kind() != io::ErrorKind::Interrupted);
+        r
+    }
+
+    fn done(self) -> Result<W, FcError> {
+        if self.failed { Err(FcError::new(ErrorCode::Io, "the archive was not written whole")) } else { Ok(self.inner) }
+    }
+}
+
+impl<W: Write> Write for Quiet<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.failed {
+            return Ok(buf.len());
+        }
+        let r = self.inner.write(buf);
+        self.note(r)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if self.failed {
+            return Ok(());
+        }
+        let r = self.inner.flush();
+        self.note(r)
+    }
+}
+
+impl<W: io::Seek> io::Seek for Quiet<W> {
+    fn seek(&mut self, pos: io::SeekFrom) -> io::Result<u64> {
+        let r = self.inner.seek(pos);
+        if self.failed { r.or(Ok(0)) } else { self.note(r) }
+    }
+}
+
 /// Adds nodes to a ZIP writer; returns `false` when cancelled.
-fn zip_add(w: &mut zip::ZipWriter<File>, nodes: &[Node], report: &mut WriteReport, ctl: &mut dyn ExtractCtl) -> Result<bool, FcError> {
+fn zip_add(w: &mut zip::ZipWriter<Quiet<File>>, nodes: &[Node], report: &mut WriteReport, ctl: &mut dyn ExtractCtl) -> Result<bool, FcError> {
     let mut done = 0u64;
     for n in nodes {
         let name = match utf8_name(n) {
@@ -283,11 +332,11 @@ pub fn pack_in(scope: &dyn Scope, sources: &[PathBuf], out: &Path, format: PackF
     let result = (|| -> Result<Option<File>, FcError> {
         match format {
             PackFormat::Zip => {
-                let mut w = zip::ZipWriter::new(file);
+                let mut w = zip::ZipWriter::new(Quiet::new(file));
                 if !zip_add(&mut w, &nodes, &mut report, ctl)? {
                     return Ok(None);
                 }
-                Ok(Some(w.finish().map_err(|e| zip_err(&e, "finish ZIP"))?))
+                Ok(Some(w.finish().map_err(|e| zip_err(&e, "finish ZIP"))?.done()?))
             }
             PackFormat::TarGz => {
                 let gz = flate2::write::GzEncoder::new(file, flate2::Compression::default());
@@ -487,7 +536,7 @@ pub fn zip_edit_in(
         let _ = dir.unlink(&staging);
         Err(e)
     };
-    let mut w = zip::ZipWriter::new(file);
+    let mut w = zip::ZipWriter::new(Quiet::new(file));
     for (i, k) in keep.iter().enumerate() {
         let Some(name) = k else { continue };
         let Ok(name) = std::str::from_utf8(name) else {
@@ -512,9 +561,9 @@ pub fn zip_edit_in(
         }
         Err(e) => return fail(e),
     }
-    let file = match w.finish() {
+    let file = match w.finish().map_err(|e| zip_err(&e, "finish ZIP")).and_then(Quiet::done) {
         Ok(f) => f,
-        Err(e) => return fail(zip_err(&e, "finish ZIP")),
+        Err(e) => return fail(e),
     };
     if let Err(e) = file.sync_all() {
         return fail(io(&e, "fsync ZIP"));
@@ -646,7 +695,7 @@ pub fn pack_locations<W: Write + io::Seek>(
     };
     let finished = match format {
         PackFormat::Zip => {
-            let mut w = zip::ZipWriter::new(out);
+            let mut w = zip::ZipWriter::new(Quiet::new(out));
             for n in &nodes {
                 let name = match utf8(n) {
                     Ok(s) => s,
@@ -673,7 +722,7 @@ pub fn pack_locations<W: Write + io::Seek>(
                     }
                 }
             }
-            w.finish().map_err(|e| zip_err(&e, "finish ZIP"))?
+            w.finish().map_err(|e| zip_err(&e, "finish ZIP"))?.done()?
         }
         PackFormat::TarGz => {
             let gz = flate2::write::GzEncoder::new(out, flate2::Compression::default());

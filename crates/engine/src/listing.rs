@@ -152,25 +152,29 @@ fn run_job(vfs: &Vfs, watcher: Option<&Watcher>, job: &Job, results: &Sender<Job
         let mut watch = HeldWatch(watcher, id);
         let mut first = true;
         let mut sent_any = false;
-        let outcome = vfs.list_batches(location, BATCH, |entries| {
-            if job.cancel.load(Ordering::Relaxed) {
-                return false;
-            }
-            sent_any = true;
-            let msg = JobResult::Batch {
-                tab_id: job.tab_id,
-                generation: job.generation,
-                location: location.clone(),
-                entries,
-                first,
-                last: false,
-                watch: None,
-                space: None,
-            };
-            first = false;
-            let delivered = results.send(msg).is_ok();
-            waker.wake();
-            delivered
+        // A scan of a large archive stops when the panel has gone elsewhere.
+        let stop = filecraft_vfs::Stop::new(job.cancel.clone());
+        let outcome = filecraft_vfs::stoppable(stop, || {
+            vfs.list_batches(location, BATCH, |entries| {
+                if job.cancel.load(Ordering::Relaxed) {
+                    return false;
+                }
+                sent_any = true;
+                let msg = JobResult::Batch {
+                    tab_id: job.tab_id,
+                    generation: job.generation,
+                    location: location.clone(),
+                    entries,
+                    first,
+                    last: false,
+                    watch: None,
+                    space: None,
+                };
+                first = false;
+                let delivered = results.send(msg).is_ok();
+                waker.wake();
+                delivered
+            })
         });
         match outcome {
             Ok(()) => {

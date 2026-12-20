@@ -26,10 +26,10 @@ use filecraft_platform::{DirChain, DirHandle, EntryNeed, FileStamp, HostScope, N
 
 mod journal;
 pub mod rename;
+use journal::journal_error;
 #[cfg(feature = "fault-injection")]
 pub use journal::race;
-use journal::{Journal, journal_error};
-pub use journal::{RecoveryReport, fault, recover};
+pub use journal::{Journal, RecoveryReport, WRITE_STAGE, fault, recover};
 
 const CHUNK: usize = 4 << 20;
 

@@ -58,6 +58,7 @@ impl ThemeStore {
             out.themes = self.memory.values().filter_map(|t| parse(t.as_bytes()).ok()).collect();
             return out;
         };
+        crate::settings::sweep(dir);
         let Ok(entries) = std::fs::read_dir(dir) else { return out };
         let mut names: Vec<_> = entries.filter_map(Result::ok).map(|e| e.file_name()).collect();
         names.sort();

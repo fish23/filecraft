@@ -11,6 +11,36 @@ use serde_json::{Map, Value, json};
 
 pub const SCHEMA: u64 = 1;
 
+/// One step of the file's format: the first raises version 1 to 2, and so on. A change that an
+/// older file does not survive (a renamed key, another shape of a value) raises [`SCHEMA`] and
+/// adds its step here; a new key with a default needs neither.
+type Migration = fn(&mut Map<String, Value>);
+const MIGRATIONS: &[Migration] = &[];
+const _: () = assert!(MIGRATIONS.len() as u64 + 1 == SCHEMA);
+
+/// The version of a file; one without it is the first.
+fn version(data: &Map<String, Value>) -> u64 {
+    data.get("schema").and_then(Value::as_u64).unwrap_or(1).max(1)
+}
+
+/// Raises `data` to the version after the last of `steps`. A newer file stays as it is: the keys
+/// this version knows work, the rest is kept.
+fn migrate(data: &mut Map<String, Value>, steps: &[Migration]) {
+    let from = version(data);
+    for step in steps.iter().skip(usize::try_from(from - 1).unwrap_or(usize::MAX)) {
+        step(data);
+    }
+    data.insert("schema".into(), json!(from.max(steps.len() as u64 + 1)));
+}
+
+/// A save that was cut off by a crash leaves its staging file; one this old is no one's.
+const STALE_STAGE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+
+/// Removes what interrupted saves left in a configuration directory.
+pub(crate) fn sweep(dir: &Path) {
+    let _ = fc_atomic::sweep_temp_files(dir, STALE_STAGE);
+}
+
 fn invalid(msg: impl Into<String>) -> FcError {
     FcError::new(ErrorCode::InvalidParams, msg)
 }
@@ -175,6 +205,7 @@ impl Settings {
     /// Loads from `dir` (none: in memory only). The string is a notice for the user.
     pub fn load(dir: Option<&Path>) -> (Settings, Option<String>) {
         let Some(dir) = dir else { return (Settings { path: None, data: Map::new() }, None) };
+        sweep(dir);
         let path = dir.join("settings.json");
         let bytes = match std::fs::read(&path) {
             Ok(b) => b,
@@ -187,7 +218,10 @@ impl Settings {
             }
         };
         match serde_json::from_slice::<Value>(&bytes) {
-            Ok(Value::Object(data)) => (Settings { path: Some(path), data }, None),
+            Ok(Value::Object(mut data)) => {
+                migrate(&mut data, MIGRATIONS);
+                (Settings { path: Some(path), data }, None)
+            }
             _ => {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 let aside = dir.join(format!("settings.json.corrupt-{now}"));
@@ -279,7 +313,7 @@ impl Settings {
 
     fn save(&mut self) -> Result<(), FcError> {
         let Some(path) = &self.path else { return Ok(()) };
-        self.data.insert("schema".into(), json!(SCHEMA));
+        self.data.entry("schema").or_insert(json!(SCHEMA));
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| filecraft_platform::io_error(&e, "create config directory"))?;
         }
@@ -381,5 +415,39 @@ impl Settings {
         self.bookmark(id)?;
         self.with_bookmarks(|list| list.retain(|b| b["id"] != id));
         self.save()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrations_run_in_order_from_the_files_version() {
+        // Two steps as a later version could have them: a renamed key, then another shape.
+        let steps: &[Migration] = &[
+            |d| {
+                if let Some(v) = d.remove("colour") {
+                    d.insert("theme".into(), v);
+                }
+            },
+            |d| {
+                if let Some(v) = d.remove("theme") {
+                    d.insert("theme".into(), json!({"id": v}));
+                }
+            },
+        ];
+        let after = |v: Value| {
+            let mut d = v.as_object().cloned().unwrap_or_default();
+            migrate(&mut d, steps);
+            Value::Object(d)
+        };
+        let new = json!({"schema": 3, "theme": {"id": "nc"}, "kept": 1});
+        assert_eq!(after(json!({"schema": 1, "colour": "nc", "kept": 1})), new);
+        assert_eq!(after(json!({"colour": "nc", "kept": 1})), new, "no version: the first");
+        assert_eq!(after(json!({"schema": 2, "theme": "nc", "kept": 1})), new);
+        assert_eq!(after(new.clone()), new, "nothing twice");
+        let newer = json!({"schema": 9, "theme": [1]});
+        assert_eq!(after(newer.clone()), newer, "a newer file is not touched");
     }
 }

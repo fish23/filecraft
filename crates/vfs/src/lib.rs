@@ -4,8 +4,10 @@
 
 pub mod archive;
 mod git;
+mod stop;
 
 pub use git::git_error;
+pub use stop::{Stop, stoppable};
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -617,11 +619,20 @@ impl Vfs {
                             return Err(archive::io_to_fc(&e, "read archive"));
                         }
                     };
-                    out.write_all(&buf[..n]).map_err(|e| filecraft_platform::io_error(&e, "write file"))?;
+                    if let Err(e) = out.write_all(&buf[..n]) {
+                        // Never a file cut short under its real name: the caller moves what is here.
+                        drop(out);
+                        remove_ours(&dir);
+                        return Err(filecraft_platform::io_error(&e, "write file"));
+                    }
                     written += n as u64;
                     ctl.progress(written);
                 }
-                out.sync_all().map_err(|e| filecraft_platform::io_error(&e, "fsync"))?;
+                if let Err(e) = out.sync_all() {
+                    drop(out);
+                    remove_ours(&dir);
+                    return Err(filecraft_platform::io_error(&e, "fsync"));
+                }
                 if let Some(ns) = i.mtime_ns.and_then(|ns| u64::try_from(ns).ok()) {
                     let _ = out.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(ns));
                 }

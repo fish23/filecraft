@@ -272,8 +272,10 @@ impl Vfs {
                     let Some((name, parent)) = comps.split_last() else { continue };
                     let dir = chain.at(parent, true)?;
                     let mode = if e.kind == GitKind::Executable { 0o755 } else { 0o644 };
+                    let mut created = false;
                     let r = (|| -> Result<u64, FcError> {
                         let mut out = dir.create_file(name, mode)?;
+                        created = true;
                         let mut blob = at.mount.open_blob(&e.oid).map_err(git_error)?;
                         let mut buf = vec![0u8; 256 << 10];
                         let mut n_total = 0u64;
@@ -282,11 +284,7 @@ impl Vfs {
                                 Ok(0) => break,
                                 Ok(n) => n,
                                 Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
-                                Err(err) => {
-                                    drop(out);
-                                    let _ = dir.unlink(name);
-                                    return Err(FcError::new(ErrorCode::NotFound, err.to_string()));
-                                }
+                                Err(err) => return Err(FcError::new(ErrorCode::NotFound, err.to_string())),
                             };
                             out.write_all(&buf[..n]).map_err(|err| filecraft_platform::io_error(&err, "write file"))?;
                             n_total += n as u64;
@@ -301,7 +299,13 @@ impl Vfs {
                             report.files += 1;
                             report.bytes += n;
                         }
-                        Err(err) => report.failed.push((shown, err)),
+                        Err(err) => {
+                            // Never a file cut short under its real name: the caller moves what is here.
+                            if created {
+                                let _ = dir.unlink(name);
+                            }
+                            report.failed.push((shown, err));
+                        }
                     }
                 }
             }

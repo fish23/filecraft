@@ -1,0 +1,1 @@
+{"schema": 1, "request_id": "f", "command": "selection.set", "params": {"names": ["a.txt", "\u0000", "é"]}}

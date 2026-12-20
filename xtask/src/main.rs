@@ -226,11 +226,12 @@ fn release_audit() -> ExitCode {
         }
         if COLOUR_DIRS.iter().any(|d| rel.starts_with(d)) {
             findings.extend(audit::colour_literal_lines(&text).into_iter().map(|n| format!("{rel}:{n}: literal colour")));
+            findings.extend(audit::drag_out_lines(&text).into_iter().map(|n| format!("{rel}:{n}: dragging out is not in 1.0 (FC-UX-05)")));
         }
     }
     if findings.is_empty() {
         println!(
-            "release-audit: PASS (no network package, licences present, {checked} source files without OS conditions, literal colours or process starts outside the Git runner and the terminal)"
+            "release-audit: PASS (no network package, licences present, {checked} source files without OS conditions, literal colours, drag-out or process starts outside the Git runner and the terminal)"
         );
         ExitCode::SUCCESS
     } else {

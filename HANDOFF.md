@@ -1,6 +1,6 @@
 # FileCraft — HANDOFF
 
-Stav k 2026-12-19 (po opravě plného disku, D-50; předtím T3 příkazová řádka; předtím 2026-12-15 po D-39 krocích 0–3, D-40 a D-41; dřív 2026-12-12 po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
+Stav k 2026-12-20 (po chybějících testech, D-53; předtím plný disk, D-50; předtím T3 příkazová řádka; předtím 2026-12-15 po D-39 krocích 0–3, D-40 a D-41; dřív 2026-12-12 po G.0R kroku 1), větev **`fc-00`** (hlavní; `draft` je v ní celá obsažená a dál se nepoužívá).
 Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMAP.md`, skutečné výsledky `REPORT.md`, RED/GREEN záznamy `docs/tdd/`.
 
 ## Kde jsme
@@ -56,6 +56,8 @@ Normativní obsah: `SPEC.md` (rozhodnutí §0.1, poslední D-35), postup `ROADMA
 **FC.11c hotové (2026-12-19):** velké výpisy (nad 5000 položek) řadí na desktopu worker (`crates/engine/src/sorting.rs`), vlákno UI nečeká. Nový kód, který potřebuje jen viditelné položky, má použít `Tab::visible()` / `Tab::selected()` (přesné hned), ne `view()` / `rows()` (ty ukazují poslední hotové pořadí). **FC.11d hotové (2026-12-19, D-47):** předěl panelů, jeden panel přes okno (`crates/frontend/src/split.rs`), nápověda F1 se sekcemi a hledáním (`help.rs`; test hlídá, že obsahuje každou klávesu keymapy). Z FC.11 zbývá: FC-SET-03 (logy), 37 částečných, N4020, Wayland.
 
 **D-50 hotové (2026-12-19):** plný disk (REPORT „Plný disk“). Journal v `crates/ops` se zakládá líně přes `Runner::jrec`; nový krok ho má volat stejně, nikdy `Journal::begin` přímo. **T4 a 13 chybějících funkcí hotové (2026-12-19, D-51, D-52).** Klávesy čti přes `Frontend::shortcut` a `self.keymap`, ne přes konstantu `KEYMAP` (ta je jen výchozí). UI příkazy enginu vyřizuje `crates/frontend/src/ui_request.rs`. **Další:** chybějící testy (seznam v `docs/TRACEABILITY.md`, stav „částečně“).
+
+**Chybějící testy hotové (2026-12-20, D-53, REPORT „Chybějící testy“):** `trace` hlásí 11 částečných požadavků, jen prostředí a proces. Nový příkaz katalogu hlídají testy v `tests/harness/tests/catalogue.rs` samy. Dlouhé čtení archivů obaluj `filecraft_vfs::stoppable`. Kdo maže po pádu, musí respektovat zámek žurnálu. Nová brána `scripts/isolated.sh` (před vydáním s `--build`, asi 15 minut a 5 GB). **Na rozhodnutí uživatele:** slučování složek při přesunu a rozbalení.
 
 ## Pracovní pravidla
 

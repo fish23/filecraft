@@ -41,7 +41,38 @@ pub fn child_main(argv: &[OsString]) -> std::io::Error {
     if let Err(e) = rustix::process::setsid().and_then(|_| rustix::process::ioctl_tiocsctty(std::io::stdin())) {
         return e.into();
     }
+    // What does not exist is left to the plain start below, whose error names it.
+    let there = |p: &std::path::Path| std::fs::metadata(p).is_ok_and(|m| m.is_file());
+    let found = there(program.as_ref())
+        || !program.as_encoded_bytes().contains(&b'/')
+            && std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|d| there(&d.join(program))));
+    if found && ignored_signals() != 0 && !program.as_encoded_bytes().contains(&b'=') {
+        let reset = |c: &mut Command| {
+            c.arg("--default-signal=HUP,INT,QUIT,TERM,CHLD,TSTP,TTIN,TTOU");
+        };
+        // An `env` without this option (before coreutils 8.31, busybox) must not cost the shell.
+        let mut probe = Command::new("env");
+        reset(&mut probe);
+        if probe.arg("true").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
+            let mut env = Command::new("env");
+            reset(&mut env);
+            return env.arg(program).args(args).exec();
+        }
+    }
     Command::new(program).args(args).exec()
+}
+
+/// Signals of the terminal and of job control this process ignores. Started by a script in the
+/// background (`filecraft &`) or by `nohup`, FileCraft inherits that, and a shell that inherits
+/// it from here cannot be given back its Ctrl+C: programs keep what was ignored at their start.
+fn ignored_signals() -> u64 {
+    const OURS: u64 = {
+        // HUP INT QUIT, TERM CHLD, TSTP TTIN TTOU (the same numbers on x86-64 and ARM64).
+        0b111 | 1 << 14 | 1 << 16 | 0b111 << 19
+    };
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let mask = status.lines().find_map(|l| l.strip_prefix("SigIgn:")).and_then(|v| u64::from_str_radix(v.trim(), 16).ok());
+    mask.unwrap_or(0) & OURS
 }
 
 pub struct Pty {

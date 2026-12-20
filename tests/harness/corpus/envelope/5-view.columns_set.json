@@ -1,0 +1,1 @@
+{"schema": 1, "request_id": "f", "command": "view.columns_set", "params": {"columns": [{"id": "name", "width": 200}, {"id": "size"}]}}

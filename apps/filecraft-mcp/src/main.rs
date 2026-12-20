@@ -174,9 +174,8 @@ fn main() -> ExitCode {
         let _ = engine.pump();
     }
     let mut server = Server::new(engine);
-    let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    match server.serve(&mut stdin.lock(), &mut stdout.lock()) {
+    match server.serve(std::io::BufReader::new(std::io::stdin()), &mut stdout.lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("filecraft-mcp: stdio: {e}");

@@ -141,6 +141,7 @@ impl PosReader {
 
 impl Read for PosReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        crate::stop::check().map_err(carry)?;
         let n = self.file.read_at(buf, self.pos)?;
         self.pos += n as u64;
         Ok(n)

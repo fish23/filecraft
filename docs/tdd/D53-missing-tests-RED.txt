@@ -1,0 +1,20 @@
+D-53 — selhání nových testů před opravou (2026-12-19, zkrácené výstupy)
+
+recovery_leaves_a_running_operation_of_another_process_alone
+  recover(): actions: ["restored …/dst/a.txt"]; běžící kopie pak: AlreadyExists "link: File exists (os error 17)"
+recovery_removes_only_the_staging_files_of_the_crashed_process
+  left: []   right: [".b.bin.<cizí pid>-0.craft_tmp"]
+unpacking_onto_a_full_disk_keeps_whole_files_only
+  velikosti v cíli: [4, 100 ×9, 0 ×30] při hlášené chybě no_space
+packing_onto_a_full_disk_leaves_nothing
+  stderr: "ZipWriter::drop: failed to finalize archive: Io(Os { code: 28, kind: StorageFull … })"
+a_copy_out_onto_a_full_disk_publishes_whole_files_only (git)
+  big.bin: "mine" nahrazeno useknutým obsahem ("stream did not contain valid UTF-8")
+the_session_decides_what_a_command_may_do
+  file.find: root = /outside/secret.txt → {"results":[],"truncated":false}, status ok místo chyby
+alt_f5_packs_alt_f9_unpacks_and_zip_writing_needs_the_warning
+  6/200 selhání: copied into the ZIP: ["sub"]; operace zip completed, panel neobnovený
+large_and_endless, streamed_writes (idle, offset), cancel
+  nepřeložitelné nebo bez funkce: Engine::canceller, set_write_idle, parametr offset neexistovaly
+ctrl_c_works_also_when_filecraft_was_started_in_the_background
+  SigIgn v shellu: 0000000000000007 (HUP, INT, QUIT vypnuté)

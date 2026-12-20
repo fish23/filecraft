@@ -1,0 +1,1 @@
+{"schema": 1, "request_id": "f", "command": "nav.goto", "params": {"location": {"kind": "archive", "container": {"kind": "local", "path": "/in/z.zip"}, "entry": "/d"}, "target": {"panel": "left"}}}

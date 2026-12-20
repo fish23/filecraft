@@ -10,7 +10,10 @@
 //! stdout carries protocol messages only; the adapter itself never prints (FC-AP-06, §11.2).
 //! Inputs are bounded before parsing (FC-SEC-05): message size, JSON depth, batch length.
 
+use std::collections::VecDeque;
 use std::io::{BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use filecraft_engine::Engine;
 use serde_json::{Map, Value, json};
@@ -142,6 +145,96 @@ fn tools() -> Value {
 /// Called with every newly declared client.
 type ClientHook = Box<dyn FnMut(&ClientInfo)>;
 
+/// Messages read before they are handled.
+const READ_AHEAD: usize = 64;
+
+/// A line of the input; `text` is `None` when it was too long.
+struct Line {
+    text: Option<Vec<u8>>,
+    eof: bool,
+}
+
+fn read_line(input: &mut impl BufRead) -> std::io::Result<Line> {
+    let mut line = Some(Vec::new());
+    loop {
+        let buf = input.fill_buf()?;
+        if buf.is_empty() {
+            return Ok(Line { text: line, eof: true });
+        }
+        let (chunk, done) = match buf.iter().position(|&b| b == b'\n') {
+            Some(i) => (&buf[..i], i + 1),
+            None => (buf, buf.len()),
+        };
+        line = line.filter(|l| l.len() + chunk.len() <= MAX_MESSAGE_BYTES);
+        if let Some(l) = &mut line {
+            l.extend_from_slice(chunk);
+        }
+        let newline = done > chunk.len();
+        input.consume(done);
+        if newline {
+            return Ok(Line { text: line, eof: false });
+        }
+    }
+}
+
+/// Requests that can be cancelled: read and waiting, or running.
+struct Requests {
+    /// The ID, and whether it was cancelled.
+    waiting: VecDeque<(Value, bool)>,
+    running: Option<Value>,
+    /// The engine's: ends the running command.
+    cancel: Arc<AtomicBool>,
+}
+
+fn lock(r: &Mutex<Requests>) -> std::sync::MutexGuard<'_, Requests> {
+    r.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The ID of a message that is a request (`handle` judges whether it is a valid one).
+fn request_id(message: &[u8]) -> Option<Value> {
+    let v = parsed(message)?;
+    v.get("method")?;
+    v.get("id").cloned()
+}
+
+fn parsed(message: &[u8]) -> Option<Value> {
+    let text = std::str::from_utf8(message).ok()?;
+    if filecraft_model::json_depth_exceeds(text, MAX_DEPTH) { None } else { serde_json::from_str(text).ok() }
+}
+
+impl Requests {
+    /// On the reading thread: remembers a request, or carries out a cancellation. One for an
+    /// unknown or finished request is ignored.
+    fn note(&mut self, message: &[u8]) {
+        let Some(v) = parsed(message) else { return };
+        match (v.get("method").and_then(Value::as_str), v.get("id")) {
+            (Some(_), Some(id)) => self.waiting.push_back((id.clone(), false)),
+            (Some("notifications/cancelled"), None) => {
+                let Some(id) = v.pointer("/params/requestId") else { return };
+                if self.running.as_ref() == Some(id) {
+                    self.cancel.store(true, Ordering::SeqCst);
+                } else if let Some(w) = self.waiting.iter_mut().find(|w| w.0 == *id) {
+                    w.1 = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The next waiting request begins; `false` when it was cancelled.
+    fn start(&mut self, id: &Value) -> bool {
+        let cancelled = self.waiting.iter().position(|w| w.0 == *id).and_then(|i| self.waiting.remove(i)).is_some_and(|w| w.1);
+        self.running = (!cancelled).then(|| id.clone());
+        !cancelled
+    }
+
+    /// It ended; whether it was cancelled meanwhile.
+    fn end(&mut self) -> bool {
+        self.running = None;
+        self.cancel.swap(false, Ordering::SeqCst)
+    }
+}
+
 /// One MCP server over one engine session.
 pub struct Server {
     engine: Engine,
@@ -203,42 +296,43 @@ impl Server {
 
     /// Serves newline-delimited messages until the end of `input`. Each line is bounded by
     /// [`MAX_MESSAGE_BYTES`] before it is parsed; an oversized line is refused and skipped.
-    pub fn serve(&mut self, input: &mut impl BufRead, output: &mut impl Write) -> std::io::Result<()> {
-        let mut line = Vec::new();
-        loop {
-            line.clear();
-            let mut too_big = false;
-            let mut eof = false;
+    ///
+    /// A thread reads ahead, so that `notifications/cancelled` reaches a request that is running
+    /// (a long search, the scan of a large archive) or waiting. A cancelled request gets no
+    /// response (MCP, cancellation).
+    pub fn serve(&mut self, mut input: impl BufRead + Send + 'static, output: &mut impl Write) -> std::io::Result<()> {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<std::io::Result<Line>>(READ_AHEAD);
+        let cancel = self.engine.canceller();
+        let requests = Arc::new(Mutex::new(Requests { waiting: VecDeque::new(), running: None, cancel: cancel.clone() }));
+        let seen = requests.clone();
+        // Not joined: it may block in a read for as long as the client lives.
+        std::thread::Builder::new().name("filecraft-mcp-read".into()).spawn(move || {
             loop {
-                let buf = input.fill_buf()?;
-                if buf.is_empty() {
-                    eof = true;
-                    break;
+                let line = read_line(&mut input);
+                let end = matches!(&line, Err(_) | Ok(Line { eof: true, .. }));
+                if let Ok(Line { text: Some(t), .. }) = &line {
+                    lock(&seen).note(t);
                 }
-                let (chunk, done) = match buf.iter().position(|&b| b == b'\n') {
-                    Some(i) => (&buf[..i], i + 1),
-                    None => (buf, buf.len()),
-                };
-                if !too_big {
-                    if line.len() + chunk.len() > MAX_MESSAGE_BYTES {
-                        too_big = true;
-                        line.clear();
-                    } else {
-                        line.extend_from_slice(chunk);
-                    }
-                }
-                let newline = done > chunk.len();
-                input.consume(done);
-                if newline {
-                    break;
+                if tx.send(line).is_err() || end {
+                    return;
                 }
             }
-            let response = if too_big {
-                Some(error_response(Value::Null, rpc(INVALID_REQUEST, format!("message larger than {} MiB", MAX_MESSAGE_BYTES >> 20))))
-            } else if line.iter().all(u8::is_ascii_whitespace) {
-                None
-            } else {
-                self.handle(&line)
+        })?;
+        while let Ok(line) = rx.recv() {
+            let line = line?;
+            let response = match &line.text {
+                None => Some(error_response(Value::Null, rpc(INVALID_REQUEST, format!("message larger than {} MiB", MAX_MESSAGE_BYTES >> 20)))),
+                Some(t) if t.iter().all(u8::is_ascii_whitespace) => None,
+                Some(t) => {
+                    let id = request_id(t);
+                    if id.as_ref().is_some_and(|id| !lock(&requests).start(id)) {
+                        None // cancelled while it waited
+                    } else {
+                        let response = self.handle(t);
+                        let cancelled = id.is_some() && lock(&requests).end();
+                        response.filter(|_| !cancelled)
+                    }
+                }
             };
             if let Some(r) = response {
                 let mut out = r.to_string().into_bytes();
@@ -246,10 +340,11 @@ impl Server {
                 output.write_all(&out)?;
                 output.flush()?;
             }
-            if eof {
-                return Ok(());
+            if line.eof {
+                break;
             }
         }
+        Ok(())
     }
 
     /// One message in, at most one response out (none for notifications).
@@ -283,7 +378,7 @@ impl Server {
         };
         let Some(id) = id else {
             // Notifications (`notifications/initialized`, `notifications/cancelled`, …): nothing
-            // to answer; requests here finish before the next message is read.
+            // to answer; `serve` has seen a cancellation before it came here.
             return None;
         };
         Some(match self.request(method, &params) {

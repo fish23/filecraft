@@ -3,7 +3,8 @@
 //! `trace` fails while anything is uncovered; `trace --report` only checks the table itself.
 
 /// The gates a row may name instead of a test (`brána:<name>`).
-pub const GATES: &[&str] = &["layers", "fs-audit", "release-audit", "trace", "verify-vendor", "gui-smoke", "tui-smoke", "bench", "package"];
+pub const GATES: &[&str] =
+    &["layers", "fs-audit", "release-audit", "trace", "verify-vendor", "gui-smoke", "tui-smoke", "bench", "package", "isolated"];
 
 /// Coverage of one requirement, as written in the table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

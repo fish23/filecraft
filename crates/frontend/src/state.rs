@@ -822,6 +822,7 @@ impl Frontend {
     /// True while something runs in the background (copy, sorting, viewer load, pictures).
     pub fn busy(&self) -> bool {
         self.operations.iter().any(|o| !finished(o["state"].as_str()))
+            || self.engine.operations_settling()
             || (0..2).any(|side| self.tab(side).sorting())
             || self.terminal_busy()
             || self.command_line_busy()

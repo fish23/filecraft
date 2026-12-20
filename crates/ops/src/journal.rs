@@ -4,6 +4,8 @@
 //! flushed with `fsync`; a finished operation deletes its journal. After a crash, [`recover`]
 //! replays unfinished journals: it only cleans up debris or completes a step whose outcome it can
 //! verify, never overwrites foreign changes, reports everything else, and can run repeatedly.
+//! The journal of an operation that is still running (here or in another FileCraft) is locked by
+//! its process and left alone.
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -39,6 +41,9 @@ impl Journal {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let path = dir.join(format!("{}-{nanos}-{}.jsonl", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
         let file = std::fs::OpenOptions::new().append(true).create_new(true).open(&path).map_err(|e| io_error(&e, "journal"))?;
+        // Released by the kernel when the process ends, however it ends. Where locks do not work,
+        // recovery asks whether the process lives.
+        let _ = file.try_lock();
         let mut j = Journal { file, path, dir: dir.to_path_buf() };
         if let Err(e) = j.record(json!({"t": "begin", "kind": kind})) {
             j.finish(); // an empty or torn journal is no journal
@@ -77,6 +82,11 @@ impl Journal {
         self.record(json!({"t": "trash", "src": loc(src), "info": loc(info), "file": loc(file)}))
     }
 
+    /// A streamed write (FC-FILE-02) stages in `stage`, a name only that write uses.
+    pub fn write_stage(&mut self, stage: &Path) -> Result<(), FcError> {
+        self.record(json!({"t": "write_stage", "stage": loc(stage)}))
+    }
+
     /// The operation ended (whatever its result): nothing left to recover.
     pub fn finish(self) {
         let _ = std::fs::remove_file(&self.path);
@@ -110,6 +120,43 @@ fn manifest(root: &Path) -> Option<BTreeSet<(PathBuf, u64, bool)>> {
     Some(out)
 }
 
+/// Part of the staging names of streamed writes; recovery removes nothing without it.
+pub const WRITE_STAGE: &str = ".filecraft-write-";
+
+/// The process that wrote the journal: the first number of its name.
+fn pid_of(path: &Path) -> Option<u32> {
+    path.file_stem()?.to_str()?.split('-').next()?.parse().ok()
+}
+
+/// Whether the operation of this journal is still running: its process holds the lock.
+fn in_use(path: &Path) -> bool {
+    let Ok(f) = std::fs::File::open(path) else { return false };
+    match f.try_lock_shared() {
+        Ok(()) => false,
+        Err(std::fs::TryLockError::WouldBlock) => true,
+        Err(std::fs::TryLockError::Error(_)) => {
+            pid_of(path).is_some_and(|p| p == std::process::id() || Path::new("/proc").join(p.to_string()).exists())
+        }
+    }
+}
+
+/// Removes the staging files process `pid` left in `dir` (`.{name}.{pid}-{n}.craft_tmp`). Those of
+/// other processes may be in use: a copy into the same directory can be running right now.
+fn sweep(dir: &Path, pid: u32) -> std::io::Result<usize> {
+    let mut removed = 0;
+    for e in std::fs::read_dir(dir)?.flatten() {
+        let ours = e.file_name().to_str().is_some_and(|n| {
+            let tail = n.strip_prefix('.').and_then(|n| n.strip_suffix(".craft_tmp")).and_then(|n| n.rsplit_once('.')).map(|(_, t)| t);
+            let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+            tail.and_then(|t| t.split_once('-')).is_some_and(|(p, n)| p.parse() == Ok(pid) && digits(n))
+        });
+        if ours && std::fs::symlink_metadata(e.path()).is_ok_and(|m| m.is_file()) && std::fs::remove_file(e.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 fn recover_one(path: &Path) -> RecoveryReport {
     let mut rep = RecoveryReport { journal: path.to_path_buf(), actions: Vec::new(), unresolved: Vec::new() };
     let text = std::fs::read_to_string(path).unwrap_or_default();
@@ -119,8 +166,8 @@ fn recover_one(path: &Path) -> RecoveryReport {
     for r in &records {
         match r["t"].as_str() {
             Some("staging_dir") => {
-                if let Some(dir) = path_of(&r["dir"]) {
-                    match fc_atomic::sweep_temp_files(&dir, std::time::Duration::ZERO) {
+                if let (Some(dir), Some(pid)) = (path_of(&r["dir"]), pid_of(path)) {
+                    match sweep(&dir, pid) {
                         Ok(n) if n > 0 => rep.actions.push(format!("removed {n} staging file(s) in {}", dir.display())),
                         Ok(_) => {}
                         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -168,6 +215,17 @@ fn recover_one(path: &Path) -> RecoveryReport {
                     }
                 }
             }
+            Some("write_stage") => {
+                if let Some(stage) = path_of(&r["stage"])
+                    && stage.file_name().is_some_and(|n| n.to_string_lossy().contains(WRITE_STAGE))
+                    && std::fs::symlink_metadata(&stage).is_ok_and(|m| m.is_file())
+                {
+                    match std::fs::remove_file(&stage) {
+                        Ok(()) => rep.actions.push(format!("removed the unfinished write {}", stage.display())),
+                        Err(e) => rep.unresolved.push(format!("cannot remove {}: {e}", stage.display())),
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -177,13 +235,13 @@ fn recover_one(path: &Path) -> RecoveryReport {
     rep
 }
 
-/// Recovers every unfinished journal in `journal_dir`. Journals with unresolved items stay, so
+/// Recovers every unfinished journal in `journal_dir` whose process is gone. Journals with unresolved items stay, so
 /// the next run reports them again; resolved ones are removed (idempotent).
 pub fn recover(journal_dir: &Path) -> Vec<RecoveryReport> {
     let Ok(entries) = std::fs::read_dir(journal_dir) else { return Vec::new() };
     let mut paths: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "jsonl")).collect();
     paths.sort();
-    paths.iter().map(|p| recover_one(p)).collect()
+    paths.iter().filter(|p| !in_use(p)).map(|p| recover_one(p)).collect()
 }
 
 /// Test-only fault point (`fault-injection` feature): runs the race hook registered for this

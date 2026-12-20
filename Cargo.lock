@@ -799,9 +799,12 @@ dependencies = [
  "fc-zip",
  "filecraft-engine",
  "filecraft-frontend",
+ "filecraft-mcp-adapter",
  "filecraft-model",
+ "filecraft-platform",
  "filecraft-sandbox",
  "filecraft-testkit",
+ "filecraft-vfs",
  "serde_json",
 ]
 

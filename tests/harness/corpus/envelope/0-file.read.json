@@ -1,0 +1,1 @@
+{"schema": 1, "request_id": "f", "command": "file.read", "params": {"location": {"kind": "local", "path": "/in/a.txt"}, "offset": 1, "length": 3}}

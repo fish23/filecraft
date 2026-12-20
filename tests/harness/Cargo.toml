@@ -17,6 +17,9 @@ serde_json.workspace = true
 
 [dev-dependencies]
 fc-zip.workspace = true
+filecraft-mcp-adapter.workspace = true
+filecraft-platform.workspace = true
+filecraft-vfs.workspace = true
 
 [lints]
 workspace = true

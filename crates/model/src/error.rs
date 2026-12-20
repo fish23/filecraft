@@ -51,6 +51,7 @@ error_codes! {
     QuotaExceeded => "quota_exceeded", false;
     Conflict => "conflict", false;
     Busy => "busy", true;
+    Cancelled => "cancelled", false;
     Io => "io", true;
     // Git mounts (SPEC §17.4, GIT-AUTH-06/07).
     AuthenticationRequired => "authentication_required", false;

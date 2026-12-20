@@ -137,7 +137,10 @@ pub struct Engine {
     /// Open streamed writes (`file.write_begin` … `commit`/`abort`): handle → state.
     writes: std::collections::HashMap<String, StreamedWrite>,
     /// Streamed writes into the session's sandbox: the staged data and `expected`.
-    sb_writes: std::collections::HashMap<String, (filecraft_sandbox::Staged, Option<Value>)>,
+    sb_writes: std::collections::HashMap<String, (filecraft_sandbox::Staged, Option<Value>, std::time::Instant)>,
+    write_idle: std::time::Duration,
+    /// Set from another thread: the running command should end.
+    cancel: Arc<std::sync::atomic::AtomicBool>,
     /// The last applied batch (directory, old → new), for Undo; filled in by the job.
     last_rename: Arc<std::sync::Mutex<Option<RenameBatch>>>,
     /// How every operation reaches the filesystem when it runs (review P1): the access policy of
@@ -277,6 +280,8 @@ impl Engine {
             rename_plan: None,
             writes: std::collections::HashMap::new(),
             sb_writes: std::collections::HashMap::new(),
+            write_idle: WRITE_IDLE,
+            cancel: Arc::default(),
             last_rename: Arc::default(),
             scope,
             foreground: None,
@@ -580,6 +585,12 @@ impl Engine {
         v.to_string()
     }
 
+    /// Operations that ended and whose end [`Engine::pump`] has not handled yet (the panels are
+    /// not refreshed): `operation.list` shows them as ended already.
+    pub fn operations_settling(&self) -> bool {
+        self.operations.settling()
+    }
+
     /// In-process frontends (GUI, TUI) work with the engine's own locations; they show paths
     /// through [`Engine::display_location`]. Error texts are scrubbed of host roots here too.
     pub fn execute(&mut self, env: &CommandEnvelope) -> ResponseEnvelope {
@@ -595,7 +606,14 @@ impl Engine {
                 })
                 .and_then(|()| self.review_gate(spec, &env.params))
                 .and_then(|()| catalog::validate(spec, obj(&env.params), self.ctx.automation))
-                .and_then(|()| self.dispatch(spec.id, obj(&env.params))),
+                .and_then(|()| {
+                    if self.cancel.load(Ordering::SeqCst) {
+                        return Err(FcError::new(ErrorCode::Cancelled, "cancelled")); // the rest of a cancelled batch
+                    }
+                    self.drop_idle_writes();
+                    let stop = filecraft_vfs::Stop::new(self.cancel.clone());
+                    filecraft_vfs::stoppable(stop, || self.dispatch(spec.id, obj(&env.params)))
+                }),
         };
         match result {
             Ok(data) => {
@@ -1179,7 +1197,7 @@ impl Engine {
             "file.write_commit" if self.in_sandbox() => self.sandbox_write_commit(p),
             "file.write_abort" if self.in_sandbox() => {
                 let h = p.get("handle").and_then(Value::as_str).ok_or_else(|| invalid("handle required"))?;
-                self.sb_writes.remove(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
+                self.sb_writes.remove(h).ok_or_else(no_such_write)?;
                 Ok(json!({}))
             }
             "file.write_begin" => self.write_begin(p),
@@ -1187,9 +1205,7 @@ impl Engine {
             "file.write_commit" => self.write_commit(p),
             "file.write_abort" => {
                 let h = p.get("handle").and_then(Value::as_str).ok_or_else(|| invalid("handle required"))?;
-                let w = self.writes.remove(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
-                w.discard();
-                Ok(json!({}))
+                self.writes.remove(h).map(|_| json!({})).ok_or_else(no_such_write)
             }
             "rename.preview" => self.rename_preview(p),
             "rename.apply" => self.rename_apply(p),
@@ -1436,18 +1452,7 @@ impl Engine {
         if length > MAX_CHUNK {
             return Err(invalid(format!("length is at most {MAX_CHUNK} bytes per call")));
         }
-        let (bytes, eof) = self.vfs.with_reader(&loc, u64::MAX, &mut |r| {
-            let skipped = std::io::copy(&mut std::io::Read::take(&mut *r, offset), &mut std::io::sink())
-                .map_err(|e| filecraft_vfs::archive::io_to_fc(&e, "read"))?;
-            if skipped < offset {
-                return Ok((Vec::new(), true));
-            }
-            let mut buf = Vec::new();
-            std::io::Read::take(&mut *r, length + 1).read_to_end(&mut buf).map_err(|e| filecraft_vfs::archive::io_to_fc(&e, "read"))?;
-            let eof = buf.len() as u64 <= length;
-            buf.truncate(usize::try_from(length).unwrap_or(usize::MAX));
-            Ok((buf, eof))
-        })?;
+        let (bytes, eof) = self.vfs.read_at(&loc, offset, length)?;
         let mut out = json!({"offset": offset, "length": bytes.len(), "eof": eof});
         match String::from_utf8(bytes) {
             Ok(text) => out["text"] = json!(text),
@@ -1480,11 +1485,22 @@ impl Engine {
         let mut queue = std::collections::VecDeque::from([(root, 0u64)]);
         let mut truncated = false;
         while let Some((dir, depth)) = queue.pop_front() {
-            if std::time::Instant::now() > deadline {
+            if std::time::Instant::now() >= deadline {
                 truncated = true;
                 break;
             }
-            let Ok(entries) = self.vfs.list(&dir) else { continue };
+            // Also inside a directory or archive that takes long.
+            let stop = filecraft_vfs::Stop::new(self.cancel.clone()).until(deadline);
+            let listed = filecraft_vfs::stoppable(stop, || self.vfs.list(&dir));
+            if self.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(FcError::new(ErrorCode::Cancelled, "cancelled"));
+            }
+            let entries = match listed {
+                Ok(e) => e,
+                // Where the search starts: "nothing found" would be a lie. (Out of time is not.)
+                Err(e) if depth == 0 && std::time::Instant::now() < deadline => return Err(e),
+                Err(_) => continue,
+            };
             for e in entries {
                 let chars: Vec<char> = e.name.display_lossy().to_lowercase().chars().collect();
                 let child = self.vfs.child(&dir, &e.name)?;
@@ -1520,9 +1536,7 @@ impl Engine {
         let mut chunk = p.clone();
         chunk.insert("handle".into(), json!(h));
         if let Err(e) = self.write_chunk(&chunk) {
-            if let Some(w) = self.writes.remove(&h) {
-                w.discard();
-            }
+            self.writes.remove(&h);
             return Err(e);
         }
         self.write_commit(&chunk)
@@ -1568,9 +1582,34 @@ impl Engine {
             return Err(FcError::new(ErrorCode::Busy, "too many open writes"));
         }
         let handle = format!("w{}-{}", std::process::id(), RENAME_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-        let stage = RawPath::from_bytes([b".", name.as_bytes(), format!(".filecraft-write-{handle}").as_bytes()].concat());
-        let file = dir.create_file(&stage, 0o666)?;
-        self.writes.insert(handle.clone(), StreamedWrite { dir, name, stage, file, target, examined, expected, written: 0 });
+        let stage = RawPath::from_bytes([b".", name.as_bytes(), filecraft_ops::WRITE_STAGE.as_bytes(), handle.as_bytes()].concat());
+        // Recorded first, so that a crash leaves nothing unknown. A write loses nothing without
+        // the record (only its staging file would stay), so a full or missing journal is no reason
+        // to refuse it.
+        let journal = self.ctx.journal_dir.as_deref().and_then(|d| {
+            let mut j = filecraft_ops::Journal::begin(d, "write").ok()?;
+            match j.write_stage(&target.with_file_name(filecraft_platform::raw_to_path(&stage))) {
+                Ok(()) => Some(j),
+                Err(_) => {
+                    j.finish();
+                    None
+                }
+            }
+        });
+        let file = match dir.create_file(&stage, 0o666) {
+            Ok(f) => f,
+            Err(e) => {
+                if let Some(j) = journal {
+                    j.finish();
+                }
+                return Err(e);
+            }
+        };
+        let used = std::time::Instant::now();
+        self.writes.insert(
+            handle.clone(),
+            StreamedWrite { dir, name, stage, file, target, examined, expected, written: 0, used, journal, published: false },
+        );
         Ok(json!({"handle": handle}))
     }
 
@@ -1586,38 +1625,61 @@ impl Engine {
         if data.len() > MAX_CHUNK {
             return Err(invalid("at most 1 MiB per chunk"));
         }
-        let w = self.writes.get_mut(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
-        std::io::Write::write_all(&mut w.file, &data).map_err(|e| filecraft_platform::io_error(&e, "write"))?;
+        let w = self.writes.get_mut(h).ok_or_else(no_such_write)?;
+        check_offset(p, w.written)?;
+        if let Err(e) = std::io::Write::write_all(&mut w.file, &data) {
+            // Part of the block may be in the file: the write is over, like in a sandbox.
+            self.writes.remove(h);
+            return Err(filecraft_platform::io_error(&e, "write (the unfinished file was dropped)"));
+        }
         w.written += data.len() as u64;
+        w.used = std::time::Instant::now();
         Ok(json!({"written": w.written}))
+    }
+
+    /// Ends the streamed writes nobody has touched for the idle time (FC-FILE-02).
+    fn drop_idle_writes(&mut self) {
+        let idle = self.write_idle;
+        self.writes.retain(|_, w| w.used.elapsed() < idle);
+        self.sb_writes.retain(|_, (_, _, used)| used.elapsed() < idle);
+    }
+
+    /// How long an open `file.write_begin` may stay untouched (default 10 minutes).
+    pub fn set_write_idle(&mut self, idle: std::time::Duration) {
+        self.write_idle = idle;
+    }
+
+    /// Set it to `true` from any thread to stop the command that is running now (a search, a scan
+    /// of an archive): it ends with `cancelled`. It stays set until it is set to `false`.
+    pub fn canceller(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.cancel.clone()
     }
 
     /// fsync, check `expected` again, then publish through the kept directory handle: never
     /// replacing for `create`; for `overwrite` atomically, and only the file examined at begin.
     fn write_commit(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let h = p.get("handle").and_then(Value::as_str).ok_or_else(|| invalid("handle required"))?;
-        let w = self.writes.remove(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
-        let result = (|| -> Result<(), FcError> {
+        let mut w = self.writes.remove(h).ok_or_else(no_such_write)?;
+        // On any error the write is dropped with its staging file.
+        {
             w.file.sync_all().map_err(|e| filecraft_platform::io_error(&e, "fsync"))?;
+            filecraft_ops::fault("write.synced");
             let now = w.dir.stamp(&w.name)?;
             if let Some(exp) = &w.expected {
                 check_expected(now.as_ref(), exp)?;
             }
             match w.examined {
-                None => w.dir.publish_new(&w.stage, &w.name),
+                None => w.dir.publish_new(&w.stage, &w.name)?,
                 Some(examined) => match now {
                     Some(n) if (filecraft_model::FileIdentity { dev: n.dev, ino: n.ino }) == examined => {
                         w.dir.rename(&w.stage, &w.dir, &w.name, true)?;
                         let _ = w.dir.sync();
-                        Ok(())
                     }
-                    _ => Err(FcError::new(ErrorCode::StaleGeneration, "the file was replaced since the write began; nothing replaced")),
+                    _ => return Err(FcError::new(ErrorCode::StaleGeneration, "the file was replaced since the write began; nothing replaced")),
                 },
             }
-        })();
-        if let Err(e) = result {
-            w.discard();
-            return Err(e);
+            w.published = true;
+            filecraft_ops::fault("write.published");
         }
         self.refresh_all();
         Ok(json!({"written": w.written, "location": Location::Local(filecraft_platform::path_to_raw(&w.target)).to_json()}))
@@ -2918,17 +2980,48 @@ struct StreamedWrite {
     examined: Option<filecraft_model::FileIdentity>,
     expected: Option<Value>,
     written: u64,
+    /// The last call that used it: an abandoned one ends by itself.
+    used: std::time::Instant,
+    /// Names the staging file for recovery after a crash.
+    journal: Option<filecraft_ops::Journal>,
+    published: bool,
 }
 
-impl StreamedWrite {
-    /// Removes the staging file (while it is still the one this write created).
-    fn discard(self) {
+/// An open `file.write_begin` nobody uses ends after this time.
+const WRITE_IDLE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+fn no_such_write() -> FcError {
+    FcError::new(ErrorCode::NotFound, format!("no such write (an unused one ends after {} minutes)", WRITE_IDLE.as_secs() / 60))
+}
+
+/// `offset`, when the caller gives it, is where the next block goes: a block sent twice (its
+/// answer got lost) is not written twice.
+fn check_offset(p: &Map<String, Value>, written: u64) -> Result<(), FcError> {
+    match opt_u64(p, "offset")? {
+        Some(at) if at != written => Err(invalid(format!("the next block goes to offset {written}, not {at}"))),
+        _ => Ok(()),
+    }
+}
+
+/// Unless published, removes the staging file (while it is still the one this write created).
+impl Drop for StreamedWrite {
+    fn drop(&mut self) {
         use std::os::unix::fs::MetadataExt;
+        let journal = self.journal.take();
+        if self.published {
+            if let Some(j) = journal {
+                j.finish();
+            }
+            return;
+        }
         let ours = self.file.metadata().ok().map(|m| (m.dev(), m.ino()));
         if let (Some(ours), Ok(Some(now))) = (ours, self.dir.stamp(&self.stage))
             && (now.dev, now.ino) == ours
         {
             let _ = self.dir.unlink(&self.stage);
+        }
+        if let Some(j) = journal {
+            j.finish();
         }
     }
 }

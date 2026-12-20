@@ -723,3 +723,27 @@ fn tree_mode_draws_directories_and_follows_the_cursor() {
     g.key(Key::ArrowDown);
     assert_eq!(g.location(0), g.p("a/sub"));
 }
+
+/// FC-UX-01: an address that leads nowhere is said so in the status line and the panel stays.
+#[test]
+fn an_invalid_address_is_reported_and_the_panel_stays() {
+    let mut g = Gui::new();
+    let before = g.location(0);
+    let missing = before.join("nothing here");
+    let file = before.join("alpha.txt");
+    for (typed, why) in [(missing.to_str().unwrap(), "no such"), (file.to_str().unwrap(), "not a directory"), ("relative/place", "absolute")] {
+        g.app.status = None;
+        g.key_with(Modifiers::COMMAND, Key::L);
+        match g.app.dialog.as_mut() {
+            Some(Dialog::GoTo { path, .. }) => *path = typed.to_owned(),
+            other => panic!("expected Go to, got {other:?}"),
+        }
+        g.key(Key::Enter);
+        assert!(g.app.dialog.is_none());
+        assert_eq!(g.location(0), before, "{typed:?}");
+        let status = g.app.status.clone().unwrap_or_default().to_lowercase();
+        assert!(status.contains(why), "{typed:?}: {status:?}");
+        assert!(g.texts().iter().any(|t| t.to_lowercase().contains(why)), "{typed:?}: it is drawn");
+        assert_eq!(g.tab(0).entries.len(), 4, "{typed:?}: the listing is still there");
+    }
+}

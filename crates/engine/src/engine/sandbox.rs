@@ -273,7 +273,7 @@ impl Engine {
         }
         let staged = sb.with(|s| s.begin_write(&path, &WriteOptions { replace: overwrite, ..WriteOptions::default() }))?;
         let handle = format!("s{}-{}", std::process::id(), super::RENAME_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-        self.sb_writes.insert(handle.clone(), (staged, expected));
+        self.sb_writes.insert(handle.clone(), (staged, expected, std::time::Instant::now()));
         Ok(json!({"handle": handle}))
     }
 
@@ -288,7 +288,9 @@ impl Engine {
         if data.len() > 1 << 20 {
             return Err(invalid("at most 1 MiB per chunk"));
         }
-        let (w, _) = self.sb_writes.get_mut(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
+        let (w, _, used) = self.sb_writes.get_mut(h).ok_or_else(super::no_such_write)?;
+        super::check_offset(p, w.written())?;
+        *used = std::time::Instant::now();
         if let Err(e) = std::io::Write::write_all(w, &data) {
             let err = w.error().cloned().unwrap_or_else(|| filecraft_platform::io_error(&e, "write"));
             self.sb_writes.remove(h);
@@ -299,7 +301,7 @@ impl Engine {
 
     pub(super) fn sandbox_write_commit(&mut self, p: &Map<String, Value>) -> Result<Value, FcError> {
         let h = p.get("handle").and_then(Value::as_str).ok_or_else(|| invalid("handle required"))?;
-        let (w, expected) = self.sb_writes.remove(h).ok_or_else(|| FcError::new(ErrorCode::NotFound, "no such write"))?;
+        let (w, expected, _) = self.sb_writes.remove(h).ok_or_else(super::no_such_write)?;
         let sb = self.shared()?;
         let loc = self.sb_loc(w.path())?;
         if let Some(exp) = &expected {

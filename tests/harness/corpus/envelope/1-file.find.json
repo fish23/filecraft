@@ -1,0 +1,1 @@
+{"schema": 1, "request_id": "f", "command": "file.find", "params": {"root": {"kind": "local", "path": "/in"}, "mask": "*.txt;?", "limit": 5, "include_archives": true}}

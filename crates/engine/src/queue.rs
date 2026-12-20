@@ -428,6 +428,11 @@ impl Operations {
         }
     }
 
+    /// Whether the end of an operation waits for [`Operations::events`].
+    pub fn settling(&self) -> bool {
+        self.entries.iter().any(|e| e.state().is_terminal() && e.shared.lock().version != e.reported_version)
+    }
+
     /// Changed operations as events; `true` when one finished since the last call.
     pub fn events(&mut self) -> (Vec<Value>, bool) {
         let mut out = Vec::new();

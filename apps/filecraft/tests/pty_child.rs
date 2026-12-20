@@ -41,3 +41,30 @@ fn a_missing_shell_is_named() {
     let text = screen_after(&["/nonexistent/shell"], "", "cannot start");
     assert!(text.contains("cannot start /nonexistent/shell: No such file"), "{text}");
 }
+
+#[test]
+#[ignore = "child process of the test below"]
+fn interrupt_child() {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let ignored = status.lines().find_map(|l| l.strip_prefix("SigIgn:")).unwrap();
+    assert!(u64::from_str_radix(ignored.trim(), 16).unwrap() & 0b111 == 0b111, "HUP, INT and QUIT are ignored here");
+    let text = screen_after(&["/bin/bash", "--norc", "--noprofile"], "trap; grep SigIgn /proc/self/status; echo $((40+2))\r", "\n42");
+    assert!(!text.contains("trap -- ''"), "{text}");
+    let mask = text.lines().find_map(|l| l.strip_prefix("SigIgn:")).unwrap();
+    assert_eq!(u64::from_str_radix(mask.trim(), 16).unwrap() & 0b111, 0, "{text}");
+    let text = screen_after(&["/nonexistent/shell"], "", "cannot start");
+    assert!(text.contains("cannot start /nonexistent/shell: No such file"), "{text}");
+}
+
+/// FileCraft started by a script in the background or by `nohup` ignores Ctrl+C and the hang-up;
+/// its terminal must not inherit that.
+#[test]
+fn ctrl_c_works_also_when_filecraft_was_started_in_the_background() {
+    let out = std::process::Command::new("sh")
+        .args(["-c", "trap '' HUP INT QUIT; exec \"$0\" interrupt_child --exact --ignored --nocapture"])
+        .arg(std::env::current_exe().unwrap())
+        .output()
+        .unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success() && text.contains("1 passed"), "{text}");
+}

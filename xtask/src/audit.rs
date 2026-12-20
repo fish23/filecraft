@@ -3,7 +3,8 @@
 //! - no network or telemetry package in the dependency graph (FC-ARC-05);
 //! - no OS-specific `cfg` outside `filecraft-platform` (FC-ARC-07);
 //! - no colour written into the interfaces; colours come from the theme (FC-THM-01);
-//! - the licence texts are there (FC-ARC-09).
+//! - the licence texts are there (FC-ARC-09);
+//! - nothing offers dragging files out to other windows, which 1.0 does not do (FC-UX-05).
 
 /// Packages of `Cargo.lock` that would give the program a network client or server.
 pub fn network_packages(lock: &str) -> Vec<String> {
@@ -84,9 +85,31 @@ pub fn process_spawn_lines(source: &str) -> Vec<usize> {
     code_lines(source).filter(|(_, code, _)| code.contains("Command::new(")).map(|(n, _, _)| n).collect()
 }
 
+/// Line numbers that start a drag of data or promise one (FC-UX-05): the drag-and-drop calls of
+/// egui and the X11/Wayland sources, and texts that speak of it.
+pub fn drag_out_lines(source: &str) -> Vec<usize> {
+    const CALLS: &[&str] =
+        &["dnd_set_drag_payload", "dnd_drag_source", "set_dragged_id(", "XdndSelection", "wl_data_source", "create_data_source", "start_drag("];
+    code_lines(source)
+        .filter(|(_, code, _)| {
+            let lower = code.to_lowercase();
+            CALLS.iter().any(|c| code.contains(c))
+                || code.contains('"')
+                    && ["drag and drop", "drag-and-drop", "drag files", "drag & drop", "drag to another"].iter().any(|t| lower.contains(t))
+        })
+        .map(|(n, _, _)| n)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dragging_out_is_found_as_a_call_and_as_a_promise() {
+        let src = "// drag and drop\nresp.dnd_set_drag_payload(x);\nlet a = r.dragged();\nui.label(\"Drag files to another window\");\nlet b = egui::DragValue::new(&mut n);\n";
+        assert_eq!(drag_out_lines(src), [2, 4]);
+    }
 
     #[test]
     fn network_packages_are_found_by_name() {

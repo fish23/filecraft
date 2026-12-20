@@ -1,0 +1,1 @@
+{"schema": 1, "request_id": "f", "command": "file.stat", "params": {"location": {"kind": "local", "path_bytes_hex": "2f696e2fff"}}}

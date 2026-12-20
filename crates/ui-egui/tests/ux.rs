@@ -78,6 +78,27 @@ fn breadcrumbs_go_to_a_parent_and_the_box_still_edits() {
     assert_eq!(here, g.t.path().join("a").display().to_string());
 }
 
+/// FC-UX-01: the same box with an address that leads nowhere.
+#[test]
+fn the_path_box_says_when_an_address_leads_nowhere() {
+    let mut g = Gui::new();
+    let texts = g.settle();
+    // The room after the last part of the path opens the box.
+    let last = find(&texts, "/deep");
+    g.click(last + egui::vec2(60.0, 0.0), PointerButton::Primary, Modifiers::NONE);
+    let key = |key, modifiers| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+    g.frame(vec![key(Key::A, Modifiers::COMMAND)]);
+    g.frame(vec![Event::Text("/no/such/place".into())]);
+    let drawn = g.frame(Vec::new());
+    find(&drawn, "/no/such/place");
+    g.frame(vec![key(Key::Enter, Modifiers::NONE)]);
+    let texts = g.settle();
+    let here = g.app.engine().display_location(g.app.tab(0).location.as_ref().unwrap());
+    assert_eq!(here, g.t.path().join("a/deep").display().to_string(), "the panel stays");
+    find(&texts, "/deep"); // the parts of the real path are back
+    assert!(texts.iter().any(|t| t.0.to_lowercase().contains("no such")), "{:?}", texts.iter().map(|t| &t.0).collect::<Vec<_>>());
+}
+
 #[test]
 fn shift_right_click_opens_the_context_menu_and_a_plain_one_still_selects() {
     let mut g = Gui::new();

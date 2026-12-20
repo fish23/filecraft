@@ -1255,3 +1255,31 @@ Podnět uživatele: na disku se 14 kB volnými nešlo soubor zkopírovat ani př
 - Nahodilý test v terminálu (hledal „98“, které bylo i v názvu dočasné složky) opraven, pak 0/25.
 - Testy **843 / 0 / 18** v debug i release; fmt, clippy, `layers`, `fs-audit`, `release-audit`, `verify-vendor`, tui-smoke a gui-smoke (nově 15 kontrol) PASS. Živě okno na Xvfb a TUI v tmux.
 - NOT RUN: Wayland, N4020, DPI, schránka na skutečné ploše. Odezva review se 100k změnami znovu neměřena.
+
+## Chybějící testy (2026-12-20, D-53)
+
+Mezery z `docs/TRACEABILITY.md`: z 27 částečných požadavků zbylo 11, samé prostředí (Wayland, DPI, N4020) a procesní položky. Testy našly skutečné chyby:
+
+| Chyba | Projev | Oprava |
+|---|---|---|
+| Obnova po pádu nepoznala žurnál běžící operace | druhý spuštěný FileCraft při startu rozbil právě běžící kopírování prvního | žurnál je zamčený procesem, uklízejí se jen soubory procesu, který spadl |
+| Rozbalení a kopie z Gitu na plný disk | v cíli zůstaly prázdné nebo useknuté soubory pod pravými jmény; s „přepsat“ by nahradily dobré | nedopsaný soubor se smaže a ohlásí |
+| `file.write_chunk` po chybě zápisu | v rozepsaném souboru zůstala část bloku, opakování by data zdvojilo | chyba ukončí celý zápis |
+| Opuštěný velký TAR.GZ se četl dál | dva takové zabraly oba pracovní procesy a panely čekaly | čtení se zastaví |
+| Rozepsaný zápis bez pokračování | staging soubor zůstal navždy (SPEC §11.1 slibuje úklid) | konec po 10 minutách, při ukončení i po pádu |
+| `file.read` na konci obřího souboru | četl od začátku | přeskočí na místo |
+| `file.find` s neplatným kořenem | „nic nenalezeno“ | chyba |
+| Zbytky po pádu při ukládání nastavení | `.craft_tmp` zůstávaly | po dni se uklidí |
+| Chybová hláška knihovny ZIP na stderr | přepsala obrazovku TUI | potlačena, chybu hlásí FileCraft |
+| FileCraft spuštěný skriptem na pozadí nebo přes `nohup` | v jeho terminálu nefungovalo Ctrl+C | shell dostane signály ve výchozím stavu (pomocí `env --default-signal`, coreutils 8.31+) |
+| MCP ignorovalo `notifications/cancelled` | dlouhé hledání nešlo zrušit | ruší běžící i čekající požadavek |
+
+- **Nahodilý test ZIPu v GUI** (3–5 %): výpis operací už hlásil konec, ale engine ho ještě nezpracoval a panel nebyl obnovený. `busy()` to teď počítá; 0 selhání z 200.
+- **Nové sady:** `streamed_writes`, `config_crash`, `large_and_endless`, `pack_space`, `watch_overflow` (engine), `broken_disk` a dvě obnovy (ops), `cancel` (MCP), `catalogue` a `fuzz` (celý katalog, korpus `tests/harness/corpus`), neplatná adresa (GUI), plný disk u Gitu.
+- **Fuzz:** 300 000 změněných vstupů na každý ze čtyř cílů bez nálezu; běžně 3 000 až 40 000.
+- **Nová brána `scripts/isolated.sh`:** CLI, MCP, okno a TUI bez sítě pod strace, odpojení disku během přesunu; s `--build` i celé §1.4.5.
+- **Prošlo bez opravy:** krátký zápis, chyba čtení zdroje, odpojený disk, plný disk při balení, přetečení inotify, cykly symlinků, pád při ukládání nastavení a tématu.
+- RED `docs/tdd/D53-missing-tests-RED.txt`.
+
+**Otevřené, ne chyba testů:** přesun (F6) a rozbalení do složky, která v cíli už je, obsah neslučují: „přeskočit“ přeskočí celou složku, „přepsat“ skončí chybou. Kopírování (F5) slučuje. Total Commander slučuje i tady; rozhodne uživatel.
+**Omezení:** staging soubor balení (`.<jméno>.filecraft-pack-…`) po zabití procesu zůstane, uklidí ho jen normální konec nebo chyba.

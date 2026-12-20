@@ -54,8 +54,65 @@ fn crash_child() {
         "trash" => {
             trash(&[base.join("w/x.txt")], &base.join("Trash"), Some(&journal));
         }
+        // Stops in the middle of copying until `go` appears, like a large copy on a slow disk.
+        "slow" => {
+            let (here, go) = (base.join("here"), base.join("go"));
+            filecraft_ops::race::set("copy.before_publish", move || {
+                std::fs::write(&here, b"").unwrap();
+                while !go.exists() {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            });
+            let plan = plan_copy(&[base.join("src/a.txt")], &base.join("dst")).unwrap();
+            let r = run_copy(&plan, &opts(CollisionPolicy::RenameExisting, &journal), &mut Quiet);
+            assert_eq!(r.state, OpState::Completed, "{:?}", r.failed);
+        }
         _ => unreachable!(),
     }
+}
+
+/// A second FileCraft starts (and recovers) while the first one is copying.
+#[test]
+fn recovery_leaves_a_running_operation_of_another_process_alone() {
+    let t = TempDir::new("crash-live");
+    t.file("src/a.txt", b"new");
+    t.file("dst/a.txt", b"old");
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["crash_child", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
+        .env(CHILD, format!("slow|{}", t.path().display()))
+        .spawn()
+        .unwrap();
+    let start = std::time::Instant::now();
+    while !t.path().join("here").exists() {
+        assert!(start.elapsed() < std::time::Duration::from_secs(20), "the child never got to the copy");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let journal = t.path().join("journal");
+    let (before, files) = (names(&journal), names(&t.path().join("dst")));
+    let reports = recover(&journal);
+    let after = (names(&journal), names(&t.path().join("dst")));
+    std::fs::write(t.path().join("go"), b"").unwrap();
+    let ended = child.wait().unwrap();
+    assert!(reports.is_empty(), "{reports:?}");
+    assert_eq!(after, (before, files), "its journal and its staging file stay");
+    assert!(ended.success(), "the copy ends well");
+    assert_eq!(std::fs::read(t.path().join("dst/a.txt")).unwrap(), b"new");
+    assert!(names(&journal).is_empty());
+}
+
+/// The crashed copy's directory holds a staging file of another, living process too.
+#[test]
+fn recovery_removes_only_the_staging_files_of_the_crashed_process() {
+    let t = TempDir::new("crash-pid");
+    t.file("src/a.bin", &[7; 1000]);
+    t.dir("dst");
+    crash("copy", t.path(), "copy.staged", None);
+    let foreign = format!("dst/.b.bin.{}-0.craft_tmp", std::process::id());
+    t.file(&foreign, b"being written");
+    assert_eq!(names(&t.path().join("dst")).len(), 2);
+    let reports = recover(&t.path().join("journal"));
+    assert_eq!(reports.len(), 1);
+    assert_eq!(names(&t.path().join("dst")), [foreign.trim_start_matches("dst/")]);
 }
 
 fn crash(scenario: &str, base: &Path, at: &str, other: Option<&Path>) {
