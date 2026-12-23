@@ -144,7 +144,9 @@ fn refresh_sees_external_changes_and_keeps_cursor_by_name() {
     assert!(names(&ok(&mut e, "nav.list", json!({}))).contains(&"aaa-new".to_owned()));
     std::fs::remove_file(t.path().join("zeta")).unwrap();
     ok(&mut e, "nav.refresh", json!({}));
-    assert_eq!(ok(&mut e, "session.inspect", json!({}))["panels"][0]["tabs"][0]["cursor"], Value::Null);
+    // Gone: the cursor moves to the entry that was above it, not back to the top.
+    let cursor = &ok(&mut e, "session.inspect", json!({}))["panels"][0]["tabs"][0]["cursor"];
+    assert_eq!(cursor["name_bytes_hex"], "726177ff");
 }
 
 #[test]

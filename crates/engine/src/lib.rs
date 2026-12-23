@@ -8,6 +8,7 @@ mod engine;
 mod extract;
 pub mod launch;
 mod listing;
+mod measure;
 mod queue;
 mod session;
 pub mod settings;
@@ -27,6 +28,7 @@ pub use engine::review::ReviewReady;
 pub use engine::sandbox::{ReviewChange, ReviewChanges};
 pub use engine::{Engine, WindowReader, default_terminal_editor, join_command, split_command};
 pub use filecraft_platform::log::Level as LogLevel;
+pub use measure::{Measure, Measured};
 pub use session::{Entries, PARENT_ROW, Panel, Rows, Session, Side, Tab, is_parent_row};
 pub use theme::Theme;
 pub use view::{

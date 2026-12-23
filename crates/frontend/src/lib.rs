@@ -11,6 +11,7 @@ pub mod git;
 pub mod help;
 pub mod keymap;
 pub mod keys;
+mod measure;
 pub mod picture;
 pub mod previews;
 pub mod review;
@@ -36,8 +37,8 @@ pub use previews::{Picture, Preview, PreviewContent, Thumb};
 pub use review::human_size;
 pub use review::{Counts, Journal, Mark, Review, ReviewRow, Validation};
 pub use state::{
-    AccessRows, CASES, Dialog, Frontend, Hotlist, MultiRename, PAGE, ViewMode, Viewer, cell, column_label, format_mode, format_size, format_time,
-    format_time_in, is_archive, kind_label, side_name, split_ext, target,
+    AccessRows, CASES, Dialog, Frontend, Hotlist, MultiRename, PAGE, ViewMode, Viewer, cell, column_label, fit_size, format_mode, format_size,
+    format_time, format_time_in, is_archive, kind_label, side_name, split_ext, target,
 };
 pub use terminal::TermCode;
 pub use themes::{EditRow, ThemeRow};

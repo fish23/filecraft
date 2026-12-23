@@ -58,6 +58,7 @@ pub const KEYS: &[KeySection] = &[
         &[
             ("Insert", "select and go down"),
             ("Space", "select (also right click)"),
+            ("Ctrl+Space", "size of a directory, or of an archive unpacked"),
             ("Ctrl+A", "select all"),
             ("+ / -", "select / unselect by mask (*, abc.*)"),
             ("Num *", "invert the selection"),

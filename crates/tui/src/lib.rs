@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use filecraft_engine::{Engine, Rows, is_parent_row};
 use filecraft_frontend::{
     Action, CASES, Dialog, Frontend, InputEvent, KEY_BAR, Key, MENU, Mods, Picture, PictureView, Preview, PreviewContent, REVIEW_KEY_BAR,
-    ScriptInput, TERMINAL_KEY_BAR, ViewMode, cell, column_label, format_size, kind_label,
+    ScriptInput, TERMINAL_KEY_BAR, ViewMode, cell, column_label, fit_size, format_size, kind_label,
 };
 use filecraft_model::{EntryKind, Location};
 use ratatui::Frame;
@@ -1031,8 +1031,9 @@ impl Tui {
             if keys.first() != Some(&"name") {
                 keys.insert(0, "name");
             }
+            // 5 cells hold any short size ("1023K"), 11 hold all the digits up to 999 999 999.
             let fixed = |k: &str| match k {
-                "size" => 9,
+                "size" => 5,
                 "modified" => 16,
                 "permissions" => 10,
                 _ => 0,
@@ -1040,8 +1041,18 @@ impl Tui {
             while keys.len() > 1 && usize::from(inner.width) < 10 + keys[1..].iter().map(|k| fixed(k) + 1).sum::<usize>() {
                 keys.pop();
             }
-            let widths: Vec<Constraint> =
-                keys.iter().map(|k| if *k == "name" { Constraint::Fill(1) } else { Constraint::Length(fixed(k) as u16) }).collect();
+            // The size gets all its digits only while the name keeps 24 cells.
+            let needed: usize = keys[1..].iter().map(|k| fixed(k) + 1).sum();
+            let size_w = if usize::from(inner.width) >= 24 + needed + 6 { 11 } else { 5 };
+            let widths: Vec<Constraint> = keys
+                .iter()
+                .map(|k| match *k {
+                    "name" => Constraint::Fill(1),
+                    "size" => Constraint::Length(size_w as u16),
+                    k => Constraint::Length(fixed(k) as u16),
+                })
+                .collect();
+            let columns = Layout::horizontal(widths.clone()).spacing(1).split(inner);
             let label = |k: &str| match k {
                 "size" => head("Size", "size"),
                 "modified" => head("Date", "modified"),
@@ -1063,8 +1074,17 @@ impl Tui {
                         .iter()
                         .map(|k| match *k {
                             "name" => Cell::from(decorate(i, shown(&name, e.kind, up))),
+                            "size" if e.kind == EntryKind::Dir && fe.measured(side, &e.name).is_some() => {
+                                Cell::from(Line::from(fe.measured_cell(side, &e.name, size_w).unwrap_or_default()).right_aligned())
+                            }
                             "size" if up => Cell::from(Line::from("<UP>").right_aligned()),
-                            "size" => Cell::from(Line::from(cell(e, "size", &tz)).right_aligned()),
+                            "size" => {
+                                let text = match e.size.known() {
+                                    Some(n) if e.kind != EntryKind::Dir => fit_size(n, size_w),
+                                    _ => cell(e, "size", &tz),
+                                };
+                                Cell::from(Line::from(text).right_aligned())
+                            }
                             other => Cell::from(if up { String::new() } else { cell(e, other, &tz) }),
                         })
                         .collect();
@@ -1078,6 +1098,9 @@ impl Tui {
             let state = &mut self.table[side];
             state.select(cur_idx);
             frame.render_stateful_widget(table, inner, state);
+            for column in columns.iter().skip(1) {
+                separator(frame, column.x.saturating_sub(1), inner, border);
+            }
             let offset = state.offset();
             let hits = self.hits.get_mut();
             let top = u16::from(!list);
@@ -1120,6 +1143,9 @@ impl Tui {
                     })
                     .collect();
                 frame.render_widget(Paragraph::new(lines), Rect::new(x, inner.y, w.saturating_sub(1), inner.height));
+                if c > 0 {
+                    separator(frame, x - 1, inner, border);
+                }
                 for r in 0..inner.height {
                     let index = (off + c) * h + r as usize;
                     if index < rows.len() {
@@ -1730,6 +1756,20 @@ fn preview(frame: &mut Frame, area: Rect, fe: &Frontend) -> u16 {
     let used = lines.len() as u16;
     frame.render_widget(Paragraph::new(lines), area);
     used
+}
+
+/// A continuous line between two columns, as in Norton Commander. On the cursor row only the
+/// symbol changes, so the highlight stays unbroken.
+fn separator(frame: &mut Frame, x: u16, area: Rect, style: Style) {
+    for y in area.top()..area.bottom() {
+        if let Some(cell) = frame.buffer_mut().cell_mut((x, y)) {
+            cell.set_symbol("│");
+            if cell.bg != ACCENT && cell.bg != MARKED {
+                cell.set_style(Style { fg: style.fg, ..Style::new() });
+                cell.modifier = Modifier::empty();
+            }
+        }
+    }
 }
 
 fn type_colour(name: &str) -> Option<Color> {

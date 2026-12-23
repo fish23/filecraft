@@ -408,15 +408,31 @@ impl Tab {
         }
     }
 
+    /// Where the cursor belongs in a refreshed listing: on its entry, or when that one is gone
+    /// on the nearest one still there, above it first and then below, so the person stays where
+    /// they were. `..` only when nothing else is left.
+    fn surviving_cursor(&self, entries: &[Entry]) -> Option<RawPath> {
+        let cursor = self.cursor.as_ref()?;
+        if is_parent_row(cursor) || entries.iter().any(|e| &e.name == cursor) {
+            return Some(cursor.clone());
+        }
+        let shown = self.view();
+        let at = shown.iter().position(|e| &e.name == cursor)?;
+        let left: std::collections::HashSet<&RawPath> = entries.iter().map(|e| &e.name).collect();
+        let above = (0..at).rev().filter_map(|i| shown.get(i));
+        let below = (at + 1..shown.len()).filter_map(|i| shown.get(i));
+        above.chain(below).find(|e| left.contains(&e.name)).map(|e| e.name.clone())
+    }
+
     /// Installs a new listing, keeping cursor and selection only for names still present.
     pub fn set_listing(&mut self, location: Location, entries: Vec<Entry>, keep_state: bool) {
+        // Looked up first: it needs the order on screen, which the new listing replaces.
+        let cursor = keep_state.then(|| self.surviving_cursor(&entries));
         self.location = Some(location);
         self.missing = false;
         self.generation += 1;
-        if keep_state {
-            if self.cursor.as_ref().is_some_and(|c| !is_parent_row(c) && !entries.iter().any(|e| &e.name == c)) {
-                self.cursor = None;
-            }
+        if let Some(cursor) = cursor {
+            self.cursor = cursor;
             // One pass over the listing, however many names are selected.
             if !self.selection.is_empty() {
                 self.selection = entries.iter().filter(|e| self.selection.contains(&e.name)).map(|e| e.name.clone()).collect();

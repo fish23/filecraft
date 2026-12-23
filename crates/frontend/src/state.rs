@@ -349,6 +349,26 @@ pub fn format_size(n: u64) -> String {
     out
 }
 
+/// A size for a column of `width` cells: all the digits if they fit, otherwise 1024-based `K`,
+/// `M`, `G`... like Midnight Commander. A number is never cut.
+pub fn fit_size(n: u64, width: usize) -> String {
+    let full = format_size(n);
+    if full.chars().count() <= width {
+        return full;
+    }
+    let (mut v, mut unit) = (n as f64 / 1024.0, 'K');
+    for next in ['M', 'G', 'T', 'P', 'E'] {
+        // 1023.5 would print as 1024.
+        if v < 1023.5 {
+            break;
+        }
+        v /= 1024.0;
+        unit = next;
+    }
+    let short = if v < 9.95 { format!("{v:.1}") } else { format!("{v:.0}") };
+    format!("{}{unit}", short.trim_end_matches(".0"))
+}
+
 /// `YYYY-MM-DD HH:MM` in UTC.
 pub fn format_time(ns: i128) -> String {
     format_time_in(ns, &TimeZone::utc())
@@ -423,6 +443,7 @@ pub struct Frontend {
     /// Operations cancelled from here: their decision is not offered while the worker winds down.
     cancelling: Vec<u64>,
     pub quit_requested: bool,
+    pub(crate) measurements: Vec<crate::measure::Measurement>,
     /// This frontend is a terminal: programs run in it, in the foreground (the TUI sets it).
     pub terminal: bool,
     /// Ctrl+O handed a shell to the terminal frontend (D-39): it returns on `exit`, no pause.
@@ -512,6 +533,7 @@ impl Frontend {
             answered: None,
             cancelling: Vec::new(),
             quit_requested: false,
+            measurements: Vec::new(),
             terminal: false,
             shell_handoff: false,
             terminal_helper: None,
@@ -794,7 +816,7 @@ impl Frontend {
                 self.run("cursor.move", json!({"target": target(side), "to": "first"}));
             }
         }
-        let previews_changed = self.poll_preview() | self.pictures.poll() | self.poll_review();
+        let previews_changed = self.poll_preview() | self.pictures.poll() | self.poll_review() | self.poll_measurements();
         let terminal_changed = self.pump_terminal();
         self.pump_command_line();
         terminal_changed || !events.is_empty() || ops_changed || viewer_changed || previews_changed
@@ -1122,6 +1144,7 @@ impl Frontend {
             Action::Back => self.run("nav.back", json!({"target": t})),
             Action::Forward => self.run("nav.forward", json!({"target": t})),
             Action::Refresh => {
+                self.measurements.clear();
                 // On a Git panel Ctrl+R fetches (SPEC §17.4); the listing is redone either way.
                 if let Some(mount) = self.git_mount_of(side) {
                     self.git_fetch(&mount);
@@ -1167,6 +1190,7 @@ impl Frontend {
             }
             Action::SelectAdvance => self.toggle_selection_at_cursor(true),
             Action::SelectToggle => self.toggle_selection_at_cursor(false),
+            Action::MeasureSize => self.measure_at_cursor(),
             Action::SelectAll => self.run("selection.all", json!({"target": t})),
             Action::SelectNone => self.run("selection.clear", json!({"target": t})),
             Action::SelectMask => self.dialog = Some(Dialog::SelectMask { mask: String::new(), select: true, dirs: false }),

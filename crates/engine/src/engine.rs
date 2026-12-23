@@ -340,6 +340,10 @@ impl Engine {
         );
     }
 
+    pub(crate) fn vfs_handle(&self) -> Arc<filecraft_vfs::Vfs> {
+        self.vfs.clone()
+    }
+
     /// Wakes the host from a frontend's own worker (pictures), whenever its waker was set.
     pub fn waker_fn(&self) -> Waker {
         let slot = self.waker.clone();
@@ -804,7 +808,7 @@ impl Engine {
     }
 
     /// A source that is only read (copy, pack, unpack).
-    fn guard_read(&self, loc: &Location) -> Result<(), FcError> {
+    pub(crate) fn guard_read(&self, loc: &Location) -> Result<(), FcError> {
         match loc {
             Location::Local(raw) if self.restricted() => self.scope.entry(raw, filecraft_platform::EntryNeed::Read).map(drop),
             Location::Archive { container, .. } => self.guard_read(container),

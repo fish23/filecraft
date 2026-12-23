@@ -84,6 +84,8 @@ pub enum Action {
     SelectAdvance,
     /// Space: select without moving.
     SelectToggle,
+    /// Ctrl+Space: the size of a directory or what an archive holds.
+    MeasureSize,
     SelectAll,
     SelectNone,
     SelectInvert,
@@ -263,6 +265,7 @@ pub const KEYMAP: &[Binding] = &[
     b(A, Key::Right, Action::Forward),
     b(N, Key::Tab, Action::OtherPanel),
     b(N, Key::Insert, Action::SelectAdvance),
+    b(C, Key::Space, Action::MeasureSize),
     b(N, Key::Space, Action::SelectToggle),
     b(C, Key::Char('a'), Action::SelectAll),
     b(N, Key::Plus, Action::SelectMask),
@@ -414,6 +417,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
             ("Unpack…", Action::Unpack),
             ("Move to trash…", Action::Trash),
             ("Delete permanently…", Action::Delete),
+            ("Calculate size", Action::MeasureSize),
             ("Quit", Action::Quit),
         ],
     ),

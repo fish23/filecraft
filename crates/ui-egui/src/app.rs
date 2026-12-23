@@ -1407,7 +1407,11 @@ impl App {
                             }
                             "extension" if reviewing || up => {}
                             "size" => {
-                                let size = if up { String::new() } else { filecraft_frontend::cell(e, "size", &tz) };
+                                let size = match self.fe.measured_cell(side, &e.name, 13) {
+                                    Some(t) if e.kind == filecraft_model::EntryKind::Dir => t,
+                                    _ if up => String::new(),
+                                    _ => filecraft_frontend::cell(e, "size", &tz),
+                                };
                                 painter.text(egui::pos2(x + cw - 12.0, y), egui::Align2::RIGHT_CENTER, size, font.clone(), color);
                             }
                             other => {
