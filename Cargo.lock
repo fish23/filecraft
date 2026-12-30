@@ -646,7 +646,7 @@ checksum = "b97b65636e5b9ef369943878ac74335ba1c55c1cb6adbf1e2c293c624248d693"
 
 [[package]]
 name = "filecraft"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "filecraft-engine",
  "filecraft-frontend",
@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-cli"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "filecraft-engine",
  "filecraft-model",
@@ -672,7 +672,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-engine"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "fc-atomic",
  "fc-craft-assets",
@@ -691,7 +691,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-frontend"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "filecraft-engine",
  "filecraft-model",
@@ -706,14 +706,14 @@ dependencies = [
 
 [[package]]
 name = "filecraft-git"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "filecraft-testkit",
 ]
 
 [[package]]
 name = "filecraft-mcp"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "filecraft-engine",
  "filecraft-frontend",
@@ -728,7 +728,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-mcp-adapter"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "filecraft-engine",
  "filecraft-model",
@@ -737,7 +737,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-model"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "serde",
  "serde_json",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-ops"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "fc-atomic",
  "filecraft-model",
@@ -759,7 +759,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-platform"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "fc-atomic",
  "filecraft-model",
@@ -769,7 +769,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-sandbox"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "filecraft-model",
  "filecraft-platform",
@@ -784,7 +784,7 @@ version = "0.1.0"
 
 [[package]]
 name = "filecraft-terminal"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "filecraft-testkit",
  "rustix 1.1.6",
@@ -793,14 +793,14 @@ dependencies = [
 
 [[package]]
 name = "filecraft-testkit"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "rustix 1.1.6",
 ]
 
 [[package]]
 name = "filecraft-tests"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "fc-zip",
  "filecraft-engine",
@@ -816,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-thumbs"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "flate2",
  "image-webp",
@@ -825,7 +825,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-tui"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "filecraft-engine",
  "filecraft-frontend",
@@ -841,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-ui-egui"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "bytemuck",
  "egui",
@@ -867,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "filecraft-vfs"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 dependencies = [
  "fc-sniff",
  "fc-tar",
@@ -2935,7 +2935,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "1.0.0-rc2"
+version = "1.0.0-rc3"
 
 [[package]]
 name = "zerocopy"
