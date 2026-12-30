@@ -1,0 +1,256 @@
+//! Read-only static file server on 127.0.0.1 for a directory or a ZIP archive.
+
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+pub struct Server {
+    pub url: String,
+    port: u16,
+    stop: Arc<AtomicBool>,
+}
+
+impl Server {
+    /// Serves a directory or an HTML file (its directory, opened at that file).
+    pub fn start(path: &Path) -> Result<Server, String> {
+        let path = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
+        let mut start = String::new();
+        let root = if path.is_dir() {
+            path
+        } else if matches!(extension(&path).as_str(), "html" | "htm") {
+            start = encode(&path.file_name().unwrap_or_default().to_string_lossy());
+            path.parent().ok_or("soubor nemá složku")?.to_path_buf()
+        } else {
+            return Err("Podporuji jen složku, .zip nebo .html soubor.".into());
+        };
+
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|e| format!("nelze otevřít port: {e}"))?;
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (root, flag) = (Arc::new(root), stop.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                if flag.load(Ordering::SeqCst) {
+                    break;
+                }
+                let Ok(stream) = stream else { continue };
+                let root = root.clone();
+                // A client that went away is not an error worth reporting.
+                std::thread::spawn(move || drop(handle(stream, &root, port)));
+            }
+        });
+        Ok(Server { url: format!("http://127.0.0.1:{port}/{start}"), port, stop })
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        // Wakes the blocking accept so the listener closes.
+        let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port));
+    }
+}
+
+pub fn extension(path: &Path) -> String {
+    path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
+}
+
+fn handle(mut stream: TcpStream, root: &Path, port: u16) -> io::Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(60)))?;
+    let mut reader = BufReader::new((&stream).take(16 * 1024));
+    let mut request = String::new();
+    reader.read_line(&mut request)?;
+    let mut host = String::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line)? == 0 || line == "\r\n" {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':')
+            && k.eq_ignore_ascii_case("host")
+        {
+            host = v.trim().to_owned();
+        }
+    }
+    // Other Host names are refused: a web page must not reach the files by DNS rebinding.
+    if host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}") {
+        return reply(&mut stream, "403 Forbidden", "", 0, &mut io::empty());
+    }
+    let mut parts = request.split_whitespace();
+    let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    if method != "GET" && method != "HEAD" {
+        return reply(&mut stream, "405 Method Not Allowed", "", 0, &mut io::empty());
+    }
+    let head = method == "HEAD";
+    let raw = target.split(['?', '#']).next().unwrap_or("");
+    let Some(rel) = clean(raw) else { return reply(&mut stream, "400 Bad Request", "", 0, &mut io::empty()) };
+    let dir_url = rel.is_empty() || raw.ends_with('/');
+
+    let Ok(mut full) = root.join(&rel).canonicalize() else { return not_found(&mut stream) };
+    // Symlinks and Windows drive paths leading outside the served directory are not followed.
+    if !full.starts_with(root) {
+        return not_found(&mut stream);
+    }
+    if full.is_dir() {
+        if !dir_url {
+            return redirect(&mut stream, &rel);
+        }
+        match full.join("index.html").canonicalize() {
+            Ok(index) if index.starts_with(root) => full = index,
+            _ => return listing(&mut stream, dir_entries(&full), head),
+        }
+    }
+    if !full.is_file() {
+        return not_found(&mut stream);
+    }
+    // Streamed from disk, so file size does not cost memory.
+    let mut file = File::open(&full)?;
+    let len = file.metadata()?.len();
+    let mime = mime(&full.to_string_lossy());
+    if head { reply(&mut stream, "200 OK", mime, len, &mut io::empty()) } else { reply(&mut stream, "200 OK", mime, len, &mut file) }
+}
+
+fn reply(out: &mut TcpStream, status: &str, mime: &str, len: u64, body: &mut dyn Read) -> io::Result<()> {
+    let mime = if mime.is_empty() { "text/plain; charset=utf-8" } else { mime };
+    write!(out, "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {len}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")?;
+    io::copy(body, out)?;
+    Ok(())
+}
+
+fn not_found(out: &mut TcpStream) -> io::Result<()> {
+    reply(out, "404 Not Found", "", 9, &mut "Not Found".as_bytes())
+}
+
+fn redirect(out: &mut TcpStream, rel: &str) -> io::Result<()> {
+    let to: Vec<String> = rel.split('/').map(encode).collect();
+    write!(out, "HTTP/1.1 301 Moved Permanently\r\nLocation: /{}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", to.join("/"))
+}
+
+fn dir_entries(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| {
+            let slash = if e.path().is_dir() { "/" } else { "" };
+            format!("{}{slash}", e.file_name().to_string_lossy())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+fn listing(out: &mut TcpStream, entries: Vec<String>, head: bool) -> io::Result<()> {
+    let mut html = String::from("<!doctype html><meta charset=utf-8><title>Obsah</title><ul>");
+    for name in entries {
+        let (plain, slash) = name.strip_suffix('/').map_or((name.as_str(), ""), |n| (n, "/"));
+        let text = plain.replace('&', "&amp;").replace('<', "&lt;");
+        html.push_str(&format!("<li><a href=\"{}{slash}\">{text}{slash}</a>", encode(plain)));
+    }
+    let len = html.len() as u64;
+    if head {
+        html.clear();
+    }
+    reply(out, "200 OK", "text/html; charset=utf-8", len, &mut html.as_bytes())
+}
+
+/// Percent-decodes a URL path into a relative path; `None` for anything that could leave the root.
+fn clean(raw: &str) -> Option<String> {
+    let bytes = raw.strip_prefix('/')?.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    let path = String::from_utf8(out).ok()?;
+    if path.contains(['\0', '\\']) || path.split('/').any(|p| p == "..") {
+        return None;
+    }
+    Some(path.split('/').filter(|p| !p.is_empty() && *p != ".").collect::<Vec<_>>().join("/"))
+}
+
+fn encode(name: &str) -> String {
+    name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+fn mime(name: &str) -> &'static str {
+    match name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "json" | "map" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "ico" => "image/x-icon",
+        "wasm" => "application/wasm",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "txt" | "md" => "text/plain; charset=utf-8",
+        "pdf" => "application/pdf",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn get(server: &Server, path: &str, host: Option<&str>) -> String {
+        let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, server.port)).unwrap();
+        let own = format!("127.0.0.1:{}", server.port);
+        write!(s, "GET {path} HTTP/1.1\r\nHost: {}\r\n\r\n", host.unwrap_or(&own)).unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        out
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("dropserve-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("site/sub dir")).unwrap();
+        std::fs::write(dir.join("secret.txt"), "SECRET").unwrap();
+        std::fs::write(dir.join("site/index.html"), "HOME").unwrap();
+        std::fs::write(dir.join("site/sub dir/a.txt"), "AAA").unwrap();
+        dir
+    }
+
+    #[test]
+    fn directory_and_html_file() {
+        let dir = scratch("dir");
+        let server = Server::start(&dir.join("site")).unwrap();
+        assert!(get(&server, "/", None).ends_with("HOME"));
+        assert!(get(&server, "/sub%20dir/a.txt?x=1", None).ends_with("AAA"));
+        assert!(get(&server, "/sub%20dir", None).contains("Location: /sub%20dir/"));
+        assert!(get(&server, "/sub%20dir/", None).contains("a.txt"));
+        assert!(get(&server, "/../secret.txt", None).starts_with("HTTP/1.1 400"));
+        assert!(get(&server, "/%2e%2e/secret.txt", None).starts_with("HTTP/1.1 400"));
+        assert!(get(&server, "/", Some("evil.example")).starts_with("HTTP/1.1 403"));
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join("secret.txt"), dir.join("site/link")).unwrap();
+            assert!(get(&server, "/link", None).starts_with("HTTP/1.1 404"));
+        }
+        let file = Server::start(&dir.join("site/index.html")).unwrap();
+        assert!(file.url.ends_with("/index.html"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

@@ -1,0 +1,11 @@
+# Unlike the FileCraft workspace above, this tool builds from crates.io (Windows and macOS
+# code is stripped from the vendored copies). The upper-case host is the same official
+# sparse index; written this way Cargo accepts it as a replacement for the parent's setting.
+[source.crates-io]
+replace-with = "upstream"
+
+[source.upstream]
+registry = "sparse+https://INDEX.crates.io/"
+
+[net]
+offline = false
