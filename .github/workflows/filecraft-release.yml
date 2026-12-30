@@ -1,5 +1,5 @@
 name: filecraft-release
-# A new version in Cargo.toml gets a published release with the Linux archive (scripts/package.py).
+# A new version in Cargo.toml gets a published release with the Linux archives (scripts/package.py).
 # Version 0.0.0 only builds. Versions with a suffix (1.0.0-rc1) are marked as pre-releases.
 on:
   push:
@@ -10,15 +10,47 @@ permissions:
   contents: write
 jobs:
   package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-latest, target: "" }
+          - { arch: aarch64, os: ubuntu-24.04-arm, target: "" }
+          # No native runner: cross build, the archive check runs under QEMU.
+          - { arch: riscv64, os: ubuntu-latest, target: riscv64gc-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER: riscv64-linux-gnu-gcc
+      QEMU_LD_PREFIX: /usr/riscv64-linux-gnu
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - name: Cross tools
+        if: matrix.target != ''
+        run: |
+          rustup target add --toolchain stable ${{ matrix.target }}
+          sudo apt-get update
+          sudo apt-get install -y gcc-riscv64-linux-gnu libc6-dev-riscv64-cross qemu-user-static
+      - run: python3 -I scripts/package.py ${{ matrix.target != '' && format('--target {0}', matrix.target) || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: filecraft-${{ matrix.arch }}
+          path: target/dist/*
+
+  # All architectures or nothing: a release is never published half full.
+  release:
+    if: github.ref == 'refs/heads/fc-00'
+    needs: package
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install stable --profile minimal
-      - run: python3 -I scripts/package.py
+      - uses: actions/download-artifact@v4
+        with:
+          path: target/dist
+          merge-multiple: true
       - name: Publish if the version is new
-        if: github.ref == 'refs/heads/fc-00'
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           if [ "$version" = "0.0.0" ] || gh release view "v$version" >/dev/null 2>&1; then

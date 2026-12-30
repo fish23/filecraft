@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Builds the Linux release archive (FC.11): the three programs, a .desktop entry, the licence
+"""Builds a Linux release archive (FC.11): the three programs, a .desktop entry, the licence
 texts of everything linked into them, and SHA-256 sums; then unpacks it and checks it.
 
+    python3 -I scripts/package.py --target riscv64gc-unknown-linux-gnu   # cross build; the check needs binfmt/qemu
     python3 -I scripts/package.py            # writes target/dist/filecraft-<version>-<commit>-<arch>.tar.gz
 
 Nothing outside target/ is written; the binary kept in the repository root is not touched.
@@ -38,13 +39,18 @@ def run(*args):
     return subprocess.run(args, cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
 
+# Set by --target; empty for the host.
+TARGET = sys.argv[2] if len(sys.argv) == 3 and sys.argv[1] == "--target" else ""
+TARGET_ARGS = ["--target", TARGET] if TARGET else []
+
+
 def linked_packages():
     """(name, version, directory) of every package compiled into the three programs."""
     meta = json.loads(run("cargo", "metadata", "--format-version=1", "--offline", "--locked"))
     where = {(p["name"], p["version"]): os.path.dirname(p["manifest_path"]) for p in meta["packages"]}
     found = set()
     for binary in BINARIES:
-        out = run("cargo", "tree", "--offline", "--locked", "-p", binary, "-e", "normal", "--prefix", "none", "--format", "{p}")
+        out = run("cargo", "tree", "--offline", "--locked", "-p", binary, "-e", "normal", *TARGET_ARGS, "--prefix", "none", "--format", "{p}")
         for line in out.splitlines():
             m = re.match(r"(\S+) v(\S+)", line)
             if m and (m[1], m[2]) in where and not m[1].startswith("filecraft"):
@@ -73,15 +79,16 @@ def licence_texts():
 
 
 def main():
-    run("cargo", "build", "--release", "--offline", "--locked", *[a for b in BINARIES for a in ("-p", b)])
+    run("cargo", "build", "--release", "--offline", "--locked", *TARGET_ARGS, *[a for b in BINARIES for a in ("-p", b)])
     version = re.search(r'^version = "([^"]+)"', open(os.path.join(ROOT, "Cargo.toml")).read(), re.M)[1]
+    arch = TARGET.split("-")[0].replace("riscv64gc", "riscv64") if TARGET else platform.machine()
     commit = run("git", "rev-parse", "--short", "HEAD").strip()
     dirty = "-dirty" if run("git", "status", "--porcelain", "--untracked-files=no").strip() else ""
-    name = f"filecraft-{version}-{commit}{dirty}-{platform.machine()}-linux"
+    name = f"filecraft-{version}-{commit}{dirty}-{arch}-linux"
 
     files = {}
     for binary in BINARIES:
-        files[f"bin/{binary}"] = open(os.path.join(ROOT, "target/release", binary), "rb").read()
+        files[f"bin/{binary}"] = open(os.path.join(ROOT, "target", TARGET, "release", binary), "rb").read()
     files["share/applications/filecraft.desktop"] = DESKTOP.encode()
     for doc in ["README.md", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "DEPENDENCIES.md", "docs/AGENT_SANDBOX.md"]:
         files[os.path.basename(doc)] = open(os.path.join(ROOT, doc), "rb").read()
