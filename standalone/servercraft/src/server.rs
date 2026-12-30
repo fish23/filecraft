@@ -1,7 +1,7 @@
 //! Read-only static file server on 127.0.0.1 for a directory or a ZIP archive.
 
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::Arc;
@@ -66,15 +66,18 @@ fn handle(mut stream: TcpStream, root: &Path, port: u16) -> io::Result<()> {
     let mut request = String::new();
     reader.read_line(&mut request)?;
     let mut host = String::new();
+    let mut range = String::new();
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line)? == 0 || line == "\r\n" {
             break;
         }
-        if let Some((k, v)) = line.split_once(':')
-            && k.eq_ignore_ascii_case("host")
-        {
-            host = v.trim().to_owned();
+        if let Some((k, v)) = line.split_once(':') {
+            if k.eq_ignore_ascii_case("host") {
+                host = v.trim().to_owned();
+            } else if k.eq_ignore_ascii_case("range") {
+                range = v.trim().to_owned();
+            }
         }
     }
     // Other Host names are refused: a web page must not reach the files by DNS rebinding.
@@ -112,12 +115,68 @@ fn handle(mut stream: TcpStream, root: &Path, port: u16) -> io::Result<()> {
     let mut file = File::open(&full)?;
     let len = file.metadata()?.len();
     let mime = mime(&full.to_string_lossy());
-    if head { reply(&mut stream, "200 OK", mime, len, &mut io::empty()) } else { reply(&mut stream, "200 OK", mime, len, &mut file) }
+    // Range applies to GET only (RFC 9110).
+    let range = if head { Span::Whole } else { span(&range, len) };
+    match range {
+        Span::Whole => {
+            write_head(&mut stream, "200 OK", mime, len, "Accept-Ranges: bytes\r\n")?;
+            if !head {
+                io::copy(&mut file, &mut stream)?;
+            }
+        }
+        Span::Part(first, last) => {
+            let count = last - first + 1;
+            file.seek(SeekFrom::Start(first))?;
+            write_head(
+                &mut stream,
+                "206 Partial Content",
+                mime,
+                count,
+                &format!("Accept-Ranges: bytes\r\nContent-Range: bytes {first}-{last}/{len}\r\n"),
+            )?;
+            io::copy(&mut file.take(count), &mut stream)?;
+        }
+        Span::Unsatisfiable => write_head(&mut stream, "416 Range Not Satisfiable", "", 0, &format!("Content-Range: bytes */{len}\r\n"))?,
+    }
+    Ok(())
+}
+
+#[derive(Debug, PartialEq)]
+enum Span {
+    Whole,
+    Part(u64, u64),
+    Unsatisfiable,
+}
+
+/// One `bytes=` range. Anything else, including a list of ranges, gets the whole file.
+fn span(header: &str, len: u64) -> Span {
+    let number = |s: &str| if s.bytes().all(|b| b.is_ascii_digit()) { s.parse::<u64>().ok() } else { None };
+    let Some((first, last)) = header.strip_prefix("bytes=").and_then(|r| r.split_once('-')) else { return Span::Whole };
+    match (number(first), number(last)) {
+        // `-n` is the last n bytes.
+        (None, Some(n)) if first.is_empty() => {
+            if n == 0 || len == 0 {
+                Span::Unsatisfiable
+            } else {
+                Span::Part(len - n.min(len), len - 1)
+            }
+        }
+        (Some(a), end) if end.is_some() || last.is_empty() => match end {
+            Some(b) if b < a => Span::Whole,
+            _ if a >= len => Span::Unsatisfiable,
+            _ => Span::Part(a, end.unwrap_or(u64::MAX).min(len - 1)),
+        },
+        _ => Span::Whole,
+    }
+}
+
+fn write_head(out: &mut TcpStream, status: &str, mime: &str, len: u64, extra: &str) -> io::Result<()> {
+    let mime = if mime.is_empty() { "text/plain; charset=utf-8" } else { mime };
+    write!(out, "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {len}\r\n{extra}Cache-Control: no-store\r\nConnection: close\r\n\r\n")
 }
 
 fn reply(out: &mut TcpStream, status: &str, mime: &str, len: u64, body: &mut dyn Read) -> io::Result<()> {
-    let mime = if mime.is_empty() { "text/plain; charset=utf-8" } else { mime };
-    write!(out, "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {len}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")?;
+    write_head(out, status, mime, len, "")?;
     io::copy(body, out)?;
     Ok(())
 }
@@ -251,6 +310,29 @@ mod tests {
         }
         let file = Server::start(&dir.join("site/index.html")).unwrap();
         assert!(file.url.ends_with("/index.html"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn ranges() {
+        assert_eq!(span("bytes=0-1", 4), Span::Part(0, 1));
+        assert_eq!(span("bytes=2-", 4), Span::Part(2, 3));
+        assert_eq!(span("bytes=-9", 4), Span::Part(0, 3));
+        assert_eq!(span("bytes=1-99", 4), Span::Part(1, 3));
+        assert_eq!(span("bytes=4-", 4), Span::Unsatisfiable);
+        assert_eq!(span("bytes=0-", 0), Span::Unsatisfiable);
+        for ignored in ["", "bytes=3-1", "bytes=0-1,2-3", "bytes=a-", "bytes=+1-2", "items=0-1", "bytes=-"] {
+            assert_eq!(span(ignored, 4), Span::Whole, "{ignored}");
+        }
+        let dir = scratch("range");
+        let server = Server::start(&dir.join("site")).unwrap();
+        let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, server.port)).unwrap();
+        write!(s, "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nRange: bytes=1-2\r\n\r\n", server.port).unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        assert!(out.starts_with("HTTP/1.1 206"));
+        assert!(out.contains("Content-Range: bytes 1-2/4\r\n"));
+        assert!(out.ends_with("\r\n\r\nOM"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

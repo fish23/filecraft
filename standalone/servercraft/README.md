@@ -17,7 +17,7 @@ cargo test
   appka nejdřív zeptá. Rozbalené soubory se smažou po zastavení, po zavření okna, případně
   při dalším startu. Jediná kořenová složka v ZIPu se přeskočí.
 - Na Linuxu běží přes X11/XWayland (nativní Wayland v použité verzi winit neumí přetažení).
-- Zatím neumí HTTP Range (přetáčení ve videu).
+- Umí HTTP Range (jeden rozsah), takže jde přetáčet video a navazovat stahování.
 
 Projekt je záměrně mimo workspace FileCraftu, který síťový listener mít nesmí, a závislosti
 bere z crates.io (ne z `vendor/`).
