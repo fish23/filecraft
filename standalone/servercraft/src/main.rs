@@ -71,6 +71,7 @@ impl App {
     }
 
     fn save(&mut self) {
+        #[allow(unused_mut)] // Windows has no mode to set.
         let mut private = std::fs::OpenOptions::new();
         // The key is a secret.
         #[cfg(unix)]
