@@ -24,8 +24,12 @@ fn get(port: u64, path: &str) -> std::io::Result<String> {
     Ok(out)
 }
 
+/// Both tests take the same usual ports.
+static PORTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn alt_w_starts_the_server_and_alt_w_stops_it() {
+    let _ports = PORTS.lock().unwrap_or_else(|e| e.into_inner());
     let t = TempDir::new("web");
     fixture(t.path());
     std::fs::write(t.path().join("a/index.html"), "HELLO").unwrap();
@@ -55,13 +59,18 @@ fn alt_w_starts_the_server_and_alt_w_stops_it() {
     assert!(get(port, "/").is_err(), "the port is closed");
     assert_eq!(fe.cmd("serve.stop", json!({})).unwrap_err().code.as_str(), "not_found");
 
-    // The port is remembered and offered again.
+    // A port picked automatically is not pinned: the field stays empty.
     key(&mut fe, Mods::ALT, Key::Char('w'));
-    assert!(matches!(&fe.dialog, Some(Dialog::WebServer { port: p, .. }) if *p == port.to_string()), "{:?}", fe.dialog);
+    assert!(matches!(&fe.dialog, Some(Dialog::WebServer { port: p, .. }) if p.is_empty()), "{:?}", fe.dialog);
+    key(&mut fe, Mods::NONE, Key::Enter);
+    fe.handle_input(&mut ScriptInput::text("p"));
+    let port = fe.cmd("serve.status", json!({})).unwrap()["port"].to_string();
+    assert_eq!(fe.take_clipboard(), Some(port));
 }
 
 #[test]
 fn a_directory_inside_an_archive_is_served_from_a_copy_that_goes_away() {
+    let _ports = PORTS.lock().unwrap_or_else(|e| e.into_inner());
     let t = TempDir::new("web-zip");
     fixture(t.path());
     std::fs::create_dir(t.path().join("a/site")).unwrap();
@@ -88,4 +97,21 @@ fn a_directory_inside_an_archive_is_served_from_a_copy_that_goes_away() {
     assert_eq!(copies(), 1);
     fe.cmd("serve.stop", json!({})).unwrap();
     assert_eq!(copies(), 0);
+}
+
+#[test]
+fn the_port_can_be_set() {
+    let _ports = PORTS.lock().unwrap_or_else(|e| e.into_inner());
+    let t = TempDir::new("web-port");
+    fixture(t.path());
+    let mut fe = Frontend::new(Engine::new(context(t.path()).with_config_dir(t.path().join("config"))));
+    fe.open(&t.path().join("a"), &t.path().join("b"));
+    settle(&mut fe);
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    key(&mut fe, Mods::ALT, Key::Char('w'));
+    let Some(Dialog::WebServer { row, .. }) = &mut fe.dialog else { panic!("{:?}", fe.dialog) };
+    *row = filecraft_frontend::WEB_PORT_ROW;
+    fe.dialog.as_mut().and_then(Dialog::field_mut).expect("a port field").push_str(&free.to_string());
+    key(&mut fe, Mods::NONE, Key::Enter);
+    assert_eq!(fe.cmd("serve.status", json!({})).unwrap()["port"], u64::from(free), "{:?}", fe.status);
 }

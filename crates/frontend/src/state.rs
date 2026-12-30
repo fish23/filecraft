@@ -214,10 +214,10 @@ impl Dialog {
             Dialog::ThemeEdit { value, .. } => Some(value),
             Dialog::Settings { cursor, rows, .. } => rows.get_mut(*cursor).filter(|r| r.typed()).map(|r| &mut r.value),
             Dialog::ThemeFile { path, .. } => Some(path),
+            Dialog::WebServer { port, row, .. } => (*row == crate::WEB_PORT_ROW).then_some(port),
             Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::Toolbar { .. } | Dialog::Context { .. } => None,
             Dialog::Remove { .. }
             | Dialog::ZipWrite
-            | Dialog::WebServer { .. }
             | Dialog::WebInfo
             | Dialog::QuitRunning
             | Dialog::FullDisk { .. }

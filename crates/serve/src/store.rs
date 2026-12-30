@@ -6,7 +6,7 @@ use std::path::Path;
 
 #[derive(Debug, PartialEq)]
 pub struct Settings {
-    /// 0 until the first server has started.
+    /// The port the user asked for; 0 for the usual ones.
     pub port: u16,
     pub key: String,
 }
@@ -20,8 +20,10 @@ pub fn new_key() -> String {
 pub fn load(path: &Path) -> Settings {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let mut words = text.split_whitespace();
+    // Older versions remembered whatever free port the system gave them (32768 and up): forget those.
     let port = words.next().and_then(|p| p.parse().ok()).unwrap_or(0);
     let key = words.next().filter(|k| k.len() == 16 && k.bytes().all(|b| b.is_ascii_hexdigit()));
+    let port = if words.next() == Some("v2") || port < 32768 { port } else { 0 };
     Settings { port, key: key.map_or_else(new_key, str::to_owned) }
 }
 
@@ -31,7 +33,7 @@ pub fn save(path: &Path, settings: &Settings, mut options: std::fs::OpenOptions)
         std::fs::create_dir_all(dir)?;
     }
     options.write(true).create(true).truncate(true);
-    write!(options.open(path)?, "{} {}", settings.port, settings.key)
+    write!(options.open(path)?, "{} {} v2", settings.port, settings.key)
 }
 
 #[cfg(test)]

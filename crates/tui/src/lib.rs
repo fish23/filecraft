@@ -1452,8 +1452,9 @@ impl Tui {
                     .enumerate()
                     .map(|(i, label)| Line::raw(format!("{}[{}] {label}", mark(i), if on[i] { "x" } else { " " })))
                     .collect();
-                let shown = if port.is_empty() { "any free one" } else { port.as_str() };
-                lines.push(Line::raw(format!("{}Port: {shown}", mark(filecraft_frontend::WEB_PORT_ROW))));
+                let cursor = if *row == filecraft_frontend::WEB_PORT_ROW { "_" } else { " " };
+                let hint = if port.is_empty() { "  empty: 8000, else 8080" } else { "" };
+                lines.push(Line::raw(format!("{}Port: [{:<6}]{hint}", mark(filecraft_frontend::WEB_PORT_ROW), format!("{port}{cursor}"))));
                 lines.extend(filecraft_frontend::web_notes(source, on[0], *large).into_iter().map(|n| Line::styled(n, Style::new().fg(WARN))));
                 lines.push(Line::styled(fe.status.clone().unwrap_or_default(), Style::new().fg(WARN)));
                 lines.push(Line::styled("Space switch · digits type the port · Enter start · Esc", Style::new().fg(MUTED)));
@@ -1466,7 +1467,7 @@ impl Tui {
                     lines.push(Line::raw(web.url.clone()));
                     lines.extend(web.lan_url.clone().map(Line::raw));
                 }
-                let stops = format!("Enter close (it keeps running) · {} stops", fe.shortcut(Action::WebServer));
+                let stops = format!("L link · A address · P port: copy · Enter close (it keeps running) · {} stops", fe.shortcut(Action::WebServer));
                 // Drawn only where it fits whole: a cut code cannot be scanned.
                 if let Some(qr) = fe.web_qr()
                     && area.height as usize >= qr.len() / 2 + lines.len() + 10

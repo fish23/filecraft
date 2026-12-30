@@ -67,27 +67,41 @@ impl Frontend {
         self.dialog = Some(Dialog::WebServer { on: [false; 3], port, row: 0, source, large: None });
     }
 
-    /// Up, Down, Tab, Space and the port's digits; Enter and Esc are the dialog's own.
+    /// Up, Down, Tab and Space; Enter and Esc are the dialog's own.
     pub(crate) fn web_keys(&mut self, input: &mut dyn Input) -> bool {
         const N: Mods = Mods::NONE;
-        let Some(Dialog::WebServer { on, port, row, .. }) = self.dialog.as_mut() else { return false };
+        if self.dialog == Some(Dialog::WebInfo) {
+            return self.web_copy_keys(input);
+        }
+        let Some(Dialog::WebServer { on, row, .. }) = self.dialog.as_mut() else { return false };
         if input.consume(N, Key::Up) || input.consume(Mods::SHIFT, Key::Tab) {
             *row = row.checked_sub(1).unwrap_or(WEB_PORT_ROW);
         } else if input.consume(N, Key::Down) || input.consume(N, Key::Tab) {
             *row = if *row >= WEB_PORT_ROW { 0 } else { *row + 1 };
         } else if *row < WEB_PORT_ROW && input.consume(N, Key::Space) {
             on[*row] = !on[*row];
-        } else if *row == WEB_PORT_ROW {
-            if input.consume(N, Key::Backspace) {
-                port.pop();
-            }
-            port.push_str(&input.take_text(&mut |text| text.bytes().all(|b| b.is_ascii_digit())));
-            port.truncate(5);
-            return false;
         } else {
+            // The port is a text field: the frontend's own control edits it.
             return false;
         }
         input.discard_text();
+        true
+    }
+
+    /// L, A, P while the addresses are shown: the link for other devices if shared, else the local one.
+    fn web_copy_keys(&mut self, input: &mut dyn Input) -> bool {
+        let typed = input.take_text(&mut |text| matches!(text, "l" | "a" | "p" | "L" | "A" | "P"));
+        let Some(web) = &self.web else { return false };
+        let url = web.lan_url.as_ref().unwrap_or(&web.url);
+        let (address, port) = filecraft_engine::host_port(url);
+        let value = match typed.chars().next().map(|c| c.to_ascii_lowercase()) {
+            Some('l') => url.as_str(),
+            Some('a') => address,
+            Some('p') => port,
+            _ => return false,
+        };
+        self.clipboard = Some(value.to_owned());
+        self.status = Some(format!("Copied to the clipboard: {value}"));
         true
     }
 
@@ -104,7 +118,7 @@ impl Frontend {
                     self.cmd("serve.start", params)
                 }
                 Err(_) => {
-                    self.status = Some("Port is a number up to 65535 (empty: any free one)".into());
+                    self.status = Some("Port is a number up to 65535 (empty: 8000, 8080 or any free one)".into());
                     self.dialog = again(port, large);
                     return;
                 }

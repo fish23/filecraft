@@ -37,6 +37,8 @@ struct App {
     error: String,
     typed: String,
     share: bool,
+    /// The port field; empty for 8000, else 8080.
+    port: String,
 }
 
 /// Where port and key are remembered.
@@ -55,19 +57,39 @@ fn settings_path() -> PathBuf {
 impl App {
     fn new() -> App {
         let settings = settings::load(&settings_path());
-        App { settings, live: Arc::default(), running: None, busy: None, confirm: None, error: String::new(), typed: String::new(), share: false }
+        let port = if settings.port == 0 { String::new() } else { settings.port.to_string() };
+        App {
+            port,
+            settings,
+            live: Arc::default(),
+            running: None,
+            busy: None,
+            confirm: None,
+            error: String::new(),
+            typed: String::new(),
+            share: false,
+        }
     }
 
-    /// Starts a server on the remembered port and remembers what was used.
+    /// Starts a server on the usual port (8000, 8080) and remembers the key.
     fn start(&mut self, root: &Path) -> Result<Server, String> {
         let options = Options { share: self.share, port: self.settings.port, key: self.settings.key.clone(), live: self.live.clone() };
         let server = Server::start(root, &options)?;
-        // A temporary replacement of a busy port is not remembered.
-        if self.settings.port == 0 {
-            self.settings.port = server.port;
-        }
         self.save();
         Ok(server)
+    }
+
+    fn set_port(&mut self) {
+        let port = if self.port.is_empty() { Ok(0) } else { self.port.parse::<u16>() };
+        match port {
+            Ok(port) => {
+                self.error.clear();
+                self.settings.port = port;
+                self.save();
+                self.restart();
+            }
+            Err(_) => self.error = "Port je číslo nejvýš 65535.".to_owned(),
+        }
     }
 
     fn save(&mut self) {
@@ -159,6 +181,8 @@ impl eframe::App for App {
         if let Some(path) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) {
             self.open(&ctx, path);
         }
+        // The default theme draws text fields without a border: they cannot be told from the background.
+        ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, egui::Color32::GRAY);
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(50.0);
@@ -176,6 +200,26 @@ impl eframe::App for App {
                 }
                 if self.share {
                     ui.colored_label(egui::Color32::YELLOW, "Kdo má odkaz a je na stejné síti, soubory uvidí. Přenos není šifrovaný.");
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.label("Port:");
+                    let field = ui.add(egui::TextEdit::singleline(&mut self.port).hint_text("8000, 8080").desired_width(90.0));
+                    self.port.retain(|c| c.is_ascii_digit());
+                    self.port.truncate(5);
+                    let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if ui.button("Nastavit").clicked() || entered {
+                        self.set_port();
+                    }
+                });
+                if let Some(running) = &self.running
+                    && self.settings.port != 0
+                    && running.server.port != self.settings.port
+                {
+                    ui.colored_label(
+                        egui::Color32::YELLOW,
+                        format!("Port {} je obsazený, server běží na {}.", self.settings.port, running.server.port),
+                    );
                 }
                 ui.add_space(12.0);
                 if self.busy.is_some() {
@@ -204,20 +248,14 @@ impl eframe::App for App {
                 let mut stop = false;
                 if let Some(running) = &self.running {
                     ui.label(&running.source);
-                    ui.monospace(&running.server.url);
+                    address_rows(ui, &running.server.url);
                     if ui.button("Otevřít v prohlížeči").clicked() {
                         open_browser(&running.server.url);
-                    }
-                    if ui.button("Kopírovat adresu").clicked() {
-                        ui.ctx().copy_text(running.server.url.clone());
                     }
                     if let Some(url) = &running.server.lan_url {
                         ui.add_space(8.0);
                         ui.label("Pro ostatní zařízení:");
-                        ui.monospace(url);
-                        if ui.button("Kopírovat odkaz pro síť").clicked() {
-                            ui.ctx().copy_text(url.clone());
-                        }
+                        address_rows(ui, url);
                         qr(ui, url);
                         new_key = ui.button("Nový klíč (zneplatní staré odkazy)").clicked();
                         ui.add_space(8.0);
@@ -252,6 +290,22 @@ fn qr(ui: &mut egui::Ui, text: &str) {
             let at = rect.min + egui::vec2((i % width + 4) as f32, (i / width + 4) as f32) * cell;
             ui.painter().rect_filled(egui::Rect::from_min_size(at, egui::Vec2::splat(cell)), 0.0, egui::Color32::BLACK);
         }
+    }
+}
+
+/// The link, and its address and port apart: each can be marked with the mouse or copied.
+fn address_rows(ui: &mut egui::Ui, url: &str) {
+    let (address, port) = filecraft_serve::host_port(url);
+    for (name, value) in [("Odkaz", url), ("Adresa", address), ("Port", port)] {
+        ui.horizontal(|ui| {
+            ui.label(name);
+            // A `&str` buffer: it can be marked, not changed.
+            let mut text = value;
+            ui.add(egui::TextEdit::singleline(&mut text).desired_width(360.0));
+            if ui.button("Kopírovat").clicked() {
+                ui.ctx().copy_text(value.to_owned());
+            }
+        });
     }
 }
 

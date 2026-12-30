@@ -17,7 +17,7 @@ const MAX_CONNECTIONS: usize = 64;
 #[derive(Default)]
 pub struct Options {
     pub share: bool,
-    /// 0 for any free port.
+    /// 0 for the usual ones: 8000, then 8080, then any free one.
     pub port: u16,
     /// What other devices must know when `share` is on.
     pub key: String,
@@ -112,8 +112,11 @@ impl Server {
 
         let address = if share { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
         // A wanted port that is taken is replaced by a free one.
-        let listener = TcpListener::bind((address, options.port))
-            .or_else(|_| TcpListener::bind((address, 0)))
+        let wanted: &[u16] = if options.port == 0 { &[8000, 8080] } else { &[options.port] };
+        let listener = wanted
+            .iter()
+            .find_map(|&p| TcpListener::bind((address, p)).ok())
+            .map_or_else(|| TcpListener::bind((address, 0)), Ok)
             .map_err(|e| format!("nelze otevřít port: {e}"))?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let stop = Arc::new(AtomicBool::new(false));

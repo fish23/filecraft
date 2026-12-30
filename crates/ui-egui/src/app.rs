@@ -2255,6 +2255,9 @@ impl App {
                 }
                 Dialog::WebServer { on, port, row, source, large } => {
                     ui.heading("Web server for this directory");
+                    // The port field needs an outline to be seen as one.
+                    let outline = ui.visuals().text_color();
+                    ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, outline);
                     for (i, label) in filecraft_frontend::WEB_OPTIONS.iter().enumerate() {
                         ui.horizontal(|ui| {
                             ui.label(if *row == i { ">" } else { " " });
@@ -2264,25 +2267,42 @@ impl App {
                         });
                     }
                     ui.horizontal(|ui| {
-                        ui.label(if *row == filecraft_frontend::WEB_PORT_ROW { "> Port:" } else { "  Port:" });
-                        ui.label(if port.is_empty() { "any free one" } else { port.as_str() });
+                        let on_port = *row == filecraft_frontend::WEB_PORT_ROW;
+                        ui.label(if on_port { "> Port:" } else { "  Port:" });
+                        let field = ui.add(egui::TextEdit::singleline(port).hint_text("8000, 8080").desired_width(90.0));
+                        port.retain(|c| c.is_ascii_digit());
+                        port.truncate(5);
+                        if field.clicked() {
+                            *row = filecraft_frontend::WEB_PORT_ROW;
+                        }
+                        if on_port {
+                            field.request_focus();
+                        } else {
+                            field.surrender_focus();
+                        }
                     });
                     for note in filecraft_frontend::web_notes(source, on[0], *large) {
                         ui.label(RichText::new(note).color(warn));
                     }
-                    ui.label(RichText::new("Up/Down row · Space switch · digits type the port · Alt+W later stops the server").small());
+                    ui.label(RichText::new("Up/Down row · Space switch · empty port: 8000, else 8080 · Alt+W later stops the server").small());
                 }
                 Dialog::WebInfo => {
                     ui.heading("Web server is running");
                     if let Some(web) = &web {
                         ui.label(&web.dir);
                         for url in [Some(&web.url), web.lan_url.as_ref()].into_iter().flatten() {
-                            ui.horizontal(|ui| {
-                                ui.monospace(url);
-                                if ui.button("Copy").clicked() {
-                                    ui.ctx().copy_text(url.clone());
-                                }
-                            });
+                            let (address, port) = filecraft_engine::host_port(url);
+                            for (name, value) in [("Link", url.as_str()), ("Address", address), ("Port", port)] {
+                                ui.horizontal(|ui| {
+                                    ui.label(name);
+                                    // A `&str` buffer: it can be marked, not changed.
+                                    let mut text = value;
+                                    ui.add(egui::TextEdit::singleline(&mut text).desired_width(360.0));
+                                    if ui.button("Copy").clicked() {
+                                        ui.ctx().copy_text(value.to_owned());
+                                    }
+                                });
+                            }
                             ui.hyperlink_to("Open in the browser", url);
                         }
                     }

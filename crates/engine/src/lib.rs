@@ -40,3 +40,5 @@ pub use view::{
 pub fn archive_format(name: &[u8]) -> bool {
     filecraft_vfs::archive_format(name).is_some()
 }
+
+pub use filecraft_serve::host_port;

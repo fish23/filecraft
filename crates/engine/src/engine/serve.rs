@@ -188,9 +188,6 @@ impl Engine {
         // A copy never changes, so there is nothing to reload.
         options.live.store(copy.is_none() && opt_bool(p, "live")?.unwrap_or(false), Ordering::SeqCst);
         let server = Server::start(&dir, &options).map_err(|e| FcError::new(ErrorCode::Io, e))?;
-        if saved.port == 0 {
-            saved.port = server.port;
-        }
         if let Some(file) = &file {
             store::save(file, &saved, filecraft_platform::private_file_options())
                 .map_err(|e| filecraft_platform::io_error(&e, "save the web server's port and key"))?;
