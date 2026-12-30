@@ -7,6 +7,15 @@ pub mod launch;
 pub mod log;
 pub mod scope;
 mod tz;
+/// Options for a file only its owner may read (where the system has such a mode).
+pub fn private_file_options() -> std::fs::OpenOptions {
+    #[allow(unused_mut)]
+    let mut options = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+}
+
 pub use caps::Capabilities;
 pub use launch::{Launch, find_program, run_foreground, same_dir, spawn_detached};
 pub use scope::{DirChain, EntryNeed, HostScope, Need, Scope};

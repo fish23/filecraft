@@ -150,6 +150,10 @@ const SPEC_IDS: &[&str] = &[
     "shell.open",
     // D-48 the built-in terminal.
     "terminal.open",
+    // D-55 the local web server.
+    "serve.start",
+    "serve.stop",
+    "serve.status",
     "list_commands",
     "session.inspect",
 ];

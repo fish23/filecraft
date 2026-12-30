@@ -1,8 +1,6 @@
 //! ServerCraft: an empty window; drop a folder, ZIP or index.html on it and it is served locally.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod server;
-mod settings;
 mod unpack;
 
 use std::path::{Path, PathBuf};
@@ -12,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 use eframe::egui;
-use server::{Options, Server};
-use settings::Settings;
+use filecraft_serve::store::{self as settings, Settings};
+use filecraft_serve::{self as server, Options, Server};
 use unpack::Unpacked;
 
 /// Work done off the UI thread.
@@ -41,9 +39,22 @@ struct App {
     share: bool,
 }
 
+/// Where port and key are remembered.
+fn settings_path() -> PathBuf {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let base = if cfg!(windows) {
+        var("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|h| h.join("Library/Application Support"))
+    } else {
+        var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config")))
+    };
+    base.unwrap_or_else(std::env::temp_dir).join("servercraft/settings")
+}
+
 impl App {
     fn new() -> App {
-        let settings = settings::load(&settings::path());
+        let settings = settings::load(&settings_path());
         App { settings, live: Arc::default(), running: None, busy: None, confirm: None, error: String::new(), typed: String::new(), share: false }
     }
 
@@ -60,7 +71,11 @@ impl App {
     }
 
     fn save(&mut self) {
-        if let Err(e) = settings::save(&settings::path(), &self.settings) {
+        let mut private = std::fs::OpenOptions::new();
+        // The key is a secret.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut private, 0o600);
+        if let Err(e) = settings::save(&settings_path(), &self.settings, private) {
             self.error = format!("Nastavení nejde uložit: {e}");
         }
     }

@@ -168,6 +168,8 @@ pub enum Action {
     /// Alt+C: choose a commit of the Git panel; Alt+G: Git mounts and cache (G.0R step 3b, 3c).
     GitCommits,
     GitMounts,
+    /// Alt+W (D-55): the local web server of the active panel's directory.
+    WebServer,
     /// Alt+F1 / Alt+F2: the drive list for the left / right panel (D-44).
     DrivesLeft,
     DrivesRight,
@@ -298,6 +300,7 @@ pub const KEYMAP: &[Binding] = &[
     b(C, Key::Char('g'), Action::GitMount),
     b(A, Key::Char('c'), Action::GitCommits),
     b(A, Key::Char('g'), Action::GitMounts),
+    b(A, Key::Char('w'), Action::WebServer),
     b(A, Key::F(1), Action::DrivesLeft),
     b(A, Key::F(2), Action::DrivesRight),
     // Alt+T first: menus show it, and Ctrl+O never arrives inside Midnight Commander.
@@ -485,6 +488,7 @@ pub const MENU: &[(&str, &[(&str, Action)])] = &[
     (
         "Tools",
         &[
+            ("Web server…", Action::WebServer),
             ("Terminal", Action::Terminal),
             ("External terminal", Action::Shell),
             ("Multi-Rename…", Action::MultiRename),

@@ -39,6 +39,7 @@ pub(crate) mod keymap;
 mod open;
 pub(crate) mod review;
 pub(crate) mod sandbox;
+mod serve;
 
 /// The terminal editor from `$VISUAL`, `$EDITOR`, else the first installed of vim, nano, emacs,
 /// vi (D-29, D-42 b); empty when there is none. `exists` tells whether a program is installed.
@@ -166,6 +167,8 @@ pub struct Engine {
     git_tool: Option<Arc<filecraft_git::Git>>,
     /// Mounted Git repositories: id → address.
     git_mounts: std::collections::BTreeMap<filecraft_model::GitMountId, String>,
+    /// The local web server (D-55), one per session; dropping it stops it.
+    web: Option<serve::Web>,
 }
 
 /// The frontend of a synchronous run (CLI/MCP): no questions (the policy must decide), no
@@ -294,6 +297,7 @@ impl Engine {
             review: None,
             git_tool: None,
             git_mounts: std::collections::BTreeMap::new(),
+            web: None,
         };
         for side in 0..2 {
             engine.session.panels[side].tabs = vec![engine.new_tab()];
@@ -1016,6 +1020,7 @@ impl Engine {
             "git.fetch" => self.git_fetch(p),
             "git.prefetch" => self.git_prefetch(p),
             "git.mounts" => self.git_list_mounts(),
+            "serve.start" | "serve.stop" | "serve.status" => self.serve_command(id, p),
             "git.unmount" => self.git_unmount(p),
             "git.cache_remove" => self.git_cache_remove(p),
             "sandbox.create" => self.sandbox_create(p),

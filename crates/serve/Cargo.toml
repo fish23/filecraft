@@ -1,0 +1,14 @@
+[package]
+name = "filecraft-serve"
+description = "Read-only local file server (D-55), shared by FileCraft and ServerCraft. Standard library only."
+# No workspace inheritance: ServerCraft, outside the workspace, builds this crate too.
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lints]
+rust.unsafe_code = "forbid"

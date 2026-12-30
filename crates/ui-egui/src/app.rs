@@ -888,6 +888,11 @@ impl App {
             if let Some(space) = self.space_label(self.active()) {
                 ui.label(RichText::new(format!("·  {space}")).color(p.muted));
             }
+            if let Some(web) = self.fe.web_running() {
+                let url = web.lan_url.as_ref().unwrap_or(&web.url);
+                let address = url.split('?').next().unwrap_or(url);
+                ui.label(RichText::new(format!("·  Web: {address} ({} stops)", self.fe.shortcut(Action::WebServer))).color(p.accent));
+            }
             if self.fe.command_line_on() && self.quick.is_none() {
                 ui.separator();
                 let button = format!("Search  {}", self.fe.shortcut(Action::QuickSearch));
@@ -1917,6 +1922,8 @@ impl App {
             Some(Dialog::Context { items, .. }) => items.iter().map(|(_, a)| self.fe.shortcut(*a)).collect(),
             _ => Vec::new(),
         };
+        let web = self.fe.web_running().cloned();
+        let qr = self.fe.web_qr();
         let Some(dialog) = self.dialog.as_mut() else { return };
         let mut chosen = false;
         let mut ok = false;
@@ -2246,6 +2253,44 @@ impl App {
                     ui.label(filecraft_frontend::full_disk::EXPLAIN);
                     ui.checkbox(agreed, filecraft_frontend::full_disk::TICK);
                 }
+                Dialog::WebServer { on, port, row } => {
+                    ui.heading("Web server for this directory");
+                    for (i, label) in filecraft_frontend::WEB_OPTIONS.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.label(if *row == i { ">" } else { " " });
+                            if ui.checkbox(&mut on[i], *label).clicked() {
+                                *row = i;
+                            }
+                        });
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(if *row == filecraft_frontend::WEB_PORT_ROW { "> Port:" } else { "  Port:" });
+                        ui.label(if port.is_empty() { "any free one" } else { port.as_str() });
+                    });
+                    if on[0] {
+                        ui.label(RichText::new(filecraft_frontend::WEB_WARNING).color(warn));
+                    }
+                    ui.label(RichText::new("Up/Down row · Space switch · digits type the port · Alt+W later stops the server").small());
+                }
+                Dialog::WebInfo => {
+                    ui.heading("Web server is running");
+                    if let Some(web) = &web {
+                        ui.label(&web.dir);
+                        for url in [Some(&web.url), web.lan_url.as_ref()].into_iter().flatten() {
+                            ui.horizontal(|ui| {
+                                ui.monospace(url);
+                                if ui.button("Copy").clicked() {
+                                    ui.ctx().copy_text(url.clone());
+                                }
+                            });
+                            ui.hyperlink_to("Open in the browser", url);
+                        }
+                    }
+                    if let Some(qr) = &qr {
+                        paint_qr(ui, qr);
+                    }
+                    ui.label(RichText::new("It keeps running after this is closed; Alt+W stops it.").small());
+                }
                 Dialog::ZipWrite => {
                     ui.heading("Allow writing into ZIP archives?");
                     ui.label(
@@ -2544,6 +2589,22 @@ impl App {
         }
         if close {
             self.viewer = None;
+        }
+    }
+}
+
+/// Black on white with the quiet zone scanners need, whatever the theme.
+fn paint_qr(ui: &mut Ui, rows: &[Vec<bool>]) {
+    let width = rows.len() + 8;
+    let cell = (200.0 / width as f32).floor().max(2.0);
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(cell * width as f32), egui::Sense::hover());
+    // colour-audit: allow (a QR code must be black on white to scan)
+    let (light, dark) = (egui::Color32::WHITE, egui::Color32::BLACK);
+    ui.painter().rect_filled(rect, 0.0, light);
+    for (y, row) in rows.iter().enumerate() {
+        for (x, _) in row.iter().enumerate().filter(|(_, on)| **on) {
+            let at = rect.min + egui::vec2((x + 4) as f32, (y + 4) as f32) * cell;
+            ui.painter().rect_filled(egui::Rect::from_min_size(at, egui::Vec2::splat(cell)), 0.0, dark);
         }
     }
 }

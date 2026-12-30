@@ -34,11 +34,11 @@ Kontrola integrity: `scripts/verify-vendor.sh`. Aktualizace výhradně `scripts/
 | `dormant/fc-atomic-platforms` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `368361f6c323c307…` |
 | `dormant/winit-platforms` | https://github.com/storytold/winit | `3fd7ae64762f82a73b78bd24f453f82c4291067d` (craft/0.30.13) | Apache-2.0 | 0 (viz ORIGIN.md) | 0.7 MiB | `2fc82a26ae50dc25…` |
 
-Datum snapshotu: 2026-12-19. Seznam souborů s kontrolními součty upstream → FileCraft je v `ORIGIN.md` každého crate.
+Datum snapshotu: 2026-12-30. Seznam souborů s kontrolními součty upstream → FileCraft je v `ORIGIN.md` každého crate.
 
 ## crates.io (`vendor/`)
 
-279 balíků, 120.2 MiB celkem; z toho používané na Linuxu 119.1 MiB. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
+280 balíků, 120.4 MiB celkem; z toho používané na Linuxu 119.4 MiB. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
 Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `vendor/<crate>/.cargo-checksum.json`.
 
 | Crate | Verze | Licence | Linux | Features | Velikost | SHA-256 (.crate) |
@@ -193,6 +193,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | proc-macro-crate | 3.5.0 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `e67ba7e9b2b56446…` |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | ano | default, proc-macro | 0.2 MiB | `985e7ec9bb745e6c…` |
 | profiling | 1.0.18 | MIT OR Apache-2.0 | ano | — | 0.0 MiB | `3d595e54a326bc53…` |
+| qrcode | 0.15.0 | MIT OR Apache-2.0 | ano | — | 0.3 MiB | `ace1a365f5500429…` |
 | quick-error | 2.0.1 | MIT/Apache-2.0 | ano | — | 0.1 MiB | `a993555f31e5a609…` |
 | quick-xml | 0.41.0 | MIT | ano | default | 1.3 MiB | `e660451e55124f79…` |
 | quote | 1.0.47 | MIT OR Apache-2.0 | ano | default, proc-macro | 0.1 MiB | `1fbf4db142a473a8…` |
@@ -323,7 +324,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | zune-core | 0.5.4 | MIT OR Apache-2.0 OR Zlib | ano | std | 0.1 MiB | `c1a65ee146f41cb4…` |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib | ano | std, x86 | 0.4 MiB | `27bc9d5b815bc103…` |
 
-SHA-256 stromu `vendor/`: `e2d6e919f7aaa2cb5d3c591f1b10d4714785152ebbe494ed8f31f014141ef0dd`
+SHA-256 stromu `vendor/`: `ca2cd1495663ed6862c1477559ddc1d051f72a57dd00f6d1d63eaa8ffd486361`
 
 ## Historie aktualizací
 

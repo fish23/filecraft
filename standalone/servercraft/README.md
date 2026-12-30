@@ -10,6 +10,8 @@ cargo run --release -- [CESTA]
 cargo test
 ```
 
+- Server je v `crates/serve`, společný s FileCraftem. Skryté soubory (tečkové) ostatní zařízení
+  nedostanou.
 - Ve výchozím stavu poslouchá jen na `127.0.0.1`.
 - Port a klíč se pamatují, takže odkaz po restartu platí dál. Obsazený port se jednorázově nahradí
   jiným. „Nový klíč“ zneplatní dříve rozeslané odkazy.

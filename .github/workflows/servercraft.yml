@@ -2,7 +2,7 @@ name: servercraft
 on:
   push:
     branches: [master]
-    paths: ["standalone/servercraft/**", ".github/workflows/servercraft.yml"]
+    paths: ["standalone/servercraft/**", "crates/serve/**", ".github/workflows/servercraft.yml"]
   workflow_dispatch:
 permissions:
   contents: read

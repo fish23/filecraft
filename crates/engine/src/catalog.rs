@@ -284,6 +284,10 @@ const CATALOG: &[CommandSpec] = &[
     c("git.fetch", Owner, true).with(&[req("mount", Str)]),
     c("git.prefetch", Owner, true).with(&[req("location", L)]),
     c("git.mounts", Read, true).with(NONE),
+    // Local web server (D-55): opening a listener is the owner's.
+    c("serve.start", Owner, true).with(&[T, opt("share", B), opt("live", B), opt("port", UInt), opt("new_key", B)]),
+    c("serve.stop", Owner, true).with(NONE),
+    c("serve.status", Owner, true).with(NONE),
     c("git.unmount", Owner, true).with(&[req("mount", Str)]),
     c("git.cache_remove", Owner, true).with(&[req("mount", Str), req("confirm", Str)]),
     c("sandbox.create", Owner, true).with(&[req("base", L), opt("quota", UInt), opt("label", Str)]),

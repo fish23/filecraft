@@ -28,6 +28,9 @@ filecraft-sandbox = { path = "crates/sandbox" }
 filecraft-git = { path = "crates/git" }
 filecraft-terminal = { path = "crates/terminal" }
 filecraft-testkit = { path = "crates/testkit" }
+filecraft-serve = { path = "crates/serve" }
+# QR code of the shared link (D-55); no features, no dependencies.
+qrcode = { version = "0.15", default-features = false }
 
 # Harvested (third_party/, see DEPENDENCIES.md)
 egui = { path = "third_party/egui", default-features = false, features = ["default_fonts"] }

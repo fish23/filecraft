@@ -51,6 +51,14 @@ pub enum Dialog {
     },
     /// Quit while a program runs in the built-in terminal (D-48)?
     QuitRunning,
+    /// Alt+W (D-55): how to serve the active panel's directory ([`crate::web`]).
+    WebServer {
+        on: [bool; 3],
+        port: String,
+        row: usize,
+    },
+    /// The addresses of the running web server.
+    WebInfo,
     /// Tools → Keys… ([`crate::keymap`]).
     Keys {
         cursor: usize,
@@ -205,6 +213,8 @@ impl Dialog {
             Dialog::Columns { .. } | Dialog::Themes { .. } | Dialog::Toolbar { .. } | Dialog::Context { .. } => None,
             Dialog::Remove { .. }
             | Dialog::ZipWrite
+            | Dialog::WebServer { .. }
+            | Dialog::WebInfo
             | Dialog::QuitRunning
             | Dialog::FullDisk { .. }
             | Dialog::Keys { .. }
@@ -443,6 +453,7 @@ pub struct Frontend {
     /// Operations cancelled from here: their decision is not offered while the worker winds down.
     cancelling: Vec<u64>,
     pub quit_requested: bool,
+    pub(crate) web: Option<crate::web::WebRunning>,
     pub(crate) measurements: Vec<crate::measure::Measurement>,
     /// This frontend is a terminal: programs run in it, in the foreground (the TUI sets it).
     pub terminal: bool,
@@ -533,6 +544,7 @@ impl Frontend {
             answered: None,
             cancelling: Vec::new(),
             quit_requested: false,
+            web: None,
             measurements: Vec::new(),
             terminal: false,
             shell_handoff: false,
@@ -977,6 +989,7 @@ impl Frontend {
         }
         if self.key_editor_keys(input)
             || self.settings_keys(input)
+            || self.web_keys(input)
             || self.full_disk_keys(input)
             || self.column_keys(input)
             || self.theme_keys(input)
@@ -1282,6 +1295,7 @@ impl Frontend {
                 }
             }
             Action::GitMount => self.git_mount_dialog(),
+            Action::WebServer => self.web_toggle(),
             Action::GitCommits => self.git_commits_dialog(),
             Action::GitMounts => self.git_mounts_dialog(),
             Action::DrivesLeft => self.drives_dialog(0),
@@ -1679,6 +1693,11 @@ impl Frontend {
             }
             Dialog::FullDisk { agreed: false, .. } | Dialog::Keys { .. } => Ok(json!({})),
             Dialog::FullDisk { moving, sources, dest, .. } => self.overwrite_in_place(moving, &sources, &dest),
+            Dialog::WebServer { on, port, row } => {
+                self.web_start(t.clone(), on, port, row);
+                Ok(json!({}))
+            }
+            Dialog::WebInfo => Ok(json!({})),
             Dialog::ZipWrite => {
                 self.engine.set_zip_write(true);
                 Ok(json!({}))

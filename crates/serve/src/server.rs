@@ -246,6 +246,11 @@ fn handle(mut stream: TcpStream, shared: &Shared) -> io::Result<()> {
     let Some(rel) = clean(raw) else { return reply(&mut stream, "400 Bad Request", "", 0, &mut io::empty()) };
     let dir_url = rel.is_empty() || raw.ends_with('/');
 
+    // Dot files (keys, settings, .git) stay on this computer.
+    if remote && rel.split('/').any(|part| part.starts_with('.')) {
+        return not_found(&mut stream);
+    }
+
     // Other devices need the key from the shared link; it is then kept in a cookie.
     if remote {
         let Some(lan) = lan else { return Ok(()) };

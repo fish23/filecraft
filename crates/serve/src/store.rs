@@ -2,7 +2,7 @@
 
 use std::hash::{BuildHasher, RandomState};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Debug, PartialEq)]
 pub struct Settings {
@@ -16,18 +16,6 @@ pub fn new_key() -> String {
     format!("{:016x}", RandomState::new().hash_one(std::time::SystemTime::now()))
 }
 
-pub fn path() -> PathBuf {
-    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let base = if cfg!(windows) {
-        var("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        var("HOME").map(|h| h.join("Library/Application Support"))
-    } else {
-        var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config")))
-    };
-    base.unwrap_or_else(std::env::temp_dir).join("servercraft/settings")
-}
-
 /// A missing or damaged file gives a fresh key and no port.
 pub fn load(path: &Path) -> Settings {
     let text = std::fs::read_to_string(path).unwrap_or_default();
@@ -37,15 +25,12 @@ pub fn load(path: &Path) -> Settings {
     Settings { port, key: key.map_or_else(new_key, str::to_owned) }
 }
 
-pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
+/// `options` come from the caller, which knows how its system keeps a file private (the key is a secret).
+pub fn save(path: &Path, settings: &Settings, mut options: std::fs::OpenOptions) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
-    // The key is a secret.
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     write!(options.open(path)?, "{} {}", settings.port, settings.key)
 }
 
@@ -55,12 +40,12 @@ mod tests {
 
     #[test]
     fn survives_a_restart() {
-        let dir = std::env::temp_dir().join(format!("servercraft-settings-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filecraft-serve-store-{}", std::process::id()));
         let file = dir.join("settings");
         let mut settings = load(&file);
         assert_eq!((settings.port, settings.key.len()), (0, 16));
         settings.port = 4321;
-        save(&file, &settings).unwrap();
+        save(&file, &settings, std::fs::OpenOptions::new()).unwrap();
         assert_eq!(load(&file), settings);
         std::fs::remove_dir_all(dir).unwrap();
     }

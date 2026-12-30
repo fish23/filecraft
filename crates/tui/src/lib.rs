@@ -1245,6 +1245,11 @@ impl Tui {
                 Style::new().fg(ACCENT),
             ));
         }
+        if let Some(web) = fe.web_running() {
+            let url = web.lan_url.as_ref().unwrap_or(&web.url);
+            let address = url.split('?').next().unwrap_or(url);
+            spans.push(Span::styled(format!("  Web: {address} ({} stops)", fe.shortcut(Action::WebServer)), Style::new().fg(ACCENT)));
+        }
         if let Some(s) = &fe.status {
             spans.push(Span::raw("  "));
             spans.push(Span::styled(s.clone(), Style::new().fg(WARN)));
@@ -1440,6 +1445,40 @@ impl Tui {
                     ok,
                 ],
             ),
+            Dialog::WebServer { on, port, row } => {
+                let mark = |i: usize| if *row == i { "> " } else { "  " };
+                let mut lines: Vec<Line> = filecraft_frontend::WEB_OPTIONS
+                    .iter()
+                    .enumerate()
+                    .map(|(i, label)| Line::raw(format!("{}[{}] {label}", mark(i), if on[i] { "x" } else { " " })))
+                    .collect();
+                let shown = if port.is_empty() { "any free one" } else { port.as_str() };
+                lines.push(Line::raw(format!("{}Port: {shown}", mark(filecraft_frontend::WEB_PORT_ROW))));
+                if on[0] {
+                    lines.push(Line::styled(filecraft_frontend::WEB_WARNING, Style::new().fg(WARN)));
+                }
+                lines.push(Line::styled(fe.status.clone().unwrap_or_default(), Style::new().fg(WARN)));
+                lines.push(Line::styled("Space switch · digits type the port · Enter start · Esc", Style::new().fg(MUTED)));
+                ("Web server for this directory", lines)
+            }
+            Dialog::WebInfo => {
+                let mut lines = Vec::new();
+                if let Some(web) = fe.web_running() {
+                    lines.push(Line::raw(web.dir.clone()));
+                    lines.push(Line::raw(web.url.clone()));
+                    lines.extend(web.lan_url.clone().map(Line::raw));
+                }
+                let stops = format!("Enter close (it keeps running) · {} stops", fe.shortcut(Action::WebServer));
+                // Drawn only where it fits whole: a cut code cannot be scanned.
+                if let Some(qr) = fe.web_qr()
+                    && area.height as usize >= qr.len() / 2 + lines.len() + 10
+                    && area.width as usize >= qr.len() + 12
+                {
+                    lines.extend(qr_lines(&qr));
+                }
+                lines.push(Line::styled(stops, Style::new().fg(MUTED)));
+                return popup(frame, area, "Web server is running", lines, 84);
+            }
             Dialog::ZipWrite => (
                 "Allow writing into ZIP archives?",
                 vec![
@@ -1830,6 +1869,19 @@ fn scroll(pos: usize, input: &ScriptInput, n: usize) -> usize {
 }
 
 /// A centred, bordered window with `lines`, at most `width` columns wide.
+/// Two modules a character cell, black on white with a quiet zone, so a phone can read it.
+fn qr_lines(rows: &[Vec<bool>]) -> Vec<Line<'static>> {
+    let width = rows.len() + 8;
+    let dark = |x: usize, y: usize| y >= 4 && x >= 4 && rows.get(y - 4).and_then(|r| r.get(x - 4)) == Some(&true);
+    let colour = |on: bool| if on { Color::Black } else { Color::White };
+    (0..width)
+        .step_by(2)
+        .map(|y| {
+            Line::from((0..width).map(|x| Span::styled("▀", Style::new().fg(colour(dark(x, y))).bg(colour(dark(x, y + 1))))).collect::<Vec<_>>())
+        })
+        .collect()
+}
+
 fn popup(frame: &mut Frame, area: Rect, title: &str, lines: Vec<Line>, width: u16) {
     let w = width.min(area.width.saturating_sub(2)).max(1);
     let inner_w = w.saturating_sub(2).max(1) as usize;

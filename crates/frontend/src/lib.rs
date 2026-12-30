@@ -23,6 +23,8 @@ pub mod themes;
 pub mod tree;
 pub mod ui_request;
 pub mod ux;
+mod web;
+pub use web::{WEB_OPTIONS, WEB_PORT_ROW, WEB_WARNING, WebRunning};
 pub mod viewer;
 
 pub use cmdline::CommandLineView;

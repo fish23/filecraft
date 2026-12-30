@@ -127,7 +127,12 @@ fn f9_menu_reaches_actions_without_a_key() {
     for _ in 0..5 {
         t.key(N, Key::Right);
     }
-    assert!(t.shows("Recover interrupted operations") && t.shows("Associations…"), "{}", t.screen().join("\n"));
+    assert!(t.shows("Recover interrupted operations"), "{}", t.screen().join("\n"));
+    // The end of Tools is in the next column: it comes into view as the cursor gets there.
+    for _ in 0..9 {
+        t.key(N, Key::Down);
+    }
+    assert!(t.shows("Associations…"), "{}", t.screen().join("\n"));
     assert!(t.shows("Allow writing into ZIP archives"));
     t.key(N, Key::Left);
     t.key(N, Key::Enter);
