@@ -37,7 +37,7 @@ impl Drop for Measure {
     }
 }
 
-fn walk(vfs: &Vfs, root: Location, stop: &AtomicBool) -> Result<Measured, FcError> {
+pub(crate) fn walk(vfs: &Vfs, root: Location, stop: &AtomicBool) -> Result<Measured, FcError> {
     let mut total = Measured::default();
     let mut todo = vec![root];
     let mut first = true;

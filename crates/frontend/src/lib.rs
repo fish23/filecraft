@@ -24,7 +24,7 @@ pub mod tree;
 pub mod ui_request;
 pub mod ux;
 mod web;
-pub use web::{WEB_OPTIONS, WEB_PORT_ROW, WEB_WARNING, WebRunning};
+pub use web::{WEB_OPTIONS, WEB_PORT_ROW, WEB_WARNING, WebRunning, web_notes};
 pub mod viewer;
 
 pub use cmdline::CommandLineView;

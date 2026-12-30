@@ -6,6 +6,7 @@ use std::net::TcpStream;
 
 use filecraft_engine::Engine;
 use filecraft_frontend::{Dialog, Frontend, Key, Mods, ScriptInput};
+use filecraft_model::{Location, RawPath};
 use filecraft_testkit::TempDir;
 use filecraft_tests::scenarios::{context, fixture, settle};
 use serde_json::json;
@@ -57,4 +58,34 @@ fn alt_w_starts_the_server_and_alt_w_stops_it() {
     // The port is remembered and offered again.
     key(&mut fe, Mods::ALT, Key::Char('w'));
     assert!(matches!(&fe.dialog, Some(Dialog::WebServer { port: p, .. }) if *p == port.to_string()), "{:?}", fe.dialog);
+}
+
+#[test]
+fn a_directory_inside_an_archive_is_served_from_a_copy_that_goes_away() {
+    let t = TempDir::new("web-zip");
+    fixture(t.path());
+    std::fs::create_dir(t.path().join("a/site")).unwrap();
+    std::fs::write(t.path().join("a/site/index.html"), "PACKED").unwrap();
+    let ctx = context(t.path()).with_spool_dir(t.path().join("spool"));
+    let mut fe = Frontend::new(Engine::new(ctx));
+    fe.open(&t.path().join("a"), &t.path().join("b"));
+    settle(&mut fe);
+    let local = |p: &std::path::Path| Location::Local(RawPath::from_bytes(p.as_os_str().as_encoded_bytes().to_vec()));
+    let pack = json!({"sources": [local(&t.path().join("a/site")).to_json()], "name": "s.zip", "format": "zip"});
+    fe.cmd("archive.pack", pack).unwrap();
+    settle(&mut fe);
+    let inside = Location::Archive { container: Box::new(local(&t.path().join("b/s.zip"))), entry: RawPath::from_bytes(b"/site".to_vec()) };
+    fe.cmd("nav.goto", json!({"location": inside.to_json()})).unwrap();
+    settle(&mut fe);
+
+    key(&mut fe, Mods::ALT, Key::Char('w'));
+    assert!(matches!(&fe.dialog, Some(Dialog::WebServer { source, .. }) if source == "archive"), "{:?}", fe.dialog);
+    key(&mut fe, Mods::NONE, Key::Enter);
+    let status = fe.cmd("serve.status", json!({})).unwrap();
+    assert_eq!(status["copy"], true, "{status} {:?}", fe.status);
+    assert!(get(status["port"].as_u64().unwrap(), "/").unwrap().contains("PACKED"));
+    let copies = || std::fs::read_dir(t.path().join("spool/serve")).unwrap().count();
+    assert_eq!(copies(), 1);
+    fe.cmd("serve.stop", json!({})).unwrap();
+    assert_eq!(copies(), 0);
 }

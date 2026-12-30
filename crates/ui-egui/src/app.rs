@@ -2253,7 +2253,7 @@ impl App {
                     ui.label(filecraft_frontend::full_disk::EXPLAIN);
                     ui.checkbox(agreed, filecraft_frontend::full_disk::TICK);
                 }
-                Dialog::WebServer { on, port, row } => {
+                Dialog::WebServer { on, port, row, source, large } => {
                     ui.heading("Web server for this directory");
                     for (i, label) in filecraft_frontend::WEB_OPTIONS.iter().enumerate() {
                         ui.horizontal(|ui| {
@@ -2267,8 +2267,8 @@ impl App {
                         ui.label(if *row == filecraft_frontend::WEB_PORT_ROW { "> Port:" } else { "  Port:" });
                         ui.label(if port.is_empty() { "any free one" } else { port.as_str() });
                     });
-                    if on[0] {
-                        ui.label(RichText::new(filecraft_frontend::WEB_WARNING).color(warn));
+                    for note in filecraft_frontend::web_notes(source, on[0], *large) {
+                        ui.label(RichText::new(note).color(warn));
                     }
                     ui.label(RichText::new("Up/Down row · Space switch · digits type the port · Alt+W later stops the server").small());
                 }

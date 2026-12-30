@@ -263,3 +263,24 @@ fn a_git_bookmark_with_a_ca_file_asks_with_mount_git_prefilled() {
     assert_eq!(fe.dialog, None, "Esc: nothing mounted");
     assert_eq!(fe.git_label(0), None);
 }
+
+#[test]
+fn a_git_mount_is_served_from_a_copy_of_the_commit() {
+    let t = TempDir::new("fe-git-web");
+    fixture(t.path());
+    let _server = git_server(t.path());
+    let ctx = context(t.path()).with_spool_dir(t.path().join("spool"));
+    let mut fe = Frontend::new(Engine::new(ctx));
+    fe.open(&t.path().join("a"), &t.path().join("b"));
+    settle(&mut fe);
+    mount(&mut fe, GIT_URL);
+    key(&mut fe, Mods::ALT, Key::Char('w'));
+    assert!(matches!(&fe.dialog, Some(Dialog::WebServer { source, .. }) if source == "git"), "{:?}", fe.dialog);
+    key(&mut fe, Mods::NONE, Key::Enter);
+    assert_eq!(fe.dialog, Some(Dialog::WebInfo), "{:?}", fe.status);
+    let copy = std::fs::read_dir(t.path().join("spool/serve")).unwrap().next().unwrap().unwrap().path();
+    assert!(copy.join("files/run.sh").is_file() && copy.join("files/d").is_dir());
+    key(&mut fe, Mods::NONE, Key::Escape);
+    key(&mut fe, Mods::ALT, Key::Char('w'));
+    assert!(!copy.exists(), "stopping removes the copy");
+}

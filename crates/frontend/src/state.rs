@@ -56,6 +56,10 @@ pub enum Dialog {
         on: [bool; 3],
         port: String,
         row: usize,
+        /// `directory`, `archive` or `git`.
+        source: String,
+        /// The size of the copy that the next Enter confirms.
+        large: Option<u64>,
     },
     /// The addresses of the running web server.
     WebInfo,
@@ -1693,8 +1697,8 @@ impl Frontend {
             }
             Dialog::FullDisk { agreed: false, .. } | Dialog::Keys { .. } => Ok(json!({})),
             Dialog::FullDisk { moving, sources, dest, .. } => self.overwrite_in_place(moving, &sources, &dest),
-            Dialog::WebServer { on, port, row } => {
-                self.web_start(t.clone(), on, port, row);
+            web @ Dialog::WebServer { .. } => {
+                self.web_start(t.clone(), web);
                 Ok(json!({}))
             }
             Dialog::WebInfo => Ok(json!({})),

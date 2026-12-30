@@ -1445,7 +1445,7 @@ impl Tui {
                     ok,
                 ],
             ),
-            Dialog::WebServer { on, port, row } => {
+            Dialog::WebServer { on, port, row, source, large } => {
                 let mark = |i: usize| if *row == i { "> " } else { "  " };
                 let mut lines: Vec<Line> = filecraft_frontend::WEB_OPTIONS
                     .iter()
@@ -1454,9 +1454,7 @@ impl Tui {
                     .collect();
                 let shown = if port.is_empty() { "any free one" } else { port.as_str() };
                 lines.push(Line::raw(format!("{}Port: {shown}", mark(filecraft_frontend::WEB_PORT_ROW))));
-                if on[0] {
-                    lines.push(Line::styled(filecraft_frontend::WEB_WARNING, Style::new().fg(WARN)));
-                }
+                lines.extend(filecraft_frontend::web_notes(source, on[0], *large).into_iter().map(|n| Line::styled(n, Style::new().fg(WARN))));
                 lines.push(Line::styled(fe.status.clone().unwrap_or_default(), Style::new().fg(WARN)));
                 lines.push(Line::styled("Space switch · digits type the port · Enter start · Esc", Style::new().fg(MUTED)));
                 ("Web server for this directory", lines)

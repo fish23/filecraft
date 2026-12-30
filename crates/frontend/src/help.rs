@@ -81,7 +81,7 @@ pub const KEYS: &[KeySection] = &[
             ("Ctrl+H", "show or hide hidden files"),
         ],
     ),
-    ("Web server", &[("Alt+W", "serve this directory / stop the server")]),
+    ("Web server", &[("Alt+W", "serve this directory (archive, Git: a copy) / stop the server")]),
     ("Git", &[("Ctrl+G", "mount a repository read-only"), ("Alt+C", "choose a commit"), ("Alt+G", "mounts and cache (P download, U unmount)")]),
     (
         "Command line and terminal",
