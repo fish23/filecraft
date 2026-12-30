@@ -1,31 +1,31 @@
 name: filecraft-release
-# Tag vX.Y.Z builds the Linux archive (scripts/package.py) and creates a draft pre-release.
-# A change of this file or of the packaging script only builds, to show that it still works.
+# A new version in Cargo.toml gets a published release with the Linux archive (scripts/package.py).
+# Version 0.0.0 only builds. Versions with a suffix (1.0.0-rc1) are marked as pre-releases.
 on:
   push:
-    tags: ["v*"]
     branches: [master]
-    paths: [".github/workflows/filecraft-release.yml", "scripts/package.py"]
+    paths: ["Cargo.toml", ".github/workflows/filecraft-release.yml", "scripts/package.py"]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
   package:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal
       - run: python3 -I scripts/package.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: filecraft-linux
-          path: target/dist/*
-      - if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Publish if the version is new
+        if: github.ref == 'refs/heads/master'
         run: |
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" target/dist/* --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" target/dist/* --repo "$GITHUB_REPOSITORY" \
-              --title "FileCraft $GITHUB_REF_NAME" --generate-notes --draft --prerelease
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$version" = "0.0.0" ] || gh release view "v$version" >/dev/null 2>&1; then
+            echo "nothing to release for $version"
+            exit 0
           fi
+          pre=()
+          case "$version" in *-*) pre=(--prerelease) ;; esac
+          gh release create "v$version" target/dist/* --target "$GITHUB_SHA" \
+            --title "FileCraft $version" --generate-notes "${pre[@]}"
