@@ -1,16 +1,84 @@
 //! Read-only static file server on 127.0.0.1 for a directory or a ZIP archive.
 
 use std::fs::File;
-use std::hash::{BuildHasher, RandomState};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 /// Simultaneous connections; more are closed at once.
 const MAX_CONNECTIONS: usize = 64;
+
+/// How to serve.
+#[derive(Default)]
+pub struct Options {
+    pub share: bool,
+    /// 0 for any free port.
+    pub port: u16,
+    /// What other devices must know when `share` is on.
+    pub key: String,
+    /// Pages reload themselves when files change; can be switched while running.
+    pub live: Arc<AtomicBool>,
+}
+
+/// Fingerprint of the served files, recomputed at most twice a second however many pages ask.
+#[derive(Default)]
+struct Watch(Mutex<Option<(Instant, u64)>>);
+
+impl Watch {
+    fn version(&self, root: &Path) -> u64 {
+        let mut cached = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        match *cached {
+            Some((at, version)) if at.elapsed() < Duration::from_millis(500) => version,
+            _ => {
+                let version = fingerprint(root);
+                *cached = Some((Instant::now(), version));
+                version
+            }
+        }
+    }
+}
+
+/// Names, sizes and modification times; symlinked folders are not entered.
+fn fingerprint(root: &Path) -> u64 {
+    let mut sum = 0u64;
+    let mut left = 20_000;
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if left == 0 {
+                return sum;
+            }
+            left -= 1;
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_dir() {
+                dirs.push(entry.path());
+            }
+            let mut hash = DefaultHasher::new();
+            (entry.path(), meta.len(), meta.modified().ok()).hash(&mut hash);
+            // Addition: the order of directory entries does not matter.
+            sum = sum.wrapping_add(hash.finish());
+        }
+    }
+    sum
+}
+
+const VERSION_PATH: &str = "__servercraft/version";
+
+const RELOAD: &str = "\n<script>(()=>{let v;setInterval(async()=>{try{const r=await fetch('/__servercraft/version',{cache:'no-store'});if(!r.ok)return;const n=await r.text();if(v!==undefined&&n!==v)location.reload();v=n}catch{}},1000)})()</script>\n";
+
+/// What every connection needs.
+struct Shared {
+    root: PathBuf,
+    port: u16,
+    lan: Option<Lan>,
+    live: Arc<AtomicBool>,
+    watch: Watch,
+}
 
 /// What other devices on the local network need to get in.
 struct Lan {
@@ -20,15 +88,17 @@ struct Lan {
 
 pub struct Server {
     pub url: String,
+    pub port: u16,
     /// Address for other devices, with the secret key; only when shared on the network.
     pub lan_url: Option<String>,
-    port: u16,
     stop: Arc<AtomicBool>,
+    accept: Option<JoinHandle<()>>,
 }
 
 impl Server {
     /// Serves a directory or an HTML file (its directory, opened at that file).
-    pub fn start(path: &Path, share: bool) -> Result<Server, String> {
+    pub fn start(path: &Path, options: &Options) -> Result<Server, String> {
+        let share = options.share;
         let path = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
         let mut start = String::new();
         let root = if path.is_dir() {
@@ -41,21 +111,23 @@ impl Server {
         };
 
         let address = if share { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
-        let listener = TcpListener::bind((address, 0)).map_err(|e| format!("nelze otevřít port: {e}"))?;
+        // A wanted port that is taken is replaced by a free one.
+        let listener = TcpListener::bind((address, options.port))
+            .or_else(|_| TcpListener::bind((address, 0)))
+            .map_err(|e| format!("nelze otevřít port: {e}"))?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let stop = Arc::new(AtomicBool::new(false));
         let lan = if share {
             let ip = lan_ip().ok_or("Nenašel jsem adresu v místní síti.")?;
-            // RandomState is seeded by the operating system.
-            let key = format!("{:016x}", RandomState::new().hash_one(port));
-            Some(Arc::new(Lan { host: format!("{ip}:{port}"), key }))
+            Some(Lan { host: format!("{ip}:{port}"), key: options.key.clone() })
         } else {
             None
         };
         let lan_url = lan.as_ref().map(|l| format!("http://{}/{start}?k={}", l.host, l.key));
+        let shared = Arc::new(Shared { root, port, lan, live: options.live.clone(), watch: Watch::default() });
         let open = Arc::new(AtomicUsize::new(0));
-        let (root, flag) = (Arc::new(root), stop.clone());
-        std::thread::spawn(move || {
+        let flag = stop.clone();
+        let accept = std::thread::spawn(move || {
             for stream in listener.incoming() {
                 if flag.load(Ordering::SeqCst) {
                     break;
@@ -65,15 +137,15 @@ impl Server {
                     open.fetch_sub(1, Ordering::SeqCst);
                     continue;
                 }
-                let (root, lan, open) = (root.clone(), lan.clone(), open.clone());
+                let (shared, open) = (shared.clone(), open.clone());
                 // A client that went away is not an error worth reporting.
                 std::thread::spawn(move || {
-                    drop(handle(stream, &root, port, lan.as_deref()));
+                    drop(handle(stream, &shared));
                     open.fetch_sub(1, Ordering::SeqCst);
                 });
             }
         });
-        Ok(Server { url: format!("http://127.0.0.1:{port}/{start}"), lan_url, port, stop })
+        Ok(Server { url: format!("http://127.0.0.1:{port}/{start}"), lan_url, port, stop, accept: Some(accept) })
     }
 }
 
@@ -82,6 +154,10 @@ impl Drop for Server {
         self.stop.store(true, Ordering::SeqCst);
         // Wakes the blocking accept so the listener closes.
         let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port));
+        // The port is free again once this returns.
+        if let Some(accept) = self.accept.take() {
+            let _ = accept.join();
+        }
     }
 }
 
@@ -126,7 +202,8 @@ fn admit(target: &str, cookies: &str, port: u16, key: &str) -> Admit {
     }
 }
 
-fn handle(mut stream: TcpStream, root: &Path, port: u16, lan: Option<&Lan>) -> io::Result<()> {
+fn handle(mut stream: TcpStream, shared: &Shared) -> io::Result<()> {
+    let (root, port, lan) = (shared.root.as_path(), shared.port, shared.lan.as_ref());
     let peer = stream.peer_addr()?.ip();
     if !is_local(peer) {
         return Ok(());
@@ -188,6 +265,12 @@ fn handle(mut stream: TcpStream, root: &Path, port: u16, lan: Option<&Lan>) -> i
         }
     }
 
+    let live = shared.live.load(Ordering::SeqCst);
+    if rel == VERSION_PATH {
+        let version = if live { shared.watch.version(root).to_string() } else { String::new() };
+        let body = if head { "" } else { version.as_str() };
+        return reply(&mut stream, "200 OK", "", version.len() as u64, &mut body.as_bytes());
+    }
     let Ok(mut full) = root.join(&rel).canonicalize() else { return not_found(&mut stream) };
     // Symlinks and Windows drive paths leading outside the served directory are not followed.
     if !full.starts_with(root) {
@@ -211,6 +294,16 @@ fn handle(mut stream: TcpStream, root: &Path, port: u16, lan: Option<&Lan>) -> i
     let mut file = File::open(&full)?;
     let len = file.metadata()?.len();
     let mime = mime(&full.to_string_lossy());
+    if live && mime.starts_with("text/html") {
+        let mut page = Vec::new();
+        file.read_to_end(&mut page)?;
+        page.extend_from_slice(RELOAD.as_bytes());
+        let len = page.len() as u64;
+        if head {
+            page.clear();
+        }
+        return reply(&mut stream, "200 OK", mime, len, &mut page.as_slice());
+    }
     // Range applies to GET only (RFC 9110).
     let range = if head { Span::Whole } else { span(&range, len) };
     match range {
@@ -391,7 +484,7 @@ mod tests {
     #[test]
     fn directory_and_html_file() {
         let dir = scratch("dir");
-        let server = Server::start(&dir.join("site"), false).unwrap();
+        let server = Server::start(&dir.join("site"), &Options::default()).unwrap();
         assert!(get(&server, "/", None).ends_with("HOME"));
         assert!(get(&server, "/sub%20dir/a.txt?x=1", None).ends_with("AAA"));
         assert!(get(&server, "/sub%20dir", None).contains("Location: /sub%20dir/"));
@@ -404,7 +497,7 @@ mod tests {
             std::os::unix::fs::symlink(dir.join("secret.txt"), dir.join("site/link")).unwrap();
             assert!(get(&server, "/link", None).starts_with("HTTP/1.1 404"));
         }
-        let file = Server::start(&dir.join("site/index.html"), false).unwrap();
+        let file = Server::start(&dir.join("site/index.html"), &Options::default()).unwrap();
         assert!(file.url.ends_with("/index.html"));
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -421,7 +514,7 @@ mod tests {
             assert_eq!(span(ignored, 4), Span::Whole, "{ignored}");
         }
         let dir = scratch("range");
-        let server = Server::start(&dir.join("site"), false).unwrap();
+        let server = Server::start(&dir.join("site"), &Options::default()).unwrap();
         let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, server.port)).unwrap();
         write!(s, "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nRange: bytes=1-2\r\n\r\n", server.port).unwrap();
         let mut out = String::new();
@@ -449,5 +542,26 @@ mod tests {
         for (target, cookie) in [("/", ""), ("/?k=ab", ""), ("/?kk=abc", ""), ("/", "servercraft81=abc"), ("/", "servercraft80=abcd")] {
             assert_eq!(admit(target, cookie, 80, "abc"), Admit::Deny, "{target} {cookie}");
         }
+    }
+
+    #[test]
+    fn live_reload_and_wanted_port() {
+        let dir = scratch("live");
+        let options = Options::default();
+        let server = Server::start(&dir.join("site"), &options).unwrap();
+        assert!(!get(&server, "/", None).contains("<script>"));
+        options.live.store(true, Ordering::SeqCst);
+        assert!(get(&server, "/", None).contains("<script>"));
+        assert!(!get(&server, "/sub%20dir/a.txt", None).contains("<script>"));
+        let before = fingerprint(&dir.join("site"));
+        std::fs::write(dir.join("site/sub dir/a.txt"), "CHANGED").unwrap();
+        assert_ne!(before, fingerprint(&dir.join("site")));
+        let port = server.port;
+        drop(server);
+        let again = Server::start(&dir.join("site"), &Options { port, ..Options::default() }).unwrap();
+        assert_eq!(again.port, port);
+        let other = Server::start(&dir.join("site"), &Options { port, ..Options::default() }).unwrap();
+        assert_ne!(other.port, port);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

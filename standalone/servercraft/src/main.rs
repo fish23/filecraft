@@ -2,14 +2,18 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod server;
+mod settings;
 mod unpack;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 use eframe::egui;
-use server::Server;
+use server::{Options, Server};
+use settings::Settings;
 use unpack::Unpacked;
 
 /// Work done off the UI thread.
@@ -26,8 +30,9 @@ struct Running {
     root: PathBuf,
 }
 
-#[derive(Default)]
 struct App {
+    settings: Settings,
+    live: Arc<AtomicBool>,
     running: Option<Running>,
     busy: Option<Receiver<Done>>,
     confirm: Option<(PathBuf, u64)>,
@@ -37,6 +42,29 @@ struct App {
 }
 
 impl App {
+    fn new() -> App {
+        let settings = settings::load(&settings::path());
+        App { settings, live: Arc::default(), running: None, busy: None, confirm: None, error: String::new(), typed: String::new(), share: false }
+    }
+
+    /// Starts a server on the remembered port and remembers what was used.
+    fn start(&mut self, root: &Path) -> Result<Server, String> {
+        let options = Options { share: self.share, port: self.settings.port, key: self.settings.key.clone(), live: self.live.clone() };
+        let server = Server::start(root, &options)?;
+        // A temporary replacement of a busy port is not remembered.
+        if self.settings.port == 0 {
+            self.settings.port = server.port;
+        }
+        self.save();
+        Ok(server)
+    }
+
+    fn save(&mut self) {
+        if let Err(e) = settings::save(&settings::path(), &self.settings) {
+            self.error = format!("Nastavení nejde uložit: {e}");
+        }
+    }
+
     fn open(&mut self, ctx: &egui::Context, path: PathBuf) {
         if self.busy.is_some() {
             return;
@@ -72,15 +100,15 @@ impl App {
 
     /// Restarts the running server after the sharing checkbox changed.
     fn restart(&mut self) {
-        let Some(mut running) = self.running.take() else { return };
-        match Server::start(&running.root, self.share) {
-            Ok(server) => running.server = server,
+        let Some(Running { server, _files, source, root }) = self.running.take() else { return };
+        drop(server);
+        match self.start(&root) {
+            Ok(server) => self.running = Some(Running { server, _files, source, root }),
             Err(e) => {
                 self.error = e;
                 self.share = false;
             }
         }
-        self.running = Some(running);
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
@@ -95,7 +123,9 @@ impl App {
     }
 
     fn serve(&mut self, root: &Path, source: &Path, files: Option<Unpacked>) {
-        match Server::start(root, self.share) {
+        // Frees the port for the new server.
+        self.running = None;
+        match self.start(root) {
             Ok(server) => {
                 println!("{} -> {}", source.display(), server.url);
                 open_browser(&server.url);
@@ -113,67 +143,99 @@ impl eframe::App for App {
         if let Some(path) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) {
             self.open(&ctx, path);
         }
-        ui.vertical_centered(|ui| {
-            ui.add_space(50.0);
-            ui.heading("Přetáhni sem složku, ZIP nebo index.html");
-            ui.add_space(12.0);
-            let enter = ui.add(egui::TextEdit::singleline(&mut self.typed).hint_text("…nebo vlož cestu a stiskni Enter")).lost_focus()
-                && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if enter && !self.typed.trim().is_empty() {
-                self.open(&ctx, PathBuf::from(self.typed.trim()));
-            }
-            ui.add_space(8.0);
-            if ui.checkbox(&mut self.share, "Sdílet v místní síti").changed() {
-                self.error.clear();
-                self.restart();
-            }
-            if self.share {
-                ui.colored_label(egui::Color32::YELLOW, "Kdo má odkaz a je na stejné síti, soubory uvidí. Přenos není šifrovaný.");
-            }
-            ui.add_space(12.0);
-            if self.busy.is_some() {
-                ui.spinner();
-                ui.label("Zpracovávám ZIP…");
-            }
-            if let Some((path, size)) = self.confirm.clone() {
-                ui.label(format!("ZIP má {} MB (limit bez dotazu je 300 MB). Rozbalit na disk?", size.div_ceil(1024 * 1024)));
-                ui.label(format!("Cíl: {}", unpack::cache_dir().display()));
-                if ui.button("Rozbalit").clicked() {
-                    self.confirm = None;
-                    self.extract(&ctx, path);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(50.0);
+                ui.heading("Přetáhni sem složku, ZIP nebo index.html");
+                ui.add_space(12.0);
+                let enter = ui.add(egui::TextEdit::singleline(&mut self.typed).hint_text("…nebo vlož cestu a stiskni Enter")).lost_focus()
+                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if enter && !self.typed.trim().is_empty() {
+                    self.open(&ctx, PathBuf::from(self.typed.trim()));
                 }
-                if ui.button("Zrušit").clicked() {
-                    self.confirm = None;
+                ui.add_space(8.0);
+                if ui.checkbox(&mut self.share, "Sdílet v místní síti").changed() {
+                    self.error.clear();
+                    self.restart();
                 }
-            }
-            let mut stop = false;
-            if let Some(running) = &self.running {
-                ui.label(&running.source);
-                ui.monospace(&running.server.url);
-                if ui.button("Otevřít v prohlížeči").clicked() {
-                    open_browser(&running.server.url);
+                if self.share {
+                    ui.colored_label(egui::Color32::YELLOW, "Kdo má odkaz a je na stejné síti, soubory uvidí. Přenos není šifrovaný.");
                 }
-                if ui.button("Kopírovat adresu").clicked() {
-                    ui.ctx().copy_text(running.server.url.clone());
+                ui.add_space(12.0);
+                if self.busy.is_some() {
+                    ui.spinner();
+                    ui.label("Zpracovávám ZIP…");
                 }
-                if let Some(url) = &running.server.lan_url {
-                    ui.add_space(8.0);
-                    ui.label("Pro ostatní zařízení:");
-                    ui.monospace(url);
-                    if ui.button("Kopírovat odkaz pro síť").clicked() {
-                        ui.ctx().copy_text(url.clone());
+                if let Some((path, size)) = self.confirm.clone() {
+                    ui.label(format!("ZIP má {} MB (limit bez dotazu je 300 MB). Rozbalit na disk?", size.div_ceil(1024 * 1024)));
+                    ui.label(format!("Cíl: {}", unpack::cache_dir().display()));
+                    if ui.button("Rozbalit").clicked() {
+                        self.confirm = None;
+                        self.extract(&ctx, path);
                     }
-                    ui.add_space(8.0);
+                    if ui.button("Zrušit").clicked() {
+                        self.confirm = None;
+                    }
                 }
-                stop = ui.button("Zastavit server").clicked();
-            }
-            if stop {
-                self.running = None;
-            }
-            if !self.error.is_empty() {
-                ui.colored_label(egui::Color32::LIGHT_RED, &self.error);
-            }
+                let mut live = self.live.load(Ordering::SeqCst);
+                if ui.checkbox(&mut live, "Live reload (po změně souboru obnovit stránku)").changed() {
+                    self.live.store(live, Ordering::SeqCst);
+                    if live {
+                        ui.label("Otevřenou stránku jednou obnov.");
+                    }
+                }
+                let mut new_key = false;
+                let mut stop = false;
+                if let Some(running) = &self.running {
+                    ui.label(&running.source);
+                    ui.monospace(&running.server.url);
+                    if ui.button("Otevřít v prohlížeči").clicked() {
+                        open_browser(&running.server.url);
+                    }
+                    if ui.button("Kopírovat adresu").clicked() {
+                        ui.ctx().copy_text(running.server.url.clone());
+                    }
+                    if let Some(url) = &running.server.lan_url {
+                        ui.add_space(8.0);
+                        ui.label("Pro ostatní zařízení:");
+                        ui.monospace(url);
+                        if ui.button("Kopírovat odkaz pro síť").clicked() {
+                            ui.ctx().copy_text(url.clone());
+                        }
+                        qr(ui, url);
+                        new_key = ui.button("Nový klíč (zneplatní staré odkazy)").clicked();
+                        ui.add_space(8.0);
+                    }
+                    stop = ui.button("Zastavit server").clicked();
+                }
+                if new_key {
+                    self.settings.key = settings::new_key();
+                    self.save();
+                    self.restart();
+                }
+                if stop {
+                    self.running = None;
+                }
+                if !self.error.is_empty() {
+                    ui.colored_label(egui::Color32::LIGHT_RED, &self.error);
+                }
+            })
         });
+    }
+}
+
+/// Black on white with the quiet zone scanners need, whatever the window theme.
+fn qr(ui: &mut egui::Ui, text: &str) {
+    let Ok(code) = qrcode::QrCode::new(text) else { return };
+    let width = code.width();
+    let cell = (200.0 / (width + 8) as f32).floor().max(2.0);
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(cell * (width + 8) as f32), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, egui::Color32::WHITE);
+    for (i, color) in code.to_colors().into_iter().enumerate() {
+        if color == qrcode::Color::Dark {
+            let at = rect.min + egui::vec2((i % width + 4) as f32, (i / width + 4) as f32) * cell;
+            ui.painter().rect_filled(egui::Rect::from_min_size(at, egui::Vec2::splat(cell)), 0.0, egui::Color32::BLACK);
+        }
     }
 }
 
@@ -196,14 +258,14 @@ fn main() -> eframe::Result {
     unpack::clean(&unpack::cache_dir());
     let first = std::env::args_os().nth(1).map(PathBuf::from);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("ServerCraft").with_inner_size([560.0, 480.0]),
+        viewport: egui::ViewportBuilder::default().with_title("ServerCraft").with_inner_size([560.0, 760.0]),
         ..Default::default()
     };
     eframe::run_native(
         "ServerCraft",
         options,
         Box::new(|cc| {
-            let mut app = App::default();
+            let mut app = App::new();
             if let Some(path) = first {
                 app.open(&cc.egui_ctx, path);
             }

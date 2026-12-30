@@ -10,7 +10,12 @@ cargo run --release -- [CESTA]
 cargo test
 ```
 
-- Ve výchozím stavu poslouchá jen na `127.0.0.1`, port přidělí systém.
+- Ve výchozím stavu poslouchá jen na `127.0.0.1`.
+- Port a klíč se pamatují, takže odkaz po restartu platí dál. Obsazený port se jednorázově nahradí
+  jiným. „Nový klíč“ zneplatní dříve rozeslané odkazy.
+- Sdílený odkaz je i jako QR kód.
+- „Live reload“ obnoví stránky po změně souborů ve složce (u ZIPu se sledují rozbalené kopie,
+  ne archiv). Sleduje se nejvýš 20 000 položek.
 - Volba „Sdílet v místní síti“ zpřístupní obsah zařízením ve stejné síti přes odkaz s tajným
   klíčem. Ta nevidí výpis složek, veřejné adresy jsou odmítnuté, přenos není šifrovaný.
 - U `index.html` se servíruje celá jeho složka (kvůli CSS, JS a obrázkům).
