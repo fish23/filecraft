@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prunes vendor/ after `cargo vendor` (SPEC §1.4.2, variant (c) approved 2026-12-10).
 
-1. Packages in Cargo.lock that no target (Linux, macOS) uses (target-only dependencies of other
+1. Packages in Cargo.lock that no target (Linux, macOS, Windows) uses (target-only dependencies of other
    platforms, or optional dependencies no enabled feature turns on) become stubs: their
    Cargo.toml and licence files stay (so Cargo.lock stays valid), the sources are replaced by
    an empty library and, when the manifest names one, an empty build script.
@@ -23,7 +23,8 @@ import tomllib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VENDOR = os.path.join(ROOT, "vendor")
 TARGETS = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "riscv64gc-unknown-linux-gnu",
-           "aarch64-apple-darwin", "x86_64-apple-darwin"]
+           "aarch64-apple-darwin", "x86_64-apple-darwin",
+           "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
 LICENCE = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE|COPYRIGHT|AUTHORS)", re.I)
 STUB_MARK = ".filecraft-stub"
 STUB_TEXT = "// FileCraft vendor stub: this package is not used on Linux (SPEC §1.4.2).\n"

@@ -1,0 +1,22 @@
+[package]
+name = "filecraft-winfs"
+description = "Windows files through handles and single names (docs/PORT-WIN-MAC.md, R1): the only unsafe of FileCraft's own crates. Not wired in yet."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+# Not `workspace = true`: that forbids unsafe. It is allowed in `sys.rs` alone.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+dbg_macro = "warn"
+todo = "warn"
+wildcard_imports = "deny"

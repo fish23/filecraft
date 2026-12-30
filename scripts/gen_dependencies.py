@@ -65,7 +65,7 @@ def main():
         out = subprocess.run(["cargo", "tree", "--locked", "--offline", "--target", target,
                               "-e", "normal,build", "--prefix", "none"], cwd=ROOT, capture_output=True, text=True).stdout
         return {f"{a}-{b[1:]}" for a, b, *_ in (l.split() for l in out.splitlines() if l.strip())}
-    linux, mac = used("x86_64-unknown-linux-gnu"), used("aarch64-apple-darwin")
+    linux, mac, win = used("x86_64-unknown-linux-gnu"), used("aarch64-apple-darwin"), used("x86_64-pc-windows-msvc")
     lock = tomllib.load(open(os.path.join(ROOT, "Cargo.lock"), "rb"))
     checksum = {f"{p['name']}-{p['version']}": p.get("checksum") for p in lock["package"]}
 
@@ -111,11 +111,11 @@ def main():
         tot_lin += size if is_lin else 0
         fs = ", ".join(feats.get(p["id"], [])) or "—"
         is_stub = os.path.exists(os.path.join(vend, k, ".filecraft-stub"))
-        rows.append(f"| {p['name']} | {p['version']} | {p.get('license')} | {'ano' if is_lin else ('jen macOS' if k in mac else ('ne (stub)' if is_stub else 'ne'))} | {fs} | {mib(size)} | `{(checksum.get(k) or '')[:16]}…` |")
+        rows.append(f"| {p['name']} | {p['version']} | {p.get('license')} | {'ano' if is_lin else ('jen macOS a Windows' if k in mac and k in win else 'jen macOS' if k in mac else 'jen Windows' if k in win else ('ne (stub)' if is_stub else 'ne'))} | {fs} | {mib(size)} | `{(checksum.get(k) or '')[:16]}…` |")
     L += [
         "## crates.io (`vendor/`)",
         "",
-        f"{len(rows)} balíků, {mib(tot)} celkem; z toho používané na Linuxu {mib(tot_lin)}. Balíky „jen macOS“ potřebuje jen build pro macOS. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).",
+        f"{len(rows)} balíků, {mib(tot)} celkem; z toho používané na Linuxu {mib(tot_lin)}. Balíky „jen macOS“ a „jen Windows“ potřebuje jen build pro ten systém. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).",
         "Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `vendor/<crate>/.cargo-checksum.json`.",
         "",
         "| Crate | Verze | Licence | Linux | Features | Velikost | SHA-256 (.crate) |",

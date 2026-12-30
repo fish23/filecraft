@@ -210,8 +210,8 @@ fn release_audit() -> ExitCode {
     let mut checked = 0;
     for f in &files {
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().into_owned();
-        // Sources of the program; the platform crate is where OS code belongs (FC-ARC-07).
-        if !rel.contains("/src/") || rel.starts_with("crates/platform/") || rel.starts_with("crates/testkit/") {
+        // Sources of the program; the platform crate and its Windows files are where OS code belongs (FC-ARC-07).
+        if !rel.contains("/src/") || ["crates/platform/", "crates/winfs/", "crates/testkit/"].iter().any(|d| rel.starts_with(d)) {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(f) else { continue };

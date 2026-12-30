@@ -38,7 +38,7 @@ Datum snapshotu: 2026-12-31. Seznam souborů s kontrolními součty upstream →
 
 ## crates.io (`vendor/`)
 
-309 balíků, 141.9 MiB celkem; z toho používané na Linuxu 119.6 MiB. Balíky „jen macOS“ potřebuje jen build pro macOS. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
+309 balíků, 196.5 MiB celkem; z toho používané na Linuxu 119.6 MiB. Balíky „jen macOS“ a „jen Windows“ potřebuje jen build pro ten systém. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
 Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `vendor/<crate>/.cargo-checksum.json`.
 
 | Crate | Verze | Licence | Linux | Features | Velikost | SHA-256 (.crate) |
@@ -72,7 +72,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | ano | — | 0.0 MiB | `4e7648175b45a9a4…` |
 | cfg_aliases | 0.2.2 | MIT | ano | — | 0.0 MiB | `f079e83a288787bc…` |
 | cgl | 0.3.2 | MIT / Apache-2.0 | jen macOS | — | 0.0 MiB | `0ced0551234e87af…` |
-| clipboard-win | 5.5.0 | BSL-1.0 | ne (stub) | std | 0.0 MiB | `9b76efc7832e7f5d…` |
+| clipboard-win | 5.5.0 | BSL-1.0 | jen Windows | std | 0.1 MiB | `9b76efc7832e7f5d…` |
 | color | 0.3.3 | Apache-2.0 OR MIT | ano | bytemuck, std | 0.3 MiB | `2ec7c5eb7a16992b…` |
 | compact_str | 0.9.1 | MIT | ano | std | 0.4 MiB | `9dfdd1c2274d9aa3…` |
 | concurrent-queue | 2.5.0 | Apache-2.0 OR MIT | ne (stub) | default, std | 0.0 MiB | `4ca0197aee26d1ae…` |
@@ -86,7 +86,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | crc32fast | 1.5.6 | MIT OR Apache-2.0 | ano | default, std | 0.1 MiB | `fd9ae8fcb3ea71b0…` |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `a31eee39dddec833…` |
 | crossterm | 0.29.0 | MIT | ano | bracketed-paste, default, derive-more, events, windows | 0.5 MiB | `d8b9f2e4c67f833b…` |
-| crossterm_winapi | 0.9.1 | MIT | ne (stub) | — | 0.0 MiB | `acdd7c62a3665c7f…` |
+| crossterm_winapi | 0.9.1 | MIT | jen Windows | — | 0.1 MiB | `acdd7c62a3665c7f…` |
 | ctor | 0.10.1 | Apache-2.0 OR MIT | ano | std | 0.1 MiB | `83cf0d42651b16c6…` |
 | cursor-icon | 1.2.0 | MIT OR Apache-2.0 OR Zlib | ano | alloc, default, std | 0.0 MiB | `f27ae1dd37df8621…` |
 | darling | 0.24.1 | MIT | ano | default, suggestions | 0.1 MiB | `ed17f5901b6630b9…` |
@@ -105,7 +105,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | either | 1.19.0 | MIT OR Apache-2.0 | ano | std, use_std | 0.1 MiB | `0e9c71c2167ca323…` |
 | equivalent | 1.0.3 | Apache-2.0 OR MIT | ano | — | 0.0 MiB | `00d174d5400e5e8f…` |
 | errno | 0.3.15 | MIT OR Apache-2.0 | ano | default, std | 0.0 MiB | `e35d6e78f4cebb90…` |
-| error-code | 3.4.0 | BSL-1.0 | ne (stub) | std | 0.0 MiB | `0b5343afd4a8365a…` |
+| error-code | 3.4.0 | BSL-1.0 | jen Windows | std | 0.0 MiB | `0b5343afd4a8365a…` |
 | euclid | 0.22.14 | MIT OR Apache-2.0 | ano | std | 0.5 MiB | `f1a05365e3b1c6d1…` |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT | ano | alloc, default, std | 0.1 MiB | `da7c62ceae207dd3…` |
 | fearless_simd | 0.4.1 | Apache-2.0 OR MIT | ano | std | 2.9 MiB | `b97b65636e5b9ef3…` |
@@ -316,25 +316,25 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | wayland-sys | 0.31.11 | MIT | ano | client, dlopen, egl, once_cell | 0.0 MiB | `d8eab23fefc9e41f…` |
 | web-sys | 0.3.107 | MIT OR Apache-2.0 | ne (stub) | AngleInstancedArrays, CanvasRenderingContext2d, Document, Element, EventTarget, ExtBlendMinmax, ExtColorBufferFloat, ExtColorBufferHalfFloat, ExtDisjointTimerQuery, ExtFragDepth, ExtSRgb, ExtShaderTextureLod, ExtTextureFilterAnisotropic, HtmlCanvasElement, HtmlElement, HtmlImageElement, HtmlMediaElement, HtmlVideoElement, ImageBitmap, ImageData, Node, OesElementIndexUint, OesStandardDerivatives, OesTextureFloat, OesTextureFloatLinear, OesTextureHalfFloat, OesTextureHalfFloatLinear, OesVertexArrayObject, OffscreenCanvas, OffscreenCanvasRenderingContext2d, OvrMultiview2, VideoFrame, WebGl2RenderingContext, WebGlActiveInfo, WebGlBuffer, WebGlFramebuffer, WebGlProgram, WebGlQuery, WebGlRenderbuffer, WebGlRenderingContext, WebGlSampler, WebGlShader, WebGlShaderPrecisionFormat, WebGlSync, WebGlTexture, WebGlTransformFeedback, WebGlUniformLocation, WebGlVertexArrayObject, WebglColorBufferFloat, WebglCompressedTextureAstc, WebglCompressedTextureEtc, WebglCompressedTextureEtc1, WebglCompressedTexturePvrtc, WebglCompressedTextureS3tc, WebglCompressedTextureS3tcSrgb, WebglDebugRendererInfo, WebglDebugShaders, WebglDepthTexture, WebglDrawBuffers, WebglLoseContext, Window, default, std | 0.1 MiB | `d7d179596ff5ec0f…` |
 | web-time | 1.1.0 | MIT OR Apache-2.0 | ano | — | 0.1 MiB | `5a6580f308b1fad9…` |
-| winapi | 0.3.9 | MIT/Apache-2.0 | ne (stub) | consoleapi, handleapi, impl-default, processenv, synchapi, winbase, winerror, winuser | 0.0 MiB | `5c839a674fcd7a98…` |
+| winapi | 0.3.9 | MIT/Apache-2.0 | jen Windows | consoleapi, handleapi, impl-default, processenv, synchapi, winbase, winerror, winuser | 6.7 MiB | `5c839a674fcd7a98…` |
 | winapi-i686-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 | ne (stub) | — | 0.0 MiB | `ac3b87c63620426d…` |
 | winapi-util | 0.1.11 | Unlicense OR MIT | ne (stub) | — | 0.0 MiB | `c2a7b1c03c876122…` |
 | winapi-x86_64-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 | ne (stub) | — | 0.0 MiB | `712e227841d057c1…` |
 | windows-link | 0.101.0 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `f4e57b2aae53a240…` |
-| windows-link | 0.2.1 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `f0805222e57f7521…` |
+| windows-link | 0.2.1 | MIT OR Apache-2.0 | jen Windows | — | 0.0 MiB | `f0805222e57f7521…` |
 | windows-sys | 0.101.0 | MIT OR Apache-2.0 | ne (stub) | Wdk, Wdk_Foundation, Wdk_Storage, Wdk_Storage_FileSystem, Win32, Win32_Foundation, Win32_Networking, Win32_Networking_WinSock, Win32_Security, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_IO, Win32_System_LibraryLoader, Win32_System_Pipes, Win32_System_Threading, Win32_System_WindowsProgramming, default | 0.0 MiB | `eed2df9f5f458664…` |
-| windows-sys | 0.52.0 | MIT OR Apache-2.0 | ne (stub) | Win32, Win32_Foundation, Win32_Graphics, Win32_Graphics_Gdi, default | 0.0 MiB | `282be5f36a8ce781…` |
+| windows-sys | 0.52.0 | MIT OR Apache-2.0 | jen Windows | Win32, Win32_Foundation, Win32_Graphics, Win32_Graphics_Gdi, default | 20.6 MiB | `282be5f36a8ce781…` |
 | windows-sys | 0.59.0 | MIT OR Apache-2.0 | ne (stub) | Win32, Win32_Foundation, Win32_NetworkManagement, Win32_NetworkManagement_IpHelper, Win32_Networking, Win32_Networking_WinSock, Win32_System, Win32_System_Threading, default | 0.0 MiB | `1e38bc4d79ed67fd…` |
-| windows-sys | 0.61.2 | MIT OR Apache-2.0 | ne (stub) | Wdk, Wdk_Foundation, Wdk_Storage, Wdk_Storage_FileSystem, Wdk_System, Wdk_System_IO, Win32, Win32_Foundation, Win32_Graphics, Win32_Graphics_Gdi, Win32_Networking, Win32_Networking_WinSock, Win32_Security, Win32_Security_Authorization, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_Console, Win32_System_DataExchange, Win32_System_Diagnostics, Win32_System_Diagnostics_Debug, Win32_System_IO, Win32_System_Memory, Win32_System_Ole, Win32_System_Pipes, Win32_System_SystemInformation, Win32_System_Threading, Win32_System_WindowsProgramming, Win32_UI, Win32_UI_Shell, Win32_UI_WindowsAndMessaging, default | 0.0 MiB | `ae137229bcbd6cdf…` |
-| windows-targets | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `9b724f72796e036a…` |
+| windows-sys | 0.61.2 | MIT OR Apache-2.0 | jen Windows | Wdk, Wdk_Foundation, Wdk_Storage, Wdk_Storage_FileSystem, Wdk_System, Wdk_System_IO, Win32, Win32_Foundation, Win32_Graphics, Win32_Graphics_Gdi, Win32_Networking, Win32_Networking_WinSock, Win32_Security, Win32_Security_Authorization, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_Console, Win32_System_DataExchange, Win32_System_Diagnostics, Win32_System_Diagnostics_Debug, Win32_System_IO, Win32_System_Ioctl, Win32_System_Memory, Win32_System_Ole, Win32_System_Pipes, Win32_System_SystemInformation, Win32_System_Threading, Win32_System_WindowsProgramming, Win32_UI, Win32_UI_Shell, Win32_UI_WindowsAndMessaging, default | 17.4 MiB | `ae137229bcbd6cdf…` |
+| windows-targets | 0.52.6 | MIT OR Apache-2.0 | jen Windows | — | 0.0 MiB | `9b724f72796e036a…` |
 | windows_aarch64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `32a4622180e7a0ec…` |
-| windows_aarch64_msvc | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `09ec2a7bb152e225…` |
+| windows_aarch64_msvc | 0.52.6 | MIT OR Apache-2.0 | ne | — | 5.0 MiB | `09ec2a7bb152e225…` |
 | windows_i686_gnu | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `8e9b5ad5ab802e97…` |
 | windows_i686_gnullvm | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `0eee52d38c090b3c…` |
 | windows_i686_msvc | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `240948bc05c5e7c6…` |
 | windows_x86_64_gnu | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `147a5c80aabfbf0c…` |
 | windows_x86_64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `24d5b23dc4174126…` |
-| windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `589f6da84c646204…` |
+| windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 | jen Windows | — | 5.0 MiB | `589f6da84c646204…` |
 | winnow | 1.0.5 | MIT | ne (stub) | alloc, ascii, binary, default, parser, std | 0.0 MiB | `8c3b93199df0ab87…` |
 | wl-clipboard-rs | 0.9.5 | MIT OR Apache-2.0 | ano | — | 0.2 MiB | `959c7ac3b8afde86…` |
 | x11-dl | 2.21.0 | MIT | ano | — | 0.4 MiB | `38735924fedd5314…` |
@@ -353,7 +353,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | zune-core | 0.5.4 | MIT OR Apache-2.0 OR Zlib | ano | std | 0.1 MiB | `c1a65ee146f41cb4…` |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib | ano | std, x86 | 0.4 MiB | `27bc9d5b815bc103…` |
 
-SHA-256 stromu `vendor/`: `56572c8836d53b17b3295dd68653589e33618c751064857fb2fb7d9f67df8d84`
+SHA-256 stromu `vendor/`: `8f23decead66bba686623893a75204a13dd875714d958941a1da955fb45f58aa`
 
 ## Historie aktualizací
 
