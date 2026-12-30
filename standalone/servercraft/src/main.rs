@@ -183,84 +183,119 @@ impl eframe::App for App {
         }
         // The default theme draws text fields without a border: they cannot be told from the background.
         ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, egui::Color32::GRAY);
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(50.0);
-                ui.heading("Přetáhni sem složku, ZIP nebo index.html");
-                ui.add_space(12.0);
-                let enter = ui.add(egui::TextEdit::singleline(&mut self.typed).hint_text("…nebo vlož cestu a stiskni Enter")).lost_focus()
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if enter && !self.typed.trim().is_empty() {
-                    self.open(&ctx, PathBuf::from(self.typed.trim()));
-                }
-                ui.add_space(8.0);
-                if ui.checkbox(&mut self.share, "Sdílet v místní síti").changed() {
-                    self.error.clear();
-                    self.restart();
-                }
-                if self.share {
-                    ui.colored_label(egui::Color32::YELLOW, "Kdo má odkaz a je na stejné síti, soubory uvidí. Přenos není šifrovaný.");
-                }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label("Port:");
-                    let field = ui.add(egui::TextEdit::singleline(&mut self.port).hint_text("8000, 8080").desired_width(90.0));
-                    self.port.retain(|c| c.is_ascii_digit());
-                    self.port.truncate(5);
-                    let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if ui.button("Nastavit").clicked() || entered {
-                        self.set_port();
-                    }
+        // Roomier than the default theme.
+        let spacing = ui.spacing_mut();
+        spacing.item_spacing = egui::vec2(10.0, 10.0);
+        spacing.button_padding = egui::vec2(14.0, 6.0);
+        spacing.interact_size.y = 30.0;
+        spacing.icon_width = 18.0;
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            egui::Frame::new().inner_margin(20).show(ui, |ui| {
+                card(ui, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(12.0);
+                        ui.heading("Přetáhni sem složku, ZIP nebo index.html");
+                        ui.add_space(8.0);
+                        let field = egui::TextEdit::singleline(&mut self.typed)
+                            .hint_text("…nebo vlož cestu a stiskni Enter")
+                            .margin(egui::Margin::symmetric(10, 7))
+                            .desired_width(f32::INFINITY);
+                        let enter = ui.add(field).lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if enter && !self.typed.trim().is_empty() {
+                            self.open(&ctx, PathBuf::from(self.typed.trim()));
+                        }
+                        ui.add_space(12.0);
+                    });
                 });
-                if let Some(running) = &self.running
-                    && self.settings.port != 0
-                    && running.server.port != self.settings.port
-                {
-                    ui.colored_label(
-                        egui::Color32::YELLOW,
-                        format!("Port {} je obsazený, server běží na {}.", self.settings.port, running.server.port),
-                    );
+                if !self.error.is_empty() {
+                    card(ui, |ui| {
+                        ui.colored_label(ui.visuals().error_fg_color, &self.error);
+                    });
                 }
-                ui.add_space(12.0);
                 if self.busy.is_some() {
-                    ui.spinner();
-                    ui.label("Zpracovávám ZIP…");
+                    card(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label("Zpracovávám ZIP…");
+                        });
+                    });
                 }
                 if let Some((path, size)) = self.confirm.clone() {
-                    ui.label(format!("ZIP má {} MB (limit bez dotazu je 300 MB). Rozbalit na disk?", size.div_ceil(1024 * 1024)));
-                    ui.label(format!("Cíl: {}", unpack::cache_dir().display()));
-                    if ui.button("Rozbalit").clicked() {
-                        self.confirm = None;
-                        self.extract(&ctx, path);
-                    }
-                    if ui.button("Zrušit").clicked() {
-                        self.confirm = None;
-                    }
+                    card(ui, |ui| {
+                        ui.label(format!("ZIP má {} MB (limit bez dotazu je 300 MB). Rozbalit na disk?", size.div_ceil(1024 * 1024)));
+                        ui.label(format!("Cíl: {}", unpack::cache_dir().display()));
+                        ui.horizontal(|ui| {
+                            if ui.button("Rozbalit").clicked() {
+                                self.confirm = None;
+                                self.extract(&ctx, path);
+                            }
+                            if ui.button("Zrušit").clicked() {
+                                self.confirm = None;
+                            }
+                        });
+                    });
                 }
-                let mut live = self.live.load(Ordering::SeqCst);
-                if ui.checkbox(&mut live, "Live reload (po změně souboru obnovit stránku)").changed() {
-                    self.live.store(live, Ordering::SeqCst);
-                    if live {
-                        ui.label("Otevřenou stránku jednou obnov.");
+                card(ui, |ui| {
+                    if ui.checkbox(&mut self.share, "Sdílet v místní síti").changed() {
+                        self.error.clear();
+                        self.restart();
                     }
-                }
+                    if self.share {
+                        ui.colored_label(ui.visuals().warn_fg_color, "Kdo má odkaz a je na stejné síti, soubory uvidí. Přenos není šifrovaný.");
+                    }
+                    let mut live = self.live.load(Ordering::SeqCst);
+                    if ui.checkbox(&mut live, "Live reload (po změně souboru obnovit stránku)").changed() {
+                        self.live.store(live, Ordering::SeqCst);
+                        if live {
+                            ui.label("Otevřenou stránku jednou obnov.");
+                        }
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label("Port:");
+                        let field = ui.add(
+                            egui::TextEdit::singleline(&mut self.port)
+                                .hint_text("8000, 8080")
+                                .margin(egui::Margin::symmetric(8, 6))
+                                .desired_width(90.0),
+                        );
+                        self.port.retain(|c| c.is_ascii_digit());
+                        self.port.truncate(5);
+                        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if ui.button("Nastavit").clicked() || entered {
+                            self.set_port();
+                        }
+                    });
+                    if let Some(running) = &self.running
+                        && self.settings.port != 0
+                        && running.server.port != self.settings.port
+                    {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            format!("Port {} je obsazený, server běží na {}.", self.settings.port, running.server.port),
+                        );
+                    }
+                });
                 let mut new_key = false;
                 let mut stop = false;
                 if let Some(running) = &self.running {
-                    ui.label(&running.source);
-                    address_rows(ui, &running.server.url);
-                    if ui.button("Otevřít v prohlížeči").clicked() {
-                        open_browser(&running.server.url);
-                    }
+                    card(ui, |ui| {
+                        ui.strong(&running.source);
+                        address_rows(ui, &running.server.url);
+                        ui.horizontal(|ui| {
+                            if ui.button("Otevřít v prohlížeči").clicked() {
+                                open_browser(&running.server.url);
+                            }
+                            stop = ui.button("Zastavit server").clicked();
+                        });
+                    });
                     if let Some(url) = &running.server.lan_url {
-                        ui.add_space(8.0);
-                        ui.label("Pro ostatní zařízení:");
-                        address_rows(ui, url);
-                        qr(ui, url);
-                        new_key = ui.button("Nový klíč (zneplatní staré odkazy)").clicked();
-                        ui.add_space(8.0);
+                        card(ui, |ui| {
+                            ui.strong("Pro ostatní zařízení:");
+                            address_rows(ui, url);
+                            ui.vertical_centered(|ui| qr(ui, url));
+                            new_key = ui.button("Nový klíč (zneplatní staré odkazy)").clicked();
+                        });
                     }
-                    stop = ui.button("Zastavit server").clicked();
                 }
                 if new_key {
                     self.settings.key = settings::new_key();
@@ -270,12 +305,19 @@ impl eframe::App for App {
                 if stop {
                     self.running = None;
                 }
-                if !self.error.is_empty() {
-                    ui.colored_label(egui::Color32::LIGHT_RED, &self.error);
-                }
-            })
+            });
         });
     }
+}
+
+/// A bordered, padded box over the whole width: one per group of controls.
+fn card(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
+    let border = ui.visuals().widgets.noninteractive.bg_stroke;
+    egui::Frame::new().stroke(border).corner_radius(10).inner_margin(16).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        content(ui);
+    });
+    ui.add_space(4.0);
 }
 
 /// Black on white with the quiet zone scanners need, whatever the window theme.
@@ -298,13 +340,16 @@ fn address_rows(ui: &mut egui::Ui, url: &str) {
     let (address, port) = filecraft_serve::host_port(url);
     for (name, value) in [("Odkaz", url), ("Adresa", address), ("Port", port)] {
         ui.horizontal(|ui| {
-            ui.label(name);
-            // A `&str` buffer: it can be marked, not changed.
-            let mut text = value;
-            ui.add(egui::TextEdit::singleline(&mut text).desired_width(360.0));
-            if ui.button("Kopírovat").clicked() {
-                ui.ctx().copy_text(value.to_owned());
-            }
+            ui.add_sized([52.0, 30.0], egui::Label::new(name));
+            // From the right, so the field takes whatever width the button leaves.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Kopírovat").clicked() {
+                    ui.ctx().copy_text(value.to_owned());
+                }
+                // A `&str` buffer: it can be marked, not changed.
+                let mut text = value;
+                ui.add(egui::TextEdit::singleline(&mut text).margin(egui::Margin::symmetric(8, 6)).desired_width(f32::INFINITY));
+            });
         });
     }
 }
