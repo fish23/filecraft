@@ -5,11 +5,18 @@ on:
     branches: [fc-00]
     paths: ["crates/**", "apps/**", "third_party/**", "vendor/**", "tests/**", "Cargo.toml", "Cargo.lock", ".github/workflows/filecraft-macos.yml"]
   workflow_dispatch:
+concurrency:
+  group: filecraft-macos
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
