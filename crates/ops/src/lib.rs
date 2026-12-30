@@ -1398,6 +1398,24 @@ fn deletion_date() -> String {
     trash_deletion_date(ZONE.get_or_init(filecraft_platform::local_time_zone), now)
 }
 
+/// In place of the home trash's directory: the system's own trash.
+pub const SYSTEM_TRASH: &str = "";
+
+/// F8 with the trash of the system itself ([`filecraft_platform::system_trash`], macOS): it does the
+/// whole move and keeps its own record. It takes paths, so a restricted session does not get it.
+fn system_trash_in(scope: &dyn Scope, sources: &[PathBuf]) -> Report {
+    run_simple(sources, |src| {
+        if scope.restricted() {
+            return Err(trash_unavailable("the trash is not available in this session; Shift+F8 deletes permanently"));
+        }
+        let (dir, name) = scope.entry(&path_to_raw(src), EntryNeed::Change)?;
+        dir.stamp(&name)?.ok_or_else(|| trash_unavailable("source vanished"))?;
+        // fs-audit: allow (the system's trash takes a path; its directory without links, the name as it is)
+        let parent = std::fs::canonicalize(src.parent().unwrap_or(Path::new("."))).map_err(|e| io_error(&e, "trash"))?;
+        filecraft_platform::system_trash(&parent.join(raw_to_path(&name)))
+    })
+}
+
 /// F8 (unrestricted session).
 pub fn trash(sources: &[PathBuf], home_trash: &Path, journal_dir: Option<&Path>) -> Report {
     trash_in(&HostScope, sources, home_trash, journal_dir)
@@ -1407,6 +1425,9 @@ pub fn trash(sources: &[PathBuf], home_trash: &Path, journal_dir: Option<&Path>)
 /// exclusively, then renames (handle to handle) without replacing; an unavailable trash is an
 /// error, never a silent permanent delete (FC-FS-06).
 pub fn trash_in(scope: &dyn Scope, sources: &[PathBuf], home_trash: &Path, journal_dir: Option<&Path>) -> Report {
+    if home_trash == Path::new(SYSTEM_TRASH) {
+        return system_trash_in(scope, sources);
+    }
     let mut journal = match journal_dir.filter(|d| journal::has_room(d, 0)).map(|d| Journal::begin(d, "trash")).transpose() {
         Ok(j) => j,
         Err(e) if journal::disk_full(&e) => None, // a crash could only leave an orphan `.trashinfo`

@@ -16,29 +16,29 @@ Kontrola integrity: `scripts/verify-vendor.sh`. Aktualizace výhradně `scripts/
 | Crate | Upstream | Pin | Licence | Lok. úpravy | Velikost | SHA-256 snapshotu |
 |---|---|---|---|---|---|---|
 | `third_party/craft-assets` | https://github.com/storytold/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 (themes); ISC (Lucide); OFL-1.1 (Inter) | 0 (viz ORIGIN.md) | 0.5 MiB | `d046148e5284a14d…` |
-| `third_party/craft-bits/atomic` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 2 (viz ORIGIN.md) | 0.1 MiB | `9b33fe668fbc7481…` |
+| `third_party/craft-bits/atomic` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 1 (viz ORIGIN.md) | 0.1 MiB | `76b6478399a6ef72…` |
 | `third_party/craft-bits/sniff` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `bde9dfd69b4d814f…` |
 | `third_party/craft-bits/tar` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 3 (viz ORIGIN.md) | 0.0 MiB | `9f51dfddba51a7c7…` |
 | `third_party/craft-bits/zip` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 12 (viz ORIGIN.md) | 0.1 MiB | `bb7bfcec58498439…` |
 | `third_party/ecolor` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 4 (viz ORIGIN.md) | 0.1 MiB | `5319e50414a92a5b…` |
 | `third_party/egui` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 12 (viz ORIGIN.md) | 2.3 MiB | `6fecd446b9f26d67…` |
-| `third_party/egui-winit` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 20 (viz ORIGIN.md) | 0.6 MiB | `7a1388d10d663a5a…` |
+| `third_party/egui-winit` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 16 (viz ORIGIN.md) | 0.6 MiB | `8982cfc77de89008…` |
 | `third_party/egui_glow` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 2 (viz ORIGIN.md) | 0.1 MiB | `606b7337ae13e2d2…` |
 | `third_party/emath` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 3 (viz ORIGIN.md) | 0.1 MiB | `5edd86eff43f23dd…` |
 | `third_party/epaint` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 10 (viz ORIGIN.md) | 0.8 MiB | `1c402e6536fcecc8…` |
 | `third_party/epaint_default_fonts` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 5 (viz ORIGIN.md) | 0.7 MiB | `632c21c5d6baa59f…` |
 | `third_party/glhost` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 (copies of both licences in this folder) | 0 (viz ORIGIN.md) | 0.0 MiB | `eb1221413e446e35…` |
 | `third_party/softrender` | https://crates.io/crates/hdrshot-egui-backend (repo https://github.com/snaketech-tu/hdrshot; original https://github.com/DGriffin91/egui_software_backend) | `hdrshot-egui-backend 0.2.0` .crate `088cf499827bfe1f…` | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.1 MiB | `f320f45159f701a8…` |
-| `third_party/winit` | https://github.com/storytold/winit | `3fd7ae64762f82a73b78bd24f453f82c4291067d` (craft/0.30.13) | Apache-2.0 | 21 (viz ORIGIN.md) | 1.7 MiB | `402aa6f4f25a818c…` |
-| `dormant/egui-winit-platforms` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `2948243a33c5f114…` |
-| `dormant/fc-atomic-platforms` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `368361f6c323c307…` |
-| `dormant/winit-platforms` | https://github.com/storytold/winit | `3fd7ae64762f82a73b78bd24f453f82c4291067d` (craft/0.30.13) | Apache-2.0 | 0 (viz ORIGIN.md) | 0.7 MiB | `2fc82a26ae50dc25…` |
+| `third_party/winit` | https://github.com/storytold/winit | `3fd7ae64762f82a73b78bd24f453f82c4291067d` (craft/0.30.13) | Apache-2.0 | 19 (viz ORIGIN.md) | 2.0 MiB | `cb27b9c77a46fc19…` |
+| `dormant/egui-winit-platforms` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `58c4b1096895ec36…` |
+| `dormant/fc-atomic-platforms` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `e8e09a986ab6d141…` |
+| `dormant/winit-platforms` | https://github.com/storytold/winit | `3fd7ae64762f82a73b78bd24f453f82c4291067d` (craft/0.30.13) | Apache-2.0 | 0 (viz ORIGIN.md) | 0.4 MiB | `aa95d20089d79982…` |
 
-Datum snapshotu: 2026-12-30. Seznam souborů s kontrolními součty upstream → FileCraft je v `ORIGIN.md` každého crate.
+Datum snapshotu: 2026-12-31. Seznam souborů s kontrolními součty upstream → FileCraft je v `ORIGIN.md` každého crate.
 
 ## crates.io (`vendor/`)
 
-280 balíků, 120.4 MiB celkem; z toho používané na Linuxu 119.4 MiB. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
+309 balíků, 141.9 MiB celkem; z toho používané na Linuxu 119.6 MiB. Balíky „jen macOS“ potřebuje jen build pro macOS. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
 Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `vendor/<crate>/.cargo-checksum.json`.
 
 | Crate | Verze | Licence | Linux | Features | Velikost | SHA-256 (.crate) |
@@ -56,7 +56,10 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | arrayvec | 0.7.9 | MIT OR Apache-2.0 | ano | — | 0.1 MiB | `47a64a0fd06e123e…` |
 | as-raw-xcb-connection | 1.0.1 | MIT OR Apache-2.0 | ano | alloc, default | 0.0 MiB | `175571dd1d178ced…` |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT | ano | — | 0.0 MiB | `f2032f911046de80…` |
+| bitflags | 1.3.2 | MIT/Apache-2.0 | jen macOS | default | 0.1 MiB | `bef38d45163c2f1d…` |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 | ano | std | 0.2 MiB | `3ded4057c258ba19…` |
+| block2 | 0.5.1 | MIT | jen macOS | alloc, default, std | 0.1 MiB | `2c132eebf10f5cad…` |
+| block2 | 0.6.2 | MIT | jen macOS | alloc, default, std | 0.1 MiB | `cdeb9d8705160014…` |
 | bumpalo | 3.20.4 | MIT OR Apache-2.0 | ne (stub) | default | 0.0 MiB | `87a0cf66fd1eb2fb…` |
 | by_address | 1.2.1 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `64fa3c856b712db6…` |
 | bytemuck | 1.25.2 | Zlib OR Apache-2.0 OR MIT | ano | aarch64_simd, bytemuck_derive, derive, extern_crate_alloc, min_const_generics | 0.2 MiB | `95832e849adfb211…` |
@@ -68,7 +71,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | cc | 1.13.0 | MIT OR Apache-2.0 | ano | — | 0.6 MiB | `53b4e5299ae8fd0d…` |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | ano | — | 0.0 MiB | `4e7648175b45a9a4…` |
 | cfg_aliases | 0.2.2 | MIT | ano | — | 0.0 MiB | `f079e83a288787bc…` |
-| cgl | 0.3.2 | MIT / Apache-2.0 | ne (stub) | — | 0.0 MiB | `0ced0551234e87af…` |
+| cgl | 0.3.2 | MIT / Apache-2.0 | jen macOS | — | 0.0 MiB | `0ced0551234e87af…` |
 | clipboard-win | 5.5.0 | BSL-1.0 | ne (stub) | std | 0.0 MiB | `9b76efc7832e7f5d…` |
 | color | 0.3.3 | Apache-2.0 OR MIT | ano | bytemuck, std | 0.3 MiB | `2ec7c5eb7a16992b…` |
 | compact_str | 0.9.1 | MIT | ano | std | 0.4 MiB | `9dfdd1c2274d9aa3…` |
@@ -76,6 +79,10 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | constant_time_eq | 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | ano | default, std | 0.1 MiB | `144e7f1de0879842…` |
 | constify | 0.0.1 | MIT OR Apache-2.0 | ano | — | 0.0 MiB | `c3efe35846d8965e…` |
 | convert_case | 0.10.0 | MIT | ano | — | 0.1 MiB | `633458d4ef8c78b7…` |
+| core-foundation | 0.9.4 | MIT OR Apache-2.0 | jen macOS | default, link | 0.1 MiB | `91e195e091a93c46…` |
+| core-foundation-sys | 0.8.7 | MIT OR Apache-2.0 | jen macOS | link | 0.2 MiB | `773648b94d0e5d62…` |
+| core-graphics | 0.23.2 | MIT OR Apache-2.0 | jen macOS | default, link | 0.1 MiB | `c07782be35f9e114…` |
+| core-graphics-types | 0.1.3 | MIT OR Apache-2.0 | jen macOS | link | 0.0 MiB | `45390e6114f68f71…` |
 | crc32fast | 1.5.6 | MIT OR Apache-2.0 | ano | default, std | 0.1 MiB | `fd9ae8fcb3ea71b0…` |
 | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `a31eee39dddec833…` |
 | crossterm | 0.29.0 | MIT | ano | bracketed-paste, default, derive-more, events, windows | 0.5 MiB | `d8b9f2e4c67f833b…` |
@@ -88,7 +95,8 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | deranged | 0.5.9 | MIT OR Apache-2.0 | ne (stub) | default | 0.0 MiB | `9e9de72ce2ad1f90…` |
 | derive_more | 2.1.1 | MIT | ano | default, is_variant, std | 0.1 MiB | `d751e9e49156b02b…` |
 | derive_more-impl | 2.1.1 | MIT | ano | default, is_variant | 0.5 MiB | `799a97264921d862…` |
-| dispatch2 | 0.3.1 | Zlib OR Apache-2.0 OR MIT | ne (stub) | alloc, objc2, std | 0.0 MiB | `1e0e367e4e7da845…` |
+| dispatch | 0.2.0 | MIT | jen macOS | — | 0.0 MiB | `bd0c93bb4b0c6d9b…` |
+| dispatch2 | 0.3.1 | Zlib OR Apache-2.0 OR MIT | jen macOS | alloc, objc2, std | 0.3 MiB | `1e0e367e4e7da845…` |
 | dlib | 0.5.3 | MIT | ano | — | 0.0 MiB | `ab8ecd87370524b4…` |
 | document-features | 0.2.12 | MIT OR Apache-2.0 | ano | default | 0.0 MiB | `d4b8a88685455ed2…` |
 | downcast-rs | 1.2.1 | MIT/Apache-2.0 | ano | default, std | 0.0 MiB | `75b325c5dbd37f80…` |
@@ -107,6 +115,9 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | foldhash | 0.1.5 | Zlib | ano | — | 0.1 MiB | `d9c4f5dac5e15c24…` |
 | foldhash | 0.2.0 | Zlib | ano | std | 0.1 MiB | `77ce24cb58228fbb…` |
 | font-types | 0.12.7 | MIT OR Apache-2.0 | ano | bytemuck, std | 0.1 MiB | `835ae9d781464a79…` |
+| foreign-types | 0.5.0 | MIT/Apache-2.0 | jen macOS | default, std | 0.0 MiB | `d737d9aa519fb7b7…` |
+| foreign-types-macros | 0.2.4 | MIT/Apache-2.0 | jen macOS | std | 0.0 MiB | `ea5190182e6915eb…` |
+| foreign-types-shared | 0.3.1 | MIT/Apache-2.0 | jen macOS | — | 0.0 MiB | `aa9a19cbb55df587…` |
 | futures-core | 0.3.34 | MIT OR Apache-2.0 | ne (stub) | alloc, std | 0.0 MiB | `92d699e522242e69…` |
 | futures-task | 0.3.34 | MIT OR Apache-2.0 | ne (stub) | alloc, std | 0.0 MiB | `cd417de3d1d015fc…` |
 | futures-util | 0.3.34 | MIT OR Apache-2.0 | ne (stub) | alloc, slab, std | 0.0 MiB | `0d50a92467f8ba5d…` |
@@ -129,6 +140,8 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | image-webp | 0.2.5 | MIT OR Apache-2.0 | ano | — | 0.4 MiB | `7c8d2831f3eb9706…` |
 | indexmap | 2.14.2 | Apache-2.0 OR MIT | ano | default, std | 0.5 MiB | `cc4e190f5d26ca70…` |
 | indoc | 2.0.8 | MIT OR Apache-2.0 | ano | — | 0.0 MiB | `a37b2691796cffeb…` |
+| inotify | 0.11.5 | ISC | ne (stub) | — | 0.0 MiB | `4cc00ea907cab495…` |
+| inotify-sys | 0.1.8 | ISC | ne (stub) | — | 0.0 MiB | `c033f80b2c113cdf…` |
 | instability | 0.3.14 | MIT | ano | — | 0.1 MiB | `4c3b5acc1e2fd937…` |
 | itertools | 0.14.0 | MIT OR Apache-2.0 | ano | use_alloc, use_std | 0.5 MiB | `2b192c782037fadd…` |
 | itertools | 0.15.0 | MIT OR Apache-2.0 | ano | default, use_alloc, use_std | 0.5 MiB | `8b4baf93f58d4425…` |
@@ -139,6 +152,8 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | js-sys | 0.3.107 | MIT OR Apache-2.0 | ne (stub) | default, std, unsafe-eval | 0.0 MiB | `8dc09d2154098bbf…` |
 | kasuari | 0.4.13 | MIT OR Apache-2.0 | ano | std | 0.1 MiB | `72f14c90e40a6133…` |
 | khronos_api | 3.1.0 | Apache-2.0 | ano | — | 6.3 MiB | `e2db585e1d738fc7…` |
+| kqueue | 1.2.1 | MIT | ne (stub) | — | 0.0 MiB | `8d763e5b24120b4d…` |
+| kqueue-sys | 1.1.2 | MIT | ne (stub) | — | 0.0 MiB | `07293a4e297ac234…` |
 | kurbo | 0.13.1 | Apache-2.0 OR MIT | ano | std | 0.6 MiB | `4b60dfc32f652b92…` |
 | libc | 0.2.191 | MIT OR Apache-2.0 | ano | default, extra_traits, std | 4.4 MiB | `65cd87c9a6d60536…` |
 | libloading | 0.8.9 | ISC | ano | — | 0.1 MiB | `d7c4b02199fee7c5…` |
@@ -157,22 +172,33 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | mio | 1.2.5 | MIT | ano | default, log, net, os-ext, os-poll | 0.5 MiB | `20521a903f02b0a5…` |
 | ndk | 0.9.0 | MIT OR Apache-2.0 | ne (stub) | default, rwh_06 | 0.0 MiB | `c3f42e7bbe13d351…` |
 | ndk-sys | 0.6.0+11769913 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `ee6cda3051665f1f…` |
-| nix | 0.32.0 | MIT | ne (stub) | fs | 0.0 MiB | `77730ed34f01f499…` |
+| nix | 0.32.0 | MIT | jen macOS | fs | 1.7 MiB | `77730ed34f01f499…` |
 | nohash-hasher | 0.2.0 | Apache-2.0 OR MIT | ano | default, std | 0.0 MiB | `2bf50223579dc7cd…` |
 | nom | 8.0.0 | MIT | ano | alloc, default, std | 0.7 MiB | `df9761775871bdef…` |
+| notify | 8.2.2 | CC0-1.0 | jen macOS | fsevent-sys, macos_fsevent, objc2-core-foundation, objc2-core-services | 0.3 MiB | `c41a04a5f59df932…` |
+| notify-types | 2.3.1 | MIT OR Apache-2.0 | jen macOS | — | 0.1 MiB | `cbd044e85df3d939…` |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `521739c6d2bac4aa…` |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 | ano | std | 0.3 MiB | `071dfc062690e90b…` |
 | num_enum | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | ne (stub) | default, std | 0.0 MiB | `5d0bca838442ec21…` |
 | num_enum_derive | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | ne (stub) | proc-macro-crate, std | 0.0 MiB | `680998035259dcfc…` |
 | num_threads | 0.1.8 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `cabcc654086861f9…` |
-| objc2 | 0.6.5 | MIT | ne (stub) | alloc, default, std | 0.0 MiB | `08849bbd4767dfae…` |
-| objc2-app-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT | ne (stub) | NSApplication, NSImage, NSOpenGL, NSOpenGLView, NSPasteboard, NSPasteboardItem, NSResponder, NSView, NSWindow, alloc, bitflags, objc2-core-foundation, objc2-core-graphics, std | 0.1 MiB | `d49e936b501e5c5b…` |
-| objc2-core-foundation | 0.3.2 | Zlib OR Apache-2.0 OR MIT | ne (stub) | CFArray, CFAttributedString, CFBase, CFBundle, CFCGTypes, CFCalendar, CFCharacterSet, CFData, CFDate, CFDictionary, CFError, CFFileSecurity, CFLocale, CFMachPort, CFMessagePort, CFRunLoop, CFSet, CFStream, CFString, CFURL, alloc, bitflags, objc2, std | 0.0 MiB | `2a180dd8642fa45c…` |
-| objc2-core-graphics | 0.3.2 | Zlib OR Apache-2.0 OR MIT | ne (stub) | CGColor, CGColorSpace, CGContext, CGDataProvider, CGDirectDisplay, CGEventTypes, CGFont, CGImage, CGPath, alloc, bitflags, objc2, std | 0.0 MiB | `e022c9d066895efa…` |
-| objc2-encode | 4.1.0 | MIT | ne (stub) | alloc, std | 0.0 MiB | `ef25abbcd74fb260…` |
-| objc2-foundation | 0.3.2 | MIT | ne (stub) | NSArray, NSAttributedString, NSBundle, NSCoder, NSData, NSDate, NSDictionary, NSEnumerator, NSError, NSException, NSFileWrapper, NSGeometry, NSItemProvider, NSKeyValueObserving, NSLocale, NSLock, NSNotification, NSNull, NSObjCRuntime, NSObject, NSRange, NSSet, NSString, NSThread, NSURL, NSUndoManager, NSUserActivity, NSValue, alloc, bitflags, objc2-core-foundation, std | 0.0 MiB | `e3e0adef53c21f88…` |
+| objc-sys | 0.3.5 | MIT | jen macOS | alloc, std | 0.1 MiB | `cdb91bdd390c7ce1…` |
+| objc2 | 0.5.3 | MIT | jen macOS | alloc, default, relax-sign-encoding, std | 0.8 MiB | `19d5490aaf8f1d7c…` |
+| objc2 | 0.6.5 | MIT | jen macOS | alloc, default, std | 1.1 MiB | `08849bbd4767dfae…` |
+| objc2-app-kit | 0.2.2 | MIT | jen macOS | NSAppearance, NSApplication, NSBitmapImageRep, NSButton, NSColor, NSControl, NSCursor, NSDragging, NSEvent, NSGraphics, NSGraphicsContext, NSImage, NSImageRep, NSMenu, NSMenuItem, NSOpenGLView, NSPasteboard, NSResponder, NSRunningApplication, NSScreen, NSTextInputClient, NSTextInputContext, NSView, NSWindow, NSWindowScripting, NSWindowTabGroup, alloc, bitflags, default, std | 2.9 MiB | `e4e89ad9e3d7d297…` |
+| objc2-app-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT | jen macOS | NSApplication, NSEvent, NSImage, NSOpenGL, NSOpenGLView, NSPasteboard, NSPasteboardItem, NSResponder, NSView, NSWindow, alloc, bitflags, block2, objc2-core-foundation, objc2-core-graphics, std | 4.5 MiB | `d49e936b501e5c5b…` |
+| objc2-core-data | 0.2.2 | MIT | ne (stub) | alloc, bitflags, std | 0.0 MiB | `617fbf49e071c178…` |
+| objc2-core-foundation | 0.3.2 | Zlib OR Apache-2.0 OR MIT | jen macOS | CFArray, CFAttributedString, CFBase, CFBundle, CFCGTypes, CFCalendar, CFCharacterSet, CFData, CFDate, CFDictionary, CFError, CFFileSecurity, CFLocale, CFMachPort, CFMessagePort, CFRunLoop, CFSet, CFStream, CFString, CFURL, CFUUID, alloc, bitflags, objc2, std | 1.5 MiB | `2a180dd8642fa45c…` |
+| objc2-core-graphics | 0.3.2 | Zlib OR Apache-2.0 OR MIT | jen macOS | CGColor, CGColorSpace, CGContext, CGDataProvider, CGDirectDisplay, CGEventTypes, CGFont, CGImage, CGPath, alloc, bitflags, objc2, std | 0.8 MiB | `e022c9d066895efa…` |
+| objc2-core-image | 0.2.2 | MIT | ne (stub) | CIColor, CIContext, CIImage, alloc, std | 0.0 MiB | `55260963a527c99f…` |
+| objc2-core-services | 0.3.2 | Zlib OR Apache-2.0 OR MIT | jen macOS | FSEvents, alloc, libc, std | 1.0 MiB | `583300ad934cba24…` |
+| objc2-encode | 4.1.0 | MIT | jen macOS | alloc, std | 0.1 MiB | `ef25abbcd74fb260…` |
+| objc2-foundation | 0.2.2 | MIT | jen macOS | NSArray, NSAttributedString, NSBundle, NSCoder, NSData, NSDate, NSDictionary, NSDistributedNotificationCenter, NSEnumerator, NSError, NSException, NSFileWrapper, NSFormatter, NSGeometry, NSItemProvider, NSKeyValueObserving, NSLocale, NSNotification, NSNull, NSObjCRuntime, NSObject, NSPathUtilities, NSProcessInfo, NSRange, NSRunLoop, NSScriptCommand, NSScriptStandardSuiteCommands, NSSet, NSString, NSThread, NSURL, NSUndoManager, NSUserActivity, NSValue, NSZone, alloc, bitflags, block2, default, dispatch, std | 2.1 MiB | `0ee638a5da379932…` |
+| objc2-foundation | 0.3.2 | MIT | jen macOS | NSArray, NSAttributedString, NSBundle, NSCoder, NSData, NSDate, NSDictionary, NSEnumerator, NSError, NSException, NSFileManager, NSFileWrapper, NSGeometry, NSItemProvider, NSKeyValueObserving, NSLocale, NSLock, NSNotification, NSNull, NSObjCRuntime, NSObject, NSRange, NSSet, NSString, NSThread, NSURL, NSUndoManager, NSUserActivity, NSValue, alloc, bitflags, objc2-core-foundation, std | 2.9 MiB | `e3e0adef53c21f88…` |
 | objc2-io-surface | 0.3.2 | Zlib OR Apache-2.0 OR MIT | ne (stub) | IOSurfaceRef, bitflags, objc2 | 0.0 MiB | `180788110936d59b…` |
-| objc2-quartz-core | 0.3.2 | Zlib OR Apache-2.0 OR MIT | ne (stub) | CALayer, CATransaction, alloc, bitflags, objc2-core-foundation, std | 0.0 MiB | `96c1358452b371bf…` |
+| objc2-metal | 0.2.2 | MIT | ne (stub) | MTLCommandQueue, MTLDevice, MTLResource, MTLTexture, alloc, bitflags, std | 0.0 MiB | `dd0cba1276f60239…` |
+| objc2-quartz-core | 0.2.2 | MIT | ne (stub) | CALayer, alloc, bitflags, std | 0.0 MiB | `e42bee7bff906b14…` |
+| objc2-quartz-core | 0.3.2 | Zlib OR Apache-2.0 OR MIT | jen macOS | CALayer, CATransaction, alloc, bitflags, objc2-core-foundation, std | 0.3 MiB | `96c1358452b371bf…` |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 | ano | alloc, default, race, std | 0.1 MiB | `9f7c3e4beb33f85d…` |
 | os_pipe | 1.2.4 | MIT | ano | io_safety | 0.0 MiB | `54a351c59c9045df…` |
 | owned_ttf_parser | 0.25.1 | Apache-2.0 | ano | apple-layout, default, glyph-names, gvar-alloc, opentype-layout, std, variable-fonts | 0.0 MiB | `36820e9051aca101…` |
@@ -201,7 +227,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | ratatui | 0.30.2 | MIT | ano | crossterm, std | 0.2 MiB | `3274ba0a2c5e1bca…` |
 | ratatui-core | 0.1.2 | MIT | ano | default, std, underline-color | 1.0 MiB | `cbb175c433c8e28a…` |
 | ratatui-crossterm | 0.1.2 | MIT | ano | crossterm_0_29, default, underline-color | 0.1 MiB | `567584a3b0e6a820…` |
-| ratatui-widgets | 0.3.2 | MIT | ano | std | 1.0 MiB | `66e3d19bcc9130ca…` |
+| ratatui-widgets | 0.3.2 | MIT | ano | std | 1.1 MiB | `66e3d19bcc9130ca…` |
 | raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib | ano | alloc, std | 0.1 MiB | `20675572f6f24e9e…` |
 | read-fonts | 0.41.0 | MIT OR Apache-2.0 | ano | experimental_font_api, std | 3.6 MiB | `046a7d674daf4598…` |
 | redox_syscall | 0.5.18 | MIT | ne (stub) | default, userspace | 0.0 MiB | `ed2bf2547551a705…` |
@@ -213,6 +239,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ano | alloc, default, event, fs, mm, net, pipe, process, pty, shm, std, stdio, system, termios, time | 2.3 MiB | `e5e76742e5294153…` |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 | ano | — | 0.1 MiB | `cf54715a573b99ac…` |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | ano | — | 0.1 MiB | `9774ba4a74de5f7b…` |
+| same-file | 1.0.6 | Unlicense/MIT | jen macOS | — | 0.0 MiB | `93fc1dc3aaa9bfed…` |
 | scoped-tls | 1.0.1 | MIT/Apache-2.0 | ano | — | 0.0 MiB | `e1cf6437eb19a8f4…` |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | ano | — | 0.0 MiB | `94143f37725109f9…` |
 | sctk-adwaita | 0.10.1 | MIT | ano | ab_glyph, memmap2 | 0.1 MiB | `b6277f0217056f77…` |
@@ -273,6 +300,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | version_check | 0.9.5 | MIT/Apache-2.0 | ano | — | 0.1 MiB | `0b928f33d975fc6a…` |
 | vt100 | 0.18.1 | MIT | ano | default, std | 0.2 MiB | `eb05cdd19ae8707b…` |
 | vte | 0.15.0 | Apache-2.0 OR MIT | ano | std | 0.3 MiB | `a5924018406ce006…` |
+| walkdir | 2.5.1 | Unlicense/MIT | jen macOS | — | 0.1 MiB | `b42e295b7452c460…` |
 | wasi | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ne (stub) | default, std | 0.0 MiB | `ccf3ec651a847eb0…` |
 | wasm-bindgen | 0.2.130 | MIT OR Apache-2.0 | ne (stub) | default, std | 0.0 MiB | `a0181c14ddd6c7b8…` |
 | wasm-bindgen-macro | 0.2.130 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `6e931a02a39abdbf…` |
@@ -290,13 +318,14 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | web-time | 1.1.0 | MIT OR Apache-2.0 | ano | — | 0.1 MiB | `5a6580f308b1fad9…` |
 | winapi | 0.3.9 | MIT/Apache-2.0 | ne (stub) | consoleapi, handleapi, impl-default, processenv, synchapi, winbase, winerror, winuser | 0.0 MiB | `5c839a674fcd7a98…` |
 | winapi-i686-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 | ne (stub) | — | 0.0 MiB | `ac3b87c63620426d…` |
+| winapi-util | 0.1.11 | Unlicense OR MIT | ne (stub) | — | 0.0 MiB | `c2a7b1c03c876122…` |
 | winapi-x86_64-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 | ne (stub) | — | 0.0 MiB | `712e227841d057c1…` |
 | windows-link | 0.101.0 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `f4e57b2aae53a240…` |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `f0805222e57f7521…` |
 | windows-sys | 0.101.0 | MIT OR Apache-2.0 | ne (stub) | Wdk, Wdk_Foundation, Wdk_Storage, Wdk_Storage_FileSystem, Win32, Win32_Foundation, Win32_Networking, Win32_Networking_WinSock, Win32_Security, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_IO, Win32_System_LibraryLoader, Win32_System_Pipes, Win32_System_Threading, Win32_System_WindowsProgramming, default | 0.0 MiB | `eed2df9f5f458664…` |
 | windows-sys | 0.52.0 | MIT OR Apache-2.0 | ne (stub) | Win32, Win32_Foundation, Win32_Graphics, Win32_Graphics_Gdi, default | 0.0 MiB | `282be5f36a8ce781…` |
 | windows-sys | 0.59.0 | MIT OR Apache-2.0 | ne (stub) | Win32, Win32_Foundation, Win32_NetworkManagement, Win32_NetworkManagement_IpHelper, Win32_Networking, Win32_Networking_WinSock, Win32_System, Win32_System_Threading, default | 0.0 MiB | `1e38bc4d79ed67fd…` |
-| windows-sys | 0.61.2 | MIT OR Apache-2.0 | ne (stub) | Wdk, Wdk_Foundation, Wdk_Storage, Wdk_Storage_FileSystem, Wdk_System, Wdk_System_IO, Win32, Win32_Foundation, Win32_Graphics, Win32_Graphics_Gdi, Win32_Networking, Win32_Networking_WinSock, Win32_Security, Win32_Security_Authorization, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_DataExchange, Win32_System_Diagnostics, Win32_System_Diagnostics_Debug, Win32_System_IO, Win32_System_Memory, Win32_System_Ole, Win32_System_Pipes, Win32_System_WindowsProgramming, Win32_UI, Win32_UI_Shell, Win32_UI_WindowsAndMessaging, default | 0.0 MiB | `ae137229bcbd6cdf…` |
+| windows-sys | 0.61.2 | MIT OR Apache-2.0 | ne (stub) | Wdk, Wdk_Foundation, Wdk_Storage, Wdk_Storage_FileSystem, Wdk_System, Wdk_System_IO, Win32, Win32_Foundation, Win32_Graphics, Win32_Graphics_Gdi, Win32_Networking, Win32_Networking_WinSock, Win32_Security, Win32_Security_Authorization, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_Console, Win32_System_DataExchange, Win32_System_Diagnostics, Win32_System_Diagnostics_Debug, Win32_System_IO, Win32_System_Memory, Win32_System_Ole, Win32_System_Pipes, Win32_System_SystemInformation, Win32_System_Threading, Win32_System_WindowsProgramming, Win32_UI, Win32_UI_Shell, Win32_UI_WindowsAndMessaging, default | 0.0 MiB | `ae137229bcbd6cdf…` |
 | windows-targets | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `9b724f72796e036a…` |
 | windows_aarch64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `32a4622180e7a0ec…` |
 | windows_aarch64_msvc | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `09ec2a7bb152e225…` |
@@ -324,7 +353,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | zune-core | 0.5.4 | MIT OR Apache-2.0 OR Zlib | ano | std | 0.1 MiB | `c1a65ee146f41cb4…` |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib | ano | std, x86 | 0.4 MiB | `27bc9d5b815bc103…` |
 
-SHA-256 stromu `vendor/`: `ca2cd1495663ed6862c1477559ddc1d051f72a57dd00f6d1d63eaa8ffd486361`
+SHA-256 stromu `vendor/`: `56572c8836d53b17b3295dd68653589e33618c751064857fb2fb7d9f67df8d84`
 
 ## Historie aktualizací
 

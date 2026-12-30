@@ -512,6 +512,11 @@ pub struct Store {
 impl Store {
     /// Opens (creating, mode 0700) the store directory.
     pub fn open(dir: &Path) -> Result<Store, FcError> {
+        if !filecraft_platform::capabilities().case_sensitive {
+            // The overlay compares names by their bytes; where `A` and `a` are one file it could
+            // overwrite an original without a conflict (docs/PORT-WIN-MAC.md, R7).
+            return Err(err(ErrorCode::UnsupportedContext, "sandboxes are not available on this system yet"));
+        }
         let path =
             if dir.is_absolute() { dir.to_path_buf() } else { std::env::current_dir().map_err(|e| io_error(&e, "current directory"))?.join(dir) };
         // fs-audit: allow (the store: internal service at a fixed location, outside any base)

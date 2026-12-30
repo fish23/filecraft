@@ -54,7 +54,9 @@ impl TempDir {
         if let Some(parent) = p.parent() {
             std::fs::create_dir_all(parent).expect("create parent");
         }
-        rustix::fs::mknodat(rustix::fs::CWD, &p, rustix::fs::FileType::Fifo, rustix::fs::Mode::from_raw_mode(0o644), 0).expect("mkfifo");
+        // mkfifo(1): macOS has no `mknodat` to call.
+        let made = std::process::Command::new("mkfifo").arg(&p).status().expect("mkfifo(1)");
+        assert!(made.success(), "mkfifo {}", p.display());
         p
     }
 }

@@ -2,16 +2,7 @@
 
 use filecraft_model::RawPath;
 
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Mount {
-    pub path: RawPath,
-    pub filesystem: String,
-    /// The device or the remote address.
-    pub source: String,
-    pub read_only: bool,
-    /// Asking it for its space could hang when the other side is gone.
-    pub remote: bool,
-}
+use crate::Mount;
 
 /// Kernel interfaces, not places with files.
 const PSEUDO: [&str; 28] = [

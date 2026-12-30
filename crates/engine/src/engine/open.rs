@@ -248,20 +248,7 @@ impl Engine {
         if let Some(t) = std::env::var_os("TERMINAL").filter(|t| !t.is_empty()) {
             return vec![t];
         }
-        const KNOWN: [&str; 9] =
-            ["x-terminal-emulator", "xfce4-terminal", "gnome-terminal", "konsole", "kitty", "alacritty", "foot", "wezterm", "xterm"];
-        let Some((name, path)) = KNOWN.iter().find_map(|n| filecraft_platform::find_program(n).map(|p| (*n, p))) else { return Vec::new() };
-        let mut argv = vec![path.into_os_string()];
-        match name {
-            "xfce4-terminal" | "gnome-terminal" => {
-                let mut a = OsString::from("--working-directory=");
-                a.push(dir.as_os_str());
-                argv.push(a);
-            }
-            "konsole" => argv.extend([OsString::from("--workdir"), dir.as_os_str().to_owned()]),
-            _ => {}
-        }
-        argv
+        filecraft_platform::system_terminal(dir)
     }
 
     /// The program that takes a picture out of a video, when this session may start programs.

@@ -226,19 +226,14 @@ fn wants_tui(flag: Option<Ui>, stdin_tty: bool, stdout_tty: bool, graphical: boo
 /// Why the GUI cannot start here: the choice fell on the GUI (a flag or no terminal) but no
 /// graphical session is reachable. `None` = go ahead (D-39).
 fn gui_unavailable(graphical: bool) -> Option<String> {
-    (!graphical).then(|| "no graphical session (neither DISPLAY nor WAYLAND_DISPLAY is set); in a terminal run filecraft --tui".to_owned())
-}
-
-/// Whether a graphical session is reachable (X11 or Wayland).
-fn graphical_session() -> bool {
-    ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|s| !s.is_empty()))
+    (!graphical).then(|| format!("no graphical session ({}); in a terminal run filecraft --tui", filecraft_platform::NO_GRAPHICAL_SESSION))
 }
 
 /// Recovery, then the saved session or the start directories: the same for GUI and TUI. A
 /// sandbox session opens both panels at the sandbox root, without recovery or session.
 fn prepare(fe: &mut filecraft_frontend::Frontend, restricted: bool, safe: bool, start: Option<(PathBuf, PathBuf)>, cwd: &std::path::Path) {
     // The built-in terminal's shell starts through this program (D-48).
-    fe.terminal_helper = Some("/proc/self/exe".into());
+    fe.terminal_helper = Some(filecraft_platform::self_exe());
     // FC-UX-07: safe mode decodes no pictures; the internal viewer stays.
     fe.previews = !safe;
     fe.safe_mode = safe;
@@ -378,7 +373,7 @@ fn main() -> ExitCode {
         // opener. A restricted session gets no launch capability (the engine refuses it anyway),
         // nor does safe mode (FC-UX-07): only the internal viewer, no terminal.
         if !args.opts.safe_mode {
-            ctx = ctx.with_launch(vec!["xdg-open".into()]);
+            ctx = ctx.with_launch(filecraft_platform::system_opener());
         }
     }
     if let Some(dir) = cache_dir().and_then(launch::private_dir) {
@@ -415,7 +410,7 @@ fn main() -> ExitCode {
     let always_tui = engine.setting("terminal.always_tui").and_then(|v| v.as_bool()).unwrap_or(true);
     {
         use std::io::IsTerminal;
-        if wants_tui(args.ui, std::io::stdin().is_terminal(), std::io::stdout().is_terminal(), graphical_session(), always_tui) {
+        if wants_tui(args.ui, std::io::stdin().is_terminal(), std::io::stdout().is_terminal(), filecraft_platform::graphical_session(), always_tui) {
             let mut tui = filecraft_tui::Tui::new(engine);
             if let Some(id) = &args.review {
                 if let Err(e) = start_review(&mut tui, id, &cwd) {
@@ -434,7 +429,7 @@ fn main() -> ExitCode {
             };
         }
     }
-    if let Some(why) = gui_unavailable(graphical_session()) {
+    if let Some(why) = gui_unavailable(filecraft_platform::graphical_session()) {
         // Exit 1 like any failed start; 2 stays for a bad configuration (startup gate).
         eprintln!("filecraft: {why}");
         return ExitCode::FAILURE;

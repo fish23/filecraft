@@ -15,9 +15,6 @@
 - dependency removed: `serde`
 - dependency removed: `webbrowser`
 - dependency removed: `image`
-- dependency removed: `block2`
-- dependency removed: `objc2`
-- dependency removed: `objc2-app-kit`
 - dependency removed: `objc2-foundation`
 - dependency removed: `objc2-ui-kit`
 - dependency removed: `windows-sys`
@@ -25,7 +22,6 @@
 - feature removed: `android-native-activity`
 - feature removed: `links`
 - feature removed: `clipboard-image`
-- target section removed: `cfg(target_os = "macos")`
 - target section removed: `cfg(target_os = "ios")`
 - target section removed: `cfg(target_os = "windows")`
 - target section removed: `cfg(target_os = "linux")`

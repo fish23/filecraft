@@ -70,6 +70,9 @@ zune-jpeg = { version = "0.5", default-features = false, features = ["std", "x86
 vt100 = "0.18.1"
 # Linux syscalls (openat2, statat, getdents) without unsafe in FileCraft code; already in the graph.
 rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "event", "pipe", "process"] }
+# macOS only (docs/PORT-WIN-MAC.md): FSEvents and the Trash, both without unsafe in FileCraft code.
+notify = { version = "8.2", default-features = false, features = ["macos_fsevent"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
 
 # crates.io packages that depend on winit (glutin-winit) must get the harvested copy.
 [patch.crates-io]

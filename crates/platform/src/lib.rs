@@ -22,30 +22,57 @@ pub use scope::{DirChain, EntryNeed, HostScope, Need, Scope};
 pub use tz::{PosixTz, TimeZone, civil};
 
 #[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
 mod linux_mounts;
+#[cfg(target_os = "macos")]
+mod mac_mounts;
 #[cfg(target_os = "linux")]
-mod linux_tz;
+#[path = "linux_sys.rs"]
+mod sys;
+#[cfg(target_os = "macos")]
+#[path = "mac_sys.rs"]
+mod sys;
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+mod unix_tz;
+#[cfg(unix)]
+mod unix_wake;
 #[cfg(target_os = "linux")]
-mod linux_wake;
-#[cfg(target_os = "linux")]
-mod linux_watch;
-#[cfg(target_os = "linux")]
-pub use linux::{
-    Confinement, DirHandle, FileStamp, capabilities, current_uid, free_bytes, fs_space, io_error, is_hidden, join, kind_of_mode, lstat_stamp,
-    open_existing_for_overwrite, open_file_follow, open_file_nofollow, path_to_raw, raw_to_path, rename_noreplace, rename_replace, split_parent,
-};
-#[cfg(target_os = "linux")]
-pub use linux_mounts::{Mount, mounts, parse_mounts};
-#[cfg(target_os = "linux")]
-pub use linux_tz::{local_time_zone, zone_from};
-#[cfg(target_os = "linux")]
-pub use linux_wake::WakePipe;
-#[cfg(all(target_os = "linux", feature = "fault-injection"))]
-pub use linux_watch::set_watch_delay_for_tests;
-#[cfg(target_os = "linux")]
-pub use linux_watch::{WatchEvent, WatchId, Watcher};
+#[path = "linux_watch.rs"]
+mod watch;
+#[cfg(target_os = "macos")]
+#[path = "mac_watch.rs"]
+mod watch;
 
-#[cfg(not(target_os = "linux"))]
-compile_error!("filecraft-platform: only the Linux backend exists in v1.0; Windows/macOS are TODO (SPEC D-10)");
+#[cfg(target_os = "linux")]
+pub use linux_mounts::{mounts, parse_mounts};
+#[cfg(target_os = "macos")]
+pub use mac_mounts::mounts;
+pub use sys::{Confinement, NO_GRAPHICAL_SESSION, capabilities, graphical_session, self_exe, system_opener, system_terminal, system_trash};
+#[cfg(unix)]
+pub use unix::{
+    DirHandle, FileStamp, current_uid, free_bytes, fs_space, io_error, is_hidden, join, kind_of_mode, lstat_stamp, open_existing_for_overwrite,
+    open_file_follow, open_file_nofollow, path_to_raw, process_exists, raw_to_path, rename_noreplace, rename_replace, split_parent,
+};
+#[cfg(unix)]
+pub use unix_tz::{local_time_zone, zone_from};
+#[cfg(unix)]
+pub use unix_wake::WakePipe;
+#[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "fault-injection"))]
+pub use watch::set_watch_delay_for_tests;
+pub use watch::{WatchEvent, WatchId, Watcher};
+
+/// A mounted filesystem a person would go to (FC-UX-02).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Mount {
+    pub path: filecraft_model::RawPath,
+    pub filesystem: String,
+    /// The device or the remote address.
+    pub source: String,
+    pub read_only: bool,
+    /// Asking it for its space could hang when the other side is gone.
+    pub remote: bool,
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+compile_error!("filecraft-platform: only Linux and macOS have a backend; Windows is TODO (SPEC D-10, docs/PORT-WIN-MAC.md)");

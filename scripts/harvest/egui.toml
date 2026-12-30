@@ -59,11 +59,12 @@ name = "egui-winit"
 src = "crates/egui-winit"
 into = "third_party"
 dest = "egui-winit"
-remove_deps = ["accesskit_winit", "document-features", "serde", "webbrowser", "image", "block2", "objc2", "objc2-app-kit", "objc2-foundation", "objc2-ui-kit", "windows-sys"]
+remove_deps = ["accesskit_winit", "document-features", "serde", "webbrowser", "image", "objc2-foundation", "objc2-ui-kit", "windows-sys"]
 remove_features = ["android-game-activity", "android-native-activity", "links", "clipboard-image"]
 keep_targets = [
   'cfg(any(target_os="linux", target_os="dragonfly", target_os="freebsd", target_os="netbsd", target_os="openbsd"))',
   'cfg(not(target_os = "android"))',
+  'cfg(target_os = "macos")',
 ]
 dep_feature_strip = { arboard = ["image-data"] }
 notes = ["Clipboard (text) kept for FC-UX-02; clipboard images, links and AccessKit adapter dropped.", "Patch 0001 gates the arboard image paths behind the removed clipboard-image feature, so arboard builds without image-data (no image crate)."]
@@ -76,11 +77,11 @@ dest = "egui_glow"
 remove_deps = ["document-features"]
 remove_features = ["links"]
 
-# egui-winit code for macOS/Windows stays in its sources behind cfg; the manifest
+# egui-winit code for Windows stays in its sources behind cfg; the manifest
 # sections it needs when those platforms are activated are kept here.
 [[dormant]]
 src = "crates/egui-winit"
 dest = "egui-winit-platforms"
 include = []
-targets = ['cfg(target_os = "macos")', 'cfg(target_os = "windows")']
-notes = ["Only Cargo.fragment.toml: the macOS/Windows sources of egui-winit are in third_party/egui-winit/src behind cfg."]
+targets = ['cfg(target_os = "windows")']
+notes = ["Only Cargo.fragment.toml: the Windows sources of egui-winit are in third_party/egui-winit/src behind cfg."]

@@ -10,7 +10,7 @@
 ## Local modifications
 
 - `Cargo.toml` regenerated: workspace inheritance resolved, dev-dependencies/examples/benches/tests dropped, `publish = false`.
-- Only Cargo.fragment.toml: the macOS/Windows sources of egui-winit are in third_party/egui-winit/src behind cfg.
+- Only Cargo.fragment.toml: the Windows sources of egui-winit are in third_party/egui-winit/src behind cfg.
 - Not a Cargo package; outside the workspace (SPEC D-03).
 
 ## Files (SHA-256 upstream → SHA-256 in FileCraft)

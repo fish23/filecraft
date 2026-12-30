@@ -14,6 +14,9 @@ autoexamples = false
 autobenches = false
 autotests = false
 
+[target."cfg(target_vendor = \"apple\")".dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["std", "fs"] }
+
 [target."cfg(any(target_os = \"linux\", target_os = \"android\", target_os = \"freebsd\"))".dependencies]
 rustix = { version = "1.1.6", default-features = false, features = ["std", "fs"] }
 

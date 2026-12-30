@@ -12,6 +12,9 @@ pub struct Capabilities {
     pub posix_mode: bool,
     /// Symbolic links can exist and be listed.
     pub symlinks: bool,
-    /// File names are compared case-sensitively by the filesystem layer.
+    /// File names are compared case-sensitively by the filesystem layer. Without it the sandbox, which compares
+    /// names by their bytes, is not available.
     pub case_sensitive: bool,
+    /// The system has a trash of its own that takes a path (macOS); otherwise the XDG one is used.
+    pub system_trash: bool,
 }

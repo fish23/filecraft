@@ -33,6 +33,11 @@ web-time = { version = "1.1" }
 winit = { default-features = false, features = ["rwh_06"], path = "../winit" }
 bytemuck = { version = "1.25", optional = true }
 
+[target."cfg(target_os = \"macos\")".dependencies]
+block2 = { version = "0.6.2" }
+objc2 = { version = "0.6.4" }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSEvent", "NSResponder", "block2", "std"] }
+
 [target."cfg(any(target_os=\"linux\", target_os=\"dragonfly\", target_os=\"freebsd\", target_os=\"netbsd\", target_os=\"openbsd\"))".dependencies]
 smithay-clipboard = { version = "0.7.2", optional = true }
 parking_lot = { version = "0.12.5", optional = true }

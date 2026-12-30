@@ -61,9 +61,11 @@ def main():
     meta = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--offline", "--format-version", "1"], cwd=ROOT))
     feats = {n["id"]: n["features"] for n in meta["resolve"]["nodes"]}
-    lin = subprocess.run(["cargo", "tree", "--locked", "--offline", "--target", "x86_64-unknown-linux-gnu",
-                          "-e", "normal,build", "--prefix", "none"], cwd=ROOT, capture_output=True, text=True).stdout
-    linux = {f"{a}-{b[1:]}" for a, b, *_ in (l.split() for l in lin.splitlines() if l.strip())}
+    def used(target):
+        out = subprocess.run(["cargo", "tree", "--locked", "--offline", "--target", target,
+                              "-e", "normal,build", "--prefix", "none"], cwd=ROOT, capture_output=True, text=True).stdout
+        return {f"{a}-{b[1:]}" for a, b, *_ in (l.split() for l in out.splitlines() if l.strip())}
+    linux, mac = used("x86_64-unknown-linux-gnu"), used("aarch64-apple-darwin")
     lock = tomllib.load(open(os.path.join(ROOT, "Cargo.lock"), "rb"))
     checksum = {f"{p['name']}-{p['version']}": p.get("checksum") for p in lock["package"]}
 
@@ -109,11 +111,11 @@ def main():
         tot_lin += size if is_lin else 0
         fs = ", ".join(feats.get(p["id"], [])) or "—"
         is_stub = os.path.exists(os.path.join(vend, k, ".filecraft-stub"))
-        rows.append(f"| {p['name']} | {p['version']} | {p.get('license')} | {'ano' if is_lin else ('ne (stub)' if is_stub else 'ne')} | {fs} | {mib(size)} | `{(checksum.get(k) or '')[:16]}…` |")
+        rows.append(f"| {p['name']} | {p['version']} | {p.get('license')} | {'ano' if is_lin else ('jen macOS' if k in mac else ('ne (stub)' if is_stub else 'ne'))} | {fs} | {mib(size)} | `{(checksum.get(k) or '')[:16]}…` |")
     L += [
         "## crates.io (`vendor/`)",
         "",
-        f"{len(rows)} balíků, {mib(tot)} celkem; z toho používané na Linuxu {mib(tot_lin)}. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).",
+        f"{len(rows)} balíků, {mib(tot)} celkem; z toho používané na Linuxu {mib(tot_lin)}. Balíky „jen macOS“ potřebuje jen build pro macOS. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).",
         "Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `vendor/<crate>/.cargo-checksum.json`.",
         "",
         "| Crate | Verze | Licence | Linux | Features | Velikost | SHA-256 (.crate) |",

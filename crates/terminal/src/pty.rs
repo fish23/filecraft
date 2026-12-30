@@ -19,7 +19,9 @@ use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::time::Duration;
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::pty::{OpenptFlags, grantpt, ioctl_tiocgptpeer, openpt, unlockpt};
+use rustix::fs::{Mode, OFlags};
+use rustix::io::{FdFlags, fcntl_setfd};
+use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{LocalModes, Winsize, tcgetattr, tcgetpgrp, tcsetwinsize};
 
 use crate::Options;
@@ -107,6 +109,14 @@ fn ready(fd: &OwnedFd, want: PollFlags, stop: &OwnedFd) -> bool {
     }
 }
 
+/// A pipe no started program inherits (not `pipe2`, which macOS does not have).
+fn private_pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
+    let (read, write) = rustix::pipe::pipe()?;
+    fcntl_setfd(&read, FdFlags::CLOEXEC)?;
+    fcntl_setfd(&write, FdFlags::CLOEXEC)?;
+    Ok((read, write))
+}
+
 fn thread(name: &str, f: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
     std::thread::Builder::new().name(name.into()).spawn(f).map(drop)
 }
@@ -116,14 +126,14 @@ impl Pty {
         if o.argv.is_empty() {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "no program to run in the terminal"));
         }
-        let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
-        let master = openpt(flags)?;
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+        fcntl_setfd(&master, FdFlags::CLOEXEC)?;
         grantpt(&master)?;
         unlockpt(&master)?;
         tcsetwinsize(&master, winsize(o.rows, o.cols))?;
-        let slave = ioctl_tiocgptpeer(&master, flags)?;
+        let slave = rustix::fs::open(ptsname(&master, Vec::new())?, OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC, Mode::empty())?;
         rustix::io::ioctl_fionbio(&master, true)?;
-        let (stopped, stop) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC)?;
+        let (stopped, stop) = private_pipe()?;
 
         let mut c = Command::new(&o.helper);
         c.arg(CHILD_FLAG).args(&o.argv);
@@ -254,17 +264,26 @@ fn write_input(master: OwnedFd, stop: &OwnedFd, input: &Receiver<Vec<u8>>) {
 /// first (SIGHUP) and keeps the terminal until it ended, at most [`GRACE`], so a shell can end in
 /// order. Then `master`, the last handle, goes, and the kernel hangs up on whatever is left.
 fn wait_for(mut child: Child, master: OwnedFd, stop: OwnedFd, ended: Arc<AtomicBool>, wake: Wake) -> std::io::Result<()> {
-    use rustix::process::{PidfdFlags, Signal, kill_process, pidfd_open};
+    use rustix::process::{Signal, kill_process};
     let pid = i32::try_from(child.id()).ok().and_then(rustix::process::Pid::from_raw);
-    let pidfd = pid.and_then(|p| pidfd_open(p, PidfdFlags::empty()).ok());
+    // The program is waited for on a thread that only looks (`WNOWAIT`): its number stays taken
+    // until `child.wait()` below, so the signal never reaches another program. Works without
+    // Linux's `pidfd`. When it is over, the pipe's other end closes.
+    let (over, running) = private_pipe()?;
+    if let Some(pid) = pid {
+        thread("filecraft-term-pid", move || {
+            use rustix::process::{WaitId, WaitIdOptions, waitid};
+            while matches!(waitid(WaitId::Pid(pid), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT), Err(rustix::io::Errno::INTR)) {}
+            drop(running);
+        })?;
+    }
     thread("filecraft-term-end", move || {
-        if let (Some(pid), Some(fd)) = (pid, &pidfd)
-            && !ready(fd, PollFlags::IN, &stop)
+        if let Some(pid) = pid
+            && !ready(&over, PollFlags::IN, &stop)
         {
-            // Not waited for yet, so the number is still the program's.
             let _ = kill_process(pid, Signal::HUP);
             let limit = Timespec { tv_sec: GRACE.as_secs() as i64, tv_nsec: 0 };
-            if !poll(&mut [PollFd::new(fd, PollFlags::IN)], Some(&limit)).is_ok_and(|n| n > 0) {
+            if !poll(&mut [PollFd::new(&over, PollFlags::IN)], Some(&limit)).is_ok_and(|n| n > 0) {
                 let _ = child.kill();
             }
         }

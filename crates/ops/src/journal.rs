@@ -134,9 +134,7 @@ fn in_use(path: &Path) -> bool {
     match f.try_lock_shared() {
         Ok(()) => false,
         Err(std::fs::TryLockError::WouldBlock) => true,
-        Err(std::fs::TryLockError::Error(_)) => {
-            pid_of(path).is_some_and(|p| p == std::process::id() || Path::new("/proc").join(p.to_string()).exists())
-        }
+        Err(std::fs::TryLockError::Error(_)) => pid_of(path).is_some_and(|p| p == std::process::id() || filecraft_platform::process_exists(p)),
     }
 }
 

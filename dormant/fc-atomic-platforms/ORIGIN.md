@@ -10,7 +10,7 @@
 ## Local modifications
 
 - `Cargo.toml` regenerated: workspace inheritance resolved, dev-dependencies/examples/benches/tests dropped, `publish = false`.
-- Only Cargo.fragment.toml: macOS/Windows code of fc-atomic stays in its sources behind cfg.
+- Only Cargo.fragment.toml: Windows code of fc-atomic stays in its sources behind cfg.
 - Not a Cargo package; outside the workspace (SPEC D-03).
 
 ## Files (SHA-256 upstream → SHA-256 in FileCraft)

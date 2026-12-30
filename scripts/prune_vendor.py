@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prunes vendor/ after `cargo vendor` (SPEC §1.4.2, variant (c) approved 2026-12-10).
 
-1. Packages in Cargo.lock that no Linux target uses (target-only dependencies of other
+1. Packages in Cargo.lock that no target (Linux, macOS) uses (target-only dependencies of other
    platforms, or optional dependencies no enabled feature turns on) become stubs: their
    Cargo.toml and licence files stay (so Cargo.lock stays valid), the sources are replaced by
    an empty library and, when the manifest names one, an empty build script.
@@ -22,7 +22,8 @@ import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VENDOR = os.path.join(ROOT, "vendor")
-LINUX_TARGETS = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "riscv64gc-unknown-linux-gnu"]
+TARGETS = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "riscv64gc-unknown-linux-gnu",
+           "aarch64-apple-darwin", "x86_64-apple-darwin"]
 LICENCE = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE|COPYRIGHT|AUTHORS)", re.I)
 STUB_MARK = ".filecraft-stub"
 STUB_TEXT = "// FileCraft vendor stub: this package is not used on Linux (SPEC §1.4.2).\n"
@@ -32,9 +33,9 @@ def sha256(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
 
-def used_on_linux():
+def used_somewhere():
     keep = set()
-    for t in LINUX_TARGETS:
+    for t in TARGETS:
         out = subprocess.check_output(
             ["cargo", "tree", "--workspace", "--locked", "--offline", "--target", t,
              "-e", "normal,build,dev", "--prefix", "none"], cwd=ROOT, text=True)
@@ -76,11 +77,20 @@ def stub(pkg_dir):
     open(os.path.join(pkg_dir, STUB_MARK), "w").write("stub\n")
 
 
+def included(pkg_dir, name):
+    for dirpath, _, files in os.walk(os.path.join(pkg_dir, "src")):
+        for f in files:
+            if f.endswith(".rs") and re.search(rf'include[a-z_]*!\("[./]*/{name}/', open(os.path.join(dirpath, f), encoding="utf-8").read()):
+                return True
+    return False
+
+
 def strip_extras(pkg_dir):
     removed = 0
     for d in ("tests", "benches", "examples"):
         full = os.path.join(pkg_dir, d)
-        if os.path.isdir(full):
+        # Some sources include their examples into the documentation (objc2).
+        if os.path.isdir(full) and not included(pkg_dir, d):
             shutil.rmtree(full)
             removed += 1
     return removed
@@ -91,14 +101,14 @@ def size(path):
 
 
 def main():
-    keep = used_on_linux()
+    keep = used_somewhere()
     before = size(VENDOR)
     stubs, stripped = [], 0
     for pkg in sorted(os.listdir(VENDOR)):
         d = os.path.join(VENDOR, pkg)
         if os.path.exists(os.path.join(d, STUB_MARK)):
             if pkg in keep:
-                raise SystemExit(f"{pkg} is a stub but Linux needs it: re-run `cargo vendor` first")
+                raise SystemExit(f"{pkg} is a stub but a target needs it: re-run `cargo vendor` first")
             stubs.append(pkg)
             continue
         if pkg not in keep:

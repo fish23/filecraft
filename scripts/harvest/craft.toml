@@ -13,7 +13,7 @@ src = "crates/atomic"
 into = "third_party/craft-bits"
 dest = "atomic"
 include = ["src/acl.rs", "src/anchored.rs", "src/lib.rs"]
-keep_targets = ['cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))']
+keep_targets = ['cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))', 'cfg(target_vendor = "apple")']
 lints_rust = { unsafe_code = "forbid" }
 notes = ["Crash-safe file publish (FC-FS-03, FC-SET-01). Unit and integration tests not taken."]
 
@@ -56,5 +56,5 @@ notes = ["Type detection from the file head (FC-OPEN-01)."]
 src = "crates/atomic"
 dest = "fc-atomic-platforms"
 include = []
-targets = ['cfg(target_vendor = "apple")', 'cfg(windows)']
-notes = ["Only Cargo.fragment.toml: macOS/Windows code of fc-atomic stays in its sources behind cfg."]
+targets = ['cfg(windows)']
+notes = ["Only Cargo.fragment.toml: Windows code of fc-atomic stays in its sources behind cfg."]

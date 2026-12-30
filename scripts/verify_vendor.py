@@ -119,13 +119,13 @@ def check_licences():
 def check_stubs():
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import prune_vendor
-    keep = prune_vendor.used_on_linux()
+    keep = prune_vendor.used_somewhere()
     stubs = [p for p in os.listdir(os.path.join(ROOT, "vendor"))
              if os.path.exists(os.path.join(ROOT, "vendor", p, prune_vendor.STUB_MARK))]
     for p in stubs:
         if p in keep:
-            fail(f"vendor/{p} is a stub but a Linux target uses it")
-    print(f"ok   vendor stubs: {len(stubs)}, none used on Linux")
+            fail(f"vendor/{p} is a stub but a target uses it")
+    print(f"ok   vendor stubs: {len(stubs)}, none used on a target")
 
 
 def main():

@@ -210,6 +210,9 @@ impl Context {
 
     pub(crate) fn home_trash(&self) -> Option<PathBuf> {
         self.trash_dir.clone().or_else(|| {
+            if filecraft_platform::capabilities().system_trash {
+                return Some(PathBuf::from(filecraft_ops::SYSTEM_TRASH));
+            }
             let data = std::env::var_os("XDG_DATA_HOME")
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())
