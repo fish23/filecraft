@@ -122,17 +122,26 @@ Tohle je nejnebezpečnější část. Každý bod potřebuje test napsaný před
 | R2 | Jak uvnitř zapisovat cesty na Windows. Lomítko a kořen `/` se řeší ve 40 souborech. | Uvnitř dál `/C:/Users/…`, převod jen na hranici `platform`. Kořen `/` ukáže disky. Zásah do ostatních vrstev bude výrazně menší. |
 | R3 | Názvy, které nejsou platné UTF-16 | WTF-8 v `RawPath`; v JSON `path_wide_hex` podle SPEC §1.3. |
 | R4 | Na Windows je program buď konzolový, nebo okenní. FileCraft je obojí. | Dva spustitelné soubory: `filecraft.exe` (okno) a `filecraft-tui.exe`. |
-| R5 | Zjištění složky a činnosti shellu ve vestavěném terminálu | Složku hlásí shell sám (OSC 7), kde to neumí, funkce se vypne. |
+| R5 | Vestavěný terminál (Alt+T) na Windows | **Rozhodnuto 2026-12-31 (uživatel): první verze pro Windows bude bez něj**, ConPTY až v další. Příkaz do té doby vrátí výslovnou chybu. |
 | R6 | Podepisování | macOS: účet Apple Developer a notarizace. Bez ní musí uživatel aplikaci povolit v nastavení. Windows: bez podpisu varuje SmartScreen. |
 | R7 | Rozsah první verze | Nejdřív bez sandboxu a omezené relace. Zapnout je až s vlastními testy (SPEC D-18), do té doby výslovná chyba. |
 
 ## 6. Postup
 
+Stav 2026-12-31:
+
+- **macOS:** backend, terminál, systémový koš, sledování změn (FSEvents) a okno jsou v kódu bez
+  vlastního `unsafe`. Sandbox, omezená relace a tedy i MCP server tam zatím výslovně odmítnou start.
+  Testy běží v `.github/workflows/filecraft-macos.yml`.
+- **Windows:** hotová souborová vrstva `crates/winfs` (R1–R3), testovaná na skutečných Windows
+  x86_64 a ARM64. Do programu zatím není zapojená.
+
+
 1. **Příprava na Linuxu** (§3.1). Všechny dnešní brány musí zůstat PASS.
 2. **macOS jádro:** souborová vrstva, CLI a TUI, testy na `macos-latest`.
 3. **macOS GUI:** okno, koš, klávesy, terminál, `.app`.
 4. **Windows jádro:** R1–R3, souborový backend, CLI, testy na `windows-latest`.
-5. **Windows GUI:** okno, koš, ConPTY, TUI, `.zip`.
+5. **Windows GUI:** okno, koš, TUI, `.zip`. Bez vestavěného terminálu (R5).
 6. **Sandbox a omezená relace** na obou systémech, s testy z §4.
 7. **ARM64 pro Windows, Intel pro macOS a vydání.** Nejdřív jako pre-release.
 
