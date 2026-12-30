@@ -3,7 +3,7 @@ name: filecraft-windows
 on:
   push:
     branches: [fc-00]
-    paths: ["crates/winfs/**", ".github/workflows/filecraft-windows.yml"]
+    paths: ["crates/winfs/**", ".gitattributes", ".github/workflows/filecraft-windows.yml"]
   workflow_dispatch:
 permissions:
   contents: read
