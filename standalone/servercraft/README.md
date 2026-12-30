@@ -10,7 +10,9 @@ cargo run --release -- [CESTA]
 cargo test
 ```
 
-- Poslouchá jen na `127.0.0.1`, port přidělí systém. Z jiných počítačů dostupný není.
+- Ve výchozím stavu poslouchá jen na `127.0.0.1`, port přidělí systém.
+- Volba „Sdílet v místní síti“ zpřístupní obsah zařízením ve stejné síti přes odkaz s tajným
+  klíčem. Ta nevidí výpis složek, veřejné adresy jsou odmítnuté, přenos není šifrovaný.
 - U `index.html` se servíruje celá jeho složka (kvůli CSS, JS a obrázkům).
 - ZIP se rozbalí na disk (`~/.cache`, `~/Library/Caches`, `%LOCALAPPDATA%`, podsložka
   `servercraft`) a soubory se posílají z disku. Nad 300 MB (soubor nebo rozbalený obsah) se

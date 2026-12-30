@@ -23,6 +23,7 @@ struct Running {
     server: Server,
     _files: Option<Unpacked>,
     source: String,
+    root: PathBuf,
 }
 
 #[derive(Default)]
@@ -32,6 +33,7 @@ struct App {
     confirm: Option<(PathBuf, u64)>,
     error: String,
     typed: String,
+    share: bool,
 }
 
 impl App {
@@ -68,6 +70,19 @@ impl App {
         });
     }
 
+    /// Restarts the running server after the sharing checkbox changed.
+    fn restart(&mut self) {
+        let Some(mut running) = self.running.take() else { return };
+        match Server::start(&running.root, self.share) {
+            Ok(server) => running.server = server,
+            Err(e) => {
+                self.error = e;
+                self.share = false;
+            }
+        }
+        self.running = Some(running);
+    }
+
     fn poll(&mut self, ctx: &egui::Context) {
         let Some(done) = self.busy.as_ref().and_then(|rx| rx.try_recv().ok()) else { return };
         self.busy = None;
@@ -80,11 +95,11 @@ impl App {
     }
 
     fn serve(&mut self, root: &Path, source: &Path, files: Option<Unpacked>) {
-        match Server::start(root) {
+        match Server::start(root, self.share) {
             Ok(server) => {
                 println!("{} -> {}", source.display(), server.url);
                 open_browser(&server.url);
-                self.running = Some(Running { server, _files: files, source: source.display().to_string() });
+                self.running = Some(Running { server, _files: files, source: source.display().to_string(), root: root.to_path_buf() });
             }
             Err(e) => self.error = e,
         }
@@ -107,7 +122,15 @@ impl eframe::App for App {
             if enter && !self.typed.trim().is_empty() {
                 self.open(&ctx, PathBuf::from(self.typed.trim()));
             }
-            ui.add_space(20.0);
+            ui.add_space(8.0);
+            if ui.checkbox(&mut self.share, "Sdílet v místní síti").changed() {
+                self.error.clear();
+                self.restart();
+            }
+            if self.share {
+                ui.colored_label(egui::Color32::YELLOW, "Kdo má odkaz a je na stejné síti, soubory uvidí. Přenos není šifrovaný.");
+            }
+            ui.add_space(12.0);
             if self.busy.is_some() {
                 ui.spinner();
                 ui.label("Zpracovávám ZIP…");
@@ -132,6 +155,15 @@ impl eframe::App for App {
                 }
                 if ui.button("Kopírovat adresu").clicked() {
                     ui.ctx().copy_text(running.server.url.clone());
+                }
+                if let Some(url) = &running.server.lan_url {
+                    ui.add_space(8.0);
+                    ui.label("Pro ostatní zařízení:");
+                    ui.monospace(url);
+                    if ui.button("Kopírovat odkaz pro síť").clicked() {
+                        ui.ctx().copy_text(url.clone());
+                    }
+                    ui.add_space(8.0);
                 }
                 stop = ui.button("Zastavit server").clicked();
             }
@@ -164,7 +196,7 @@ fn main() -> eframe::Result {
     unpack::clean(&unpack::cache_dir());
     let first = std::env::args_os().nth(1).map(PathBuf::from);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("ServerCraft").with_inner_size([560.0, 380.0]),
+        viewport: egui::ViewportBuilder::default().with_title("ServerCraft").with_inner_size([560.0, 480.0]),
         ..Default::default()
     };
     eframe::run_native(

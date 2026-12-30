@@ -1,22 +1,34 @@
 //! Read-only static file server on 127.0.0.1 for a directory or a ZIP archive.
 
 use std::fs::File;
+use std::hash::{BuildHasher, RandomState};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
+
+/// Simultaneous connections; more are closed at once.
+const MAX_CONNECTIONS: usize = 64;
+
+/// What other devices on the local network need to get in.
+struct Lan {
+    host: String,
+    key: String,
+}
 
 pub struct Server {
     pub url: String,
+    /// Address for other devices, with the secret key; only when shared on the network.
+    pub lan_url: Option<String>,
     port: u16,
     stop: Arc<AtomicBool>,
 }
 
 impl Server {
     /// Serves a directory or an HTML file (its directory, opened at that file).
-    pub fn start(path: &Path) -> Result<Server, String> {
+    pub fn start(path: &Path, share: bool) -> Result<Server, String> {
         let path = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
         let mut start = String::new();
         let root = if path.is_dir() {
@@ -28,9 +40,20 @@ impl Server {
             return Err("Podporuji jen složku, .zip nebo .html soubor.".into());
         };
 
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|e| format!("nelze otevřít port: {e}"))?;
+        let address = if share { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
+        let listener = TcpListener::bind((address, 0)).map_err(|e| format!("nelze otevřít port: {e}"))?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let stop = Arc::new(AtomicBool::new(false));
+        let lan = if share {
+            let ip = lan_ip().ok_or("Nenašel jsem adresu v místní síti.")?;
+            // RandomState is seeded by the operating system.
+            let key = format!("{:016x}", RandomState::new().hash_one(port));
+            Some(Arc::new(Lan { host: format!("{ip}:{port}"), key }))
+        } else {
+            None
+        };
+        let lan_url = lan.as_ref().map(|l| format!("http://{}/{start}?k={}", l.host, l.key));
+        let open = Arc::new(AtomicUsize::new(0));
         let (root, flag) = (Arc::new(root), stop.clone());
         std::thread::spawn(move || {
             for stream in listener.incoming() {
@@ -38,12 +61,19 @@ impl Server {
                     break;
                 }
                 let Ok(stream) = stream else { continue };
-                let root = root.clone();
+                if open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+                    open.fetch_sub(1, Ordering::SeqCst);
+                    continue;
+                }
+                let (root, lan, open) = (root.clone(), lan.clone(), open.clone());
                 // A client that went away is not an error worth reporting.
-                std::thread::spawn(move || drop(handle(stream, &root, port)));
+                std::thread::spawn(move || {
+                    drop(handle(stream, &root, port, lan.as_deref()));
+                    open.fetch_sub(1, Ordering::SeqCst);
+                });
             }
         });
-        Ok(Server { url: format!("http://127.0.0.1:{port}/{start}"), port, stop })
+        Ok(Server { url: format!("http://127.0.0.1:{port}/{start}"), lan_url, port, stop })
     }
 }
 
@@ -59,7 +89,49 @@ pub fn extension(path: &Path) -> String {
     path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
 }
 
-fn handle(mut stream: TcpStream, root: &Path, port: u16) -> io::Result<()> {
+/// The address of the interface with the default route. Connecting a UDP socket sends nothing.
+fn lan_ip() -> Option<Ipv4Addr> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) if ip.is_private() || ip.is_link_local() => Some(ip),
+        _ => None,
+    }
+}
+
+/// Loopback and local network addresses only, even if the machine also has a public one.
+fn is_local(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_loopback(),
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum Admit {
+    Enter,
+    /// The link carried the key: set this cookie.
+    Remember(String),
+    Deny,
+}
+
+fn admit(target: &str, cookies: &str, port: u16, key: &str) -> Admit {
+    let cookie = format!("servercraft{port}={key}");
+    if target.split_once('?').is_some_and(|(_, query)| query.split('&').any(|p| p.strip_prefix("k=") == Some(key))) {
+        Admit::Remember(cookie)
+    } else if cookies.split(';').any(|c| c.trim() == cookie) {
+        Admit::Enter
+    } else {
+        Admit::Deny
+    }
+}
+
+fn handle(mut stream: TcpStream, root: &Path, port: u16, lan: Option<&Lan>) -> io::Result<()> {
+    let peer = stream.peer_addr()?.ip();
+    if !is_local(peer) {
+        return Ok(());
+    }
+    let remote = !peer.is_loopback();
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     stream.set_write_timeout(Some(Duration::from_secs(60)))?;
     let mut reader = BufReader::new((&stream).take(16 * 1024));
@@ -67,6 +139,7 @@ fn handle(mut stream: TcpStream, root: &Path, port: u16) -> io::Result<()> {
     reader.read_line(&mut request)?;
     let mut host = String::new();
     let mut range = String::new();
+    let mut cookie = String::new();
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line)? == 0 || line == "\r\n" {
@@ -77,11 +150,13 @@ fn handle(mut stream: TcpStream, root: &Path, port: u16) -> io::Result<()> {
                 host = v.trim().to_owned();
             } else if k.eq_ignore_ascii_case("range") {
                 range = v.trim().to_owned();
+            } else if k.eq_ignore_ascii_case("cookie") {
+                cookie = v.trim().to_owned();
             }
         }
     }
     // Other Host names are refused: a web page must not reach the files by DNS rebinding.
-    if host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}") {
+    if host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}") && lan.is_none_or(|l| host != l.host) {
         return reply(&mut stream, "403 Forbidden", "", 0, &mut io::empty());
     }
     let mut parts = request.split_whitespace();
@@ -94,6 +169,25 @@ fn handle(mut stream: TcpStream, root: &Path, port: u16) -> io::Result<()> {
     let Some(rel) = clean(raw) else { return reply(&mut stream, "400 Bad Request", "", 0, &mut io::empty()) };
     let dir_url = rel.is_empty() || raw.ends_with('/');
 
+    // Other devices need the key from the shared link; it is then kept in a cookie.
+    if remote {
+        let Some(lan) = lan else { return Ok(()) };
+        match admit(target, &cookie, port, &lan.key) {
+            Admit::Enter => {}
+            Admit::Remember(set) => {
+                let to = raw.trim_start_matches('/');
+                return write_head(
+                    &mut stream,
+                    "303 See Other",
+                    "",
+                    0,
+                    &format!("Location: /{to}\r\nSet-Cookie: {set}; HttpOnly; SameSite=Lax; Path=/\r\n"),
+                );
+            }
+            Admit::Deny => return reply(&mut stream, "403 Forbidden", "", 0, &mut io::empty()),
+        }
+    }
+
     let Ok(mut full) = root.join(&rel).canonicalize() else { return not_found(&mut stream) };
     // Symlinks and Windows drive paths leading outside the served directory are not followed.
     if !full.starts_with(root) {
@@ -105,6 +199,8 @@ fn handle(mut stream: TcpStream, root: &Path, port: u16) -> io::Result<()> {
         }
         match full.join("index.html").canonicalize() {
             Ok(index) if index.starts_with(root) => full = index,
+            // Folder contents are listed only on this computer.
+            _ if remote => return not_found(&mut stream),
             _ => return listing(&mut stream, dir_entries(&full), head),
         }
     }
@@ -295,7 +391,7 @@ mod tests {
     #[test]
     fn directory_and_html_file() {
         let dir = scratch("dir");
-        let server = Server::start(&dir.join("site")).unwrap();
+        let server = Server::start(&dir.join("site"), false).unwrap();
         assert!(get(&server, "/", None).ends_with("HOME"));
         assert!(get(&server, "/sub%20dir/a.txt?x=1", None).ends_with("AAA"));
         assert!(get(&server, "/sub%20dir", None).contains("Location: /sub%20dir/"));
@@ -308,7 +404,7 @@ mod tests {
             std::os::unix::fs::symlink(dir.join("secret.txt"), dir.join("site/link")).unwrap();
             assert!(get(&server, "/link", None).starts_with("HTTP/1.1 404"));
         }
-        let file = Server::start(&dir.join("site/index.html")).unwrap();
+        let file = Server::start(&dir.join("site/index.html"), false).unwrap();
         assert!(file.url.ends_with("/index.html"));
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -325,7 +421,7 @@ mod tests {
             assert_eq!(span(ignored, 4), Span::Whole, "{ignored}");
         }
         let dir = scratch("range");
-        let server = Server::start(&dir.join("site")).unwrap();
+        let server = Server::start(&dir.join("site"), false).unwrap();
         let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, server.port)).unwrap();
         write!(s, "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nRange: bytes=1-2\r\n\r\n", server.port).unwrap();
         let mut out = String::new();
@@ -334,5 +430,24 @@ mod tests {
         assert!(out.contains("Content-Range: bytes 1-2/4\r\n"));
         assert!(out.ends_with("\r\n\r\nOM"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_local_peers() {
+        for ip in ["127.0.0.1", "192.168.1.5", "10.0.0.2", "172.16.0.9", "169.254.1.1"] {
+            assert!(is_local(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["8.8.8.8", "100.64.0.1", "2001:db8::1"] {
+            assert!(!is_local(ip.parse().unwrap()), "{ip}");
+        }
+    }
+
+    #[test]
+    fn other_devices_need_the_key() {
+        assert_eq!(admit("/?k=abc", "", 80, "abc"), Admit::Remember("servercraft80=abc".into()));
+        assert_eq!(admit("/a.png", "x=1; servercraft80=abc", 80, "abc"), Admit::Enter);
+        for (target, cookie) in [("/", ""), ("/?k=ab", ""), ("/?kk=abc", ""), ("/", "servercraft81=abc"), ("/", "servercraft80=abcd")] {
+            assert_eq!(admit(target, cookie, 80, "abc"), Admit::Deny, "{target} {cookie}");
+        }
     }
 }
