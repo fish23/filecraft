@@ -47,5 +47,10 @@ jobs:
           tar -czf servercraft-linux-x86_64.tar.gz -C servercraft-Linux servercraft
           tar -czf servercraft-macos-arm64.tar.gz -C servercraft-macOS servercraft
           zip -j servercraft-windows-x86_64.zip servercraft-Windows/servercraft.exe
-          gh release create "$GITHUB_REF_NAME" servercraft-*.tar.gz servercraft-*.zip \
-            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --draft
+          # A release made on the web already exists: only add the files.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" servercraft-*.tar.gz servercraft-*.zip --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" servercraft-*.tar.gz servercraft-*.zip \
+              --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --draft
+          fi
