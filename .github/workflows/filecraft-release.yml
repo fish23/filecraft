@@ -3,7 +3,7 @@ name: filecraft-release
 # Version 0.0.0 only builds. Versions with a suffix (1.0.0-rc1) are marked as pre-releases.
 on:
   push:
-    branches: [master]
+    branches: [fc-00]
     paths: ["Cargo.toml", ".github/workflows/filecraft-release.yml", "scripts/package.py"]
   workflow_dispatch:
 permissions:
@@ -18,7 +18,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: python3 -I scripts/package.py
       - name: Publish if the version is new
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/fc-00'
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           if [ "$version" = "0.0.0" ] || gh release view "v$version" >/dev/null 2>&1; then

@@ -1,7 +1,7 @@
 name: servercraft
 on:
   push:
-    branches: [master]
+    branches: [fc-00]
     paths: ["standalone/servercraft/**", "crates/serve/**", ".github/workflows/servercraft.yml"]
   workflow_dispatch:
 permissions:
@@ -31,7 +31,7 @@ jobs:
 
   # A version in Cargo.toml that has no release yet gets one, published without any clicking.
   release:
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/fc-00'
     needs: build
     runs-on: ubuntu-latest
     permissions:
