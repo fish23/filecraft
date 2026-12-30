@@ -30,7 +30,7 @@ jobs:
             standalone/servercraft/target/release/servercraft
             standalone/servercraft/target/release/servercraft.exe
 
-  # Tag servercraft-vX.Y.Z publishes a GitHub Release with the three binaries.
+  # Tag servercraft-vX.Y.Z creates a draft GitHub Release with the three binaries.
   release:
     if: startsWith(github.ref, 'refs/tags/servercraft-v')
     needs: build
@@ -48,4 +48,4 @@ jobs:
           tar -czf servercraft-macos-arm64.tar.gz -C servercraft-macOS servercraft
           zip -j servercraft-windows-x86_64.zip servercraft-Windows/servercraft.exe
           gh release create "$GITHUB_REF_NAME" servercraft-*.tar.gz servercraft-*.zip \
-            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --draft
