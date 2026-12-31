@@ -181,8 +181,7 @@ impl Terminal {
         if self.pty.ended() {
             return None;
         }
-        // fs-audit: allow (the process's own entry in /proc, not a user path)
-        std::fs::read_link(format!("/proc/{}/cwd", self.pid())).ok()
+        pty::working_directory(self.pid())
     }
 
     pub fn screen(&self) -> &Screen {

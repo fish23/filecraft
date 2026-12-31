@@ -21,6 +21,8 @@ jobs:
     env:
       # Short: the panels of the terminal tests show whole paths.
       TMPDIR: /private/tmp
+      # Else the bash of macOS greets with advice about zsh.
+      BASH_SILENCE_DEPRECATION_WARNING: 1
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal

@@ -3,7 +3,7 @@
 //! own, nothing is polled.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use filecraft_model::{ErrorCode, FcError, RawPath};
@@ -34,12 +34,20 @@ pub fn set_watch_delay_for_tests(ms: u64) {
 struct Table {
     /// Directory (as the system reports it: links resolved) to its ID and reference count.
     dirs: HashMap<PathBuf, (i32, usize)>,
+    /// What the system watches, and for how many of `dirs`.
+    watched: HashMap<PathBuf, usize>,
     next: i32,
 }
 
 /// FSEvents watches all directories with one stream, which every change of the list starts anew:
 /// what happened just then is not told. So every directory counts as changed after that.
 const ONE_STREAM: bool = cfg!(target_os = "macos");
+
+/// Where the news of `dir` come from: from itself, and that it was removed or renamed itself from
+/// its parent.
+fn places(dir: &Path) -> impl Iterator<Item = &Path> {
+    std::iter::once(dir).chain(dir.parent())
+}
 
 type Callback = Arc<Mutex<dyn Fn(WatchEvent) + Send>>;
 
@@ -111,9 +119,23 @@ impl Watcher {
             id
         };
         // The table is free here: starting the stream may wait for the callback's thread.
-        if let Err(e) = inner.watch(&path, RecursiveMode::NonRecursive) {
-            self.table.lock().unwrap_or_else(PoisonError::into_inner).dirs.remove(&path);
-            return Err(io(&e));
+        for (n, place) in places(&path).enumerate() {
+            let first = {
+                let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+                let uses = table.watched.entry(place.to_path_buf()).or_insert(0);
+                *uses += 1;
+                *uses == 1
+            };
+            // The parent only adds to it: one that cannot be watched is no failure.
+            if first
+                && let Err(e) = inner.watch(place, RecursiveMode::NonRecursive)
+                && n == 0
+            {
+                let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+                table.dirs.remove(&path);
+                table.watched.remove(place);
+                return Err(io(&e));
+            }
         }
         self.after_restart();
         Ok(WatchId(id))
@@ -149,8 +171,22 @@ impl Watcher {
             };
             path
         };
-        // The directory may already be gone: ignore.
-        let _ = inner.unwatch(&gone);
+        for place in places(&gone) {
+            let last = {
+                let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+                match table.watched.get_mut(place) {
+                    Some(n) if *n > 1 => {
+                        *n -= 1;
+                        false
+                    }
+                    _ => table.watched.remove(place).is_some(),
+                }
+            };
+            if last {
+                // The directory may already be gone: ignore.
+                let _ = inner.unwatch(place);
+            }
+        }
         self.after_restart();
     }
 }

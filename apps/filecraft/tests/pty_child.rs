@@ -32,7 +32,7 @@ fn screen_after(argv: &[&str], input: &str, wanted: &str) -> String {
 #[test]
 fn the_launcher_becomes_the_shell_with_job_control() {
     let text = screen_after(&["/bin/bash", "--norc", "--noprofile"], "sleep 9 & jobs; ps -o tty= -p $$; echo $((40+2))\r", "\n42");
-    assert!(text.contains("Running") && text.contains("pts/") && text.contains("\n42"), "{text}");
+    assert!(text.contains("Running") && (text.contains("pts/") || text.contains("ttys")) && text.contains("\n42"), "{text}");
     assert!(!text.contains("no job control"), "{text}");
 }
 
@@ -59,6 +59,7 @@ fn interrupt_child() {
 /// FileCraft started by a script in the background or by `nohup` ignores Ctrl+C and the hang-up;
 /// its terminal must not inherit that.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "reads /proc")]
 fn ctrl_c_works_also_when_filecraft_was_started_in_the_background() {
     let out = std::process::Command::new("sh")
         .args(["-c", "trap '' HUP INT QUIT; exec \"$0\" interrupt_child --exact --ignored --nocapture"])

@@ -787,6 +787,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "filecraft-macsys"
+version = "1.0.0-rc3"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "filecraft-mcp"
 version = "1.0.0-rc3"
 dependencies = [
@@ -864,6 +871,7 @@ version = "0.1.0"
 name = "filecraft-terminal"
 version = "1.0.0-rc3"
 dependencies = [
+ "filecraft-macsys",
  "filecraft-testkit",
  "rustix 1.1.6",
  "vt100",

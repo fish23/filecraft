@@ -51,6 +51,7 @@ fn a_public_repository_mounts_partially_and_reads_lazily() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "refused too, but Apple's git says it in other words")]
 fn an_untrusted_certificate_is_refused_and_leaves_no_cache() {
     let h = fixture("git-https-ca");
     let url = RemoteUrl::parse(&h.server.url("src")).expect("url");

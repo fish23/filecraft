@@ -204,8 +204,16 @@ fn inserted_names_are_quoted_against_everything() {
     let (mut t, root) = term();
     let dir = root.path().join("odd");
     std::fs::create_dir(&dir).unwrap();
-    let names: [&[u8]; 8] =
-        [b"plain.txt", b"two words", b"it's", b"$(touch pwned)", b"-rf", b"a\ntouch pwned\n", b"caf\xc3\xa9 `x` \"q\" !!", b"bad\xff\xfebytes"];
+    let names: [&[u8]; 8] = [
+        b"plain.txt",
+        b"two words",
+        b"it's",
+        b"$(touch pwned)",
+        b"-rf",
+        b"a\ntouch pwned\n",
+        b"caf\xc3\xa9 `x` \"q\" !!",
+        if cfg!(target_os = "macos") { b"not bad bytes" } else { b"bad\xff\xfebytes" },
+    ];
     for n in names {
         std::fs::write(dir.join(std::ffi::OsStr::from_bytes(n)), n).unwrap();
     }

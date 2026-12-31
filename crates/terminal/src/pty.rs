@@ -77,6 +77,15 @@ fn ignored_signals() -> u64 {
     mask.unwrap_or(0) & OURS
 }
 
+/// Where the process `pid` is.
+pub(crate) fn working_directory(pid: u32) -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "macos")]
+    return filecraft_macsys::working_directory(pid);
+    // fs-audit: allow (the process's own entry in /proc, not a user path)
+    #[cfg(not(target_os = "macos"))]
+    std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
+}
+
 pub struct Pty {
     master: OwnedFd,
     pid: u32,

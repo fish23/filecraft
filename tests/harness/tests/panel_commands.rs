@@ -127,6 +127,7 @@ fn tabs_change_their_order_and_the_shown_one_stays_shown() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the disk takes only names in UTF-8")]
 fn names_and_paths_go_to_the_clipboard() {
     use std::os::unix::ffi::OsStringExt;
     let t = TempDir::new("clip");

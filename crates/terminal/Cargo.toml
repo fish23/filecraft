@@ -13,6 +13,9 @@ vt100.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["pty", "termios", "stdio"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+filecraft-macsys.workspace = true
+
 [dev-dependencies]
 filecraft-testkit.workspace = true
 vt100.workspace = true

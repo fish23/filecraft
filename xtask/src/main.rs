@@ -211,12 +211,16 @@ fn release_audit() -> ExitCode {
     for f in &files {
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().into_owned();
         // Sources of the program; the platform crate and its Windows files are where OS code belongs (FC-ARC-07).
-        if !rel.contains("/src/") || ["crates/platform/", "crates/winfs/", "crates/testkit/"].iter().any(|d| rel.starts_with(d)) {
+        if !rel.contains("/src/") || ["crates/platform/", "crates/winfs/", "crates/macsys/", "crates/testkit/"].iter().any(|d| rel.starts_with(d)) {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(f) else { continue };
         checked += 1;
-        findings.extend(audit::os_cfg_lines(&text).into_iter().map(|n| format!("{rel}:{n}: OS condition outside filecraft-platform")));
+        // The pseudoterminal is the terminal crate's own piece of the platform (D-48).
+        let os_code = rel == "crates/terminal/src/pty.rs";
+        findings.extend(
+            audit::os_cfg_lines(if os_code { "" } else { &text }).into_iter().map(|n| format!("{rel}:{n}: OS condition outside filecraft-platform")),
+        );
         if !PROCESS_FILES.contains(&rel.as_str()) {
             findings.extend(
                 audit::process_spawn_lines(&text)

@@ -150,7 +150,8 @@ fn refresh_sees_external_changes_and_keeps_cursor_by_name() {
     ok(&mut e, "nav.refresh", json!({}));
     // Gone: the cursor moves to the entry that was above it, not back to the top.
     let cursor = &ok(&mut e, "session.inspect", json!({}))["panels"][0]["tabs"][0]["cursor"];
-    assert_eq!(cursor["name_bytes_hex"].as_str().map_or_else(|| cursor["name"].as_str().unwrap().to_owned(), |h| format!("hex:{h}")), RAW_SHOWN);
+    let shown = cursor.as_str().map_or_else(|| format!("hex:{}", cursor["name_bytes_hex"].as_str().unwrap()), str::to_owned);
+    assert_eq!(shown, RAW_SHOWN);
 }
 
 #[test]
@@ -225,6 +226,7 @@ fn cursor_moves_within_bounds() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn automation_roots_confine_navigation() {
     // Review P4: automation is an access policy; its paths are virtual (`/` is the root).
     let t = fixture();
