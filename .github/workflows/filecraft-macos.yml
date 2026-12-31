@@ -18,6 +18,9 @@ jobs:
         os: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      # Short: the panels of the terminal tests show whole paths.
+      TMPDIR: /private/tmp
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal

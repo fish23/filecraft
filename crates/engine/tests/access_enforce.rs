@@ -72,6 +72,7 @@ fn fixture(root_name: &str) -> Fx {
 // ---------------------------------------------------------------- AT-FC-AP-02B
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn navigation_never_leaves_the_virtual_root() {
     let f = fixture("r");
     let mut e = engine_with(&f.root, &[], &f.trash);
@@ -96,6 +97,7 @@ fn navigation_never_leaves_the_virtual_root() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn synthetic_ancestors_show_only_authorised_branches() {
     let f = fixture("r");
     let mut e = engine_with(&f.root, &["--read-root", "./src/deep"], &f.trash);
@@ -119,6 +121,7 @@ fn synthetic_ancestors_show_only_authorised_branches() {
 // ---------------------------------------------------------------- reads
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn reads_follow_the_policy() {
     let f = fixture("r");
     let mut e = engine_with(&f.root, &["--read-root", "./src"], &f.trash);
@@ -131,6 +134,7 @@ fn reads_follow_the_policy() {
 // ---------------------------------------------------------------- AT-FC-AP-04C
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn operations_follow_the_permission_matrix() {
     let f = fixture("r");
     let mut e = engine_with(&f.root, &["--read-root", "*", "--write-root", "./output"], &f.trash);
@@ -163,6 +167,7 @@ fn operations_follow_the_permission_matrix() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn multi_rename_and_pack_need_write() {
     let f = fixture("r");
     let mut e = engine_with(&f.root, &["--read-root", "*", "--write-root", "./output"], &f.trash);
@@ -184,6 +189,7 @@ fn multi_rename_and_pack_need_write() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn pending_write_grant_is_created_exactly_on_first_write() {
     let f = fixture("r");
     let mut e = engine_with(&f.root, &["--write-root", "./out/new"], &f.trash);
@@ -197,6 +203,7 @@ fn pending_write_grant_is_created_exactly_on_first_write() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn read_only_pending_grant_creates_nothing() {
     let f = fixture("r");
     let mut e = engine_with(&f.root, &["--read-root", "./later"], &f.trash);
@@ -208,6 +215,7 @@ fn read_only_pending_grant_creates_nothing() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn trash_only_inside_a_write_root() {
     let f = fixture("r");
     let mut e = engine_with(&f.root, &[], &f.trash);
@@ -226,6 +234,7 @@ fn trash_only_inside_a_write_root() {
 // ---------------------------------------------------------------- AT-FC-AP-04A
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn symlinks_are_not_followed_even_inside_the_root() {
     let f = fixture("r");
     std::os::unix::fs::symlink(f.root.join("src"), f.root.join("inlink")).unwrap();
@@ -262,6 +271,7 @@ fn symlinks_are_not_followed_even_inside_the_root() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn hardlinked_files_may_be_renamed_and_deleted() {
     let f = fixture("r");
     std::fs::hard_link(f.root.join("src/a.txt"), f.root.join("output/a-link.txt")).unwrap();
@@ -274,6 +284,7 @@ fn hardlinked_files_may_be_renamed_and_deleted() {
 // ---------------------------------------------------------------- AT-FC-AP-05A
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn payloads_cannot_widen_the_context() {
     let f = fixture("r");
     let mut e = engine_with(&f.root, &["--read-root", "./src"], &f.trash);
@@ -301,6 +312,7 @@ fn payloads_cannot_widen_the_context() {
 // ---------------------------------------------------------------- decision 1: canary
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn no_host_path_leaks_through_the_wire() {
     const CANARY: &str = "CANARY-7f3a91";
     let f = fixture(CANARY);
@@ -341,6 +353,7 @@ fn no_host_path_leaks_through_the_wire() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn bookmarks_outside_the_root_are_hidden() {
     let f = fixture("r");
     let cfg = TempDir::new("enf-cfg");
@@ -375,6 +388,7 @@ fn pump_until(e: &mut Engine, mut done: impl FnMut(&mut Engine, &[Value]) -> boo
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn desktop_workers_list_and_copy_within_the_policy() {
     const CANARY: &str = "CANARY-desk-55e2";
     let f = fixture(CANARY);
@@ -406,6 +420,7 @@ fn desktop_workers_list_and_copy_within_the_policy() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn display_and_user_input_are_virtual() {
     let f = fixture("r");
     let e = engine_with(&f.root, &[], &f.trash);

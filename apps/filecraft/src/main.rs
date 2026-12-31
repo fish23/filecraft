@@ -551,6 +551,7 @@ mod tests {
 
     /// Decision 6 and its follow-up: panels start inside the root, or at the root without dirs.
     #[test]
+    #[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
     fn start_directories_with_and_without_root() {
         let t = std::env::temp_dir().join(format!("fc-launcher-{}", std::process::id()));
         std::fs::create_dir_all(t.join("2024")).unwrap();

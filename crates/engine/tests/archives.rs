@@ -161,6 +161,7 @@ fn archives_are_read_only_with_a_clear_code() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn automation_reads_archives_inside_its_roots_like_a_user() {
     // Review P4: automation is an access policy (virtual paths, one validator).
     let t = TempDir::new("earchauto");

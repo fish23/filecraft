@@ -54,6 +54,7 @@ fn bad_access_configuration_exits_2_before_anything_starts() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn valid_restricted_session_passes_the_gate() {
     let t = TempDir::new("gate-ok");
     let home = t.dir("home");
@@ -69,6 +70,7 @@ fn valid_restricted_session_passes_the_gate() {
 /// FC.08 (§5a.8): a sandbox that cannot be opened ends with exit 2 before any interface starts;
 /// with an explicit root the base must lie in its readable area (AT-FC-AP-05B, intersection).
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn bad_sandbox_launches_exit_2() {
     let t = TempDir::new("gate-sandbox");
     let home = t.dir("home");

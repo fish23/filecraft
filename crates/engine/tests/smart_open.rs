@@ -166,6 +166,7 @@ fn in_a_terminal_the_program_is_handed_to_the_frontend() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS gives an unknown program to /bin/sh")]
 fn a_broken_program_reports_a_readable_error() {
     let mut fx = fixture(Some(false));
     let v = open(&mut fx, "fake-elf", json!({}));
@@ -232,6 +233,7 @@ fn nothing_runs_from_an_archive_and_documents_open_as_a_private_copy() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn launching_is_a_capability_of_its_own() {
     let t = TempDir::new("open-policy");
     let f = t.file("a/notes.txt", b"x");

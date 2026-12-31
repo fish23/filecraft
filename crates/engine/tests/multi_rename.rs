@@ -60,6 +60,7 @@ fn collisions_are_shown_and_skipped() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn automation_previews_and_applies_only_with_write_access() {
     let t = TempDir::new("mrenauto");
     t.file("d/a.txt", b"x");

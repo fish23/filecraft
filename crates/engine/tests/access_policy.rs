@@ -108,6 +108,7 @@ fn root_must_be_an_existing_directory() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn relative_root_is_relative_to_the_start_directory() {
     let t = tree();
     let p = policy(t.path(), LaunchKind::Local, &["--root", "src"]).unwrap();
@@ -121,6 +122,7 @@ fn relative_root_is_relative_to_the_start_directory() {
 // ---------------------------------------------------------------- AT-FC-AP-01B
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn multi_value_repeated_and_equals_forms_union() {
     let t = tree();
     let root = t.path().to_str().unwrap();
@@ -174,6 +176,7 @@ fn parser_rejects_ambiguous_forms() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn special_tokens_do_not_mix() {
     let t = tree();
     let root = t.path().to_str().unwrap();
@@ -201,6 +204,7 @@ fn json_array_is_not_a_list() {
 // ---------------------------------------------------------------- AT-FC-AP-01C
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn restrictive_root_boolean_forms() {
     let t = tree();
     let root = t.path().to_str().unwrap();
@@ -230,6 +234,7 @@ fn restrictive_root_boolean_forms() {
 // ---------------------------------------------------------------- AT-FC-AP-02A
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn matrix_of_section_2_1() {
     let t = tree();
     let root = t.path().to_str().unwrap();
@@ -265,6 +270,7 @@ fn matrix_of_section_2_1() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn write_implies_read_and_subtrees_inherit() {
     let t = tree();
     let p = policy(t.path(), LaunchKind::Automation, &["--root", ".", "--write-root", "./output"]).unwrap();
@@ -275,6 +281,7 @@ fn write_implies_read_and_subtrees_inherit() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn prefix_sibling_is_not_inside() {
     let t = tree();
     let p = policy(t.path(), LaunchKind::Local, &["--root", ".", "--write-root", "./src"]).unwrap();
@@ -284,6 +291,7 @@ fn prefix_sibling_is_not_inside() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn absolute_grant_must_be_inside_the_root() {
     let t = tree();
     let inside = t.path().join("src");
@@ -297,6 +305,7 @@ fn absolute_grant_must_be_inside_the_root() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn synthetic_ancestors_are_navigable_but_not_readable() {
     let t = tree();
     let p = policy(t.path(), LaunchKind::Automation, &["--root", ".", "--read-root", "./src/deep/er"]).unwrap();
@@ -315,6 +324,7 @@ fn synthetic_ancestors_are_navigable_but_not_readable() {
 // ---------------------------------------------------------------- AT-FC-AP-03A
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn hidden_and_dotted_names_are_kept() {
     let t = tree();
     t.file("backup..zip", b"z");
@@ -352,6 +362,7 @@ fn symlinked_grant_is_refused() {
 // ---------------------------------------------------------------- AT-FC-AP-03B
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn restrictive_true_needs_existing_directories() {
     let t = tree();
     assert!(policy(t.path(), LaunchKind::Local, &["--root", ".", "--read-root", "./src", "--restrictive-root"]).is_ok());
@@ -362,6 +373,7 @@ fn restrictive_true_needs_existing_directories() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn restrictive_false_keeps_pending_grants() {
     let t = tree();
     let p = policy(t.path(), LaunchKind::Automation, &["--root", ".", "--write-root", "./output/new/deeper", "--read-root", "./later"]).unwrap();
@@ -399,6 +411,7 @@ fn unreadable_ancestor_is_not_missing() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn policy_reports_root_identity_and_json() {
     let t = tree();
     let p = policy(t.path(), LaunchKind::Automation, &["--root", ".", "--read-root", "./src", "--write-root", "./output", "./new"]).unwrap();

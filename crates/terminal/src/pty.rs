@@ -130,8 +130,9 @@ impl Pty {
         fcntl_setfd(&master, FdFlags::CLOEXEC)?;
         grantpt(&master)?;
         unlockpt(&master)?;
-        tcsetwinsize(&master, winsize(o.rows, o.cols))?;
         let slave = rustix::fs::open(ptsname(&master, Vec::new())?, OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC, Mode::empty())?;
+        // On the program's side, after it is open: macOS gives the size no place before that.
+        tcsetwinsize(&slave, winsize(o.rows, o.cols))?;
         rustix::io::ioctl_fionbio(&master, true)?;
         let (stopped, stop) = private_pipe()?;
 

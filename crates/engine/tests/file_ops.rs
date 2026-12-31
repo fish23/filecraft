@@ -96,6 +96,7 @@ fn explicit_sources_and_destination() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn automation_writes_exactly_where_granted_and_never_directly() {
     // Review step 2: kernel-checked, handle-relative writes replace the blanket refusal.
     let t = TempDir::new("eauto");

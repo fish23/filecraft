@@ -323,6 +323,16 @@ pub fn apply(dir: &Path, pairs: &[(RawPath, RawPath)], journal_dir: Option<&Path
     apply_in(&HostScope, dir, pairs, journal_dir)
 }
 
+/// Where the file system does not tell `A` from `a`: whether both name the same entry. (The same
+/// file under two names that differ otherwise is a hard link, two entries.)
+pub(crate) fn one_entry(dir: &filecraft_platform::DirHandle, a: &RawPath, b: &RawPath) -> bool {
+    if filecraft_platform::capabilities().case_sensitive || a.display_lossy().to_lowercase() != b.display_lossy().to_lowercase() {
+        return false;
+    }
+    let id = |n: &RawPath| dir.stamp(n).ok().flatten().map(|s| (s.dev, s.ino));
+    id(a).is_some_and(|x| id(b) == Some(x))
+}
+
 /// Renames `pairs` (old → new) inside `dir` in two phases. Rows equal to their old name are
 /// skipped. Every name is checked through `scope` when the batch runs, and every rename goes
 /// through the one directory handle opened then (review P1). Any failure rolls the whole batch
@@ -348,7 +358,7 @@ pub fn apply_in(scope: &dyn Scope, dir: &Path, pairs: &[(RawPath, RawPath)], jou
             return Err(FcError::new(ErrorCode::StaleGeneration, format!("{} is gone; preview again", old.display_lossy())));
         }
         let is_source = pairs.iter().any(|(o, _)| o == new);
-        if !is_source && d.exists(new) {
+        if !is_source && d.exists(new) && !pairs.iter().any(|(o, _)| one_entry(&d, o, new)) {
             return Err(FcError::new(ErrorCode::StaleGeneration, format!("{} appeared meanwhile; preview again", new.display_lossy())));
         }
     }

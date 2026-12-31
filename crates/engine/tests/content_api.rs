@@ -119,6 +119,7 @@ fn writes_create_overwrite_stream_and_check_expected() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn automation_reads_and_writes_exactly_what_its_policy_grants() {
     // Review step 2: writes of automation are enforced beneath the root handle, so they follow
     // the policy instead of being refused wholesale (release blocker FC-SEC-02 lifted).

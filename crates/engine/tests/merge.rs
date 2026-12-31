@@ -41,6 +41,7 @@ fn unpacking_over_an_existing_directory_merges() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn a_sandbox_merges_copies_and_moves() {
     let t = TempDir::new("sandbox-merge");
     for (p, c) in [("from/app/a", "new a"), ("from/app/sub/b", "new b"), ("to/app/a", "old a"), ("to/app/sub/keep", "k")] {

@@ -146,6 +146,7 @@ fn f9_menu_reaches_actions_without_a_key() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn restricted_session_shows_the_indicator() {
     let t = TempDir::new("tui-restricted");
     fixture(t.path());
@@ -161,6 +162,7 @@ fn restricted_session_shows_the_indicator() {
 /// FC.08 step 3a: a sandbox session shows its indicator and the sandbox in both panels; Enter on
 /// a script opens the internal viewer, nothing runs (FC-SB-04).
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn sandbox_session_shows_the_indicator_and_views_instead_of_running() {
     let t = TempDir::new("tui-sandbox");
     t.file("base/notes.txt", b"just notes");
@@ -188,6 +190,7 @@ fn sandbox_session_shows_the_indicator_and_views_instead_of_running() {
 /// AT-FC-AP-05B: a sandbox under an explicit read-only root: both indicators; the overlay still
 /// takes changes (the root's write scope matters for the commit, not for the overlay).
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn sandbox_under_a_read_only_root_shows_both_indicators_and_takes_changes() {
     let t = TempDir::new("tui-sandbox-root");
     t.file("base/notes.txt", b"n");

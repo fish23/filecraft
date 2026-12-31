@@ -37,7 +37,14 @@ struct Table {
     next: i32,
 }
 
+/// FSEvents watches all directories with one stream, which every change of the list starts anew:
+/// what happened just then is not told. So every directory counts as changed after that.
+const ONE_STREAM: bool = cfg!(target_os = "macos");
+
+type Callback = Arc<Mutex<dyn Fn(WatchEvent) + Send>>;
+
 pub struct Watcher {
+    on_event: Callback,
     /// Declared (and locked) before `table`, which the callback locks.
     inner: Mutex<notify::RecommendedWatcher>,
     table: Arc<Mutex<Table>>,
@@ -51,9 +58,12 @@ impl Watcher {
     /// `on_event` runs on another thread and must be cheap (send to a channel and wake the
     /// host).
     pub fn new(on_event: impl Fn(WatchEvent) + Send + 'static) -> Result<Watcher, FcError> {
+        let on_event: Callback = Arc::new(Mutex::new(on_event));
+        let tell = on_event.clone();
         let table: Arc<Mutex<Table>> = Arc::default();
         let seen = table.clone();
         let inner = notify::recommended_watcher(move |event: notify::Result<Event>| {
+            let on_event = |e| tell.lock().unwrap_or_else(PoisonError::into_inner)(e);
             let Ok(event) = event else { return on_event(WatchEvent::Overflow) };
             if event.need_rescan() {
                 return on_event(WatchEvent::Overflow);
@@ -76,7 +86,7 @@ impl Watcher {
             }
         })
         .map_err(|e| io(&e))?;
-        Ok(Watcher { inner: Mutex::new(inner), table })
+        Ok(Watcher { on_event, inner: Mutex::new(inner), table })
     }
 
     /// Watches a directory (reference counted per directory). Resolves the path, so it can block
@@ -105,7 +115,18 @@ impl Watcher {
             self.table.lock().unwrap_or_else(PoisonError::into_inner).dirs.remove(&path);
             return Err(io(&e));
         }
+        self.after_restart();
         Ok(WatchId(id))
+    }
+
+    fn after_restart(&self) {
+        if !ONE_STREAM {
+            return;
+        }
+        let ids: Vec<i32> = self.table.lock().unwrap_or_else(PoisonError::into_inner).dirs.values().map(|(id, _)| *id).collect();
+        for id in ids {
+            self.on_event.lock().unwrap_or_else(PoisonError::into_inner)(WatchEvent::Changed(WatchId(id)));
+        }
     }
 
     /// Directories watched now, and the sum of their reference counts (diagnostics, tests).
@@ -130,5 +151,6 @@ impl Watcher {
         };
         // The directory may already be gone: ignore.
         let _ = inner.unwatch(&gone);
+        self.after_restart();
     }
 }

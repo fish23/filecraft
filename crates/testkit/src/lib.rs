@@ -22,6 +22,8 @@ impl TempDir {
     pub fn new_in(base: &Path, tag: &str) -> TempDir {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        // Without links: macOS has its temporary directories behind one.
+        let base = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
         let path = base.join(format!("filecraft-test-{tag}-{}-{n}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&path).expect("create temp dir");
         TempDir { path }
@@ -110,8 +112,14 @@ pub fn unprivileged(test: &str) -> bool {
 pub fn pty_helper(dir: &std::path::Path) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let path = dir.join("pty-helper");
-    std::fs::write(&path, "#!/bin/sh\nshift\nexec env --default-signal=HUP,INT,QUIT,TERM,CHLD,TSTP,TTIN,TTOU setsid --ctty \"$@\"\n")
-        .expect("helper script");
+    if cfg!(target_os = "macos") {
+        // No setsid(1) there; 0x20007461 is TIOCSCTTY.
+        let text = "#!/usr/bin/perl\nuse POSIX;\nshift;\nsetsid();\nioctl(STDIN, 0x20007461, 0);\nexec { $ARGV[0] } @ARGV or die \"cannot start $ARGV[0]: $!\\n\";\n";
+        std::fs::write(&path, text).expect("helper script");
+    } else {
+        std::fs::write(&path, "#!/bin/sh\nshift\nexec env --default-signal=HUP,INT,QUIT,TERM,CHLD,TSTP,TTIN,TTOU setsid --ctty \"$@\"\n")
+            .expect("helper script");
+    }
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("helper mode");
     path
 }

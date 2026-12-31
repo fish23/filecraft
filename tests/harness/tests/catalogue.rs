@@ -141,6 +141,7 @@ fn bad_parameters_are_refused_by_every_command_and_change_nothing() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn the_session_decides_what_a_command_may_do() {
     let t = TempDir::new("catalogue-policy");
     t.file("root/in/a.txt", b"a");

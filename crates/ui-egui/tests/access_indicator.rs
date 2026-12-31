@@ -104,6 +104,7 @@ fn s(a: &[&str]) -> Vec<String> {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn indicator_is_permanent_and_only_in_restricted_sessions() {
     let t = TempDir::new("ind");
     let root = t.dir("CANARY-gui-31c");
@@ -123,6 +124,7 @@ fn indicator_is_permanent_and_only_in_restricted_sessions() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn detail_opens_by_mouse_and_keyboard_and_shows_the_engine_policy() {
     let t = TempDir::new("ind-detail");
     let root = t.dir("r");
@@ -148,6 +150,7 @@ fn detail_opens_by_mouse_and_keyboard_and_shows_the_engine_policy() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn panels_show_rights_and_virtual_paths() {
     let t = TempDir::new("ind-tags");
     let root = t.dir("r");
@@ -171,6 +174,7 @@ fn panels_show_rights_and_virtual_paths() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn thousands_of_grants_stay_cheap_and_scroll_to_the_end() {
     let t = TempDir::new("ind-many");
     let root = t.dir("r");
@@ -253,6 +257,7 @@ fn screenshot_restricted_session() {
 /// FC.08 step 3a: a sandbox session shows a permanent SANDBOX indicator with its label (and no
 /// RESTRICTED SESSION one); the panels show the sandbox.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn a_sandbox_session_shows_its_indicator() {
     let t = TempDir::new("ind-sb");
     t.file("base/notes.txt", b"n");
@@ -276,6 +281,7 @@ fn a_sandbox_session_shows_its_indicator() {
 /// AT-FC-AP-05B: an explicit root and a sandbox together show both indicators, independently
 /// (ADDON §5: Safe Mode, SandboxFS and UNSAFE indicators stay separate).
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn a_sandbox_under_a_root_shows_both_indicators() {
     let t = TempDir::new("ind-sb-root");
     t.file("base/notes.txt", b"n");

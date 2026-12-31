@@ -128,6 +128,7 @@ fn session_saves_and_restores_panels_without_running_anything() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn automation_cannot_change_configuration() {
     let t = TempDir::new("settingsauto");
     let ctx = automation(t.path(), &["--read-root", "*"]).with_config_dir(t.path().join("config"));

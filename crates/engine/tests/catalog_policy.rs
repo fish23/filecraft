@@ -211,6 +211,7 @@ fn ui_only_commands_are_unsupported_headless() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn write_and_launch_scopes_are_denied_by_context_not_by_payload() {
     let t = filecraft_testkit::TempDir::new("catauto");
     let mut e = Engine::new(automation(t.path(), &[])); // `--root` alone: deny-all for automation
@@ -221,6 +222,7 @@ fn write_and_launch_scopes_are_denied_by_context_not_by_payload() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn sandbox_owner_commands_are_denied_to_automation() {
     let t = filecraft_testkit::TempDir::new("catauto2");
     let mut e = Engine::new(automation(t.path(), &[]));

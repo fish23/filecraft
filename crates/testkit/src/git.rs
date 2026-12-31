@@ -93,8 +93,24 @@ impl GitServer {
         put(&format!("{name}/run.sh"), b"#!/bin/sh\necho run\n");
         std::fs::set_permissions(src.join("run.sh"), std::fs::Permissions::from_mode(0o755)).expect("chmod");
         std::os::unix::fs::symlink("d/a.txt", src.join("link")).expect("symlink");
-        std::fs::write(src.join(std::ffi::OsStr::from_bytes(LATIN1_NAME)), b"latin1\n").expect("latin1 name");
+        let latin1 = std::ffi::OsStr::from_bytes(LATIN1_NAME);
+        let on_disk = std::fs::write(src.join(latin1), b"latin1\n").is_ok();
         fixture_git(&src, &["add", "-A"]);
+        if !on_disk {
+            // APFS takes only names in UTF-8: into the repository without a file on the disk.
+            let blob = root.join("latin1-blob");
+            std::fs::write(&blob, b"latin1\n").expect("blob");
+            let id = fixture_git(&src, &["hash-object", "-w", blob.to_str().expect("utf-8")]);
+            let mut entry = std::ffi::OsString::from(format!("100644,{id},"));
+            entry.push(latin1);
+            let added = std::process::Command::new(system_git())
+                .args(["update-index", "--add", "--cacheinfo"])
+                .arg(entry)
+                .current_dir(&src)
+                .status()
+                .expect("run fixture git");
+            assert!(added.success(), "latin1 name into the index");
+        }
         fixture_git(&src, &["update-index", "--add", "--cacheinfo", "160000,1111111111111111111111111111111111111111,sub"]);
         fixture_git(&src, &["commit", "-q", "-m", "one"]);
         let c1 = fixture_git(&src, &["rev-parse", "HEAD"]);

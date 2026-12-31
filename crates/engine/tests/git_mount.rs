@@ -470,6 +470,7 @@ fn full_disk_child() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the small disk is made with unshare(1)")]
 fn a_copy_out_onto_a_full_disk_publishes_whole_files_only() {
     let out = std::process::Command::new("unshare")
         .arg("-rm")

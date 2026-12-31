@@ -149,6 +149,7 @@ const JSON: &[&[u8]] = &[
 ];
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn command_envelopes() {
     let t = TempDir::new("fuzz-json");
     let mut e = reader(&t);
@@ -165,6 +166,7 @@ fn command_envelopes() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "restricted sessions and sandboxes are not on macOS yet")]
 fn mcp_messages() {
     let t = TempDir::new("fuzz-mcp");
     let mut s = filecraft_mcp_adapter::Server::new(reader(&t));

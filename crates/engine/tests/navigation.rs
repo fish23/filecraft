@@ -46,6 +46,10 @@ fn classic() -> Engine {
     e
 }
 
+/// A name that is not UTF-8, where the file system takes one (APFS does not).
+const RAW: &[u8] = if cfg!(target_os = "macos") { b"raw!" } else { b"raw\xff" };
+const RAW_SHOWN: &str = if cfg!(target_os = "macos") { "raw!" } else { "hex:726177ff" };
+
 fn fixture() -> TempDir {
     let t = TempDir::new("nav");
     for f in ["file10.txt", "file2.txt", "File1.txt", "zeta", ".hidden"] {
@@ -53,7 +57,7 @@ fn fixture() -> TempDir {
     }
     t.dir("sub/deeper");
     t.dir("Alpha");
-    std::fs::write(t.path().join(std::ffi::OsStr::from_bytes(b"raw\xff")), b"").unwrap();
+    std::fs::write(t.path().join(std::ffi::OsStr::from_bytes(RAW)), b"").unwrap();
     t
 }
 
@@ -63,7 +67,7 @@ fn goto_lists_naturally_sorted_dirs_first_and_hides_dotfiles() {
     let mut e = classic();
     ok(&mut e, "nav.goto", json!({"target": {"panel": "left"}, "location": loc(t.path())}));
     let list = ok(&mut e, "nav.list", json!({"target": {"panel": "left"}}));
-    assert_eq!(names(&list), ["Alpha", "sub", "File1.txt", "file2.txt", "file10.txt", "hex:726177ff", "zeta"]);
+    assert_eq!(names(&list), ["Alpha", "sub", "File1.txt", "file2.txt", "file10.txt", RAW_SHOWN, "zeta"]);
     assert_eq!(list["total"], 7);
     ok(&mut e, "view.hidden_set", json!({"target": {"panel": "left"}, "show": true}));
     let list = ok(&mut e, "nav.list", json!({"target": {"panel": "left"}}));
@@ -146,7 +150,7 @@ fn refresh_sees_external_changes_and_keeps_cursor_by_name() {
     ok(&mut e, "nav.refresh", json!({}));
     // Gone: the cursor moves to the entry that was above it, not back to the top.
     let cursor = &ok(&mut e, "session.inspect", json!({}))["panels"][0]["tabs"][0]["cursor"];
-    assert_eq!(cursor["name_bytes_hex"], "726177ff");
+    assert_eq!(cursor["name_bytes_hex"].as_str().map_or_else(|| cursor["name"].as_str().unwrap().to_owned(), |h| format!("hex:{h}")), RAW_SHOWN);
 }
 
 #[test]
@@ -189,7 +193,7 @@ fn selection_is_separate_from_the_cursor() {
     let mut e = classic();
     ok(&mut e, "nav.goto", json!({"location": loc(t.path())}));
     ok(&mut e, "selection.toggle", json!({"name": "zeta"}));
-    ok(&mut e, "selection.toggle", json!({"name_bytes_hex": "726177ff"}));
+    ok(&mut e, "selection.toggle", if RAW_SHOWN.starts_with("hex:") { json!({"name_bytes_hex": "726177ff"}) } else { json!({"name": RAW_SHOWN}) });
     let sel = |e: &mut Engine| ok(e, "session.inspect", json!({}))["panels"][0]["tabs"][0]["selection_count"].as_u64().unwrap();
     assert_eq!(sel(&mut e), 2);
     assert_eq!(ok(&mut e, "session.inspect", json!({}))["panels"][0]["tabs"][0]["cursor"], Value::Null);
