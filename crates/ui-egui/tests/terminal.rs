@@ -83,6 +83,7 @@ impl Gui {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the terminal of macOS itself takes Ctrl+O (discard) from cat")]
 fn a_shell_under_the_panels_gets_the_keys_and_is_drawn() {
     let mut g = Gui::new();
     g.key(Modifiers::ALT, Key::T);

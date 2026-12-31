@@ -80,10 +80,11 @@ impl Watcher {
             {
                 let table = seen.lock().unwrap_or_else(PoisonError::into_inner);
                 for path in &event.paths {
-                    for dir in [Some(path.as_path()), path.parent()].into_iter().flatten() {
-                        if let Some((id, _)) = table.dirs.get(dir)
-                            && !ids.contains(id)
-                        {
+                    // In the directory, itself, or above it: a whole tree that went away may be
+                    // told as one event of its top.
+                    let hit = |dir: &Path| path.parent() == Some(dir) || dir.starts_with(path);
+                    for (id, _) in table.dirs.iter().filter(|(dir, _)| hit(dir)).map(|(_, v)| v) {
+                        if !ids.contains(id) {
                             ids.push(*id);
                         }
                     }

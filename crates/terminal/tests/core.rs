@@ -88,7 +88,7 @@ fn a_shell_has_a_controlling_terminal_and_job_control() {
     r.line("tty; echo done$((1+1))");
     r.shows("done2");
     let text = r.t.screen().contents();
-    assert!(text.contains("/dev/pts/") && !text.contains("no job control"), "{text}");
+    assert!(["/dev/pts/", "/dev/ttys"].iter().any(|d| text.contains(d)) && !text.contains("no job control"), "{text}");
     r.until("the shell waits at its prompt", |t| !t.busy());
     // The program says that it runs: a signal between bash's fork and exec would be lost.
     r.running("3");
@@ -206,6 +206,7 @@ fn exit_is_reported_once_the_output_is_there() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "looks for the processes in /proc")]
 fn closing_leaves_no_process_behind() {
     let mut r = bash();
     r.line("sleep 1234 & sleep 1235");

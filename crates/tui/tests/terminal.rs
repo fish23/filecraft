@@ -186,6 +186,7 @@ fn the_mouse_changes_the_focus_and_the_wheel_shows_the_history() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the bash of macOS (3.2) knows no bracketed paste")]
 fn colours_the_cursor_and_pasted_lines() {
     let (mut t, _root) = term();
     open(&mut t);
