@@ -163,3 +163,76 @@ pub fn control(file: BorrowedHandle<'_>, code: u32, bytes: usize) -> io::Result<
     let ok = unsafe { DeviceIoControl(file.as_raw_handle(), code, null(), 0, buffer.0.as_mut_ptr().cast(), buffer.len(), &mut got, null_mut()) };
     if ok != 0 { Ok((buffer, got as usize)) } else { Err(io::Error::last_os_error()) }
 }
+
+/// Bit 0 is `A:`, bit 1 `B:`…
+pub fn drive_letters() -> u32 {
+    // SAFETY: no arguments.
+    unsafe { windows_sys::Win32::Storage::FileSystem::GetLogicalDrives() }
+}
+
+/// `DRIVE_*` of `letter`. Asks no server and wakes no disk.
+pub fn drive_type(letter: u8) -> u32 {
+    let root = [u16::from(letter), u16::from(b':'), u16::from(b'\\'), 0];
+    // SAFETY: a live string with its terminating zero.
+    unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(root.as_ptr()) }
+}
+
+/// The name of the file system of `letter` and whether it is read-only.
+pub fn volume(letter: u8) -> io::Result<(Vec<u16>, bool)> {
+    const READ_ONLY: u32 = 0x0008_0000; // FILE_READ_ONLY_VOLUME
+    let root = [u16::from(letter), u16::from(b':'), u16::from(b'\\'), 0];
+    let mut name = [0u16; 64];
+    let mut flags = 0u32;
+    // SAFETY: the root ends with zero, the name's buffer has the stated length, the rest is not
+    // asked for (null is allowed there).
+    let ok = unsafe {
+        windows_sys::Win32::Storage::FileSystem::GetVolumeInformationW(
+            root.as_ptr(),
+            null_mut(),
+            0,
+            null_mut(),
+            null_mut(),
+            &mut flags,
+            name.as_mut_ptr(),
+            name.len() as u32,
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok((name.iter().copied().take_while(|u| *u != 0).collect(), flags & READ_ONLY != 0))
+}
+
+/// Whether the process `pid` runs. One that cannot be asked counts as running.
+pub fn process_runs(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{ERROR_INVALID_PARAMETER, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+    // SAFETY: plain numbers.
+    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+    if handle.is_null() {
+        // This error says there is no such process.
+        return io::Error::last_os_error().raw_os_error() != Some(ERROR_INVALID_PARAMETER.cast_signed());
+    }
+    // SAFETY: a new handle nobody else owns.
+    let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+    // SAFETY: a live handle with the right to wait; zero time does not block.
+    unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) != WAIT_OBJECT_0 }
+}
+
+/// Minutes west of UTC without and with daylight saving, and when each starts as month, week
+/// (5: the last), weekday (0: Sunday), hour, minute; `None` where there is no such time.
+pub type Zone = (i32, i32, Option<([u16; 5], [u16; 5])>);
+
+pub fn time_zone() -> Option<Zone> {
+    use windows_sys::Win32::System::Time::{DYNAMIC_TIME_ZONE_INFORMATION, GetDynamicTimeZoneInformation, TIME_ZONE_ID_INVALID};
+    let mut z = DYNAMIC_TIME_ZONE_INFORMATION::default();
+    // SAFETY: a live structure the call fills.
+    if unsafe { GetDynamicTimeZoneInformation(&mut z) } == TIME_ZONE_ID_INVALID {
+        return None;
+    }
+    let (s, d) = (z.StandardDate, z.DaylightDate);
+    // A year means a single date, not a rule; month 0 means no change.
+    let rules = s.wMonth != 0 && d.wMonth != 0 && s.wYear == 0 && d.wYear == 0 && !z.DynamicDaylightTimeDisabled;
+    let when = |t: windows_sys::Win32::Foundation::SYSTEMTIME| [t.wMonth, t.wDay, t.wDayOfWeek, t.wHour, t.wMinute];
+    Some((z.Bias + z.StandardBias, z.Bias + z.DaylightBias, rules.then(|| (when(s), when(d)))))
+}

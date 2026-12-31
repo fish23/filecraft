@@ -14,6 +14,8 @@ mod dir;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod sys;
+#[cfg(windows)]
+pub mod system;
 
 #[cfg(windows)]
-pub use dir::{Dir, Entry, Identity, Info, Kind, LinkRefused, is_link_refused};
+pub use dir::{Dir, Entry, Identity, Info, Kind, LinkRefused, identity, is_link_refused};

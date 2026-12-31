@@ -1,6 +1,8 @@
 //! Local time (FC.04 rest): TZif and POSIX `TZ` rules without a time-zone crate. Panel dates
 //! and the trash `DeletionDate` (XDG Trash spec: local time) use it.
 
+#![cfg(unix)]
+
 use std::ffi::OsStr;
 use std::path::Path;
 

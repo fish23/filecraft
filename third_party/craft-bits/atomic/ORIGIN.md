@@ -10,7 +10,6 @@
 ## Local modifications
 
 - `Cargo.toml` regenerated: workspace inheritance resolved, dev-dependencies/examples/benches/tests dropped, `publish = false`.
-- target section removed: `cfg(windows)`
 - Crash-safe file publish (FC-FS-03, FC-SET-01). Unit and integration tests not taken.
 
 ## Files (SHA-256 upstream → SHA-256 in FileCraft)

@@ -2,6 +2,7 @@
 //! never blocks. A FIFO opened for reading waits for a writer; opening a device can have side
 //! effects. Every open of "file content" must refuse such entries at once (ADDON §4: devices,
 //! FIFOs and sockets are not opened as ordinary content).
+#![cfg(unix)]
 #![cfg(target_os = "linux")]
 
 use std::time::Duration;

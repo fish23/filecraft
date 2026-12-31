@@ -164,6 +164,11 @@ fn info_of(file: BorrowedHandle<'_>) -> io::Result<Info> {
     })
 }
 
+/// The identity of an open file.
+pub fn identity(file: BorrowedHandle<'_>) -> io::Result<Identity> {
+    info_of(file).map(|i| i.identity)
+}
+
 /// Opens the entry itself, never where it leads. A link is refused unless `links`.
 ///
 /// A file that only looks like a link to the file system (`TAG_IS_ELSEWHERE` not set) is opened

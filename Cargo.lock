@@ -668,6 +668,7 @@ name = "fc-atomic"
 version = "0.1.0"
 dependencies = [
  "rustix 1.1.6",
+ "winapi-util",
 ]
 
 [[package]]
@@ -838,6 +839,7 @@ dependencies = [
  "fc-atomic",
  "filecraft-model",
  "filecraft-testkit",
+ "filecraft-winfs",
  "notify",
  "objc2-foundation 0.3.2",
  "rustix 1.1.6",

@@ -1,5 +1,6 @@
 //! FC-SET-03: the local log is private, bounded, and never in the program's way.
 
+#![cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 use filecraft_platform::log::{Level, Log};

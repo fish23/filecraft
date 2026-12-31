@@ -9,6 +9,7 @@ use filecraft_model::{Entry, EntryKind, ErrorCode, FcError, Field, FileIdentity,
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags};
 use rustix::io::Errno;
 
+use crate::names::{require_absolute, single_name};
 use crate::sys::{self, Confinement};
 
 pub(crate) const DIR_FLAGS: OFlags = OFlags::RDONLY.union(OFlags::DIRECTORY).union(OFlags::CLOEXEC);
@@ -135,6 +136,12 @@ fn finish_overwrite_open(fd: OwnedFd, expected: FileIdentity) -> Result<std::fs:
     Ok(std::fs::File::from(fd))
 }
 
+/// The identity of an open file, as [`FileStamp`] has it.
+pub fn file_identity(file: &std::fs::File) -> Result<FileIdentity, FcError> {
+    let st = rustix::fs::fstat(file).map_err(|e| errno_error(e, "fstat"))?;
+    Ok(FileIdentity { dev: sys::dev_of(&st), ino: st.st_ino })
+}
+
 /// `lstat` stamp of a path.
 pub fn lstat_stamp(path: &Path) -> Result<FileStamp, FcError> {
     rustix::fs::lstat(path).map(|st| stamp_of(&st)).map_err(|e| errno_error(e, "lstat"))
@@ -195,51 +202,6 @@ pub fn io_error(e: &std::io::Error, what: &str) -> FcError {
     }
 }
 
-/// `base/name` for a single entry name (no separators in `name`).
-pub fn join(base: &RawPath, name: &RawPath) -> Result<RawPath, FcError> {
-    let n = name.as_bytes();
-    if n.is_empty() || n.contains(&b'/') || n.contains(&0) || n == b"." || n == b".." {
-        return Err(FcError::new(ErrorCode::InvalidParams, "not a single entry name"));
-    }
-    let mut v = base.as_bytes().to_vec();
-    if v.last() != Some(&b'/') {
-        v.push(b'/');
-    }
-    v.extend_from_slice(n);
-    Ok(RawPath::from_bytes(v))
-}
-
-/// Parent directory and the last component of an absolute path; `None` at `/`.
-pub fn split_parent(path: &RawPath) -> Option<(RawPath, RawPath)> {
-    let comps = components(path.as_bytes()).ok()?;
-    let (last, rest) = comps.split_last()?;
-    let mut parent = b"/".to_vec();
-    parent.extend_from_slice(&rest.join(&b'/'));
-    Some((RawPath::from_bytes(parent), RawPath::from_bytes(last.to_vec())))
-}
-
-/// Hidden by Linux convention: the name starts with a dot.
-pub fn is_hidden(name: &RawPath) -> bool {
-    name.as_bytes().first() == Some(&b'.')
-}
-
-/// Path components, skipping empty and `.` ones. `Err` on `..` (never resolved lexically).
-fn components(bytes: &[u8]) -> Result<Vec<&[u8]>, FcError> {
-    let mut out = Vec::new();
-    for c in bytes.split(|&b| b == b'/') {
-        match c {
-            b"" | b"." => {}
-            b".." => return Err(FcError::new(ErrorCode::OutsideRoot, "`..` components are not allowed")),
-            c => out.push(c),
-        }
-    }
-    Ok(out)
-}
-
-fn require_absolute(path: &RawPath) -> Result<(), FcError> {
-    if path.as_bytes().first() == Some(&b'/') { Ok(()) } else { Err(FcError::new(ErrorCode::InvalidParams, "an absolute path is required")) }
-}
-
 /// The kind of entry an `st_mode` describes.
 pub fn kind_of_mode(mode: u32) -> EntryKind {
     kind_of(FileType::from_raw_mode(sys::raw_mode(mode)))
@@ -252,14 +214,6 @@ fn kind_of(file_type: FileType) -> EntryKind {
         FileType::Symlink => EntryKind::Symlink,
         _ => EntryKind::Other,
     }
-}
-
-fn single_name(name: &RawPath) -> Result<&[u8], FcError> {
-    let n = name.as_bytes();
-    if n.is_empty() || n.contains(&b'/') || n.contains(&0) || n == b"." || n == b".." {
-        return Err(FcError::new(ErrorCode::InvalidParams, "not a single entry name"));
-    }
-    Ok(n)
 }
 
 /// An open directory. Every operation of FileCraft below a directory it was given goes through
@@ -387,22 +341,6 @@ impl DirHandle {
         Ok(std::fs::File::from(fd))
     }
 
-    /// Publishes the finished file `stage` under `name` without ever replacing an existing entry
-    /// (`linkat`, falling back to `renameat2(RENAME_NOREPLACE)` where hard links are not
-    /// supported), then removes the staging name. An existing `name` is `AlreadyExists`.
-    pub fn publish_new(&self, stage: &RawPath, name: &RawPath) -> Result<(), FcError> {
-        match self.link(stage, self, name) {
-            Ok(()) => {
-                let _ = self.unlink(stage);
-                Ok(())
-            }
-            Err(e) if e.code == ErrorCode::AlreadyExists => Err(e),
-            Err(_) => self.rename(stage, self, name, false),
-        }?;
-        let _ = self.sync();
-        Ok(())
-    }
-
     /// Opens the existing regular file `name` for a direct overwrite (FC-FS-09) and truncates it,
     /// only if it is still the file that was examined (see [`open_existing_for_overwrite`]).
     pub fn open_for_overwrite(&self, name: &RawPath, expected: FileIdentity) -> Result<std::fs::File, FcError> {
@@ -427,30 +365,9 @@ impl DirHandle {
         }
     }
 
-    /// Whether entry `name` exists (`lstat`; any other error counts as existing: never assume a
-    /// free name that might not be).
-    pub fn exists(&self, name: &RawPath) -> bool {
-        !matches!(self.stamp(name), Ok(None))
-    }
-
     /// Removes the non-directory entry `name` (a symlink itself, never its target).
     pub fn unlink(&self, name: &RawPath) -> Result<(), FcError> {
         rustix::fs::unlinkat(&self.fd, single_name(name)?, AtFlags::empty()).map_err(|e| errno_error(e, "remove"))
-    }
-
-    /// Removes `name` and, for a directory, everything below it, through handles only; symlinks
-    /// are removed, never followed. Confined handles never enter a later mount.
-    pub fn remove_tree(&self, name: &RawPath) -> Result<(), FcError> {
-        let n = single_name(name)?;
-        let st = rustix::fs::statat(&self.fd, n, AtFlags::SYMLINK_NOFOLLOW).map_err(|e| errno_error(e, "remove"))?;
-        if FileType::from_raw_mode(st.st_mode) != FileType::Directory {
-            return self.unlink(name);
-        }
-        let dir = self.open_dir_nofollow(name)?;
-        for e in dir.list()? {
-            dir.remove_tree(&e.name)?;
-        }
-        rustix::fs::unlinkat(&self.fd, n, AtFlags::REMOVEDIR).map_err(|e| errno_error(e, "remove directory"))
     }
 
     /// Removes the directory `name` when it is empty; `false` when it is not.
@@ -534,82 +451,6 @@ impl DirHandle {
         Ok(())
     }
 
-    /// Stages a new file beside `name`, lets `fill` write it, flushes it, runs `check` (e.g. "the
-    /// source is unchanged") and publishes it (review P1, B3): without `replace` by `linkat`
-    /// (an existing `name` is never replaced: `AlreadyExists`); with `replace`, by an atomic
-    /// rename over `name`, only while `name` is still the file examined (`StaleGeneration`
-    /// otherwise). Names only: nothing is ever written through a symlink. The staging file has a
-    /// name `fc_atomic::sweep_temp_files` recognises (crash recovery) and is removed on failure.
-    pub fn publish(
-        &self,
-        name: &RawPath,
-        replace: Option<FileIdentity>,
-        mode: u32,
-        fill: &mut dyn FnMut(&mut std::fs::File) -> Result<(), FcError>,
-        check: &mut dyn FnMut() -> Result<(), FcError>,
-    ) -> Result<(), FcError> {
-        let n = single_name(name)?;
-        let stem = String::from_utf8_lossy(n).into_owned();
-        let stage = loop {
-            let candidate = RawPath::from_bytes(fc_atomic::temp_name(&stem).into_bytes());
-            match self.create_file(&candidate, mode) {
-                Ok(f) => break (candidate, f),
-                Err(e) if e.code == ErrorCode::AlreadyExists => continue,
-                Err(e) => return Err(e),
-            }
-        };
-        let (stage_name, mut file) = stage;
-        let ours = file.metadata().map(|m| {
-            use std::os::unix::fs::MetadataExt;
-            (m.dev(), m.ino())
-        });
-        let remove_stage = || {
-            if let (Ok(ours), Ok(Some(now))) = (&ours, self.stamp(&stage_name))
-                && (now.dev, now.ino) == *ours
-            {
-                let _ = self.unlink(&stage_name);
-            }
-        };
-        let result = (|| {
-            fill(&mut file)?;
-            file.sync_all().map_err(|e| io_error(&e, "fsync"))?;
-            check()?;
-            match replace {
-                None => match self.link(&stage_name, self, name) {
-                    Ok(()) => Ok(()),
-                    Err(e) if e.code == ErrorCode::AlreadyExists => Err(e),
-                    // No hard links on this filesystem: a rename that never replaces.
-                    Err(_) => self.rename(&stage_name, self, name, false),
-                },
-                Some(examined) => {
-                    match self.stamp(name)? {
-                        Some(now)
-                            if (FileIdentity { dev: now.dev, ino: now.ino }) == examined
-                                && FileType::from_raw_mode(sys::raw_mode(now.mode)) == FileType::RegularFile => {}
-                        _ => return Err(FcError::new(ErrorCode::StaleGeneration, "the target was replaced after it was checked; not overwritten")),
-                    }
-                    self.rename(&stage_name, self, name, true)
-                }
-            }
-        })();
-        // After a link the stage is a second name of the published file; after a rename it is
-        // gone. Either way, nothing of ours stays under the staging name.
-        remove_stage();
-        result?;
-        let _ = self.sync();
-        Ok(())
-    }
-
-    /// Lists entries with `lstat` semantics: symbolic links are reported, never followed.
-    pub fn list(&self) -> Result<Vec<Entry>, FcError> {
-        let mut all = Vec::new();
-        self.list_batches(usize::MAX, |batch| {
-            all.extend(batch);
-            true
-        })?;
-        Ok(all)
-    }
-
     /// Lists in batches of at most `batch` entries; `sink` returns `false` to stop early
     /// (cancellation). An entry that disappears between reading the directory and `lstat` is left
     /// out; any other metadata failure is reported per field.
@@ -656,4 +497,35 @@ fn entry_of(name: RawPath, st: &rustix::fs::Stat) -> Entry {
         mode: Field::Known(sys::mode_of(st) & 0o7777),
         identity: Some(FileIdentity { dev: sys::dev_of(st), ino: st.st_ino }),
     }
+}
+
+/// Opens the log for appending, private to the user, never through a link somebody put there.
+pub(crate) fn open_log(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let flags = i32::try_from(OFlags::NOFOLLOW.bits() | OFlags::NONBLOCK.bits()).unwrap_or(0);
+    std::fs::OpenOptions::new().append(true).create(true).mode(0o600).custom_flags(flags).open(path)
+}
+
+/// Makes `dir` and what is missing above it, readable by the user only.
+pub fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
+}
+
+/// A program that runs apart from ours: Ctrl+C in our terminal does not reach it.
+pub(crate) fn detach(c: &mut std::process::Command) {
+    std::os::unix::process::CommandExt::process_group(c, 0);
+}
+
+/// The file `p`, when it can be run.
+pub(crate) fn runnable(p: PathBuf) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(&p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).then_some(p)
+}
+
+/// Whether two paths lead to the same directory (symbolic links resolved).
+pub fn same_dir(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let id = |p: &Path| std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
+    a == b || id(a).is_some_and(|x| id(b) == Some(x))
 }

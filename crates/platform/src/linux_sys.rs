@@ -11,7 +11,7 @@ use rustix::fs::{AtFlags, CWD, Mode, RawMode, ResolveFlags, Stat};
 use rustix::io::Errno;
 
 use crate::Capabilities;
-use crate::unix::{DIR_FLAGS, errno_error, symlink_not_followed};
+use crate::backend::{DIR_FLAGS, errno_error, symlink_not_followed};
 
 /// Probes `openat2` once; old kernels (< 5.6) or seccomp filters report ENOSYS/EPERM.
 fn resolve_beneath_supported() -> bool {

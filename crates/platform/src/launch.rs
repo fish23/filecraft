@@ -25,10 +25,10 @@ fn command(l: &Launch) -> std::io::Result<std::process::Command> {
 /// a process group of its own (Ctrl+C in a terminal frontend does not reach it). A thread waits
 /// for it, so it never lingers as a zombie. Returns the process id.
 pub fn spawn_detached(l: &Launch) -> std::io::Result<u32> {
-    use std::os::unix::process::CommandExt;
     use std::process::Stdio;
     let mut c = command(l)?;
-    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    crate::backend::detach(&mut c);
     let mut child = c.spawn()?;
     let id = child.id();
     std::thread::Builder::new().name("filecraft-reap".into()).spawn(move || {
@@ -70,25 +70,15 @@ pub fn run_foreground(l: &Launch) -> std::io::Result<std::process::ExitStatus> {
     command(l)?.status()
 }
 
-/// The first `name` in `$PATH` that is an executable file (`name` with a `/` is taken as is).
-pub fn find_program(name: &str) -> Option<std::path::PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    let runnable = |p: &std::path::Path| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
-    if name.contains('/') {
-        let p = std::path::PathBuf::from(name);
-        return runnable(&p).then_some(p);
+/// The first `name` in `$PATH` that can be run (`name` with a `/` is taken as is).
+pub fn find_program(name: &str) -> Option<PathBuf> {
+    if name.contains(std::path::is_separator) {
+        return crate::backend::runnable(PathBuf::from(name));
     }
-    std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|d| d.join(name)).find(|p| runnable(p)))
+    std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).find_map(|d| crate::backend::runnable(d.join(name))))
 }
 
-/// Whether two paths lead to the same directory (symbolic links resolved).
-pub fn same_dir(a: &std::path::Path, b: &std::path::Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    let id = |p: &std::path::Path| std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
-    a == b || id(a).is_some_and(|x| id(b) == Some(x))
-}
-
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

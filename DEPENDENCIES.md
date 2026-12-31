@@ -16,7 +16,7 @@ Kontrola integrity: `scripts/verify-vendor.sh`. Aktualizace výhradně `scripts/
 | Crate | Upstream | Pin | Licence | Lok. úpravy | Velikost | SHA-256 snapshotu |
 |---|---|---|---|---|---|---|
 | `third_party/craft-assets` | https://github.com/storytold/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 (themes); ISC (Lucide); OFL-1.1 (Inter) | 0 (viz ORIGIN.md) | 0.5 MiB | `d046148e5284a14d…` |
-| `third_party/craft-bits/atomic` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 1 (viz ORIGIN.md) | 0.1 MiB | `76b6478399a6ef72…` |
+| `third_party/craft-bits/atomic` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.1 MiB | `3f9f87300b0e499e…` |
 | `third_party/craft-bits/sniff` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `bde9dfd69b4d814f…` |
 | `third_party/craft-bits/tar` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 3 (viz ORIGIN.md) | 0.0 MiB | `9f51dfddba51a7c7…` |
 | `third_party/craft-bits/zip` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 12 (viz ORIGIN.md) | 0.1 MiB | `bb7bfcec58498439…` |
@@ -31,14 +31,13 @@ Kontrola integrity: `scripts/verify-vendor.sh`. Aktualizace výhradně `scripts/
 | `third_party/softrender` | https://crates.io/crates/hdrshot-egui-backend (repo https://github.com/snaketech-tu/hdrshot; original https://github.com/DGriffin91/egui_software_backend) | `hdrshot-egui-backend 0.2.0` .crate `088cf499827bfe1f…` | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.1 MiB | `f320f45159f701a8…` |
 | `third_party/winit` | https://github.com/storytold/winit | `3fd7ae64762f82a73b78bd24f453f82c4291067d` (craft/0.30.13) | Apache-2.0 | 19 (viz ORIGIN.md) | 2.0 MiB | `cb27b9c77a46fc19…` |
 | `dormant/egui-winit-platforms` | https://github.com/storytold/egui | `c4550042e06a4bb43b2c453464b21e247e295dff` (next) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `58c4b1096895ec36…` |
-| `dormant/fc-atomic-platforms` | https://github.com/zbyso23/craft-libs | `cf9e16e0f7b067f48f786d9a4ef4077021d15534` (main) | MIT OR Apache-2.0 | 0 (viz ORIGIN.md) | 0.0 MiB | `e8e09a986ab6d141…` |
 | `dormant/winit-platforms` | https://github.com/storytold/winit | `3fd7ae64762f82a73b78bd24f453f82c4291067d` (craft/0.30.13) | Apache-2.0 | 0 (viz ORIGIN.md) | 0.4 MiB | `aa95d20089d79982…` |
 
 Datum snapshotu: 2026-12-31. Seznam souborů s kontrolními součty upstream → FileCraft je v `ORIGIN.md` každého crate.
 
 ## crates.io (`vendor/`)
 
-309 balíků, 196.5 MiB celkem; z toho používané na Linuxu 119.6 MiB. Balíky „jen macOS“ a „jen Windows“ potřebuje jen build pro ten systém. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
+309 balíků, 196.6 MiB celkem; z toho používané na Linuxu 119.6 MiB. Balíky „jen macOS“ a „jen Windows“ potřebuje jen build pro ten systém. Balíky „ne (stub)“ jsou v `Cargo.lock` jen kvůli jiným platformám nebo vypnutým features: zůstal jejich `Cargo.toml` a licence, zdroje nahradil prázdný stub (`scripts/prune_vendor.py`). Ostatním balíkům byly odebrány `tests/`, `benches/`, `examples/` (SPEC §1.4.2, varianta c).
 Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `vendor/<crate>/.cargo-checksum.json`.
 
 | Crate | Verze | Licence | Linux | Features | Velikost | SHA-256 (.crate) |
@@ -175,8 +174,8 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | nix | 0.32.0 | MIT | jen macOS | fs | 1.7 MiB | `77730ed34f01f499…` |
 | nohash-hasher | 0.2.0 | Apache-2.0 OR MIT | ano | default, std | 0.0 MiB | `2bf50223579dc7cd…` |
 | nom | 8.0.0 | MIT | ano | alloc, default, std | 0.7 MiB | `df9761775871bdef…` |
-| notify | 8.2.2 | CC0-1.0 | jen macOS | fsevent-sys, macos_fsevent, objc2-core-foundation, objc2-core-services | 0.3 MiB | `c41a04a5f59df932…` |
-| notify-types | 2.3.1 | MIT OR Apache-2.0 | jen macOS | — | 0.1 MiB | `cbd044e85df3d939…` |
+| notify | 8.2.2 | CC0-1.0 | jen macOS a Windows | fsevent-sys, macos_fsevent, objc2-core-foundation, objc2-core-services | 0.3 MiB | `c41a04a5f59df932…` |
+| notify-types | 2.3.1 | MIT OR Apache-2.0 | jen macOS a Windows | — | 0.1 MiB | `cbd044e85df3d939…` |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `521739c6d2bac4aa…` |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 | ano | std | 0.3 MiB | `071dfc062690e90b…` |
 | num_enum | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | ne (stub) | default, std | 0.0 MiB | `5d0bca838442ec21…` |
@@ -239,7 +238,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ano | alloc, default, event, fs, mm, net, pipe, process, pty, shm, std, stdio, system, termios, time | 2.3 MiB | `e5e76742e5294153…` |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 | ano | — | 0.1 MiB | `cf54715a573b99ac…` |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | ano | — | 0.1 MiB | `9774ba4a74de5f7b…` |
-| same-file | 1.0.6 | Unlicense/MIT | jen macOS | — | 0.0 MiB | `93fc1dc3aaa9bfed…` |
+| same-file | 1.0.6 | Unlicense/MIT | jen macOS a Windows | — | 0.0 MiB | `93fc1dc3aaa9bfed…` |
 | scoped-tls | 1.0.1 | MIT/Apache-2.0 | ano | — | 0.0 MiB | `e1cf6437eb19a8f4…` |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | ano | — | 0.0 MiB | `94143f37725109f9…` |
 | sctk-adwaita | 0.10.1 | MIT | ano | ab_glyph, memmap2 | 0.1 MiB | `b6277f0217056f77…` |
@@ -300,7 +299,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | version_check | 0.9.5 | MIT/Apache-2.0 | ano | — | 0.1 MiB | `0b928f33d975fc6a…` |
 | vt100 | 0.18.1 | MIT | ano | default, std | 0.2 MiB | `eb05cdd19ae8707b…` |
 | vte | 0.15.0 | Apache-2.0 OR MIT | ano | std | 0.3 MiB | `a5924018406ce006…` |
-| walkdir | 2.5.1 | Unlicense/MIT | jen macOS | — | 0.1 MiB | `b42e295b7452c460…` |
+| walkdir | 2.5.1 | Unlicense/MIT | jen macOS a Windows | — | 0.1 MiB | `b42e295b7452c460…` |
 | wasi | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ne (stub) | default, std | 0.0 MiB | `ccf3ec651a847eb0…` |
 | wasm-bindgen | 0.2.130 | MIT OR Apache-2.0 | ne (stub) | default, std | 0.0 MiB | `a0181c14ddd6c7b8…` |
 | wasm-bindgen-macro | 0.2.130 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `6e931a02a39abdbf…` |
@@ -318,14 +317,14 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | web-time | 1.1.0 | MIT OR Apache-2.0 | ano | — | 0.1 MiB | `5a6580f308b1fad9…` |
 | winapi | 0.3.9 | MIT/Apache-2.0 | jen Windows | consoleapi, handleapi, impl-default, processenv, synchapi, winbase, winerror, winuser | 6.7 MiB | `5c839a674fcd7a98…` |
 | winapi-i686-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 | ne (stub) | — | 0.0 MiB | `ac3b87c63620426d…` |
-| winapi-util | 0.1.11 | Unlicense OR MIT | ne (stub) | — | 0.0 MiB | `c2a7b1c03c876122…` |
+| winapi-util | 0.1.11 | Unlicense OR MIT | jen Windows | — | 0.0 MiB | `c2a7b1c03c876122…` |
 | winapi-x86_64-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 | ne (stub) | — | 0.0 MiB | `712e227841d057c1…` |
 | windows-link | 0.101.0 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `f4e57b2aae53a240…` |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 | jen Windows | — | 0.0 MiB | `f0805222e57f7521…` |
 | windows-sys | 0.101.0 | MIT OR Apache-2.0 | ne (stub) | Wdk, Wdk_Foundation, Wdk_Storage, Wdk_Storage_FileSystem, Win32, Win32_Foundation, Win32_Networking, Win32_Networking_WinSock, Win32_Security, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_IO, Win32_System_LibraryLoader, Win32_System_Pipes, Win32_System_Threading, Win32_System_WindowsProgramming, default | 0.0 MiB | `eed2df9f5f458664…` |
 | windows-sys | 0.52.0 | MIT OR Apache-2.0 | jen Windows | Win32, Win32_Foundation, Win32_Graphics, Win32_Graphics_Gdi, default | 20.6 MiB | `282be5f36a8ce781…` |
 | windows-sys | 0.59.0 | MIT OR Apache-2.0 | ne (stub) | Win32, Win32_Foundation, Win32_NetworkManagement, Win32_NetworkManagement_IpHelper, Win32_Networking, Win32_Networking_WinSock, Win32_System, Win32_System_Threading, default | 0.0 MiB | `1e38bc4d79ed67fd…` |
-| windows-sys | 0.61.2 | MIT OR Apache-2.0 | jen Windows | Wdk, Wdk_Foundation, Wdk_Storage, Wdk_Storage_FileSystem, Wdk_System, Wdk_System_IO, Win32, Win32_Foundation, Win32_Graphics, Win32_Graphics_Gdi, Win32_Networking, Win32_Networking_WinSock, Win32_Security, Win32_Security_Authorization, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_Console, Win32_System_DataExchange, Win32_System_Diagnostics, Win32_System_Diagnostics_Debug, Win32_System_IO, Win32_System_Ioctl, Win32_System_Memory, Win32_System_Ole, Win32_System_Pipes, Win32_System_SystemInformation, Win32_System_Threading, Win32_System_WindowsProgramming, Win32_UI, Win32_UI_Shell, Win32_UI_WindowsAndMessaging, default | 17.4 MiB | `ae137229bcbd6cdf…` |
+| windows-sys | 0.61.2 | MIT OR Apache-2.0 | jen Windows | Wdk, Wdk_Foundation, Wdk_Storage, Wdk_Storage_FileSystem, Wdk_System, Wdk_System_IO, Win32, Win32_Foundation, Win32_Graphics, Win32_Graphics_Gdi, Win32_Networking, Win32_Networking_WinSock, Win32_Security, Win32_Security_Authorization, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_Console, Win32_System_DataExchange, Win32_System_Diagnostics, Win32_System_Diagnostics_Debug, Win32_System_IO, Win32_System_Ioctl, Win32_System_Memory, Win32_System_Ole, Win32_System_Pipes, Win32_System_SystemInformation, Win32_System_Threading, Win32_System_Time, Win32_System_WindowsProgramming, Win32_UI, Win32_UI_Shell, Win32_UI_WindowsAndMessaging, default | 17.4 MiB | `ae137229bcbd6cdf…` |
 | windows-targets | 0.52.6 | MIT OR Apache-2.0 | jen Windows | — | 0.0 MiB | `9b724f72796e036a…` |
 | windows_aarch64_gnullvm | 0.52.6 | MIT OR Apache-2.0 | ne (stub) | — | 0.0 MiB | `32a4622180e7a0ec…` |
 | windows_aarch64_msvc | 0.52.6 | MIT OR Apache-2.0 | ne | — | 5.0 MiB | `09ec2a7bb152e225…` |
@@ -353,7 +352,7 @@ Kontrolní součet každého balíku = `checksum` v `Cargo.lock` = `package` v `
 | zune-core | 0.5.4 | MIT OR Apache-2.0 OR Zlib | ano | std | 0.1 MiB | `c1a65ee146f41cb4…` |
 | zune-jpeg | 0.5.15 | MIT OR Apache-2.0 OR Zlib | ano | std, x86 | 0.4 MiB | `27bc9d5b815bc103…` |
 
-SHA-256 stromu `vendor/`: `8f23decead66bba686623893a75204a13dd875714d958941a1da955fb45f58aa`
+SHA-256 stromu `vendor/`: `c74accb75ddb6c6175b26cd23697cfcb83dd4c4eea15ffd630e94335220727df`
 
 ## Historie aktualizací
 

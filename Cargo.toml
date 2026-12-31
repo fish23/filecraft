@@ -29,6 +29,7 @@ filecraft-git = { path = "crates/git" }
 filecraft-terminal = { path = "crates/terminal" }
 filecraft-testkit = { path = "crates/testkit" }
 filecraft-serve = { path = "crates/serve" }
+filecraft-winfs = { path = "crates/winfs" }
 # QR code of the shared link (D-55); no features, no dependencies.
 qrcode = { version = "0.15", default-features = false }
 
@@ -70,7 +71,7 @@ zune-jpeg = { version = "0.5", default-features = false, features = ["std", "x86
 vt100 = "0.18.1"
 # Linux syscalls (openat2, statat, getdents) without unsafe in FileCraft code; already in the graph.
 # Windows only (crates/winfs).
-windows-sys = { version = "0.61.2", features = ["Wdk_Foundation", "Wdk_Storage_FileSystem", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
+windows-sys = { version = "0.61.2", features = ["Wdk_Foundation", "Wdk_Storage_FileSystem", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Threading", "Win32_System_Time"] }
 rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "event", "pipe", "process"] }
 # macOS only (docs/PORT-WIN-MAC.md): FSEvents and the Trash, both without unsafe in FileCraft code.
 notify = { version = "8.2", default-features = false, features = ["macos_fsevent"] }

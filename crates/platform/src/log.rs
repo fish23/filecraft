@@ -4,7 +4,6 @@
 
 use std::fmt::Display;
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -51,8 +50,7 @@ impl Log {
     }
 
     pub fn with_size(dir: &Path, level: Option<Level>, max: u64) -> Log {
-        use std::os::unix::fs::DirBuilderExt;
-        let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir);
+        let _ = crate::create_private_dir(dir);
         Log { path: dir.join("filecraft.log"), max, level: Mutex::new(level), last: Mutex::new(None) }
     }
 
@@ -82,9 +80,7 @@ impl Log {
         let (y, m, d, hh, mm, ss) = crate::tz::civil(now);
         let line =
             format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z {:<5} [{}] {text}\n", format!("{level:?}").to_uppercase(), std::process::id());
-        // Never through a link somebody put there.
-        let flags = i32::try_from(rustix::fs::OFlags::NOFOLLOW.bits() | rustix::fs::OFlags::NONBLOCK.bits()).unwrap_or(0);
-        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).mode(0o600).custom_flags(flags).open(&self.path) {
+        if let Ok(mut f) = crate::backend::open_log(&self.path) {
             let _ = f.write_all(line.as_bytes());
         }
     }

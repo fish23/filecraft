@@ -1,5 +1,6 @@
-//! Directory change notifications (FC-PNL-05) on macOS with FSEvents, through `notify` (a safe
-//! interface; the system calls back on a thread of its own, nothing is polled).
+//! Directory change notifications (FC-PNL-05) on macOS (FSEvents) and Windows
+//! (`ReadDirectoryChangesW`), through `notify`: a safe interface, called back on a thread of its
+//! own, nothing is polled.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -43,11 +44,11 @@ pub struct Watcher {
 }
 
 fn io(e: &dyn std::fmt::Display) -> FcError {
-    FcError::new(ErrorCode::Io, format!("FSEvents: {e}"))
+    FcError::new(ErrorCode::Io, format!("watch: {e}"))
 }
 
 impl Watcher {
-    /// `on_event` runs on the system's thread and must be cheap (send to a channel and wake the
+    /// `on_event` runs on another thread and must be cheap (send to a channel and wake the
     /// host).
     pub fn new(on_event: impl Fn(WatchEvent) + Send + 'static) -> Result<Watcher, FcError> {
         let table: Arc<Mutex<Table>> = Arc::default();
@@ -85,7 +86,7 @@ impl Watcher {
         std::thread::sleep(std::time::Duration::from_millis(WATCH_DELAY_MS.load(std::sync::atomic::Ordering::Relaxed)));
         let path = crate::raw_to_path(dir).canonicalize().map_err(|e| io(&e))?;
         if !path.is_dir() {
-            return Err(FcError::new(ErrorCode::Io, "FSEvents: not a directory"));
+            return Err(FcError::new(ErrorCode::Io, "watch: not a directory"));
         }
         let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let id = {
