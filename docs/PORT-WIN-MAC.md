@@ -130,12 +130,16 @@ Tohle je nejnebezpečnější část. Každý bod potřebuje test napsaný před
 
 Stav 2026-12-31:
 
-- **macOS:** backend, terminál, systémový koš, sledování změn (FSEvents) a okno jsou v kódu bez
-  vlastního `unsafe`. Sandbox, omezená relace a tedy i MCP server tam zatím výslovně odmítnou start.
-  Testy běží v `.github/workflows/filecraft-macos.yml`.
-- **Windows:** hotová souborová vrstva `crates/winfs` (R1–R3), testovaná na skutečných Windows
-  x86_64 a ARM64. Do programu zatím není zapojená.
-
+- **macOS:** backend, terminál, systémový koš, sledování změn (FSEvents) a okno jsou zapojené a
+  testy na skutečném macOS procházejí (`.github/workflows/filecraft-macos.yml`). 68 testů se tam
+  přeskakuje: většinou omezená relace a sandbox (R7), zbytek jsou linuxové pomůcky testů. Sandbox,
+  omezená relace a tedy i MCP server zatím výslovně odmítnou start. **NOT RUN:** okno na
+  obrazovce, zkratky s Optionem, `.app`, podepsání.
+- **Windows:** hotové `crates/winfs` (jediné místo s `unsafe` pro Windows) a nad ním
+  `filecraft-platform`: disky, výpisy, publikování souborů, mazání, sledování změn, časové pásmo;
+  testováno na x86_64 (`winfs` i na ARM64). **Chybí:** Koš (do té doby výslovná chyba), převod
+  `vfs`, `ops`, `git`, `sandbox`, `engine` a aplikací z `std::os::unix`, okno.
+- Jediný další `unsafe` je `crates/macsys` (složka shellu ve vestavěném terminálu na macOS).
 
 1. **Příprava na Linuxu** (§3.1). Všechny dnešní brány musí zůstat PASS.
 2. **macOS jádro:** souborová vrstva, CLI a TUI, testy na `macos-latest`.
